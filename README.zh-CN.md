@@ -83,13 +83,13 @@ Judgement 教师页面和 Demo 共用任务卡片、已选列表和操作区，�
 
 ## 实验
 
-| 实验                          | 内容                                                                                                              | 指南                                             | 演示                                                           |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------- |
-| Double Auction                | 比较 CDA、Call Market、Posted Offer 三种制度，按实际人数分配市场与角色                                            | [流程与规则](docs/guide/zh-CN/double-auction.md) | [Demo Model](https://exp-all-in-one.vercel.app/demo)           |
-| EMH                           | 两种实验可设置轮数、每轮、单次交易和休息时间；实验2可设置人数、内部信息及分红                                     | [流程与规则](docs/guide/zh-CN/emh.md)            | [Demo Model](https://exp-all-in-one.vercel.app/emh/demo)       |
-| Judgement under Uncertainty   | 14项判断与认知偏差任务，支持条件分配、任务与选项顺序、计时及日中英显示                                            | [流程与数据](docs/guide/zh-CN/judgment.md)       | [Demo Model](https://exp-all-in-one.vercel.app/judgment/demo)  |
-| Stochastic Evolutionary Games | 协调或 Nash 需求博弈、鹿兔研究版、鹿兔：邻居对战，以及逐群结果与原始数据导出                                      | [规则与数据](docs/guide/zh-CN/evolution.md)      | [Demo Model](https://exp-all-in-one.vercel.app/evolution/demo) |
-| Public Goods Games            | 五人投入、R9 条件交换与换组提示动画、附计算过程的匿名反馈与研究导出。Demo 展示完整同意书，第 8 轮结束前可选 A/B/C | [规则与数据](docs/guide/zh-CN/pgg.md)            | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo)       |
+| 实验                          | 内容                                                                                                                      | 指南                                             | 演示                                                           |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------- |
+| Double Auction                | 比较 CDA、Call Market、Posted Offer 三种制度，按实际人数分配市场与角色                                                    | [流程与规则](docs/guide/zh-CN/double-auction.md) | [Demo Model](https://exp-all-in-one.vercel.app/demo)           |
+| EMH                           | 两种实验可设置轮数、每轮、单次交易和休息时间；实验2可设置人数、内部信息及分红                                             | [流程与规则](docs/guide/zh-CN/emh.md)            | [Demo Model](https://exp-all-in-one.vercel.app/emh/demo)       |
+| Judgement under Uncertainty   | 14项判断与认知偏差任务，支持条件分配、任务与选项顺序、计时及日中英显示                                                    | [流程与数据](docs/guide/zh-CN/judgment.md)       | [Demo Model](https://exp-all-in-one.vercel.app/judgment/demo)  |
+| Stochastic Evolutionary Games | 协调或 Nash 需求博弈、鹿兔研究版、鹿兔：邻居对战，以及逐群结果与原始数据导出                                              | [规则与数据](docs/guide/zh-CN/evolution.md)      | [Demo Model](https://exp-all-in-one.vercel.app/evolution/demo) |
+| Public Goods Games            | 五人投入、第 9 轮向实际换人的组显示换组提示、附计算过程的匿名反馈与研究导出。Demo 展示完整同意书，第 8 轮结束前可选 A/B/C | [规则与数据](docs/guide/zh-CN/pgg.md)            | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo)       |
 
 ## 开发与资料
 

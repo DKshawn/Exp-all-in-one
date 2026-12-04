@@ -763,7 +763,7 @@ export function mountPgg(root, { code, role }) {
       return sessionHeader(s) + feedback(s);
     return (
       sessionHeader(s) +
-      (s.round === 9 && (!demo || s.demoGroupChanged)
+      (s.showRegroupNotice
         ? '<p class="phase" id="regroupNotice" role="status"><span>メンバーを再編成しました。</span></p>'
         : "") +
       `<div class="decision-workspace">${decisionPanel(s)}${feedback(s)}</div>`

@@ -644,10 +644,9 @@ export class PggService {
       if (op === "state") {
         const last = c.round - Number(c.phase === "open"),
           row = (await previous(tx, code, last)).find((x) => x.id === p.id);
-        const assignment =
-          r.mode === "demo"
-            ? r.allocation.find(({ X, Y }) => X === p.origin || Y === p.origin)
-            : undefined;
+        const assignment = r.allocation.find(
+          ({ X, Y }) => X === p.origin || Y === p.origin,
+        );
         const vote = (
           await tx.query<{ amount: number }>(
             "SELECT amount FROM pgg_votes WHERE room=$1 AND round=$2 AND id=$3",
@@ -662,6 +661,8 @@ export class PggService {
           ready: p.ready,
           submitted: !!vote,
           submittedValue: vote?.amount,
+          showRegroupNotice:
+            c.round === 9 && c.phase === "open" && !!assignment?.movers.length,
           feedback: row ? { ...row.feedback, ownLabel: row.label } : null,
           previous: last,
           ...(r.mode === "demo"
