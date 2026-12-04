@@ -18,6 +18,10 @@ const descriptions = {
     "通过概率判断和决策观察认知偏差。",
     "Explore cognitive biases through probability judgments and decisions.",
   ],
+  pgg: [
+    "五人一组决定公共品投入，观察分组与合作行为。",
+    "Choose contributions in groups of five and observe cooperation as group membership changes.",
+  ],
   evolution: [
     "每轮更换配对，观察选择和收益的变化。",
     "Draw a partner each round and observe how choices and payoffs change.",
@@ -45,7 +49,11 @@ export function ExperimentCards({ mode }: { mode: "teacher" | "demo" }) {
               mode === "demo" ? experiment.demoHref : experiment.teacherHref
             }
           >
-            <h2 lang="en">{experiment.title}</h2>
+            <h2 lang={id === "pgg" ? language : "en"}>
+              {id === "pgg"
+                ? t(experiment.title, "公共品博弈", "Public Goods Games")
+                : experiment.title}
+            </h2>
             <p>{t(experiment.description, ...descriptions[id])}</p>
             {id === "emh" ? (
               <span>

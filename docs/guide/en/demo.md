@@ -78,3 +78,7 @@ Open the Stochastic Evolutionary Games demo (`/evolution/demo`) and select **Sta
 ---
 
 [Home](../../../README.en.md) · [Classroom guide](classroom.md) · [Double Auction](double-auction.md) · [EMH asset market experiment](emh.md) · [Judgement under Uncertainty](judgment.md) · [Development, deployment and verification](development.md)
+
+## Public Goods Games
+
+The teacher demo selector opens a separate session with one user and 29 computer seats after consent. Demo rooms are excluded from research room management and research exports. [Rules and data](pgg.md)

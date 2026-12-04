@@ -105,3 +105,7 @@ npm run docs:check -- --base origin/main --head HEAD
 ---
 
 [ホーム](../../../README.md) · [授業での使い方](classroom.md) · [Double Auction](double-auction.md) · [Demo Model](demo.md) · [EMH 資産市場実験](emh.md) · [Judgement under Uncertainty](judgment.md)
+
+## 公共財ゲーム
+
+サーバーだけで読む `PGG_FORMAL_APPROVAL_JSON` の `approved: true` と6つの非空項目が研究用ルーム作成・同意入室・開始に必要です。研究機関の承認資料をコードやリポジトリに入れないでください。 [ルールとデータ](pgg.md)

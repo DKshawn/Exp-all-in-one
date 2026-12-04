@@ -46,6 +46,10 @@ function experimentGroups(
         ),
       },
     },
+    pgg: {
+      name: t("公共財ゲーム", "公共品博弈", "Public Goods Games"),
+      variants: {},
+    },
     evolution: {
       name: "SEG",
       variants: {
@@ -374,7 +378,8 @@ export function TeacherRooms({ status }: { status: ServerStatus }) {
                     </span>
                     <span>
                       {room.experiment !== "judgment" &&
-                        (room.experiment === "evolution"
+                        (room.experiment === "evolution" ||
+                        room.experiment === "pgg"
                           ? t(
                               `${room.marketCount}グループ`,
                               `${room.marketCount} 组`,

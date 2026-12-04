@@ -72,3 +72,7 @@ EMHでは全員が提示でき、相手の価格を受ける操作と跨ぐ提�
 ---
 
 [ホーム](../../../README.md) · [授業での使い方](classroom.md) · [Double Auction](double-auction.md) · [EMH 資産市場実験](emh.md) · [Judgement under Uncertainty](judgment.md) · [開発・デプロイ・検証](development.md)
+
+## 公共財ゲーム
+
+デモは教員の実験選択から開きます。同意後に操作する1席と29のコンピューター席を使い、研究ルーム一覧と研究用出力から除外されます。 [ルールとデータ](pgg.md)

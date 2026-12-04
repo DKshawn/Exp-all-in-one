@@ -103,3 +103,7 @@ This is a changed-file reminder. It cannot assess translation meaning or accurac
 ---
 
 [Home](../../../README.en.md) · [Classroom guide](classroom.md) · [Double Auction](double-auction.md) · [Demo Model](demo.md) · [EMH asset market experiment](emh.md) · [Judgement under Uncertainty](judgment.md)
+
+## Public Goods Games
+
+The server-only `PGG_FORMAL_APPROVAL_JSON` must contain `approved: true` and six nonempty fields. Research creation, consent admission and launch all recheck it. Keep institutional approval records outside the repository. [Rules and data](pgg.md)

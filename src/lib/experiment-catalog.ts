@@ -37,4 +37,10 @@ export const EXPERIMENT_CATALOG: Record<
     teacherHref: "/teacher?experiment=evolution",
     demoHref: "/evolution/demo",
   },
+  pgg: {
+    title: "公共財ゲーム",
+    description: "5人の組で公共財への拠出を決め、組の構成と協力行動を調べる。",
+    teacherHref: "/teacher?experiment=pgg",
+    demoHref: "/pgg/demo",
+  },
 };

@@ -114,7 +114,7 @@ export function loginResponse(
   return response;
 }
 
-function setSessionCookie(
+export function setSessionCookie(
   response: NextResponse,
   request: NextRequest,
   code: string,

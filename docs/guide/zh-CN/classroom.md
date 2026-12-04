@@ -105,3 +105,7 @@ Double Auction 中尚未产生相应记录时，会提示暂无数据。保存�
 ---
 
 [首页](../../../README.zh-CN.md) · [Double Auction](double-auction.md) · [Demo Model](demo.md) · [EMH 资产市场实验](emh.md) · [Judgement under Uncertainty](judgment.md) · [开发、部署与验证](development.md)
+
+## 公共品博弈
+
+教师从「公共財ゲーム」建立预试房或研究房。学生在平台首页输入六位房间码，用一次性参加券阅读本房说明。明确接受日文同意书 `ja-draft-2` 后才占用席位。 [规则与数据](pgg.md)

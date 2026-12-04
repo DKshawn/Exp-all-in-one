@@ -4,9 +4,9 @@
 
 スマートフォンでは Double Auction の学生取引画面を縦にスクロールして注文と板を操作できます。確率的進化ゲームの表示言語はブラウザーへの保存が制限されていても切り替えられます。
 
-Double Auction、EMH、Judgement under Uncertainty、確率的進化ゲームを一つの入口から実施する授業用実験プラットフォームです。初期表示は日本語です。
+Double Auction、EMH、Judgement under Uncertainty、確率的進化ゲーム、公共財ゲームを一つの入口から実施する授業用実験プラットフォームです。初期表示は日本語です。
 
-学生の待機画面は共通のカードデザインを使い、実験ごとの情報を表示します。実験選択ではカード全体をクリックします。実施中は教員が赤い「実験を終了」を押し、確認して終了できます。
+学生の待機画面は共通のカードデザインを使い、実験ごとの情報を表示します。実験選択ではカード全体をクリックします。前の4実験では、実施中に教員が赤い「実験を終了」を押し、確認して終了できます。
 
 [教員入口](https://exp-all-in-one.vercel.app/teacher) · [学生入口](https://exp-all-in-one.vercel.app)（教員入口は学生画面とは別のURLです）
 
@@ -89,6 +89,7 @@ Judgement の教員画面と Demo は課題カード・選択一覧・操作欄�
 | EMH                           | 両実験でラウンド数・各ラウンド、1取引と休憩の時間を設定可能。実験2は人数・情報・配当も設定可能 | [実施とルール](docs/guide/ja/emh.md)            | [Demo Model](https://exp-all-in-one.vercel.app/emh/demo)       |
 | Judgement under Uncertainty   | 判断・認知バイアスの14課題。条件割り当て、課題順・選択肢順、計時、日中英表示                   | [実施と記録](docs/guide/ja/judgment.md)         | [Demo Model](https://exp-all-in-one.vercel.app/judgment/demo)  |
 | Stochastic Evolutionary Games | 協調・ナッシュ要求ゲーム、鹿兎研究版、鹿兎：近傍対戦。グループ別推移と生データ出力             | [ルールとデータ](docs/guide/ja/evolution.md)    | [Demo Model](https://exp-all-in-one.vercel.app/evolution/demo) |
+| 公共財ゲーム | 5人の拠出、R9 の組替え、匿名の個人・グループ結果 | [ルールとデータ](docs/guide/ja/pgg.md) | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo) |
 
 ## 開発と資料
 

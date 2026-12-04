@@ -1,0 +1,437 @@
+import { test, expect } from "@playwright/test";
+import { enterTeacherPage } from "./helpers/teacher-login";
+import assert from "node:assert/strict";
+import { mkdir, readFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import type { Row, Seat } from "../../src/experiments/pgg/rules";
+
+test.beforeEach(({ baseURL }) => {
+  test.skip(
+    !baseURL ||
+      !["127.0.0.1", "localhost", "[::1]"].includes(new URL(baseURL).hostname),
+    "Synthetic PGG checks use loopback only.",
+  );
+});
+test("PGG Demo uses native consent, two practices, private controls, dashboard and withdrawal from the demo", async ({
+  page,
+  baseURL,
+}) => {
+  await page.goto("/demo/select");
+  await enterTeacherPage(page);
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.getByRole("link", { name: /公共財ゲーム/ }).click();
+  await expect(page.locator("iframe")).toHaveCount(0);
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 740 });
+    await expect(page.locator("#enter")).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+  await page.setViewportSize({ width: 390, height: 740 });
+  await expect(page.locator("#enter")).toBeDisabled();
+  await page.locator("#no").click();
+  await expect(
+    page.getByRole("heading", { name: "参加を終了しました" }),
+  ).toBeVisible();
+  await page.reload();
+  await page.locator("#agree").check();
+  await page.locator("#enter").click();
+  for (const round of [1, 2]) {
+    await expect(
+      page.getByRole("heading", { name: `練習 ${round} / 2` }),
+    ).toBeVisible();
+    const zero = page.locator('#picker button[value="0"]');
+    if (round === 1) {
+      await zero.focus();
+      await page.keyboard.press("Enter");
+    } else await zero.click();
+    await expect(page.locator(".score-formula")).toContainText("26.4");
+    await page.locator("#practiceNext").click();
+  }
+  let releaseQuiz!: () => void;
+  const delayed = new Promise<void>((resolve) => {
+    releaseQuiz = resolve;
+  });
+  await page.route(/\/api\/rooms\/D-[A-F0-9]+\/pgg\?/, async (route) => {
+    if (route.request().postDataJSON()?.op === "quiz") await delayed;
+    await route.continue();
+  });
+  try {
+    await page.locator("#skipQuiz").click();
+    await expect(page.locator("#view")).toHaveAttribute("inert", "");
+  } finally {
+    releaseQuiz();
+  }
+
+  await page.locator("#demoSkip").click();
+  await expect(page.locator('#picker button[value="0"]')).toBeEnabled();
+  const demoCode = await page.evaluate(() =>
+    sessionStorage.getItem("pgg:demo"),
+  );
+  expect(demoCode).toMatch(/^D-/);
+  const path = baseURL + "/api/rooms/" + demoCode + "/pgg";
+  expect(
+    (
+      await page.request.post(path + "?demo=1&session=student", {
+        data: { op: "export" },
+      })
+    ).status(),
+  ).toBe(403);
+  expect(
+    (await page.request.post(path, { data: { op: "state" } })).status(),
+  ).toBe(400);
+  await page.locator("#switchDemo").click();
+  await page.locator("#showDashboard").click();
+  await expect(page.locator("#dashboard")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.locator("#demoEnd").click();
+  await page.locator("#confirmAction").click();
+  await expect(page.locator("#restartDemo")).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 740 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+async function pool<T>(
+  items: T[],
+  width: number,
+  fn: (item: T, index: number) => Promise<void>,
+) {
+  let cursor = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(width, items.length) }, async () => {
+      while (cursor < items.length) {
+        const i = cursor++;
+        await fn(items[i], i);
+      }
+    }),
+  );
+}
+test("PGG native teacher and student complete the 150-seat 24-round protocol and export", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(300000);
+  await page.goto("/teacher");
+  await enterTeacherPage(page);
+  await page.getByRole("link", { name: /公共財ゲーム/ }).click();
+  const formal = process.env.PGG_E2E_FORMAL_FIXTURE === "1";
+  await page
+    .locator('[name="title"]')
+    .fill("Synthetic PGG " + randomUUID().slice(0, 8));
+  const recovery = randomUUID();
+  await page.locator('[name="password"]').fill(recovery);
+  if (formal) await page.locator('[name="mode"]').selectOption("formal");
+  await page.getByRole("button", { name: "ルームを作成" }).click();
+  await expect(page.locator("#ticketsLabel")).toBeVisible();
+  await page.locator("#ticketsLabel").click();
+  const browserEvidence = [] as {
+    round: number;
+    ownLabel: string;
+    members: Record<string, number | null>;
+  }[];
+  const code = new URL(page.url()).pathname.split("/").pop()!,
+    tickets = (await page.locator("textarea").inputValue()).trim().split(/\s+/);
+  expect(tickets).toHaveLength(150);
+  const path = "/api/rooms/" + code + "/pgg",
+    url = baseURL + path;
+  const tc = async (op: string, data = {}) => {
+    const r = await page.request.post(path + "?session=teacher", {
+      data: { op, ...data },
+    });
+    expect(r.ok(), op + " " + r.status()).toBeTruthy();
+    return r.json();
+  };
+  const sc = await browser.newContext({
+    baseURL,
+    viewport: { width: 390, height: 740 },
+  });
+  const student = await sc.newPage();
+  const actions: string[] = [];
+  try {
+    await student.goto("/?code=" + code);
+    await student.getByRole("button", { name: "入室する" }).click();
+    await expect(student.locator("#enter")).toBeDisabled();
+    await student.locator("#ticket").fill(tickets[0]);
+    await expect(student.locator("#agree")).toBeEnabled();
+    if (formal)
+      await expect(student.locator("#roomTerms")).toContainText("SYNTHETIC");
+    expect((await tc("host")).joined).toBe(0);
+    await student.locator("#agree").check();
+    await student.locator("#enter").click();
+    for (const n of [1, 2]) {
+      await expect(
+        student.getByRole("heading", { name: `練習 ${n} / 2` }),
+      ).toBeVisible();
+      await student.locator('#picker button[value="20"]').click();
+      await expect(student.locator(".score-formula")).toContainText("14.4");
+      await student.locator("#practiceNext").click();
+    }
+    await student.locator("#q1").fill("19");
+    await student.locator("#q2").fill("28");
+    await student.locator("#checkQuiz").click();
+    await expect(student.locator("#error")).toContainText("もう一度");
+    await student.locator("#q1").fill("20");
+    await student.locator("#checkQuiz").click();
+    await student.locator("#pre").selectOption("0");
+    for (let i = 0; i < 11; i++)
+      await student.locator("#c" + i).selectOption("16");
+    await student.locator("#ready").click();
+    await student.reload();
+    await expect(
+      student.getByRole("heading", { name: "本実験の開始をお待ちください" }),
+    ).toBeVisible();
+    const studentCookie = (await sc.cookies(url)).find((x) =>
+      x.name.endsWith("_student"),
+    )!;
+    const cookies = [studentCookie.name + "=" + studentCookie.value];
+    async function call(
+      op: string,
+      data: Record<string, unknown> = {},
+      cookie = "",
+      status = 200,
+    ) {
+      const resp = await fetch(url + "?session=student", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({ op, ...data }),
+      });
+      const result = await resp.json();
+      assert.equal(resp.status, status, op + " " + (result.error ?? ""));
+      return resp.headers.get("set-cookie")?.split(";")[0] ?? "";
+    }
+    await call(
+      "join",
+      { agree: false, version: "ja-draft-2", ticket: tickets[1] },
+      "",
+      400,
+    );
+    await call(
+      "join",
+      { agree: true, version: "ja-draft-2", ticket: tickets[0] },
+      "",
+      403,
+    );
+    await call("export", {}, cookies[0], 403);
+    await pool(tickets.slice(1), 12, async (ticket, i) => {
+      const ck = await call("join", {
+        agree: true,
+        version: "ja-draft-2",
+        ticket,
+      });
+      cookies[i + 1] = ck;
+      for (const n of [1, 2]) {
+        await call("practiceRound", { round: n, value: 10 }, ck);
+        await call("practiceNext", { round: n }, ck);
+      }
+      await call("quiz", { quiz: [20, 28] }, ck);
+      await call(
+        "ready",
+        { pre: [0, 20, 10][i % 3], curve: Array(11).fill(10) },
+        ck,
+      );
+    });
+    // A valid token from the first room must not authorize another existing room.
+    const sibling = await page.request.post("/api/pgg/rooms", {
+      data: {
+        title: "Synthetic isolation",
+        password: randomUUID(),
+        mode: "practice",
+        config: {
+          size: 30,
+          rounds: 1,
+          arms: "AAA",
+          window: 8,
+          single: false,
+          conditional: false,
+        },
+      },
+    });
+    expect(sibling.ok()).toBeTruthy();
+    const other = await sibling.json();
+    const cross = await fetch(
+      baseURL + "/api/rooms/" + other.code + "/pgg?session=student",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: "auction_" + other.code + "_student=" + studentCookie.value,
+        },
+        body: JSON.stringify({ op: "state" }),
+      },
+    );
+    expect(cross.status).toBe(401);
+    await page.request.delete("/api/rooms/" + other.code, {
+      data: { confirmed: true },
+    });
+    expect((await tc("host")).ready).toBe(150);
+    await page.locator("#advance").click();
+    for (let round = 1; round <= 24; round++) {
+      const value = (i: number) => (i === 0 ? 0 : (i + round) % 21);
+      if ([1, 9].includes(round)) {
+        await expect(student.locator("#picker")).toBeVisible();
+        if (round === 9)
+          await expect(
+            student.getByText("メンバーを再編成しました。"),
+          ).toBeVisible();
+        await student.locator('#picker button[value="0"]').click();
+        await expect(student.getByText("0 点を送信しました。")).toBeVisible();
+        if (round === 1) {
+          await sc.setOffline(true);
+          try {
+            const disconnected = await student.evaluate(async () => {
+              try {
+                await fetch("/api/status", { cache: "no-store" });
+                return false;
+              } catch {
+                return true;
+              }
+            });
+            expect(disconnected).toBe(true);
+          } finally {
+            await sc.setOffline(false);
+          }
+          await student.reload();
+          await expect(student.getByText("0 点を送信しました。")).toBeVisible();
+        }
+        if (round === 9) {
+          const v = await (
+            await sc.request.post(path + "?session=student", {
+              data: { op: "state" },
+            })
+          ).json();
+          expect(v.previous).toBe(8);
+          expect(v.allocation).toBeUndefined();
+          expect(v.monitor).toBeUndefined();
+          expect(Object.keys(v.feedback.members)).toHaveLength(5);
+          browserEvidence.push({
+            round: v.previous,
+            ownLabel: v.feedback.ownLabel,
+            members: v.feedback.members,
+          });
+        }
+        actions.push("browser vote R" + round);
+      }
+      const group = Array.from({ length: 150 }, (_, i) => i).filter(
+        (i) =>
+          !(i === 0 && [1, 9].includes(round)) && !(round === 24 && i === 149),
+      );
+      await pool(group, round === 9 ? 149 : 12, async (i) => {
+        await call("vote", { round, value: value(i) }, cookies[i]);
+      });
+      if (round === 1)
+        await call("vote", { round, value: 20 }, cookies[0], 409);
+      const h = await tc("host");
+      expect(h.submitted).toBe(round === 24 ? 149 : 150);
+      if (round === 24) {
+        const refuse = await page.request.post(path + "?session=teacher", {
+          data: { op: "advance", rev: h.rev },
+        });
+        expect(refuse.status()).toBe(400);
+        // Wait for the persisted answer deadline to settle the missing seat.
+        await expect
+          .poll(async () => (await tc("host")).phase, {
+            timeout: 16000,
+            intervals: [250],
+          })
+          .toBe("feedback");
+      } else await tc("advance", { rev: h.rev });
+      const next = await tc("host");
+      expect(next.phase).toBe("feedback");
+      await tc("advance", { rev: next.rev });
+    }
+    await page.goto("/teacher?code=" + code);
+    await page
+      .getByLabel(/パスワード/)
+      .first()
+      .fill(recovery);
+    await page.getByRole("button", { name: "管理画面に入る" }).click();
+    await page.locator("#showDashboard").click();
+    await page.locator("#dashboardRound").selectOption("8");
+    await expect(page.locator("#dashboardResults table")).toBeVisible();
+    await page.locator("#dashboardRound").selectOption("9");
+    await expect(page.locator("#dashboardResults table")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#export")).toBeVisible();
+    const download = page.waitForEvent("download");
+    await page.locator("#export").click();
+    const file = await download;
+    if (formal) {
+      await mkdir(".data/pgg-verification", { recursive: true });
+      await file.saveAs(".data/pgg-verification/synthetic-export.json");
+    }
+    const data = JSON.parse(await readFile((await file.path())!, "utf8")) as {
+      rounds: Row[];
+      participants: Seat[];
+      allocation: { arm: string; X: number; Y: number; movers: number[] }[];
+      config: { mode: string };
+    };
+    expect(data.config.mode).toBe(formal ? "formal" : "practice");
+    expect(data.participants).toHaveLength(150);
+    expect(data.rounds).toHaveLength(3600);
+    expect(data.allocation).toHaveLength(15);
+    expect(
+      data.participants.every(
+        (p) =>
+          p.consent === "ja-draft-2" &&
+          p.practiceReviewed === 2 &&
+          p.practiceRounds.length === 2,
+      ),
+    ).toBeTruthy();
+    for (const arm of ["A", "B", "C"])
+      expect(data.allocation.filter((e) => e.arm === arm)).toHaveLength(5);
+    const rows = new Map(data.rounds.map((r) => [r.id + "-" + r.round, r]));
+    const ownR8 = rows.get("0-8")!;
+    expect(browserEvidence[0].ownLabel).toBe(ownR8.label);
+    expect(browserEvidence[0].members).toEqual(ownR8.feedback.members);
+    for (const row of data.rounds) {
+      if (row.round > 1) {
+        const prev = rows.get(row.id + "-" + (row.round - 1))!;
+        expect(row.label === prev.label).toBe(row.group === prev.group);
+        if (row.group !== prev.group) expect(row.round).toBe(9);
+      }
+      expect(row.peers.length).toBe(4);
+      if (row.feedback.total !== null)
+        assert.equal(
+          row.feedback.score,
+          (200 - 10 * row.amount! + 4 * row.feedback.total) / 10,
+        );
+    }
+    const last = data.rounds.filter((r) => r.round === 24);
+    expect(
+      last.filter((r) => r.amount === null && r.status === "missing"),
+    ).toHaveLength(1);
+    expect(last.filter((r) => r.feedback.score === null)).toHaveLength(5);
+    expect(last.find((r) => r.id === 0)?.amount).toBe(0);
+    const serialized = JSON.stringify(data);
+    expect(serialized).not.toContain(tickets[0]);
+    expect(serialized).not.toContain(studentCookie.value);
+    const own = await sc.request.post(path + "?session=student", {
+      data: { op: "personalHistory", after: 0 },
+    });
+    expect(await own.json()).toHaveLength(24);
+    console.log(
+      "PGG",
+      data.config.mode,
+      150,
+      "seats",
+      data.rounds.length,
+      "rows; R9",
+      149,
+      "HTTP clients dispatched together after browser vote;",
+      actions.join(", "),
+      "one true deadline missing.",
+    );
+  } finally {
+    await sc.close();
+    await page.request.delete("/api/rooms/" + code, {
+      data: { confirmed: true },
+    });
+  }
+});

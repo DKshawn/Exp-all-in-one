@@ -1,0 +1,290 @@
+import { StudyRandom } from "./random";
+import { AuctionError } from "@/lib/server/errors";
+import { randomBytes } from "node:crypto";
+
+export const CONSENT = "ja-draft-2";
+export type Config = {
+  size: number;
+  rounds: number;
+  arms: "ABC" | "AAA" | "BBB" | "CCC";
+  window: 6 | 8;
+  single: boolean;
+  conditional: boolean;
+};
+export type Mode = "formal" | "practice" | "demo";
+export type Clock = {
+  phase: "lobby" | "open" | "feedback" | "done";
+  round: number;
+  rev: number;
+  paused: boolean;
+  deadline: number | null;
+  remaining: number | null;
+  opened: number;
+};
+export type Practice = {
+  own: number;
+  others: number;
+  score: number;
+  peerAmounts: number[];
+};
+export type Seat = {
+  id: number;
+  consent: string;
+  accepted: number;
+  ready: boolean;
+  left: boolean;
+  practiceRounds: Practice[];
+  practiceReviewed: number;
+  quiz?: number[] | null;
+  pre?: number | null;
+  curve?: number[] | null;
+  type?: "unknown" | "low" | "middle" | "high";
+  group?: number;
+  origin?: number;
+  protected?: boolean;
+  label?: string;
+  arm?: string;
+  role?: string;
+  demoSkippedPreparation?: boolean;
+};
+export type Vote = { id: number; amount: number; elapsed: number };
+export type Row = {
+  id: number;
+  round: number;
+  group: number;
+  origin: number;
+  island: number;
+  moved: boolean;
+  arm: string | null;
+  role: string | null;
+  label: string;
+  amount: number | null;
+  status: "active" | "missing" | "withdrawn";
+  peers: number[];
+  elapsed: number | null;
+  feedback: {
+    total: number | null;
+    mean: number | null;
+    own: number | null;
+    score: number | null;
+    members: Record<string, number | null>;
+  };
+};
+export function check(ok: unknown, message: string, status = 400): asserts ok {
+  if (!ok) throw new AuctionError(message, status);
+}
+export function amount(v: unknown): v is number {
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 20;
+}
+export const payoff = (own: number, total: number) =>
+  (200 - 10 * own + 4 * total) / 10;
+export const quizCases = [
+  { own: 10, others: 15 },
+  { own: 0, others: 20 },
+];
+export const newSeat = (id: number, now: number): Seat => ({
+  id,
+  accepted: now / 1000,
+  consent: CONSENT,
+  ready: false,
+  left: false,
+  practiceRounds: [],
+  practiceReviewed: 0,
+});
+export function prepare(
+  p: Seat,
+  op: string,
+  d: Record<string, unknown>,
+  c: Config,
+  mode: Mode,
+) {
+  check(!p.ready && !p.left, "準備は終了しています。");
+  if (op === "practiceRound" || op === "practiceNext") {
+    const n = d.round;
+    check(n === 1 || n === 2, "練習ラウンドが無効です。");
+    check(p.quiz === undefined, "練習は終了しました。");
+    if (op === "practiceNext") {
+      check(p.practiceRounds.length >= n, "先に練習を行ってください。");
+      p.practiceReviewed = Math.max(n, p.practiceReviewed);
+      return;
+    }
+    check(amount(d.value), "0〜20の整数を選んでください。");
+    const existing = p.practiceRounds[n - 1];
+    if (existing) {
+      check(existing.own === d.value, "練習の拠出は確定済みです。");
+      return;
+    }
+    check(
+      p.practiceReviewed === n - 1 && p.practiceRounds.length === n - 1,
+      "先に前回の結果を確認してください。",
+    );
+    p.practiceRounds.push({
+      own: d.value,
+      others: 16,
+      score: payoff(d.value, d.value + 16),
+      peerAmounts: [1, 3, 5, 7],
+    });
+    return;
+  }
+  if (op === "quiz") {
+    check(p.practiceReviewed === 2, "練習結果を確認してください。");
+    const q = d.quiz;
+    check(
+      (mode === "demo" && q === null) ||
+        (Array.isArray(q) &&
+          q.length === 2 &&
+          q.every(
+            (v, i) =>
+              v ===
+              payoff(quizCases[i].own, quizCases[i].own + quizCases[i].others),
+          )),
+      "自分の拠出額を20点から引き、5人の拠出合計の0.4倍を足して、もう一度回答してください。",
+    );
+    check(
+      p.quiz === undefined || JSON.stringify(p.quiz) === JSON.stringify(q),
+      "理解問題は回答済みです。",
+    );
+    p.quiz = q;
+    if (c.single || c.conditional) return;
+  } else check(op === "ready", "操作が無効です。");
+  check(p.quiz !== undefined, "先に理解問題を完了してください。");
+  const pre = c.single ? d.pre : null,
+    curve = c.conditional ? d.curve : null;
+  check(!c.single || amount(pre), "単発回答が必要です。");
+  check(
+    !c.conditional ||
+      (Array.isArray(curve) && curve.length === 11 && curve.every(amount)),
+    "条件表を完成してください。",
+  );
+  p.pre = pre as number | null;
+  p.curve = curve as number[] | null;
+  const score =
+    p.pre ?? (p.curve ? p.curve.reduce((a, b) => a + b, 0) / 11 : null);
+  p.type =
+    score === null
+      ? "unknown"
+      : score <= 4
+        ? "low"
+        : score >= 16
+          ? "high"
+          : "middle";
+  p.ready = true;
+}
+const alias = () => randomBytes(5).toString("hex").toUpperCase();
+export function assign(people: Seat[], seed: number) {
+  new StudyRandom(seed).shuffle([...people]).forEach((p, i) => {
+    p.group = p.origin = Math.floor(i / 5);
+    p.protected = i % 5 === 0;
+    p.label = alias();
+  });
+}
+export function exchange(
+  people: Seat[],
+  history: Row[],
+  config: Config,
+  seed: number,
+) {
+  const random = new StudyRandom(seed + 9),
+    events = [];
+  for (let base = 0; base < config.size / 5; base += 6) {
+    const rank = Array.from({ length: 6 }, (_, i) => {
+      const g = base + i,
+        obs = history.filter(
+          (r) => r.group === g && r.round <= config.window && r.amount !== null,
+        );
+      return [
+        people.filter((p) => p.group === g && p.type === "low").length,
+        obs.length ? obs.reduce((a, r) => a + r.amount!, 0) / obs.length : -1,
+        random.random(),
+        g,
+      ];
+    }).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+    const arms = random.shuffle([...config.arms]);
+    for (let i = 0; i < 3; i++) {
+      const strata = random.shuffle(rank.slice(i * 2, i * 2 + 2)),
+        [X, Y] = strata.map((s) => s[3]),
+        arm = arms[i];
+      const pools = [X, Y].map((group, j) => {
+        const members = people.filter((p) => p.group === group);
+        for (const p of members) {
+          p.arm = arm;
+          p.role = j === 0 ? "X" : "Y";
+        }
+        return members
+          .filter(
+            (p) =>
+              !p.left &&
+              !p.protected &&
+              (arm === "B" ||
+                (arm === "A" && p.type === (j === 0 ? "low" : "high"))),
+          )
+          .map((p) => p.id);
+      });
+      const selected = pools.map((pool) =>
+        pool.length ? pool[random.below(pool.length)] : undefined,
+      );
+      const movers: number[] = [];
+      let reason = arm === "C" ? "固定" : "適格者不足・割付維持";
+      if (selected[0] !== undefined && selected[1] !== undefined) {
+        movers.push(selected[0], selected[1]);
+        movers.forEach((id, j) => {
+          const p = people.find((s) => s.id === id)!;
+          p.group = j === 0 ? Y : X;
+          p.label = alias();
+        });
+        reason = "交換済";
+      }
+      events.push({
+        island: base / 6,
+        arm,
+        X,
+        Y,
+        strata,
+        pools,
+        movers,
+        reason,
+      });
+    }
+  }
+  return events;
+}
+export function settle(people: Seat[], votes: Vote[], round: number): Row[] {
+  const byId = new Map(votes.map((v) => [v.id, v]));
+  const rows: Row[] = [];
+  for (let group = 0; group < people.length / 5; group++) {
+    const groupSeats = people.filter((p) => p.group === group);
+    const members = Object.fromEntries(
+      groupSeats.map((p) => [p.label!, byId.get(p.id)?.amount ?? null]),
+    );
+    const total = groupSeats.every((p) => byId.has(p.id))
+      ? groupSeats.reduce((a, p) => a + byId.get(p.id)!.amount, 0)
+      : null;
+    for (const p of groupSeats) {
+      const v = byId.get(p.id),
+        own = v?.amount ?? null;
+      rows.push({
+        id: p.id,
+        round,
+        group,
+        origin: p.origin!,
+        island: Math.floor(group / 6),
+        moved: group !== p.origin,
+        arm: p.arm ?? null,
+        role: p.role ?? null,
+        label: p.label!,
+        amount: own,
+        status: v ? "active" : p.left ? "withdrawn" : "missing",
+        peers: groupSeats.filter((q) => q.id !== p.id).map((q) => q.id),
+        elapsed: v?.elapsed ?? null,
+        feedback: {
+          total,
+          mean: total === null ? null : total / 5,
+          own,
+          score: total === null || own === null ? null : payoff(own, total),
+          members,
+        },
+      });
+    }
+  }
+  return rows;
+}

@@ -78,3 +78,7 @@ EMH 允许所有人报价；接受对方价格或提交跨价报价会立即成�
 ---
 
 [首页](../../../README.zh-CN.md) · [课堂使用流程](classroom.md) · [Double Auction](double-auction.md) · [EMH 资产市场实验](emh.md) · [Judgement under Uncertainty](judgment.md) · [开发、部署与验证](development.md)
+
+## 公共品博弈
+
+Demo 从教师实验选择页进入，同意后操作一个席位，另有 29 个电脑席位。Demo 房与研究房间列表、研究导出隔离。 [规则与数据](pgg.md)
