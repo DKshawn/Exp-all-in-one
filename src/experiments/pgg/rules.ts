@@ -13,7 +13,7 @@ export type Config = {
 };
 export type Mode = "formal" | "practice" | "demo";
 export type Clock = {
-  phase: "lobby" | "open" | "feedback" | "done";
+  phase: "lobby" | "countdown" | "open" | "feedback" | "done";
   round: number;
   rev: number;
   paused: boolean;

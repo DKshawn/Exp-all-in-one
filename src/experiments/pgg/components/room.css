@@ -481,6 +481,22 @@
   max-width: 850px;
   margin: auto;
 }
+.pgg-surface .pgg-waiting h1,
+.pgg-surface .pgg-opening-countdown h1 {
+  font-size: clamp(18px, 5vw, 26px);
+  white-space: nowrap;
+}
+.pgg-surface .pgg-opening-countdown {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  padding: clamp(12px, 3vw, 24px) clamp(20px, 5vw, 40px);
+  background: rgb(255 255 255 / 40%);
+  border: 1px solid rgb(120 128 161 / 22%);
+  border-radius: 16px;
+  box-shadow: none;
+}
 .pgg-surface .task h2 {
   margin-top: 26px;
 }
@@ -1032,8 +1048,11 @@
     display: none;
   }
 }
+body:has(.pgg-surface[data-mode="demo"] .pgg-opening-countdown),
 .pgg-surface[data-mode="demo"] {
   background: #fffbf0;
+}
+.pgg-surface[data-mode="demo"] {
   --line: #e9dfc5;
 }
 .pgg-surface[data-mode="demo"] .demo-controls {

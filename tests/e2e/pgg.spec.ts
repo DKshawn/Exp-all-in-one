@@ -84,6 +84,43 @@ async function checkParameterRow(page: Page) {
   expect(new Set(items.map((item) => item.y)).size).toBe(1);
   expect(items.every((item) => item.size === "16px" && item.fits)).toBe(true);
 }
+async function checkOpeningCountdown(page: Page) {
+  const card = page.locator(".pgg-opening-countdown");
+  const timer = card.getByRole("timer", { name: "第1回開始まで" });
+  await expect(timer).toBeVisible();
+  await expect(page.locator("#picker")).toHaveCount(0);
+  if (await page.locator('.pgg-surface[data-mode="demo"]').count()) {
+    expect(
+      await card.evaluate(
+        (el) =>
+          getComputedStyle(document.body).backgroundColor ===
+          getComputedStyle(el.closest(".pgg-surface")!).backgroundColor,
+      ),
+    ).toBe(true);
+  }
+  const box = await card.boundingBox();
+  const viewport = page.viewportSize()!;
+  expect(Math.abs(box!.x + box!.width / 2 - viewport.width / 2)).toBeLessThan(
+    2,
+  );
+  expect(Math.abs(box!.y + box!.height / 2 - viewport.height / 2)).toBeLessThan(
+    2,
+  );
+  expect(
+    await card.evaluate((el) => getComputedStyle(el).backgroundColor),
+  ).toMatch(/rgba\(.*0\.4\)/);
+  await expect
+    .poll(async () => parseInt(await timer.innerText()))
+    .toBeLessThanOrEqual(7);
+  const beforeReload = parseInt(await timer.innerText());
+  await page.reload();
+  await expect(timer).toBeVisible();
+  const afterReload = parseInt(await timer.innerText());
+  expect(afterReload).toBeGreaterThan(0);
+  expect(afterReload).toBeLessThanOrEqual(beforeReload);
+  await expect(page.locator('#picker button[value="0"]')).toBeEnabled();
+  await expect(card).toHaveCount(0);
+}
 test.beforeEach(({ baseURL }) => {
   test.skip(
     !baseURL ||
@@ -135,11 +172,13 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
     await expect(
       page.locator(".history-content tbody tr").first().locator("td"),
     ).toHaveText(["0", "26.4"]);
-    expect(
-      await page
-        .locator(".score-detail strong")
-        .evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
-    ).toBeGreaterThanOrEqual(24);
+    await expect
+      .poll(() =>
+        page
+          .locator(".score-detail strong")
+          .evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+      )
+      .toBeGreaterThanOrEqual(24);
     await page.locator("#practiceNext").click();
   }
   await expect(page.locator(".task .decision-formula")).toContainText(
@@ -169,7 +208,7 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
   await page.locator('.grid-options button[value="0"]').click();
   await expect(page.locator("#pre")).toHaveValue("0");
   await page.locator("#demoSkip").click();
-  await expect(page.locator('#picker button[value="0"]')).toBeEnabled();
+  await checkOpeningCountdown(page);
   const demoCode = await page.evaluate(() =>
     sessionStorage.getItem("pgg:demo"),
   );
@@ -446,7 +485,7 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
     await student.locator("#ready").click();
     await student.reload();
     await expect(
-      student.getByRole("heading", { name: "本実験の開始をお待ちください" }),
+      student.getByRole("heading", { name: "しばらくお待ちください" }),
     ).toBeVisible();
     const studentCookie = (await sc.cookies(url)).find((x) =>
       x.name.endsWith("_student"),
@@ -534,6 +573,22 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
     });
     expect((await tc("host")).ready).toBe(150);
     await page.locator("#advance").click();
+    await expect(page.locator("#clockLabel")).toHaveText("第1回開始まで");
+    const countdown = await tc("host");
+    expect([countdown.phase, countdown.round, countdown.submitted]).toEqual([
+      "countdown",
+      0,
+      0,
+    ]);
+    expect(
+      (
+        await page.request.post(path + "?session=teacher", {
+          data: { op: "advance", rev: countdown.rev },
+        })
+      ).status(),
+    ).toBe(409);
+    await call("vote", { round: 1, value: 0 }, cookies[0], 409);
+    await checkOpeningCountdown(student);
     for (let round = 1; round <= 24; round++) {
       const value = (i: number) => (i === 0 ? 0 : (i + round) % 21);
       if ([1, 9].includes(round)) {
