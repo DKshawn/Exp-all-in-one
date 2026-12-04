@@ -11,8 +11,7 @@
   width: min(1160px, 94%);
   margin: auto;
 }
-.pgg-surface .tools,
-.pgg-surface .facts {
+.pgg-surface .tools {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
@@ -126,21 +125,21 @@
   color: #eef4fe;
 }
 .pgg-surface .facts {
+  display: flex;
+  align-items: baseline;
+  white-space: nowrap;
+  font-size: 16px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
   margin-top: 22px;
-  gap: 0;
 }
 .pgg-surface .facts span {
   padding: 0 16px;
   border-left: 1px solid #7e92ac;
-  font-size: 14px;
 }
 .pgg-surface .facts span:first-child {
   padding-left: 0;
   border: 0;
-}
-.pgg-surface .facts b {
-  font-size: 19px;
-  font-variant-numeric: tabular-nums;
 }
 .pgg-surface .coins {
   flex: 0 0 220px;
@@ -465,6 +464,11 @@
   color: #842e28;
   border-radius: 8px;
   margin-top: 16px;
+}
+@media (max-width: 520px) {
+  .pgg-surface .terms div {
+    display: block;
+  }
 }
 @media (max-width: 760px) {
   .pgg-surface .columns {

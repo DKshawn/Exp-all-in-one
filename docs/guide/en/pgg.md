@@ -2,7 +2,7 @@
 
 [日本語](../ja/pgg.md) · [中文](../zh-CN/pgg.md) · [English](../en/pgg.md)
 
-Teachers select Public Goods Games to create a pilot or research room. Students enter the six-character room code at the platform entrance and present a single-use ticket to review the room’s information. Explicit agreement to the Japanese consent text `ja-draft-2` is required before admission.
+Teachers select Public Goods Games to create a pilot or research room. Students enter the six-character room code at the platform entrance and present a single-use ticket to review the room’s information. Explicit agreement to the Japanese research consent form is required before admission.
 
 Both practice rounds use peer contributions of 1, 3, 5 and 7. Participants review each result, answer both comprehension questions correctly, then complete the enabled single pre-choice and/or the 11-entry conditional schedule (peer means 0, 2, …, 20). Only Demo permits skipping preparation. Practice points are separate from research rounds. The comprehension questions show the payoff formula. Each pre-choice picker shows all values from 0 to 20 at once. The result shows the calculation under the participant’s score, and personal history displays contributions and scores as numbers.
 
@@ -12,7 +12,7 @@ Type is based first on the single pre-choice, otherwise the conditional mean. Lo
 
 The teacher dashboard shows submitted, missing and withdrawn seats and past group membership. Students receive their own history and the last settled group’s anonymous feedback. Teacher JSON contains configuration, consent version and time, practice, pre-measures, pools, allocation and person-round records, without tickets or session credentials. Payment, withdrawal handling, thresholds, islands, primary contrasts and H1 definitions await research confirmation.
 
-The teacher demo selector opens a separate session with one user and 29 computer seats after consent. Demo rooms are excluded from research room management and research exports.
+The teacher demo selector opens a separate session with one user and 29 computer seats after the user reviews the full research consent form with example fields for the six study-specific terms and agrees to use the demo. Demo rooms are excluded from research room management and research exports.
 
 The server-only `PGG_FORMAL_APPROVAL_JSON` must contain `approved: true` and six nonempty fields. Research creation, consent admission and launch all recheck it. Keep institutional approval records outside the repository.
 

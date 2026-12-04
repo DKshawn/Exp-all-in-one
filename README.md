@@ -89,7 +89,7 @@ Judgement の教員画面と Demo は課題カード・選択一覧・操作欄�
 | EMH                           | 両実験でラウンド数・各ラウンド、1取引と休憩の時間を設定可能。実験2は人数・情報・配当も設定可能 | [実施とルール](docs/guide/ja/emh.md)            | [Demo Model](https://exp-all-in-one.vercel.app/emh/demo)       |
 | Judgement under Uncertainty   | 判断・認知バイアスの14課題。条件割り当て、課題順・選択肢順、計時、日中英表示                   | [実施と記録](docs/guide/ja/judgment.md)         | [Demo Model](https://exp-all-in-one.vercel.app/judgment/demo)  |
 | Stochastic Evolutionary Games | 協調・ナッシュ要求ゲーム、鹿兎研究版、鹿兎：近傍対戦。グループ別推移と生データ出力             | [ルールとデータ](docs/guide/ja/evolution.md)    | [Demo Model](https://exp-all-in-one.vercel.app/evolution/demo) |
-| Public Goods Games | 5人の拠出、R9 の組替え、計算式付きの匿名フィードバックと研究用出力 | [ルールとデータ](docs/guide/ja/pgg.md) | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo) |
+| Public Goods Games | 5人の拠出、R9 の組替え、計算式付きの匿名フィードバックと研究用出力。デモでも研究参加の同意書を確認できます | [ルールとデータ](docs/guide/ja/pgg.md) | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo) |
 
 ## 開発と資料
 

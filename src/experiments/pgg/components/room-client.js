@@ -101,14 +101,25 @@ export function mountPgg(root, { code, role }) {
       button.form.onsubmit = activate;
     else button.onclick = activate;
   }
-  const terms = {
-    responsible: "研究責任者",
-    ethics: "倫理審査",
-    payment: "報酬・換算",
-    contact: "問い合わせ",
-    retention: "保管・利用期間",
-    withdrawal: "撤回後の記録の取扱い",
-  };
+  function consentTerms(values) {
+    const fields = [
+      ["responsible", "研究責任者", "氏名・所属"],
+      ["ethics", "倫理審査", "審査機関・承認内容"],
+      ["payment", "報酬・換算", "報酬の有無・得点の換算方法"],
+      ["contact", "問い合わせ", "研究に関する連絡先"],
+      ["retention", "保管・利用期間", "記録の保管期間・利用期間"],
+      ["withdrawal", "撤回後の記録の取扱い", "参加を撤回した場合の記録の扱い"],
+    ];
+    const rows = fields
+      .map(
+        ([key, label, example]) =>
+          `<div><dt>${label}</dt><dd>${esc(values ? values[key] || "承認・設定待ち" : example)}</dd></div>`,
+      )
+      .join("");
+    return `<details open><summary>研究の実施条件</summary>
+      ${values ? "" : "<p>以下は記入項目の見本です。研究用ルームでは、その研究で承認された内容を表示します。</p>"}
+      <dl class="terms">${rows}</dl></details>`;
+  }
 
   async function api(op, data = {}, signal) {
     if (op === "demo")
@@ -157,18 +168,17 @@ export function mountPgg(root, { code, role }) {
     banner();
     view.innerHTML = `
  <section class="hero"><div><h1>${demo ? "公共財ゲーム" : "研究参加のご案内"}</h1>
- <div class="facts"><span>1組 <b>5</b> 人</span><span>持ち点 <b>20</b> 点</span><span id="roundCount">${demo ? "24 回" : ""}</span></div></div>
+ <div class="facts"><span>1組 5 人</span><span>持ち点 20 点</span><span id="roundCount">${demo ? "24 回" : ""}</span></div></div>
  <div class="coins" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></section>
- <div class="columns"><section class="panel reading"><h2>${demo ? "進め方" : "研究の説明"}</h2>
- ${demo ? "" : "<p>この研究では、組の構成が拠出額にどう影響するかを調べます。</p>"}
- <p>各回、手元の点から拠出額を選びます。締切後、同じ組の拠出額と自分の得点が表示されます。途中で組が変わる場合があります。${demo ? "デモの相手はコンピューターです。" : ""}</p>
- ${demo ? "" : "<h3>負担と中止</h3><p>意思決定に疲労や心理的負担を感じることがあります。参加は任意で、いつでも中止できます。不参加による不利益はありません。</p>"}
- <h3>記録</h3><p>回答、所要時間、組構成、得点は匿名の参加番号で記録します。</p>
- <div id="roomTerms"></div>
+ <div class="columns"><section class="panel reading"><h2>研究参加の同意書</h2>
+ <p>この研究では、組の構成が拠出額にどう影響するかを調べます。実験中に組が変わる場合があります。</p>
+ <h3>負担と中止</h3><p>意思決定に疲労や心理的負担を感じることがあります。参加は任意で、いつでも中止できます。不参加による不利益はありません。</p>
+ <h3>記録</h3><p>回答、所要時間、組構成、得点は匿名の参加番号で記録します。各回の締切後、同じ組の拠出額と自分の得点が表示されます。</p>
+ <div id="roomTerms">${demo ? consentTerms() : ""}</div>
  </section>
  <section class="panel entry"><h2>${demo ? "参加の確認" : "ルームに参加"}</h2>
  ${demo ? "" : field("room", "ルームコード") + field("ticket", "個別参加券") + '<p id="entryStatus" role="status"></p>'}
- <label class="check" for="agree"><input type="checkbox" id="agree">説明（ja-draft-2）を読み、${demo ? "デモの利用" : "参加"}に同意します</label>
+ <label class="check" for="agree"><input type="checkbox" id="agree">説明を読み、${demo ? "デモの利用" : "参加"}に同意します</label>
  ${btn("enter", "同意して練習を始める")}${btn("no", "同意せず終了")}</section></div>`;
     if (!demo) {
       const room = $("room"),
@@ -199,19 +209,7 @@ export function mountPgg(root, { code, role }) {
             mode = info.mode;
             $("roundCount").textContent = info.rounds + " 回";
             if (mode === "formal")
-              $("roomTerms").innerHTML =
-                '<details open><summary>責任者・倫理審査・報酬・連絡先</summary><dl class="terms">' +
-                Object.entries(terms)
-                  .map(
-                    ([k, v]) =>
-                      "<div><dt>" +
-                      v +
-                      "</dt><dd>" +
-                      esc(info.terms[k] || "承認・設定待ち") +
-                      "</dd></div>",
-                  )
-                  .join("") +
-                "</dl></details>";
+              $("roomTerms").innerHTML = consentTerms(info.terms);
             status.textContent = "";
             agree.disabled = false;
           } catch (e) {

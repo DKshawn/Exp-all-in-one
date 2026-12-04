@@ -31,6 +31,59 @@ async function checkOpenOptions(page: Page, selector: string, count: number) {
   );
   expect(observations.filter((option) => !option.visible)).toEqual([]);
 }
+async function checkConsentPage(page: Page, demo: boolean) {
+  await expect(
+    page.getByRole("heading", { name: "研究参加の同意書" }),
+  ).toBeVisible();
+  await expect(page.locator(".reading")).toContainText(
+    "組の構成が拠出額にどう影響するか",
+  );
+  await expect(page.locator(".reading")).toContainText(
+    "不参加による不利益はありません",
+  );
+  await expect(page.locator(".reading")).toContainText("匿名の参加番号");
+  await expect(page.locator("#roomTerms details")).toHaveAttribute("open", "");
+  await expect(page.locator("#roomTerms dt")).toHaveText([
+    "研究責任者",
+    "倫理審査",
+    "報酬・換算",
+    "問い合わせ",
+    "保管・利用期間",
+    "撤回後の記録の取扱い",
+  ]);
+  await expect(page.locator("#roomTerms dd")).toHaveCount(6);
+  await expect(page.locator("#view")).not.toContainText(/ja-draft|進め方/);
+  await expect(page.getByRole("checkbox")).toHaveAccessibleName(
+    demo
+      ? "説明を読み、デモの利用に同意します"
+      : "説明を読み、参加に同意します",
+  );
+  if (demo)
+    await expect(page.locator("#roomTerms")).toContainText("記入項目の見本");
+  else await expect(page.locator("#roomTerms")).not.toContainText("見本");
+}
+async function checkParameterRow(page: Page) {
+  const facts = page.locator(".facts > span");
+  await expect(facts).toHaveText(["1組 5 人", "持ち点 20 点", "24 回"]);
+  const items = await facts.evaluateAll((els) =>
+    els.map((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const lines = Array.from(range.getClientRects());
+      const hero = el.closest(".hero")!.getBoundingClientRect();
+      return {
+        y: lines[0].y,
+        size: getComputedStyle(el).fontSize,
+        fits:
+          lines.length === 1 &&
+          lines[0].left >= hero.left &&
+          lines[0].right <= hero.right,
+      };
+    }),
+  );
+  expect(new Set(items.map((item) => item.y)).size).toBe(1);
+  expect(items.every((item) => item.size === "16px" && item.fits)).toBe(true);
+}
 test.beforeEach(({ baseURL }) => {
   test.skip(
     !baseURL ||
@@ -47,9 +100,11 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
   await page.setViewportSize({ width: 390, height: 740 });
   await page.getByRole("link", { name: /Public Goods Games/ }).click();
   await expect(page.locator("iframe")).toHaveCount(0);
+  await checkConsentPage(page, true);
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 740 });
     await expect(page.locator("#enter")).toBeVisible();
+    await checkParameterRow(page);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -207,8 +262,13 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
     await expect(student.locator("#enter")).toBeDisabled();
     await student.locator("#ticket").fill(tickets[0]);
     await expect(student.locator("#agree")).toBeEnabled();
-    if (formal)
+    if (formal) {
+      await checkConsentPage(student, false);
       await expect(student.locator("#roomTerms")).toContainText("SYNTHETIC");
+      await student.setViewportSize({ width: 320, height: 740 });
+      await checkParameterRow(student);
+      await student.setViewportSize({ width: 390, height: 740 });
+    }
     expect((await tc("host")).joined).toBe(0);
     await student.locator("#agree").check();
     await student.locator("#enter").click();
