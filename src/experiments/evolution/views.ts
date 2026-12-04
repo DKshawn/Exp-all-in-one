@@ -177,6 +177,45 @@ export function teacherView(
     ],
   };
 }
+function memoOutcome(current: Personal | null, history: Personal[]) {
+  if (!current?.memo) return null;
+  const { block, blockRound, carriedChoice, priorPay } = current.memo;
+  if (
+    current.status === "settled" &&
+    current.choice !== null &&
+    current.pay !== null
+  )
+    return {
+      block,
+      round: blockRound,
+      choice: current.choice,
+      pay: current.pay,
+    };
+  if (blockRound > 1 && priorPay !== null)
+    return {
+      block,
+      round: blockRound - 1,
+      choice: carriedChoice,
+      pay: priorPay,
+    };
+  // At the start of a new block, the experiment resets the carried choice.
+  const previous = history.at(-1);
+  if (
+    previous?.round !== current.round - 1 ||
+    !previous.memo ||
+    previous.status !== "settled" ||
+    previous.pay === null ||
+    previous.choice === null
+  )
+    return null;
+  return {
+    block: previous.memo.block,
+    round: previous.memo.blockRound,
+    choice: previous.choice,
+    pay: previous.pay,
+  };
+}
+
 export function studentView(
   g: Game,
   base: ReturnType<typeof baseView>,
@@ -184,6 +223,7 @@ export function studentView(
   history: Personal[],
 ) {
   const seat = g.seats.find((p) => p.id === id)!;
+  const current = g.round ? personal(g.round, id) : null;
   return {
     ...base,
     settings: isNeighborMemo(base.settings)
@@ -193,7 +233,10 @@ export function studentView(
     group: seat.group,
     side: seat.side,
     total: isNeighborMemo(g.settings) ? null : seat.total,
-    current: g.round ? personal(g.round, id) : null,
+    current,
+    ...(isMemoV3(g.settings)
+      ? { memoOutcome: memoOutcome(current, history) }
+      : {}),
     history: isNeighborMemo(g.settings)
       ? []
       : g.round?.memo

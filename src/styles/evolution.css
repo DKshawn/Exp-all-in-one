@@ -716,26 +716,33 @@
 .ev-memo-overview .timers progress {
   display: none;
 }
-.ev-memo-phase-detail {
-  display: grid;
-  align-items: center;
-  grid-template-columns: max-content minmax(0, 1fr);
-  column-gap: 4px;
-}
 .ev-memo-round-payoff {
-  grid-column: 2;
+  grid-column: 1 / -1;
   justify-self: center;
+  max-inline-size: 100%;
+  min-block-size: 1.2rem;
+  font-size: 12px;
+  line-height: 1.2rem;
 }
 .ev-memo-round-payoff:not(:empty) {
   display: flex;
-  align-items: baseline;
-  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  column-gap: 6px;
   border-radius: 5px;
-  padding-inline: 5px;
+  padding-inline: 6px;
   background: var(--lavender);
-  font-size: 12px;
-  line-height: 1.45;
   white-space: nowrap;
+}
+@media (max-width: 420px) {
+  .ev-memo-round-payoff:not(:empty) {
+    column-gap: 4px;
+    padding-inline: 4px;
+  }
+  .ev-memo-round-payoff > :first-child {
+    font-size: 10px;
+  }
 }
 .ev-memo-options {
   position: relative;
@@ -757,8 +764,6 @@
 }
 .ev-memo-choice-status {
   color: var(--muted);
-}
-.ev-memo-choice-status {
   min-block-size: 1lh;
 }
 .ev-memo-choice[data-can-choose="true"] {
@@ -767,6 +772,36 @@
 .ev-memo-choice[data-can-choose="true"] .ev-memo-choice-status {
   color: var(--accent);
   font-weight: 700;
+}
+.ev-memo-choice[data-revision-prompt="true"] {
+  position: relative;
+  border-color: var(--green);
+}
+.ev-memo-choice[data-revision-prompt="true"] .ev-memo-choice-status {
+  justify-self: center;
+  padding-inline: 6px;
+  border-radius: 5px;
+  color: var(--green);
+  background: var(--buy-bg);
+  white-space: nowrap;
+}
+.ev-memo-revision-border {
+  position: absolute;
+  inset: -1px;
+  border: 3px solid var(--green);
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ev-memo-revision-border {
+    animation: ev-memo-revision-pulse 720ms ease-in-out 3;
+  }
+}
+@keyframes ev-memo-revision-pulse {
+  50% {
+    opacity: 1;
+  }
 }
 .ev-memo-choice .ev-decision fieldset {
   margin: 0;
@@ -815,7 +850,9 @@
   align-items: center;
   gap: 2px 8px;
 }
-.ev-memo-proportion span {
+.ev-memo-proportion small {
+  color: var(--muted);
+  font-size: 12px;
   white-space: nowrap;
 }
 .ev-memo-progress {
@@ -824,88 +861,6 @@
   inline-size: 100%;
   block-size: 8px;
   accent-color: var(--accent);
-}
-.ev-memo-payoffs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 16px;
-  margin: 0;
-}
-.ev-memo-payoffs div {
-  display: flex;
-  gap: 4px 8px;
-}
-.ev-memo-payoffs dd {
-  font-weight: 700;
-  margin: 0;
-}
-.ev-memo-feedback-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.ev-memo-feedback-title p {
-  color: var(--muted);
-  font-size: 12px;
-  white-space: nowrap;
-}
-.ev-memo-feedback figure {
-  margin: 0;
-}
-.ev-memo-feedback figcaption {
-  color: var(--muted);
-}
-.ev-memo-chart {
-  --memo-plot-height: 5.5rem;
-  display: grid;
-  grid-template-columns: 4.75ch minmax(0, 1fr);
-  column-gap: 8px;
-  padding-block-start: 8px;
-  padding-inline-end: 12px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.ev-memo-chart-scale {
-  position: relative;
-  block-size: var(--memo-plot-height);
-}
-.ev-memo-chart-scale span {
-  position: absolute;
-  inset-inline-end: 0;
-  translate: 0 -50%;
-}
-.ev-memo-chart-plot svg {
-  display: block;
-  inline-size: 100%;
-  block-size: var(--memo-plot-height);
-  overflow: visible;
-  color: var(--accent);
-}
-.ev-memo-chart-rounds {
-  position: relative;
-  block-size: 1.5rem;
-}
-.ev-memo-chart-rounds span {
-  position: absolute;
-  inset-block-start: 0.2rem;
-  translate: -50% 0;
-}
-.ev-memo-chart-rounds span::before {
-  content: "";
-  position: absolute;
-  inset: -0.2rem 50% auto auto;
-  block-size: 0.25rem;
-  border-inline-start: 1px solid var(--muted);
-}
-.ev-memo-chart-round-label {
-  text-align: center;
-}
-.ev-memo-gridline {
-  stroke: var(--line);
-}
-.ev-memo-axis {
-  stroke: var(--muted);
 }
 @media (max-width: 420px) {
   .ev-memo-student {

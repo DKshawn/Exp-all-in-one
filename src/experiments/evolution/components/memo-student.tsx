@@ -4,7 +4,6 @@ import { useId, type ReactNode } from "react";
 import { displayChoices, label, type Key, type Lang } from "../locale";
 import { MEMO_LOCK_ROUNDS, MEMO_MATRIX, isNeighborMemo } from "../settings";
 import { roundedAmount } from "../numbers";
-import type { FeedbackPoint } from "../memo-v3";
 import type { Personal, View } from "../views";
 import { NeighborRing } from "./neighbor-ring";
 
@@ -29,8 +28,8 @@ export function MemoStudent({
   const names = displayChoices(lang, view.settings);
   const t = (k: Key) => label(lang, k);
   const neighbors = isNeighborMemo(view.settings);
-  const points = memo.feedback;
-  const prior = points.at(-1);
+  const showRevisionPrompt = !neighbors && canChoose;
+  const prior = memo.feedback.at(-1);
   const format = new Intl.NumberFormat(lang, {
     style: "percent",
     maximumFractionDigits: 1,
@@ -54,7 +53,15 @@ export function MemoStudent({
       <section
         className="panel ev-panel ev-memo-choice"
         data-can-choose={canChoose}
+        data-revision-prompt={showRevisionPrompt ? true : undefined}
       >
+        {showRevisionPrompt && (
+          <span
+            key={view.round}
+            className="ev-memo-revision-border"
+            aria-hidden="true"
+          />
+        )}
         <h2>{t("mine")}</h2>
         <p className="ev-memo-choice-status" id={statusId} role="status">
           {status}
@@ -111,19 +118,17 @@ export function MemoStudent({
       ) : (
         <>
           <section className="panel ev-panel ev-memo-feedback">
-            <div className="ev-memo-feedback-title">
-              <h2>{t("memoResult")}</h2>
-              {memo.blockRound === 1 && <p>{t("memoNew")}</p>}
-            </div>
             <div className="ev-memo-proportion">
-              <span>{t("memoFeedback")}</span>
-              <strong>
-                {prior ? format.format(prior.hare / prior.size) : "—"}
-              </strong>
+              <h2 id={statusId + "-share"}>{t("memoFeedback")}</h2>
+              {prior ? (
+                <strong>{format.format(prior.hare / prior.size)}</strong>
+              ) : (
+                <small>{t("memoNew")}</small>
+              )}
               {prior ? (
                 <progress
                   className="ev-memo-progress"
-                  aria-label={t("memoFeedback")}
+                  aria-labelledby={statusId + "-share"}
                   max={prior.size}
                   value={prior.hare}
                 />
@@ -131,19 +136,6 @@ export function MemoStudent({
                 <span className="ev-memo-progress" aria-hidden="true" />
               )}
             </div>
-            <dl className="ev-memo-payoffs">
-              <div>
-                <dt>{t("mine")}</dt>
-                <dd>{prior ? names[memo.carriedChoice] : "—"}</dd>
-              </div>
-              <div>
-                <dt>{t("pay")}</dt>
-                <dd>
-                  {memo.priorPay === null ? "—" : roundedAmount(memo.priorPay)}
-                </dd>
-              </div>
-            </dl>
-            <MemoTrend points={points} lang={lang} format={format} />
           </section>
 
           <div className="ev-account">
@@ -173,109 +165,5 @@ export function MemoStudent({
         </section>
       )}
     </>
-  );
-}
-
-function MemoTrend({
-  points,
-  lang,
-  format,
-}: {
-  points: FeedbackPoint[];
-  lang: Lang;
-  format: Intl.NumberFormat;
-}) {
-  const hasFeedback = points.length > 0;
-  const roundLabel = label(lang, "round");
-  const pointLabel = (point: FeedbackPoint) =>
-    `${roundLabel} ${point.round}: ${format.format(point.hare / point.size)}`;
-  const x = (index: number) =>
-    `${points.length === 1 ? 50 : (index * 100) / (points.length - 1)}%`;
-  const y = (share: number) => `${(1 - share) * 100}%`;
-  const levels = [1, 0.5, 0];
-  const ticks = new Set(
-    Array.from({ length: 5 }, (_, i) =>
-      Math.round((i * (points.length - 1)) / 4),
-    ),
-  );
-
-  return (
-    <figure>
-      <figcaption>
-        {label(lang, hasFeedback ? "memoTrend" : "memoNoFeedback")}
-      </figcaption>
-      <div
-        className="ev-memo-chart"
-        role={hasFeedback ? "img" : undefined}
-        aria-label={hasFeedback ? points.map(pointLabel).join("; ") : undefined}
-        aria-hidden={hasFeedback ? undefined : true}
-      >
-        <div className="ev-memo-chart-scale">
-          {levels.map((share) => (
-            <span key={share} style={{ insetBlockStart: y(share) }}>
-              {format.format(share)}
-            </span>
-          ))}
-        </div>
-        <div className="ev-memo-chart-plot">
-          <svg aria-hidden="true">
-            {levels.map((share) => (
-              <line
-                key={share}
-                className="ev-memo-gridline"
-                x1="0"
-                x2="100%"
-                y1={y(share)}
-                y2={y(share)}
-              />
-            ))}
-            <line
-              className="ev-memo-axis"
-              x1="0"
-              x2="100%"
-              y1="100%"
-              y2="100%"
-            />
-            <line className="ev-memo-axis" x1="0" x2="0" y1="0" y2="100%" />
-            {points.map((point, i) => {
-              const previous = points[i - 1];
-              return (
-                <g key={point.round}>
-                  {previous && (
-                    <line
-                      x1={x(i - 1)}
-                      y1={y(previous.hare / previous.size)}
-                      x2={x(i)}
-                      y2={y(point.hare / point.size)}
-                      stroke="currentColor"
-                      strokeWidth="2"
-                    />
-                  )}
-                  <circle
-                    cx={x(i)}
-                    cy={y(point.hare / point.size)}
-                    r="2.5"
-                    fill="currentColor"
-                  >
-                    <title>{pointLabel(point)}</title>
-                  </circle>
-                </g>
-              );
-            })}
-          </svg>
-          <div className="ev-memo-chart-rounds">
-            {points.map(
-              (point, i) =>
-                ticks.has(i) && (
-                  <span key={point.round} style={{ insetInlineStart: x(i) }}>
-                    {point.round}
-                  </span>
-                ),
-            )}
-          </div>
-          <div className="ev-memo-chart-round-label">{roundLabel}</div>
-        </div>
-      </div>
-    </figure>
   );
 }
