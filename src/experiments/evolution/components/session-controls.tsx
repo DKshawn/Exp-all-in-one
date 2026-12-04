@@ -58,16 +58,17 @@ export function SessionOverview({
       : locked
         ? "memoLocked"
         : v.phase;
+  const decisionEnded =
+    memoV3 && (v.phase === "feedback" || v.phase === "finished");
   const timerLabel =
-    v.phase === "feedback"
+    v.phase === "feedback" && !memoV3
       ? "next"
       : waitingForPairs
         ? "decisionCutoff"
         : "timeLeft";
-  const remainingSeconds = Math.max(
-    0,
-    ((v.deadline ?? now) - (v.pausedAt ?? now)) / 1000,
-  );
+  const remainingSeconds = decisionEnded
+    ? 0
+    : Math.max(0, ((v.deadline ?? now) - (v.pausedAt ?? now)) / 1000);
   const remaining = Math.ceil(remainingSeconds);
   const urgent =
     remaining <= 5 &&
@@ -142,7 +143,7 @@ export function SessionOverview({
               </strong>
               {phaseHeading}
             </div>
-            {v.deadline !== null && (
+            {(v.deadline !== null || decisionEnded) && (
               <div className="timers">
                 <div className={urgent ? "urgent" : ""}>
                   <span id={timerLabelId}>{t(timerLabel)}</span>
@@ -156,7 +157,7 @@ export function SessionOverview({
                   <progress
                     aria-labelledby={timerLabelId}
                     max={
-                      v.phase === "feedback"
+                      v.phase === "feedback" && !memoV3
                         ? v.settings.feedbackSeconds
                         : memoV3
                           ? memoAnswerMilliseconds(settings) / 1000

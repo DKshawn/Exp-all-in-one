@@ -286,8 +286,22 @@ test("memo v3 demo shows the payoff table, fixed start, and one-click revision",
   const payoff = progressArea.locator(".ev-memo-round-payoff");
   await expect(payoff).toBeEmpty();
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100);
-  for (let step = 0; step < 22 && !(await payoff.locator("b").count()); step++)
+  const timer = progressArea.getByRole("timer", { name: "Remaining" });
+  for (let step = 0; step < 22 && (await timer.innerText()) !== "00:01"; step++)
     await page.clock.runFor(250);
+  await expect(timer).toHaveText("00:01");
+  await expect(payoff).toBeEmpty();
+  for (let step = 0; step < 5 && !(await payoff.locator("b").count()); step++)
+    await page.clock.runFor(250);
+  await expect(timer).toHaveText("00:00");
+  await expect(
+    progressArea.getByRole("heading", { name: "Round feedback" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "View teacher screen" }).click();
+  await expect(page.getByRole("timer", { name: "Remaining" })).toHaveText(
+    "00:00",
+  );
+  await page.getByRole("button", { name: "View student screen" }).click();
 
   const originalViewport = page.viewportSize()!;
   for (const [lang, expected] of [
@@ -315,6 +329,7 @@ test("memo v3 demo shows the payoff table, fixed start, and one-click revision",
   await page.setViewportSize(originalViewport);
   await page.clock.runFor(1000);
   await expect(page.getByText(/Round 2\/120/)).toBeVisible();
+  await expect(timer).toHaveText("00:05");
   await expect(payoff).toHaveText(
     "Block 1 · Round 1 Your choice was Hare, payoff 3",
   );
@@ -605,6 +620,7 @@ test("memo v3 formal teacher and student use normal entries with a 150-seat synt
     await page.getByRole("button", { name: "Close admission" }).click();
     await page.getByRole("button", { name: "Confirm and start" }).click();
     await expect(student.getByText(/Round 1\/120/)).toBeVisible();
+    const countdown = student.getByRole("timer", { name: "Remaining" });
     const initialLayout = await studentLayout(student);
     await expect(
       student.getByText(/Your whole group plays (Hare|Stag) in rounds 1–10\./),
@@ -615,6 +631,7 @@ test("memo v3 formal teacher and student use normal entries with a 150-seat synt
     await expect(
       student.getByRole("button", { name: "Hare", exact: true }),
     ).toBeDisabled();
+    await expect(countdown).toHaveText("00:00");
     await expect(
       student.getByRole("progressbar", { name: "Prior group hare share" }),
     ).toBeVisible();
