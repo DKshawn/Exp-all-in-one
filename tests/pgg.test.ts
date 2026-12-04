@@ -9,6 +9,7 @@ import {
   settle,
   type Config,
   type Row,
+  type Seat,
 } from "../src/experiments/pgg/rules";
 import { PggService } from "../src/experiments/pgg/server/service";
 import { localDatabase, migrate } from "../src/lib/server/database";
@@ -156,6 +157,87 @@ test("PGG defaults closed, separates demo, freezes clocks and advances overdue r
   }
 });
 
+test("Demo arm selection persists through R8 feedback and locks to the R9 exchange", async () => {
+  const pg = new PGlite(),
+    db = localDatabase(pg);
+  let now = 1000000;
+  const service = new PggService(db, async () => now);
+  try {
+    await migrate(db);
+    for (const arm of ["auto", "A", "B", "C"]) {
+      const room = await service.create("Demo", "", "demo", config);
+      const cmd = (op: string, data = {}) =>
+        service.command(room.code, "student", room.token, op, data);
+      const state = async () =>
+        (await cmd("state")) as {
+          rev: number;
+          phase: string;
+          round: number;
+          demoArm: string;
+          demoGroupChanged: boolean;
+          deadline: number;
+        };
+      assert.equal((await state()).demoArm, "auto");
+      await assert.rejects(cmd("demoSetArm", { rev: 0, arm: "D" }));
+      await cmd("demoSetArm", { rev: 0, arm: "C" });
+      await cmd("demoSkip", { rev: 1 });
+      now += 150000;
+      const r8 = await state();
+      assert.deepEqual([r8.round, r8.phase, r8.demoArm], [8, "feedback", "C"]);
+      await cmd("demoSetArm", { rev: r8.rev, arm });
+      const updated = await state();
+      assert.deepEqual([updated.demoArm, updated.deadline], [arm, r8.deadline]);
+      const before = (
+        await db.query<{ profile: Seat }>(
+          "SELECT profile FROM pgg_seats WHERE room=$1 ORDER BY id",
+          [room.code],
+        )
+      ).rows.map((r) => r.profile);
+      assert.ok(before.every((p) => p.group === p.origin && !p.arm));
+      now += 10000;
+      await assert.rejects(cmd("demoSetArm", { rev: updated.rev, arm: "A" }));
+      const r9 = await state();
+      const [{ allocation }] = (
+        await db.query<{ allocation: ReturnType<typeof exchange> }>(
+          "SELECT allocation FROM pgg_rooms WHERE code=$1",
+          [room.code],
+        )
+      ).rows;
+      const after = (
+        await db.query<{ profile: Seat }>(
+          "SELECT profile FROM pgg_seats WHERE room=$1 ORDER BY id",
+          [room.code],
+        )
+      ).rows.map((r) => r.profile);
+      const participant = after[29];
+      const pair = allocation.find(
+        (e) => e.X === participant.origin || e.Y === participant.origin,
+      )!;
+      assert.deepEqual(allocation.map((e) => e.arm).sort(), ["A", "B", "C"]);
+      assert.deepEqual(
+        [r9.round, r9.demoArm, participant.arm, r9.demoGroupChanged],
+        [9, pair.arm, pair.arm, pair.movers.length > 0],
+      );
+      if (arm !== "auto") assert.equal(pair.arm, arm);
+      const group = after.filter((p) => p.group === participant.origin);
+      assert.equal(group.length, 5);
+      assert.equal(
+        group.filter((p) => p.origin !== participant.origin).length,
+        Number(r9.demoGroupChanged),
+      );
+      if (arm === "B" || arm === "C")
+        assert.equal(r9.demoGroupChanged, arm === "B");
+      await assert.rejects(
+        cmd("demoSetArm", { rev: r9.rev, arm: "C" }),
+        /確定/,
+      );
+      assert.deepEqual(await state(), r9);
+    }
+  } finally {
+    await pg.close();
+  }
+});
+
 test("PGG additive migration preserves legacy room codes and rechecks approval on admission and launch", async () => {
   const pg = new PGlite(),
     db = localDatabase(pg),
@@ -196,6 +278,13 @@ test("PGG additive migration preserves legacy room codes and rechecks approval o
       "synthetic-password",
       "formal",
       { ...config, size: 150 },
+    );
+    await assert.rejects(
+      service.command(r.code, "teacher", r.token, "demoSetArm", {
+        rev: 0,
+        arm: "B",
+      }),
+      /操作権限/,
     );
     process.env.PGG_FORMAL_APPROVAL_JSON = JSON.stringify({
       approved: false,

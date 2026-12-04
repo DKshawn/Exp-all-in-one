@@ -69,6 +69,8 @@ export function mountPgg(root, { code, role }) {
   // One in-flight action per view. The toolbar and task share a room revision.
   function busy(value) {
     view.inert = value;
+    const arm = $("demoArm");
+    if (arm) arm.disabled = value || arm.hasAttribute("data-locked");
     if (value) view.setAttribute("aria-busy", "true");
     else view.removeAttribute("aria-busy");
   }
@@ -627,6 +629,9 @@ export function mountPgg(root, { code, role }) {
     else step = ["next", s.round === s.rounds ? "実験終了" : "次のラウンドへ"];
     return `<section class="demo-controls" aria-label="デモ操作">
   <div class="demo-options"><strong>${demoOverview ? "教員" : "参加者"}</strong><button class="secondary" id="switchDemo" aria-label="${switchScreen}を見る">${switchScreen}<span class="demo-full-label">を見る</span></button>${demoOverview ? dashboardButton : ""}</div>
+  <label class="demo-arm">割付条件<select id="demoArm"${s.round >= 9 || finished ? " disabled data-locked" : view.inert ? " disabled" : ""}>
+    ${["auto", "A", "B", "C"].map((arm) => `<option value="${arm}"${arm === s.demoArm ? " selected" : ""}>${arm === "auto" ? "自動" : arm}</option>`).join("")}
+  </select></label>
   <div class="demo-actions">${
     finished
       ? btn("restartDemo", "やり直す")
@@ -639,6 +644,24 @@ export function mountPgg(root, { code, role }) {
     const command = async (op) => {
       await api(op, { rev: s.rev });
       await refresh();
+    };
+    const arm = $("demoArm");
+    arm.onchange = async () => {
+      const value = arm.value;
+      arm.value = s.demoArm;
+      if (view.inert || arm.disabled) return;
+      busy(true);
+      err.textContent = "";
+      try {
+        await api("demoSetArm", { rev: s.rev, arm: value });
+      } catch (e) {
+        err.textContent = e.message;
+      } finally {
+        await refresh();
+        busy(false);
+        if (!$("demoArm")?.disabled)
+          $("demoArm")?.focus({ preventScroll: true });
+      }
     };
     click("switchDemo", async () => {
       demoOverview = !demoOverview;
@@ -740,7 +763,7 @@ export function mountPgg(root, { code, role }) {
       return sessionHeader(s) + feedback(s);
     return (
       sessionHeader(s) +
-      (s.round === 9
+      (s.round === 9 && (!demo || s.demoGroupChanged)
         ? '<p class="phase" id="regroupNotice" role="status"><span>メンバーを再編成しました。</span></p>'
         : "") +
       `<div class="decision-workspace">${decisionPanel(s)}${feedback(s)}</div>`

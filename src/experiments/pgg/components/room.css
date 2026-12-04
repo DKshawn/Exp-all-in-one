@@ -587,6 +587,20 @@
   color: #4a3d79;
   margin-inline-end: 5px;
 }
+.pgg-surface .demo-arm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.pgg-surface .demo-arm select {
+  width: auto;
+  min-height: 40px;
+  margin: 0;
+  padding: 5px 8px;
+}
 .pgg-surface .demo-controls button {
   min-height: 38px;
   padding: 6px 13px;

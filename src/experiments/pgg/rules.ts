@@ -45,6 +45,7 @@ export type Seat = {
   label?: string;
   arm?: string;
   role?: string;
+  demoArmPreference?: "A" | "B" | "C";
   demoSkippedPreparation?: boolean;
 };
 export type Vote = { id: number; amount: number; elapsed: number };
@@ -183,6 +184,10 @@ export function exchange(
   history: Row[],
   config: Config,
   seed: number,
+  demoAssignment?: {
+    group: number;
+    arm: NonNullable<Seat["demoArmPreference"]>;
+  },
 ) {
   const random = new StudyRandom(seed + 9),
     events = [];
@@ -200,6 +205,14 @@ export function exchange(
       ];
     }).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
     const arms = random.shuffle([...config.arms]);
+    if (demoAssignment) {
+      const pair = Math.floor(
+        rank.findIndex((s) => s[3] === demoAssignment.group) / 2,
+      );
+      const other = arms.indexOf(demoAssignment.arm);
+      if (pair >= 0 && other >= 0)
+        [arms[pair], arms[other]] = [arms[other], arms[pair]];
+    }
     for (let i = 0; i < 3; i++) {
       const strata = random.shuffle(rank.slice(i * 2, i * 2 + 2)),
         [X, Y] = strata.map((s) => s[3]),

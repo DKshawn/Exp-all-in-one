@@ -170,11 +170,18 @@ async function advance(tx: Sql, r: Room, now: number, missing: boolean) {
   } else {
     if (c.round === 8) {
       const all = await seats(tx, r.code);
+      const operator =
+        r.mode === "demo"
+          ? all.find((seat) => seat.demoArmPreference)
+          : undefined;
       r.allocation = exchange(
         all,
         await history(tx, r.code),
         r.config,
         Number(r.seed),
+        operator?.origin !== undefined && operator.demoArmPreference
+          ? { group: operator.origin, arm: operator.demoArmPreference }
+          : undefined,
       );
       await saveRoster(tx, r.code, all);
       await tx.query(
@@ -555,6 +562,7 @@ export class PggService {
           "advance",
           "pause",
           "resume",
+          "demoSetArm",
           "demoNext",
           "demoSkip",
           "demoPause",
@@ -572,7 +580,25 @@ export class PggService {
           "画面を更新してください。",
           409,
         );
-        if (["pause", "resume", "demoPause", "demoResume"].includes(op)) {
+        if (op === "demoSetArm") {
+          check(
+            p && c.round <= 8 && !r.allocation.length,
+            "割付は確定しました。",
+            409,
+          );
+          const arm = d.arm;
+          check(
+            arm === "auto" || arm === "A" || arm === "B" || arm === "C",
+            "割付条件を選んでください。",
+          );
+          if (arm === "auto") delete p.demoArmPreference;
+          else p.demoArmPreference = arm;
+          await saveRoster(tx, code, [p]);
+          c.rev++;
+          await saveClock(tx, r);
+        } else if (
+          ["pause", "resume", "demoPause", "demoResume"].includes(op)
+        ) {
           check(
             r.mode === "demo" || c.phase === "open" || c.phase === "feedback",
             "進行中のみ操作できます。",
@@ -618,6 +644,10 @@ export class PggService {
       if (op === "state") {
         const last = c.round - Number(c.phase === "open"),
           row = (await previous(tx, code, last)).find((x) => x.id === p.id);
+        const assignment =
+          r.mode === "demo"
+            ? r.allocation.find(({ X, Y }) => X === p.origin || Y === p.origin)
+            : undefined;
         const vote = (
           await tx.query<{ amount: number }>(
             "SELECT amount FROM pgg_votes WHERE room=$1 AND round=$2 AND id=$3",
@@ -636,6 +666,8 @@ export class PggService {
           previous: last,
           ...(r.mode === "demo"
             ? {
+                demoArm: assignment?.arm ?? p.demoArmPreference ?? "auto",
+                demoGroupChanged: !!assignment?.movers.length,
                 counts: await counts(tx, r),
                 monitor:
                   d.monitor === true

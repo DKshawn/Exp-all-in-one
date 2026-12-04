@@ -199,10 +199,16 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
     ),
   ).toBe(true);
 });
-for (const motion of ["no-preference", "reduce"] as const) {
-  test(`PGG demo round 9 notice with ${motion} motion`, async ({ page }) => {
+for (const [arm, motion, width] of [
+  ["B", "no-preference", 1280],
+  ["B", "reduce", 320],
+  ["C", "no-preference", 390],
+] as const) {
+  test(`PGG demo round 9 condition ${arm} with ${motion} motion`, async ({
+    page,
+  }) => {
     await page.setViewportSize({
-      width: motion === "reduce" ? 320 : 1280,
+      width,
       height: 740,
     });
     await page.emulateMedia({ reducedMotion: motion });
@@ -212,13 +218,55 @@ for (const motion of ["no-preference", "reduce"] as const) {
     await page.locator("#agree").check();
     await page.locator("#enter").click();
     await page.locator("#demoSkip").click();
+    const select = page.getByRole("combobox", { name: "割付条件" });
+    await expect(select).toHaveValue("auto");
+    let releaseMonitor!: () => void;
+    const pendingMonitor = new Promise<void>((resolve) => {
+      releaseMonitor = resolve;
+    });
+    await page.route(/\/api\/rooms\/D-[A-F0-9]+\/pgg\?/, async (route) => {
+      if (route.request().postDataJSON()?.monitor) await pendingMonitor;
+      await route.continue();
+    });
+    try {
+      await page.locator("#switchDemo").click();
+      await expect(page.locator("#demoArm")).toBeDisabled();
+    } finally {
+      releaseMonitor();
+    }
+    await select.selectOption("A");
+    await expect(select).toHaveValue("A");
+    await page.locator("#switchDemo").click();
+    await expect(select).toHaveValue("A");
     const notice = page.locator("#regroupNotice");
     for (let n = 1; n <= 8; n++) {
       await expect(notice).toHaveCount(0);
       await page.locator('#picker button[value="0"]').click();
       await page.locator("#next").click();
       await expect(page.locator(".session-phase")).toHaveText("結果表示");
+      if (n === 8) {
+        await select.selectOption(arm);
+        await expect(select).toHaveValue(arm);
+        await page.reload();
+        await expect(select).toHaveValue(arm);
+      }
       await page.locator("#next").click();
+    }
+    await expect(select).toBeDisabled();
+    await expect(select).toHaveValue(arm);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    if (arm === "C") {
+      await expect(notice).toHaveCount(0);
+      await page.locator("#switchDemo").click();
+      await expect(select).toBeDisabled();
+      await expect(select).toHaveValue("C");
+      await page.locator("#demoEnd").click();
+      await page.locator("#confirmAction").click();
+      return;
     }
     await expect(notice).toHaveText("メンバーを再編成しました。");
     const message = notice.locator("span");
@@ -337,6 +385,14 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
     expect((await tc("host")).joined).toBe(0);
     await student.locator("#agree").check();
     await student.locator("#enter").click();
+    await expect(student.locator("#demoArm")).toHaveCount(0);
+    expect(
+      (
+        await student.request.post(path + "?session=student", {
+          data: { op: "demoSetArm", rev: 0, arm: "B" },
+        })
+      ).status(),
+    ).toBe(403);
     for (const n of [1, 2]) {
       await expect(
         student.getByRole("heading", { name: `練習 ${n} / 2` }),
