@@ -37,21 +37,23 @@ async function checkStudentViewport(
     await language.selectOption(lang);
     const names = labels[lang];
     const payoff = page.getByRole("table", { name: names.payoff });
-    const share = page.getByRole("progressbar", { name: names.share });
+    const account = page.locator(".ev-memo-student > .ev-account");
     const stag = page.getByRole("button", { name: names.stag, exact: true });
     const hare = page.getByRole("button", { name: names.hare, exact: true });
     const headings = page.locator(".ev-memo-student .ev-panel h2");
-    await expect(headings).toContainText([names.choice, names.share]);
+    await expect(headings).toContainText([names.choice]);
     await expect(payoff.locator("td")).toHaveText(["4", "0", "3", "3"]);
-    await expect(share).toBeVisible();
-    await expect(page.locator(".ev-memo-feedback figure")).toHaveCount(0);
+    await expect(page.locator(".ev-memo-feedback")).toHaveCount(0);
+    await expect(
+      page.getByRole("progressbar", { name: names.share }),
+    ).toHaveCount(0);
 
     for (const width of [320, 390, 1440]) {
       const height = width === 1440 ? 900 : 740;
       await page.setViewportSize({ width, height });
       await page.evaluate(() => window.scrollTo(0, 0));
       const bounds = await Promise.all(
-        [stag, hare, payoff, share].map(async (locator) => {
+        [stag, hare, payoff].map(async (locator) => {
           await expect(
             locator,
             `${entry} ${lang} ${width}×${height}`,
@@ -61,18 +63,11 @@ async function checkStudentViewport(
       );
       const bottoms = bounds.map(({ y, height }) => Math.ceil(y + height));
       expect(bottoms[0]).toBeLessThan(bounds[2].y);
-      expect(bottoms[2]).toBeLessThan(bounds[3].y);
       expect(Math.max(...bottoms)).toBeLessThanOrEqual(height);
       const choices = (await page.locator(".ev-memo-choice").boundingBox())!;
-      const feedback = (await page.locator(".ev-memo-feedback").boundingBox())!;
-      const account = (await page
-        .locator(".ev-memo-student > .ev-account")
-        .boundingBox())!;
-      const accountGap = account.y - (feedback.y + feedback.height);
-      expect(accountGap).toBeCloseTo(
-        feedback.y - (choices.y + choices.height),
-        1,
-      );
+      const accountBox = (await account.boundingBox())!;
+      const accountGap = accountBox.y - (choices.y + choices.height);
+      expect(accountGap).toBeGreaterThan(0);
       const frame = page.locator(".ev-memo-options");
       const lock = page.locator(".ev-memo-choice-lock");
       const frameBox = (await frame.boundingBox())!;
@@ -107,7 +102,7 @@ async function checkStudentViewport(
         page: document.documentElement.scrollWidth > innerWidth,
         labels: Array.from(
           document.querySelectorAll(
-            ".ev-memo-student h2, .ev-memo-student th, .ev-memo-student caption, .ev-memo-student button, .ev-memo-proportion small, .ev-demo-bar button, .ev-memo-round-payoff, .ev-memo-choice-status",
+            ".ev-memo-student h2, .ev-memo-student th, .ev-memo-student caption, .ev-memo-student button, .ev-demo-bar button, .ev-memo-round-payoff, .ev-memo-choice-status",
           ),
         )
           .filter((el) => el.scrollWidth > el.clientWidth + 1)
@@ -120,7 +115,7 @@ async function checkStudentViewport(
         height,
         choices: Math.max(...bottoms.slice(0, 2)),
         payoff: bottoms[2],
-        share: bottoms[3],
+        account: Math.ceil(accountBox.y + accountBox.height),
         accountGap,
       });
       if (lang === "en")
@@ -281,7 +276,7 @@ test("memo v3 demo shows the payoff table, fixed start, and one-click revision",
   await expect(
     page.getByRole("button", { name: "Hare", exact: true }),
   ).toBeDisabled();
-  await expect(page.getByText("This is a new group.")).toBeVisible();
+  await expect(page.locator(".ev-memo-feedback")).toHaveCount(0);
   const progressArea = page.locator(".ev-memo-overview");
   const payoff = progressArea.locator(".ev-memo-round-payoff");
   await expect(payoff).toBeEmpty();
@@ -337,7 +332,7 @@ test("memo v3 demo shows the payoff table, fixed start, and one-click revision",
   const initialLayout = await studentLayout(page);
   await page.clock.fastForward(24000);
   await page.getByRole("button", { name: "Pause", exact: true }).click();
-  await expect(page.locator(".ev-memo-proportion strong")).toHaveText("100%");
+  await expect(page.locator(".ev-memo-feedback")).toHaveCount(0);
   expect(await studentLayout(page)).toEqual(initialLayout);
   await expect(payoff).toHaveText(
     "Block 1 · Round 5 Your choice was Hare, payoff 3",
@@ -420,7 +415,7 @@ test("memo v3 demo shows the payoff table, fixed start, and one-click revision",
   await page.getByRole("button", { name: "View student screen" }).click();
   await page.clock.fastForward((121 - 12) * 6000);
   await expect(page.getByText(/Block 2\/3.*Round 1\/120/)).toBeVisible();
-  await expect(page.getByText("This is a new group.")).toBeVisible();
+  await expect(page.locator(".ev-memo-feedback")).toHaveCount(0);
   await expect(page.locator(".ev-memo-feedback figure")).toHaveCount(0);
   await expect(payoff).toHaveText(
     /Block 1 · Round 120 Your choice was (Hare|Stag), payoff \d/,
@@ -451,6 +446,12 @@ test("memo v3 demo validates free-form durations and restores the locked setting
   const mode = page.getByRole("combobox", { name: "Game", exact: true });
   await mode.selectOption("memo");
   const duration = page.getByRole("spinbutton", { name: "Decision time (s)" });
+  const scoring = page.getByRole("combobox", { name: "Scoring method" });
+  const history = page.getByRole("combobox", { name: "History chart" });
+  await expect(scoring).toHaveValue("group-average");
+  await expect(history).toHaveValue("hide");
+  await scoring.selectOption("random-pair");
+  await history.selectOption("show");
   const alert = page.locator(".ev-setup").getByRole("alert");
   const create = page.getByRole("button", { name: "Create demo" });
   await expect(duration).toHaveValue("5");
@@ -499,20 +500,26 @@ test("memo v3 demo validates free-form durations and restores the locked setting
   }
   await create.click();
   await expect(
-    page.getByText("Decision time (s) 7", { exact: true }),
+    page.getByText(
+      /Decision time \(s\) 7.*Random pair within the group.*History chart Show/,
+    ),
   ).toBeVisible();
   await expect(duration).toHaveCount(0);
   await page.reload();
   await expect(
-    page.getByText("Decision time (s) 7", { exact: true }),
+    page.getByText(
+      /Decision time \(s\) 7.*Random pair within the group.*History chart Show/,
+    ),
   ).toBeVisible();
   await page.getByRole("button", { name: "Back to setup" }).click();
   await expect(duration).toHaveValue("7");
+  await expect(scoring).toHaveValue("random-pair");
+  await expect(history).toHaveValue("show");
   await duration.fill("1.5");
   await page.clock.install();
   await create.click();
   await expect(
-    page.getByText("Decision time (s) 1.5", { exact: true }),
+    page.getByText(/Decision time \(s\) 1.5.*Random pair within the group/),
   ).toBeVisible();
   await page.getByRole("button", { name: "Close admission" }).click();
   await page.getByRole("button", { name: "Confirm and start" }).click();
@@ -527,7 +534,17 @@ test("memo v3 demo validates free-form durations and restores the locked setting
   const output = JSON.parse(Buffer.concat(chunks).toString());
   expect(output.settings.memoAnswerSeconds).toBe("1.5");
   expect(output.settings.feedbackSeconds).toBe(1);
+  expect(output.settings.memoScoring).toBe("random-pair");
+  expect(output.settings.memoShowHistory).toBe(true);
+  expect(output.rows[0].opponent).toBeTruthy();
   expect(output.rows[0].deadline - output.rows[0].openedAt).toBe(1500);
+  await page.getByRole("button", { name: "View student screen" }).click();
+  await page.clock.fastForward(2500);
+  const chart = page.locator(".ev-memo-feedback");
+  await expect(chart.getByRole("img", { name: /Round 1:/ })).toBeVisible();
+  await expect(
+    page.getByRole("progressbar", { name: "Prior group hare share" }),
+  ).toHaveCount(0);
 });
 
 test("memo v3 formal teacher and student use normal entries with a 150-seat synthetic roster", async ({
@@ -574,6 +591,9 @@ test("memo v3 formal teacher and student use normal entries with a 150-seat synt
   await expect(
     page.getByText("Your score for the round is the average of those points."),
   ).toHaveCount(0);
+  await page
+    .getByRole("combobox", { name: "Scoring method" })
+    .selectOption("random-pair");
   await page.getByLabel("Room title").fill("Synthetic Memo v3");
   await page.getByLabel("Room password").fill("review-password");
   await page.getByRole("button", { name: "Create room" }).click();
@@ -632,9 +652,8 @@ test("memo v3 formal teacher and student use normal entries with a 150-seat synt
       student.getByRole("button", { name: "Hare", exact: true }),
     ).toBeDisabled();
     await expect(countdown).toHaveText("00:00");
-    await expect(
-      student.getByRole("progressbar", { name: "Prior group hare share" }),
-    ).toBeVisible();
+    await expect(student.getByText(/Round 2\/120/)).toBeVisible();
+    await expect(student.locator(".ev-memo-feedback")).toHaveCount(0);
     await page.getByRole("button", { name: "Pause", exact: true }).click();
     const outcome = student.locator(".ev-memo-round-payoff");
     await expect(outcome).toHaveText(
@@ -668,6 +687,16 @@ test("memo v3 formal teacher and student use normal entries with a 150-seat synt
     await expect(output).toBeOK();
     const { settings, rows } = await output.json();
     expect(settings.memoAnswerSeconds).toBe("5");
+    expect(settings.memoScoring).toBe("random-pair");
+    expect(settings.memoShowHistory).toBe(false);
+    expect(
+      rows
+        .filter((row: { round: number }) => row.round === 1)
+        .every(
+          (row: { opponent: string; opponentChoice: number; pay: string }) =>
+            row.opponent && row.opponentChoice !== null && row.pay !== null,
+        ),
+    ).toBe(true);
     const delivered = rows.find(
       (row: {
         round: number;
@@ -675,12 +704,12 @@ test("memo v3 formal teacher and student use normal entries with a 150-seat synt
         feedbackServedAt: number | null;
       }) =>
         row.round === 2 &&
-        row.feedbackHare !== null &&
+        row.feedbackHare === null &&
         row.feedbackServedAt !== null,
     );
     expect(delivered.groupSize).toBe(10);
     expect(delivered.eligible).toBe(false);
-    expect(delivered.feedbackGroupSize).toBe(10);
+    expect(delivered.feedbackGroupSize).toBeNull();
     await checkTeacherViewport(page);
   } finally {
     await synthetic.dispose();

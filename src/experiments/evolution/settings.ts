@@ -55,6 +55,8 @@ export const H5_RADIUS = 5;
 export const MEMO_PROTOCOL = "stag-hunt-memo-v3";
 export const MEMO_ORDERS = ["small-first", "large-first"] as const;
 export const MEMO_INITIAL = ["deer", "hare"] as const;
+export const MEMO_SCORING = ["group-average", "random-pair"] as const;
+export type MemoScoring = (typeof MEMO_SCORING)[number];
 export function memoSizes(order?: (typeof MEMO_ORDERS)[number]) {
   return order === "large-first" ? [150, 30, 10] : [10, 30, 150];
 }
@@ -85,6 +87,8 @@ export const settingsSchema = z
         mode: z.literal("coordination"),
         memoProtocol: z.enum([MEMO_PROTOCOL, H5_PROTOCOL]).optional(),
         memoOrder: z.enum(MEMO_ORDERS).optional(),
+        memoScoring: z.enum(MEMO_SCORING).optional(),
+        memoShowHistory: z.boolean().optional(),
         memoCounterbalance: z.enum(MEMO_INITIAL).optional(),
         memoAnswerSeconds: z
           .string({ error: "memoAnswerNumber" })
@@ -124,6 +128,15 @@ export const settingsSchema = z
         path: ["feedbackSeconds"],
       });
     if (s.mode === "coordination") {
+      if (
+        s.memoProtocol !== MEMO_PROTOCOL &&
+        (s.memoScoring !== undefined || s.memoShowHistory !== undefined)
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: ["memoProtocol"],
+          message: "invalid",
+        });
       if (s.memoProtocol === MEMO_PROTOCOL && s.memoAnswerSeconds === undefined)
         ctx.addIssue({
           code: "custom",
@@ -237,6 +250,12 @@ export function isMemoV3(s: Settings): s is BaseMemo {
 export function isNeighborMemo(s: Settings): s is NeighborMemo {
   return s.mode === "coordination" && s.memoProtocol === H5_PROTOCOL;
 }
+export const memoScoring = (s: BaseMemo): MemoScoring =>
+  s.memoScoring ?? "group-average";
+export const usesMemoPairing = (s: Settings) =>
+  isMemoV3(s) && memoScoring(s) === "random-pair";
+export const showsMemoHistory = (s: Settings) =>
+  isMemoV3(s) && s.memoShowHistory === true;
 export function memoBlockSizes(s: Memo) {
   return isNeighborMemo(s) ? [MEMO_PARTICIPANTS] : memoSizes(s.memoOrder);
 }
@@ -277,6 +296,8 @@ export function memoDefaults(
     memoCounterbalance: initial,
     rounds: MEMO_ROUNDS * 3,
     memoAnswerSeconds: DEFAULT_MEMO_ANSWER_SECONDS,
+    memoScoring: "group-average",
+    memoShowHistory: false,
     groups: MEMO_PARTICIPANTS / memoSizes(order)[0],
   };
 }

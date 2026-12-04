@@ -11,6 +11,9 @@ import {
   isMemoV3,
   memoAnswerMilliseconds,
   memoDefaults,
+  memoScoring,
+  neighborDefaults,
+  showsMemoHistory,
   settingsSchema,
 } from "../src/experiments/evolution/settings";
 import {
@@ -57,6 +60,38 @@ test("memo v3 is explicit and the previous settings and timing limits remain unc
   );
   const memo = memoDefaults();
   assert.equal(settingsSchema.safeParse(memo).success, true);
+  assert.equal(memoScoring(memo), "group-average");
+  assert.equal(showsMemoHistory(memo), false);
+  const old = { ...memo };
+  delete old.memoScoring;
+  delete old.memoShowHistory;
+  assert.equal(memoScoring(old), "group-average");
+  assert.equal(showsMemoHistory(old), false);
+  assert.equal(
+    settingsSchema.safeParse({
+      ...memo,
+      memoScoring: "random-pair",
+      memoShowHistory: true,
+    }).success,
+    true,
+  );
+  assert.equal(
+    settingsSchema.safeParse({ ...memo, memoScoring: "unknown" }).success,
+    false,
+  );
+  assert.equal(
+    settingsSchema.safeParse({ ...memo, memoShowHistory: "true" }).success,
+    false,
+  );
+  assert.equal(
+    settingsSchema.safeParse({ ...legacy, memoScoring: "random-pair" }).success,
+    false,
+  );
+  assert.equal(
+    settingsSchema.safeParse({ ...neighborDefaults(), memoShowHistory: true })
+      .success,
+    false,
+  );
   assert.equal(
     settingsSchema.safeParse({ ...memo, seconds: 2 }).success,
     false,
@@ -162,12 +197,18 @@ test("memo v3 settles at the shared deadline even when everyone submits early", 
   assert.equal(phaseDeadline(g), r.deadline + 1000);
 });
 
-for (const [order, initial, expected] of [
-  ["small-first", "deer", [10, 30, 150]],
-  ["large-first", "hare", [150, 30, 10]],
+for (const [order, initial, expected, scoring, history] of [
+  ["small-first", "deer", [10, 30, 150], "group-average", true],
+  ["large-first", "hare", [150, 30, 10], "group-average", true],
+  ["small-first", "deer", [10, 30, 150], "random-pair", false],
 ] as const) {
-  test(`memo v3 runs all 360 rounds with 150 seats: ${order}, ${initial}`, () => {
-    const g = newGame(memoDefaults(order, initial));
+  test(`memo v3 runs all 360 rounds with 150 seats: ${order}, ${initial}, ${scoring}`, () => {
+    const paired = scoring === "random-pair";
+    const g = newGame({
+      ...memoDefaults(order, initial),
+      memoScoring: scoring,
+      memoShowHistory: history,
+    });
     g.seats = Array.from({ length: 149 }, (_, i) => newSeat(String(i)));
     assert.throws(() => closeAdmission(g, 0), /150/);
     g.seats.push(newSeat("149"));
@@ -227,7 +268,7 @@ for (const [order, initial, expected] of [
                 : 2
               : Number(initial === "deer"),
         );
-      } else {
+      } else if (history) {
         for (const [group, trend] of Object.entries(m.feedback)) {
           const window = archive.slice(-Math.min(20, m.blockRound - 1));
           assert.deepEqual(
@@ -242,6 +283,7 @@ for (const [order, initial, expected] of [
           );
         }
       }
+      if (!history) assert.deepEqual(Object.values(m.feedback).flat(), []);
       const eligible = Object.entries(r.entries).filter(
         ([, e]) => e.memo!.eligible,
       );
@@ -297,11 +339,35 @@ for (const [order, initial, expected] of [
         );
         const deer = seats!.filter(([, e]) => e.choice === 0).length;
         assert.deepEqual(report.counts, [deer, size - deer]);
-        for (const [, e] of seats!) {
+        assert.equal(report.paired, paired ? size : 0);
+        assert.equal(report.settled, paired ? size / 2 : 0);
+        for (const [id, e] of seats!) {
           if (!e.memo!.eligible || e.memo!.timedOut) {
             assert.equal(e.choice, e.memo!.carriedChoice);
             assert.equal(e.submittedAt, null);
           }
+          if (paired) {
+            assert.ok(e.opponent && e.opponent !== id);
+            const peer = r.entries[e.opponent];
+            assert.equal(peer.opponent, id);
+            assert.equal(peer.memo!.group, e.memo!.group);
+            assert.notEqual(peer.position, e.position);
+            assert.equal(
+              e.pay,
+              e.choice === 1 ? "3" : peer.choice === 0 ? "4" : "0",
+            );
+            const privateResult = studentView(
+              g,
+              baseView(g, "TEST", "Test", r.deadline),
+              id,
+              [],
+            );
+            assert.equal(privateResult.current?.otherChoice, null);
+            assert.equal(privateResult.current?.otherPay, null);
+            assert.equal(privateResult.current?.position, null);
+            continue;
+          }
+          assert.equal(e.opponent, null);
           const [p, q = "1"] = e.pay!.split("/");
           assert.equal(
             Number(p) * (size - 1),
@@ -360,7 +426,12 @@ test("memo v3 service stores server feedback delivery and restricts eligibility 
       "Memo v3",
       "room-password",
       process.env.TEACHER_ACCESS_KEY ?? "",
-      { ...memoDefaults(), memoAnswerSeconds: "1.5" },
+      {
+        ...memoDefaults(),
+        memoAnswerSeconds: "1.5",
+        memoScoring: "random-pair",
+        memoShowHistory: true,
+      },
     );
     const player = await svc.login(code, {
       role: "student",
@@ -415,6 +486,14 @@ test("memo v3 service stores server feedback delivery and restricts eligibility 
     const data = JSON.parse(await svc.export(code, token, "json"));
     assert.equal(data.settings.memoProtocol, "stag-hunt-memo-v3");
     assert.equal(data.settings.memoAnswerSeconds, "1.5");
+    assert.equal(data.settings.memoScoring, "random-pair");
+    assert.equal(data.settings.memoShowHistory, true);
+    assert.equal(
+      data.rows.filter(
+        (row: ReturnType<typeof rawRows>[number]) => row.opponent !== null,
+      ).length,
+      300,
+    );
     assert.ok(
       data.rows.every(
         (row: ReturnType<typeof rawRows>[number]) =>
@@ -434,7 +513,10 @@ test("memo v3 service stores server feedback delivery and restricts eligibility 
     assert.doesNotMatch(JSON.stringify(data), /Synthetic|6521|room-password/);
     const csv = await svc.export(code, token, "csv");
     assert.match(csv, /feedbackServedAt/);
-    assert.match(csv, /"memoAnswerSeconds"\r\n.*,"1\.5"\r\n/);
+    assert.match(
+      csv,
+      /"memoAnswerSeconds","memoScoring","memoShowHistory"\r\n.*,"1\.5","random-pair","true"\r\n/,
+    );
     const reentry = await svc.login(code, {
       role: "student",
       nickname: "Demo",
