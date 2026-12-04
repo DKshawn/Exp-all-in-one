@@ -105,3 +105,7 @@ Double Auction で対象の記録がまだない場合は、その旨が画面�
 ---
 
 [ホーム](../../../README.md) · [Double Auction](double-auction.md) · [Demo Model](demo.md) · [EMH 資産市場実験](emh.md) · [Judgement under Uncertainty](judgment.md) · [開発・デプロイ・検証](development.md)
+
+## 公共財ゲーム
+
+どの表示言語でも、教員は「Public Goods Games」を選び、研究用または予備実験用ルームを作成します。学生は共通入口で6文字のコードを入力し、個別参加券で説明を確認します。日本語の研究参加の同意書に同意するまで席を確保しません。 [ルールとデータ](pgg.md)

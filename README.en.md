@@ -4,9 +4,9 @@
 
 On phones, Double Auction students can scroll through their orders and the market book at native size. Stochastic game participants can switch languages even when their browser blocks preference storage.
 
-A classroom experiment platform for Double Auction, EMH, Judgement under Uncertainty and Stochastic Evolutionary Games. The interface opens in Japanese by default.
+A classroom experiment platform for Double Auction, EMH, Judgement under Uncertainty, Stochastic Evolutionary Games and Public Goods Games. The interface opens in Japanese by default.
 
-Student waiting screens share a consistent card design while retaining experiment-specific information. Select an experiment by clicking its card. In all four experiments, teachers can end the current run with the red **End experiment** button and a confirmation.
+Student waiting screens share a consistent card design while retaining experiment-specific information. Select an experiment by clicking its card. In the first four experiments, teachers can end the current run with the red **End experiment** button and a confirmation.
 
 [Teacher entry](https://exp-all-in-one.vercel.app/teacher) · [Student entry](https://exp-all-in-one.vercel.app) (the teacher entry has a separate URL)
 
@@ -89,6 +89,7 @@ Judgement teacher pages and the demo share task cards, the selection list and co
 | EMH                           | Configure round count, round, trade and break durations in both experiments; Experiment 2 also configures participants, information and dividends | [Flow and rules](docs/guide/en/emh.md)            | [Demo Model](https://exp-all-in-one.vercel.app/emh/demo)       |
 | Judgement under Uncertainty   | 14 judgment and cognitive bias tasks, condition assignment, task and option ordering, timing, and Japanese/Chinese/English display                | [Flow and data](docs/guide/en/judgment.md)        | [Demo Model](https://exp-all-in-one.vercel.app/judgment/demo)  |
 | Stochastic Evolutionary Games | Coordination, Nash demand, Stag Hunt v3, and Stag Hunt: Neighbors, with group results and raw exports                                             | [Rules and data](docs/guide/en/evolution.md)      | [Demo Model](https://exp-all-in-one.vercel.app/evolution/demo) |
+| Public Goods Games | Five-person contributions, R9 reassignment with an animated notice, anonymous feedback with payoff calculations, and research export. The demo includes the full consent form and a choice of A/B/C through round 8 | [Rules and data](docs/guide/en/pgg.md) | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo) |
 
 ## Development and materials
 

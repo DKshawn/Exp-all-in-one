@@ -1,4 +1,5 @@
 import { experimentFor } from "@/lib/server/experiment-registry";
+import { pggService } from "@/experiments/pgg/server/service";
 import { evolutionService } from "@/experiments/evolution/server/service";
 import { emhService } from "@/experiments/emh/server/service";
 import { judgmentService } from "@/experiments/judgment/server/service";
@@ -44,7 +45,9 @@ export async function DELETE(
     const data = await body(request, deleteRoomSchema);
     const accessKey = teacherAccessKey(request, data.accessKey);
     const experiment = await experimentFor(code);
-    if (experiment === "evolution")
+    if (experiment === "pgg")
+      await (await pggService()).remove(code, accessKey);
+    else if (experiment === "evolution")
       await (await evolutionService()).deleteRoom(code, accessKey);
     else if (experiment === "judgment")
       await (await judgmentService()).deleteRoom(code, accessKey);

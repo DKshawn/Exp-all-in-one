@@ -1,5 +1,6 @@
 import { DemoEntryLink } from "@/components/demo-entry-link";
 import { TeacherHub } from "@/components/teacher-hub";
+import { PggSetup } from "@/experiments/pgg/components/setup";
 import { EvolutionSetup } from "@/experiments/evolution/components/setup";
 import { ExperimentText } from "@/components/experiment-language";
 import { TeacherReentry } from "@/components/teacher-reentry";
@@ -82,7 +83,8 @@ export default async function Teacher({
       !returnRoom &&
       (experiment === "emh" ||
         experiment === "judgment" ||
-        experiment === "evolution");
+        experiment === "evolution" ||
+        experiment === "pgg");
     return (
       <>
         <Header
@@ -114,7 +116,9 @@ export default async function Teacher({
             <div
               className={`teacher-hub-main teacher-entry-content${experiment === "judgment" ? " judgment-entry-content" : ""}`}
             >
-              {experiment === "evolution" ? (
+              {experiment === "pgg" ? (
+                <PggSetup ready={status.ready} />
+              ) : experiment === "evolution" ? (
                 <EvolutionSetup ready={status.ready} />
               ) : experiment === "judgment" ? (
                 <JudgmentCreateForm status={status} studies={studies} />

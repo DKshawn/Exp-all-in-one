@@ -103,3 +103,7 @@ npm run docs:check -- --base origin/main --head HEAD
 ---
 
 [首页](../../../README.zh-CN.md) · [课堂使用流程](classroom.md) · [Double Auction](double-auction.md) · [Demo Model](demo.md) · [EMH 资产市场实验](emh.md) · [Judgement under Uncertainty](judgment.md)
+
+## 公共品博弈
+
+服务器端 `PGG_FORMAL_APPROVAL_JSON` 必须含 `approved: true` 和六个非空字段；创建研究房、同意入房和正式开始时均检查。机构审批材料保存在仓库之外。 [规则与数据](pgg.md)

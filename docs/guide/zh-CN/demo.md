@@ -78,3 +78,7 @@ EMH 允许所有人报价；接受对方价格或提交跨价报价会立即成�
 ---
 
 [首页](../../../README.zh-CN.md) · [课堂使用流程](classroom.md) · [Double Auction](double-auction.md) · [EMH 资产市场实验](emh.md) · [Judgement under Uncertainty](judgment.md) · [开发、部署与验证](development.md)
+
+## 公共品博弈
+
+教师在 Demo 实验选择页点击「Public Goods Games」。参与者可阅读与研究房相同的完整同意书及六项研究条件的填写示例。同意使用 Demo 后操作一个席位，另有 29 个电脑席位。Demo 房与研究房间列表、研究导出隔离。 在 Demo 面板的「割付条件」中，可选择自己所在组的条件，默认为「自動」。第 8 轮结果显示期间仍可改选，第 9 轮开始即锁定。选 B 可演示换组提示。A 仅在两组都有合格人选时交换，C 保持原组。 [规则与数据](pgg.md)

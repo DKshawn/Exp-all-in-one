@@ -18,6 +18,10 @@ const descriptions = {
     "通过概率判断和决策观察认知偏差。",
     "Explore cognitive biases through probability judgments and decisions.",
   ],
+  pgg: [
+    "五人一组决定公共品投入，观察分组与合作行为。",
+    "Choose contributions in groups of five and observe cooperation as group membership changes.",
+  ],
   evolution: [
     "每轮更换配对，观察选择和收益的变化。",
     "Draw a partner each round and observe how choices and payoffs change.",

@@ -105,3 +105,7 @@ The old `doubleauction.vercel.app` address redirects to the new address while pr
 ---
 
 [Home](../../../README.en.md) · [Double Auction](double-auction.md) · [Demo Model](demo.md) · [EMH asset market experiment](emh.md) · [Judgement under Uncertainty](judgment.md) · [Development, deployment and verification](development.md)
+
+## Public Goods Games
+
+In all three interface languages, teachers select **Public Goods Games** to create a pilot or research room. Students enter the six-character room code at the platform entrance and present a single-use ticket to review the room’s information. Explicit agreement to the Japanese research consent form is required before admission. [Rules and data](pgg.md)

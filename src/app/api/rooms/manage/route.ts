@@ -1,4 +1,5 @@
 import { emhService } from "@/experiments/emh/server/service";
+import { pggService } from "@/experiments/pgg/server/service";
 import { evolutionService } from "@/experiments/evolution/server/service";
 import { judgmentService } from "@/experiments/judgment/server/service";
 import type { NextRequest } from "next/server";
@@ -17,6 +18,7 @@ export async function POST(request: NextRequest) {
     const data = await body(request, schema);
     const accessKey = teacherAccessKey(request, data.accessKey);
     const rooms = [
+      ...(await (await pggService()).list(accessKey)),
       ...(await (await service()).listRooms(accessKey)),
       ...(await (await emhService()).listRooms(accessKey)),
       ...(await (await judgmentService()).listRooms(accessKey)),
