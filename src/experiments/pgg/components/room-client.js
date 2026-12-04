@@ -421,19 +421,21 @@ export function mountPgg(root, { code, role }) {
       : Math.max(0, clockEnd - performance.now());
   }
   function clockMarkup(s) {
-    if (s.phase !== "open" && s.phase !== "feedback") return "";
+    if (s.deadline == null && s.remaining == null) return "";
     const label =
-      s.phase === "open"
-        ? "回答締切まで"
-        : s.round === s.rounds
-          ? "終了まで"
-          : "次のラウンドまで";
+      s.phase === "countdown"
+        ? "第1回開始まで"
+        : s.phase === "open"
+          ? "回答締切まで"
+          : s.round === s.rounds
+            ? "終了まで"
+            : "次のラウンドまで";
     const seconds = timeLeft(s) / 1000;
     return `<span class="round-clock"><span id="clockLabel">${label}</span> <strong role="timer" aria-labelledby="clockLabel" id="clockValue">${Math.ceil(seconds)} 秒</strong><progress id="clockBar" max="10" value="${seconds}" aria-labelledby="clockLabel"></progress></span>`;
   }
   function tickClock(s) {
     clearTimeout(clockTick);
-    if (s.phase !== "open" && s.phase !== "feedback") return;
+    if (s.deadline == null && s.remaining == null) return;
     const ms = timeLeft(s),
       seconds = Math.ceil(ms / 1000),
       value = $("clockValue");
@@ -626,7 +628,8 @@ export function mountPgg(root, { code, role }) {
       step = [s.ready ? "next" : "demoSkip", "確認して開始"];
     else if (s.phase === "open")
       step = [s.submitted ? "next" : "demoSkip", "この回を締め切る"];
-    else step = ["next", s.round === s.rounds ? "実験終了" : "次のラウンドへ"];
+    else if (s.phase === "feedback")
+      step = ["next", s.round === s.rounds ? "実験終了" : "次のラウンドへ"];
     return `<section class="demo-controls" aria-label="デモ操作">
   <div class="demo-options"><strong>${demoOverview ? "教員" : "参加者"}</strong><button class="secondary" id="switchDemo" aria-label="${switchScreen}を見る">${switchScreen}<span class="demo-full-label">を見る</span></button>${demoOverview ? dashboardButton : ""}</div>
   <label class="demo-arm">割付条件<select id="demoArm"${s.round >= 9 || finished ? " disabled data-locked" : view.inert ? " disabled" : ""}>
@@ -636,7 +639,7 @@ export function mountPgg(root, { code, role }) {
     finished
       ? btn("restartDemo", "やり直す")
       : `<button class="secondary" id="demoPause">${s.paused ? "再開" : "一時停止"}</button>
-   <button id="${step[0]}"${s.paused ? " disabled" : ""}>${step[1]}</button>
+   ${step ? `<button id="${step[0]}"${s.paused ? " disabled" : ""}>${step[1]}</button>` : ""}
    <button class="end-action" id="demoEnd">実験を終了</button>`
   }</div></section>`;
   }
@@ -763,7 +766,7 @@ export function mountPgg(root, { code, role }) {
       return sessionHeader(s) + feedback(s);
     return (
       sessionHeader(s) +
-      (s.round === 9 && (!demo || s.demoGroupChanged)
+      (s.showRegroupNotice
         ? '<p class="phase" id="regroupNotice" role="status"><span>メンバーを再編成しました。</span></p>'
         : "") +
       `<div class="decision-workspace">${decisionPanel(s)}${feedback(s)}</div>`
@@ -817,6 +820,7 @@ export function mountPgg(root, { code, role }) {
       };
       const phase = {
         lobby: "開始待ち",
+        countdown: "グループ分け完了",
         open: "回答受付中",
         feedback: "結果表示",
         done: "終了",
@@ -840,9 +844,9 @@ export function mountPgg(root, { code, role }) {
         "</section>";
     else if (s.phase === "lobby")
       body =
-        '<section class="panel task"><h1>' +
-        (demo ? "準備完了" : "本実験の開始をお待ちください") +
-        "</h1></section>";
+        '<section class="panel task pgg-waiting"><h1>しばらくお待ちください</h1></section>';
+    else if (s.phase === "countdown")
+      body = `<section class="study-countdown-card pgg-opening-countdown"><h1 id="clockLabel">${s.paused ? "一時停止中" : "第1回開始まで"}</h1><strong id="clockValue" role="timer" aria-labelledby="clockLabel">${Math.ceil(timeLeft(s) / 1000)} 秒</strong></section>`;
     else body = "<div data-draft>" + roundWorkspace(s) + "</div>";
     view.innerHTML = (demo ? demoToolbar(s) : "") + body;
     if ($("regroupNotice")) animateRegrouping($("regroupNotice"));
@@ -926,13 +930,11 @@ export function mountPgg(root, { code, role }) {
       esc(session.code) +
       "</h1>" +
       dashboardButton +
-      '</div><dl class="metrics"><div><dt>入室者</dt><dd id="joinedCount"></dd></div><div><dt>準備完了</dt><dd id="readyCount"></dd></div><div><dt>回答数</dt><dd id="submittedCount"></dd></div></dl><section class="panel"><h2>ラウンド管理</h2><p class="phase session-line">第 ' +
-      s.round +
-      " / " +
-      s.rounds +
-      " 回 ｜ " +
+      '</div><dl class="metrics"><div><dt>入室者</dt><dd id="joinedCount"></dd></div><div><dt>準備完了</dt><dd id="readyCount"></dd></div><div><dt>回答数</dt><dd id="submittedCount"></dd></div></dl><section class="panel"><h2>ラウンド管理</h2><p class="phase session-line">' +
+      (s.round ? `第 ${s.round} / ${s.rounds} 回 ｜ ` : "") +
       {
         lobby: "開始待ち",
+        countdown: "グループ分け完了",
         open: "回答受付中",
         feedback: "結果確認",
         done: "実験終了",
@@ -950,7 +952,7 @@ export function mountPgg(root, { code, role }) {
         : "") +
       (s.phase === "open"
         ? btn("missing", "この回を締め切る")
-        : s.phase === "done"
+        : s.phase === "done" || s.phase === "countdown"
           ? ""
           : btn(
               "advance",
@@ -960,7 +962,7 @@ export function mountPgg(root, { code, role }) {
                   ? "実験終了"
                   : "次のラウンドへ",
             )) +
-      (["open", "feedback"].includes(s.phase)
+      (["countdown", "open", "feedback"].includes(s.phase)
         ? btn("pause", s.paused ? "再開" : "一時停止")
         : "") +
       '</section><footer class="tools">' +

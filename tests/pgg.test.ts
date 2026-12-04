@@ -119,6 +119,42 @@ test("PGG defaults closed, separates demo, freezes clocks and advances overdue r
       service.command(room.code, "student", room.token, op, data);
     await assert.rejects(cmd("export"));
     await cmd("demoSkip", { rev: 0 });
+    const clock = async () =>
+      (await cmd("state")) as {
+        phase: string;
+        round: number;
+        rev: number;
+        deadline: number;
+        remaining: number;
+        opened: number;
+      };
+    const start = await clock();
+    assert.deepEqual(
+      [start.phase, start.round, start.deadline],
+      ["countdown", 0, (now + 10000) / 1000],
+    );
+    await assert.rejects(cmd("demoNext", { rev: start.rev }), /第1回/);
+    await assert.rejects(cmd("demoSkip", { rev: start.rev }), /第1回/);
+    now += 3000;
+    await cmd("demoPause", { rev: start.rev });
+    now += 12000;
+    const paused = await clock();
+    assert.equal(paused.remaining, 7);
+    await cmd("demoResume", { rev: paused.rev });
+    now += 6999;
+    await assert.rejects(cmd("vote", { round: 1, value: 0 }), /受付/);
+    assert.equal((await clock()).phase, "countdown");
+    assert.equal(
+      (await sql.query("SELECT id FROM pgg_votes WHERE room=$1", [room.code]))
+        .rows.length,
+      0,
+    );
+    now += 1;
+    const first = await clock();
+    assert.deepEqual(
+      [first.round, first.phase, first.opened, first.deadline],
+      [1, "open", now, (now + 10000) / 1000],
+    );
     await cmd("vote", { round: 1, value: 0 });
     await assert.rejects(cmd("vote", { round: 1, value: 0 }));
     let v = (await cmd("state")) as {
@@ -181,7 +217,7 @@ test("Demo arm selection persists through R8 feedback and locks to the R9 exchan
       await assert.rejects(cmd("demoSetArm", { rev: 0, arm: "D" }));
       await cmd("demoSetArm", { rev: 0, arm: "C" });
       await cmd("demoSkip", { rev: 1 });
-      now += 150000;
+      now += 160000;
       const r8 = await state();
       assert.deepEqual([r8.round, r8.phase, r8.demoArm], [8, "feedback", "C"]);
       await cmd("demoSetArm", { rev: r8.rev, arm });

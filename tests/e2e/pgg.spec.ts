@@ -84,6 +84,43 @@ async function checkParameterRow(page: Page) {
   expect(new Set(items.map((item) => item.y)).size).toBe(1);
   expect(items.every((item) => item.size === "16px" && item.fits)).toBe(true);
 }
+async function checkOpeningCountdown(page: Page) {
+  const card = page.locator(".pgg-opening-countdown");
+  const timer = card.getByRole("timer", { name: "第1回開始まで" });
+  await expect(timer).toBeVisible();
+  await expect(page.locator("#picker")).toHaveCount(0);
+  if (await page.locator('.pgg-surface[data-mode="demo"]').count()) {
+    expect(
+      await card.evaluate(
+        (el) =>
+          getComputedStyle(document.body).backgroundColor ===
+          getComputedStyle(el.closest(".pgg-surface")!).backgroundColor,
+      ),
+    ).toBe(true);
+  }
+  const box = await card.boundingBox();
+  const viewport = page.viewportSize()!;
+  expect(Math.abs(box!.x + box!.width / 2 - viewport.width / 2)).toBeLessThan(
+    2,
+  );
+  expect(Math.abs(box!.y + box!.height / 2 - viewport.height / 2)).toBeLessThan(
+    2,
+  );
+  expect(
+    await card.evaluate((el) => getComputedStyle(el).backgroundColor),
+  ).toMatch(/rgba\(.*0\.4\)/);
+  await expect
+    .poll(async () => parseInt(await timer.innerText()))
+    .toBeLessThanOrEqual(7);
+  const beforeReload = parseInt(await timer.innerText());
+  await page.reload();
+  await expect(timer).toBeVisible();
+  const afterReload = parseInt(await timer.innerText());
+  expect(afterReload).toBeGreaterThan(0);
+  expect(afterReload).toBeLessThanOrEqual(beforeReload);
+  await expect(page.locator('#picker button[value="0"]')).toBeEnabled();
+  await expect(card).toHaveCount(0);
+}
 test.beforeEach(({ baseURL }) => {
   test.skip(
     !baseURL ||
@@ -135,11 +172,13 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
     await expect(
       page.locator(".history-content tbody tr").first().locator("td"),
     ).toHaveText(["0", "26.4"]);
-    expect(
-      await page
-        .locator(".score-detail strong")
-        .evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
-    ).toBeGreaterThanOrEqual(24);
+    await expect
+      .poll(() =>
+        page
+          .locator(".score-detail strong")
+          .evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+      )
+      .toBeGreaterThanOrEqual(24);
     await page.locator("#practiceNext").click();
   }
   await expect(page.locator(".task .decision-formula")).toContainText(
@@ -169,7 +208,7 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
   await page.locator('.grid-options button[value="0"]').click();
   await expect(page.locator("#pre")).toHaveValue("0");
   await page.locator("#demoSkip").click();
-  await expect(page.locator('#picker button[value="0"]')).toBeEnabled();
+  await checkOpeningCountdown(page);
   const demoCode = await page.evaluate(() =>
     sessionStorage.getItem("pgg:demo"),
   );
@@ -446,7 +485,7 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
     await student.locator("#ready").click();
     await student.reload();
     await expect(
-      student.getByRole("heading", { name: "本実験の開始をお待ちください" }),
+      student.getByRole("heading", { name: "しばらくお待ちください" }),
     ).toBeVisible();
     const studentCookie = (await sc.cookies(url)).find((x) =>
       x.name.endsWith("_student"),
@@ -480,13 +519,13 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
       403,
     );
     await call("export", {}, cookies[0], 403);
-    await pool(tickets.slice(1), 12, async (ticket, i) => {
-      const ck = await call("join", {
-        agree: true,
-        version: "ja-draft-2",
-        ticket,
-      });
-      cookies[i + 1] = ck;
+    // Join in seat order so each real browser can resume the intended participant.
+    for (const ticket of tickets.slice(1)) {
+      cookies.push(
+        await call("join", { agree: true, version: "ja-draft-2", ticket }),
+      );
+    }
+    await pool(cookies.slice(1), 12, async (ck, i) => {
       for (const n of [1, 2]) {
         await call("practiceRound", { round: n, value: 10 }, ck);
         await call("practiceNext", { round: n }, ck);
@@ -494,7 +533,8 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
       await call("quiz", { quiz: [20, 28] }, ck);
       await call(
         "ready",
-        { pre: [0, 20, 10][i % 3], curve: Array(11).fill(10) },
+        // Four high types across five islands guarantee an A pair without a candidate.
+        { pre: i < 4 ? 20 : i % 2 ? 0 : 10, curve: Array(11).fill(10) },
         ck,
       );
     });
@@ -533,18 +573,87 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
     });
     expect((await tc("host")).ready).toBe(150);
     await page.locator("#advance").click();
+    await expect(page.locator("#clockLabel")).toHaveText("第1回開始まで");
+    const countdown = await tc("host");
+    expect([countdown.phase, countdown.round, countdown.submitted]).toEqual([
+      "countdown",
+      0,
+      0,
+    ]);
+    expect(
+      (
+        await page.request.post(path + "?session=teacher", {
+          data: { op: "advance", rev: countdown.rev },
+        })
+      ).status(),
+    ).toBe(409);
+    await call("vote", { round: 1, value: 0 }, cookies[0], 409);
+    await checkOpeningCountdown(student);
     for (let round = 1; round <= 24; round++) {
       const value = (i: number) => (i === 0 ? 0 : (i + round) % 21);
       if ([1, 9].includes(round)) {
         await expect(student.locator("#picker")).toBeVisible();
         if (round === 9) {
-          const notice = student.locator("#regroupNotice");
-          await expect(notice).toHaveClass(/regroup-intro/);
-          await expect(notice).toHaveText("メンバーを再編成しました。");
-          await expect(notice.locator("span")).toHaveCSS(
-            "pointer-events",
-            "none",
-          );
+          await tc("pause", { rev: (await tc("host")).rev });
+          const roster = await tc("export");
+          const seats = roster.participants as Seat[];
+          const checked = new Set<string>();
+          for (const previous of (roster.rounds as Row[]).filter(
+            (r) => r.round === 8,
+          )) {
+            const seat = seats[previous.id];
+            const changed = previous.peers.some(
+              (id) => seats[id].group !== seat.group,
+            );
+            const sample = [seat.arm, changed, seat.origin !== seat.group].join(
+              "/",
+            );
+            if (checked.has(sample)) continue;
+            const observer = await browser.newContext({
+              baseURL,
+              viewport: { width: 390, height: 740 },
+            });
+            try {
+              await observer.addCookies([
+                {
+                  name: studentCookie.name,
+                  value: cookies[seat.id].split("=")[1],
+                  url: baseURL!,
+                },
+              ]);
+              const screen = await observer.newPage();
+              await screen.goto(student.url());
+              await expect(
+                screen.getByRole("heading", { name: "第 9 / 24 回" }),
+              ).toBeVisible();
+              const notice = screen.locator("#regroupNotice");
+              if (changed) {
+                await expect(notice).toHaveText("メンバーを再編成しました。");
+                await expect(notice.locator("span")).toHaveCSS(
+                  "pointer-events",
+                  "none",
+                );
+              } else {
+                await expect(notice).toHaveCount(0);
+                await screen.reload();
+                await expect(
+                  screen.getByRole("heading", { name: "第 9 / 24 回" }),
+                ).toBeVisible();
+                await expect(notice).toHaveCount(0);
+              }
+              checked.add(sample);
+            } finally {
+              await observer.close();
+            }
+          }
+          for (const sample of [
+            "C/false/false",
+            "A/false/false",
+            "B/true/false",
+            "B/true/true",
+          ])
+            expect(checked.has(sample), sample).toBe(true);
+          await tc("resume", { rev: (await tc("host")).rev });
         }
         await student.locator('#picker button[value="0"]').click();
         await expect(student.getByText("0 点を送信しました。")).toBeVisible();
@@ -574,6 +683,8 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
           ).json();
           expect(v.previous).toBe(8);
           expect(v.allocation).toBeUndefined();
+          expect(v.demoArm).toBeUndefined();
+          expect(v.demoGroupChanged).toBeUndefined();
           expect(v.monitor).toBeUndefined();
           expect(Object.keys(v.feedback.members)).toHaveLength(5);
           browserEvidence.push({

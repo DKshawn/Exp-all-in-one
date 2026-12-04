@@ -138,7 +138,13 @@ async function saveClock(tx: Sql, r: Room) {
     JSON.stringify(r.clock),
   ]);
 }
-async function advance(tx: Sql, r: Room, now: number, missing: boolean) {
+async function advance(
+  tx: Sql,
+  r: Room,
+  now: number,
+  missing: boolean,
+  time = databaseTime,
+) {
   const c = r.clock;
   check(!c.paused && c.phase !== "done", "現在は進行できません。");
   if (c.phase === "lobby") {
@@ -150,8 +156,8 @@ async function advance(tx: Sql, r: Room, now: number, missing: boolean) {
     );
     assign(all, Number(r.seed));
     await saveRoster(tx, r.code, all);
-    c.round = 1;
-    c.phase = "open";
+    c.phase = "countdown";
+    now = await time(tx);
   } else if (c.phase === "open") {
     const entries = await votes(tx, r);
     check(
@@ -600,7 +606,10 @@ export class PggService {
           ["pause", "resume", "demoPause", "demoResume"].includes(op)
         ) {
           check(
-            r.mode === "demo" || c.phase === "open" || c.phase === "feedback",
+            r.mode === "demo" ||
+              c.phase === "countdown" ||
+              c.phase === "open" ||
+              c.phase === "feedback",
             "進行中のみ操作できます。",
           );
           const pause = op === "pause" || op === "demoPause";
@@ -636,7 +645,14 @@ export class PggService {
             p.quiz ??= null;
             await saveRoster(tx, code, [p]);
           }
-          await advance(tx, r, now, op === "demoSkip" || d.missing === true);
+          check(c.phase !== "countdown", "第1回の開始をお待ちください。", 409);
+          await advance(
+            tx,
+            r,
+            now,
+            op === "demoSkip" || d.missing === true,
+            this.time,
+          );
         }
         return {};
       }
@@ -644,10 +660,9 @@ export class PggService {
       if (op === "state") {
         const last = c.round - Number(c.phase === "open"),
           row = (await previous(tx, code, last)).find((x) => x.id === p.id);
-        const assignment =
-          r.mode === "demo"
-            ? r.allocation.find(({ X, Y }) => X === p.origin || Y === p.origin)
-            : undefined;
+        const assignment = r.allocation.find(
+          ({ X, Y }) => X === p.origin || Y === p.origin,
+        );
         const vote = (
           await tx.query<{ amount: number }>(
             "SELECT amount FROM pgg_votes WHERE room=$1 AND round=$2 AND id=$3",
@@ -662,6 +677,8 @@ export class PggService {
           ready: p.ready,
           submitted: !!vote,
           submittedValue: vote?.amount,
+          showRegroupNotice:
+            c.round === 9 && c.phase === "open" && !!assignment?.movers.length,
           feedback: row ? { ...row.feedback, ownLabel: row.label } : null,
           previous: last,
           ...(r.mode === "demo"
