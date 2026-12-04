@@ -66,7 +66,7 @@ export function MatchingDemo() {
               )}
             </p>
             <label className="field">
-              {t("採用方式", "录用机制", "Hiring mechanism")}
+              {t("マッチングメカニズム", "匹配机制", "Matching mechanism")}
               <select
                 value={m}
                 onChange={(e) => setM(e.target.value as Mechanism)}

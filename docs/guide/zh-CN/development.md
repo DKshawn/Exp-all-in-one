@@ -110,4 +110,4 @@ npm run docs:check -- --base origin/main --head HEAD
 
 ## Matching
 
-Matching 房间保存 `formal` 或 `practice`。迁移将旧房间标为 `practice`，旧申报和结果可继续读取。正式市场在结算事务内保存共同抽签，重试与导出复用同一顺序。 `node --import tsx --test tests/matching.test.ts` [规则与数据](matching.md)
+Matching 房间保存 `formal` 或 `practice`。迁移将旧房间标为 `practice`，旧申报和结果可继续读取。正式组在结算事务内保存共同抽签，重试与导出复用同一顺序。 `node --import tsx --test tests/matching.test.ts` [规则与数据](matching.md)

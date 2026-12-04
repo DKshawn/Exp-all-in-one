@@ -90,7 +90,7 @@ Judgement の教員画面と Demo は課題カード・選択一覧・操作欄�
 | Judgement under Uncertainty   | 判断・認知バイアスの14課題。条件割り当て、課題順・選択肢順、計時、日中英表示                                                                                                               | [実施と記録](docs/guide/ja/judgment.md)         | [Demo Model](https://exp-all-in-one.vercel.app/judgment/demo)  |
 | Stochastic Evolutionary Games | 協調・ナッシュ要求ゲーム、鹿兎研究版、鹿兎：近傍対戦。グループ別推移と生データ出力                                                                                                         | [ルールとデータ](docs/guide/ja/evolution.md)    | [Demo Model](https://exp-all-in-one.vercel.app/evolution/demo) |
 | Public Goods Games            | グループ分け後の10秒カウントダウン、5人の拠出、R9 にメンバーが入れ替わった組への通知、計算式付きの匿名フィードバックと研究用出力。デモは同意書を全文表示し、第8回の終了までA/B/Cを選べます | [ルールとデータ](docs/guide/ja/pgg.md)          | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo)       |
-| Matching                      | 本実験は150人・7社（A 12人、B 13人、C–G 各25人）。3人・3社の練習でも Boston・DA・TTC を比較できます。                                                                                      | [ルールとデータ](docs/guide/ja/matching.md)     | [Demo Model](https://exp-all-in-one.vercel.app/matching/demo)  |
+| Matching                      | 本実験は1グループ150人・7社（A 12人、B 13人、C–G 各25人）。3人・3社の練習でも Boston・DA・TTC の3つのマッチングメカニズムを比較できます。                                                  | [ルールとデータ](docs/guide/ja/matching.md)     | [Demo Model](https://exp-all-in-one.vercel.app/matching/demo)  |
 
 ## 開発と資料
 

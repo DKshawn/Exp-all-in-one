@@ -68,7 +68,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
         </label>
         <ProfileField profile={profile} onChange={setProfile} />
         <label className="field">
-          {t("市場数", "市场数", "Markets")}
+          {t("グループ数", "组数", "Groups")}
           <input
             type="number"
             name="groups"
@@ -80,7 +80,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
           />
         </label>
         <label className="field">
-          {t("採用方式", "录用机制", "Hiring mechanism")}
+          {t("マッチングメカニズム", "匹配机制", "Matching mechanism")}
           <select name="treatment" defaultValue="boston">
             {[...MECHANISMS, "balanced" as const].map((m) => (
               <option key={m} value={m}>
@@ -91,9 +91,9 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
         </label>
         <p className="field-help">
           {t(
-            "無作為割付では3市場ごとに全方式を1回ずつ実施します。",
-            "随机分配时，每三个市场各使用一次 Boston、DA 和 TTC。",
-            "With random assignment, each block of three markets uses each mechanism once.",
+            "無作為割付では、3グループごとに Boston、DA、TTC を1つずつ割り当てます。",
+            "随机分配时，每三组分别采用 Boston、DA 和 TTC。",
+            "With random assignment, each block of three groups uses each mechanism once.",
           )}
         </p>
         {error && (

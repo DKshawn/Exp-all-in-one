@@ -168,14 +168,14 @@ export function ApplicantPanel({
               <p role="status">
                 {v.phase === "finished"
                   ? t(
-                      "市場が成立する前に終了しました。",
-                      "实验已结束，本市场未完成匹配。",
-                      "The session ended before this market cleared.",
+                      "このグループのマッチングが完了する前に実験が終了しました。",
+                      "实验已结束，本组未完成匹配。",
+                      "The session ended before your group finished matching.",
                     )
                   : t(
-                      "提出済みです。同じ市場の他の応募者を待っています。",
-                      "已提交，正在等待同一市场的其他应聘者。",
-                      "Submitted. Waiting for the other applicants in your market.",
+                      "提出済みです。同じグループの他の応募者を待っています。",
+                      "已提交，正在等待同组的其他应聘者。",
+                      "Submitted. Waiting for the other applicants in your group.",
                     )}
               </p>
             )}
@@ -225,7 +225,9 @@ export function MarketPanel({
   );
   return (
     <section className="panel matching-card">
-      <h2>{t(`市場 ${m.market}`, `市场 ${m.market}`, `Market ${m.market}`)}</h2>
+      <h2>
+        {t(`グループ ${m.market}`, `第 ${m.market} 组`, `Group ${m.market}`)}
+      </h2>
       <h3>{mechanismName(m.mechanism, lang)}</h3>
       {!r ? (
         <p>
@@ -285,20 +287,20 @@ function Comparisons({ markets }: { markets: Market[] }) {
   if (completed.length < 2) return null;
   return (
     <section className="panel matching-card">
-      <h2>{t("方式別の結果", "按机制比较", "Mechanism comparison")}</h2>
+      <h2>{t("メカニズム別の結果", "匹配机制比较", "Results by mechanism")}</h2>
       <p>
         {t(
-          "成立した市場のみ。得点は応募者1人あたりの平均です。",
-          "仅统计已结算市场。均分按应聘者计算。",
-          "Cleared markets only. Mean points are per applicant.",
+          "マッチングが完了したグループのみを集計します。得点は応募者1人あたりの平均です。",
+          "仅统计已完成匹配的组。均分按应聘者计算。",
+          "Completed groups only. Mean points are per applicant.",
         )}
       </p>
       <table>
         <thead>
           <tr>
             {[
-              t("方式", "机制", "Rule"),
-              t("市場", "市场", "Markets"),
+              t("方式", "机制", "Mechanism"),
+              t("組数", "组数", "Groups"),
               t("正直申告", "如实率", "Truthful"),
               t("平均点", "均分", "Mean"),
               t("安定", "稳定", "Stable"),
@@ -370,7 +372,7 @@ export function TeacherPanel({
         </p>
         <p>
           {t("入室済み", "已入室", "Joined")} {v.joined} / {v.capacity} ·{" "}
-          {t("成立した市場", "已结算市场", "Cleared markets")}{" "}
+          {t("完了したグループ", "已完成匹配的组", "Completed groups")}{" "}
           {v.markets.filter((m) => m.result).length} / {v.markets.length}
         </p>
         <div className="matching-actions">
@@ -408,9 +410,9 @@ export function TeacherPanel({
             "End this experiment?",
           )}
           message={t(
-            "未成立の市場は採用先を決めずに終了します。提出済みの順位は保存されます。",
-            "未完成的市场将停止匹配，已提交的排序会保留。",
-            "Incomplete markets will close without hires. Submitted rankings will be kept.",
+            "未完了のグループは採用先が決まらないまま終了します。提出済みの順位は保存されます。",
+            "尚未完成匹配的组将结束实验，已提交的排序会保留。",
+            "Incomplete groups will finish without hires. Submitted rankings will be kept.",
           )}
           danger
           confirmLabel={t("終了する", "确认结束", "End experiment")}

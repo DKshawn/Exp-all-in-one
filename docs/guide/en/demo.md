@@ -85,4 +85,4 @@ Choose **Public Goods Games** in the teacher’s demo selector. This opens a sep
 
 ## Matching
 
-Matching opens in three-person practice mode. Market size also offers a preview of the 150-person, seven-company design. You control applicant 1 and the others report truthfully. After submission, view the teacher results or return to setup. Demo data stays in the current page. [Rules and data](matching.md)
+Matching opens in three-person practice mode. Group size also offers a preview of the 150-person, seven-company design. You control applicant 1 and the others report truthfully. After submission, view the teacher results or return to setup. Demo data stays in the current page. [Rules and data](matching.md)

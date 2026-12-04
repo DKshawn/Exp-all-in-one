@@ -112,4 +112,4 @@ In all three interface languages, teachers select **Public Goods Games** to crea
 
 ## Matching
 
-New Matching rooms default to 150 applicants per formal market. Practice uses three. Start once all seats are filled. Each applicant submits one complete ranking, and each market clears when all reports arrive. Re-enter from room management to download the CSV. [Rules and data](matching.md)
+New Matching rooms default to 150 applicants per formal group. Practice uses three. Start once all seats are filled. Each applicant submits one complete ranking, and each group completes matching when all reports arrive. Re-enter from room management to download the CSV. [Rules and data](matching.md)

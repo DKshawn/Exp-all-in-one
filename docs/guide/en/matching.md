@@ -2,17 +2,17 @@
 
 [日本語](../ja/matching.md) · [中文](../zh-CN/matching.md) · [English](../en/matching.md)
 
-## Run a market
+## Set up a group
 
-Choose **Matching** and set the number of markets, hiring mechanism and room password. The default is one formal Boston market with 150 applicants and 150 jobs at seven companies. A hires 12, B hires 13 and each company C through G hires 25. Each applicant receives one job. Choose Practice to run the original three-person market with one job at each of three companies.
+Choose **Matching** and set the number of groups, matching mechanism and room password. The default is one group using the Boston mechanism in the formal experiment, with 150 applicants and 150 jobs at seven companies. A hires 12, B hires 13 and each company C through G hires 25. Each applicant receives one job. Choose Practice to run the original three-person group with one job at each of three companies.
 
-Share the six-character code and start when all seats are filled. Markets and applicant numbers are assigned randomly. Each applicant sees their own points and ranks all companies once. A market clears when all its rankings arrive. The room finishes when all markets clear. Ending early preserves submissions and leaves hires and scores blank for incomplete markets. Re-enter with the same nickname and PIN.
+Share the six-character code and start when all seats are filled. Applicants are randomly assigned to groups and given an applicant number within their group. Each applicant sees their own points and ranks all companies once. A group completes matching when all its rankings arrive. The room finishes when all groups finish. Ending early preserves submissions and leaves hires and scores blank for incomplete groups. Re-enter with the same nickname and PIN.
 
-Each market uses one mechanism. Under random assignment, each block of three markets uses Boston, DA and TTC once. A partial block takes the first mechanisms from the next shuffled block. Comparing all three in class takes 450 formal participants or nine practice participants.
+Each group uses one matching mechanism. Under random assignment, each block of three groups uses Boston, DA and TTC once. A partial block takes the first mechanisms from the next shuffled block. Comparing all three in class takes 450 formal participants or nine practice participants.
 
-## Formal market conditions
+## Formal experiment settings
 
-The paper has three slots each at A and B and six each at C–G. Scaling to 150 makes each of A and B’s proportional shares 12.5, rounded here to 12 and 13. Each company gives priority to the applicant numbers in the table. After all reports arrive, one random order breaks ties within each priority tier. All companies and all counterfactuals in that market use the same draw.
+The paper has three slots each at A and B and six each at C–G. Scaling to 150 makes each of A and B’s proportional shares 12.5, rounded here to 12 and 13. Each company gives priority to the applicant numbers in the table. After all reports arrive, one random order breaks ties within each priority tier. All companies and all counterfactuals in that group use the same draw.
 
 | Company | Jobs | Priority applicant IDs |
 | ------- | ---- | ---------------------- |
@@ -28,14 +28,14 @@ Points come from the random environment in Table 2 of Chen and Sönmez (2006). E
 
 ## Three-person practice
 
-Each company has one job. Applicants 1–3 have true rankings ABC, ACB and BCA. Their first, second and third choices earn 30, 20 and 10 points. Fixed priorities are A (3›2›1), B (1›2›3) and C (2›1›3). If the other two applicants report truthfully, applicant 1 gets 10 points under Boston with ABC and 20 with BAC. Truthful reporting already gives 20 under DA and 30 under TTC. The individual demo opens in practice mode and can also preview the formal market.
+Each company has one job. Applicants 1–3 have true rankings ABC, ACB and BCA. Their first, second and third choices earn 30, 20 and 10 points. Fixed priorities are A (3›2›1), B (1›2›3) and C (2›1›3). If the other two applicants report truthfully, applicant 1 gets 10 points under Boston with ABC and 20 with BAC. Truthful reporting already gives 20 under DA and 30 under TTC. The individual demo opens in practice mode and can also preview a formal group.
 
-## Mechanisms and results
+## Matching mechanisms and results
 
 - **Boston immediate acceptance.** Each round, companies fill their remaining jobs in priority order. Those hires are permanent. Moving a safer company up the list can improve an applicant’s payoff.
 - **Applicant-proposing DA.** Companies hold the highest-priority applicants up to capacity across new and held applicants. Rejected applicants continue down their lists. Truthful reporting is weakly dominant, and truthful reports yield a stable allocation.
 - **Top trading cycles (TTC).** Applicants point to their favorite company with a vacancy. Companies point to their highest-priority remaining applicant. Applicants in a cycle take the jobs they point to. Remove the filled jobs and repeat. Truthful reporting is weakly dominant and yields a Pareto-efficient allocation when everyone reports truthfully.
 
-Teachers can compare truth-telling, points, stability and Pareto efficiency. A blocking pair is an applicant and a preferred company where at least one hire has lower priority. A Pareto improvement makes someone better off while making nobody worse off. Mechanism summaries appear from two cleared markets onward.
+Teachers can compare truth-telling, points, stability and Pareto efficiency. A blocking pair is an applicant and a preferred company where at least one hire has lower priority. A Pareto improvement makes someone better off while making nobody worse off. Results by matching mechanism appear once two groups finish.
 
-The CSV has one row per seat with profile, quotas, payoffs at each company, true and submitted orders, nickname, UTC submission time, hire and points. All-truthful hires give a common benchmark. The individual truthful and best possible payoffs hold other reports and the lottery fixed. In a cleared formal market, applicant 1’s row stores the lottery and each full company priority order. Practice retains its existing priority columns. Group by room and market before aggregating market statistics.
+The CSV has one row per seat with profile, quotas, payoffs at each company, true and submitted orders, nickname, UTC submission time, hire and points. All-truthful hires give a common benchmark. The individual truthful and best possible payoffs hold other reports and the lottery fixed. In a completed formal group, applicant 1’s row stores the lottery and each full company priority order. Practice retains its existing priority columns. Use the room and group number (the `market` column) to aggregate group-level statistics.

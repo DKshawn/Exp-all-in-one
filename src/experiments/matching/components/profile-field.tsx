@@ -14,7 +14,7 @@ export function ProfileField({
     design = designFor(profile);
   return (
     <label className="field">
-      {t("市場規模", "市场规模", "Market size")}
+      {t("グループ規模", "每组规模", "Group size")}
       <select
         name="profile"
         value={profile}
