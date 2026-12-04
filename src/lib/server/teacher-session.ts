@@ -58,6 +58,7 @@ const demoPages = new Set([
   "/judgment/demo",
   "/evolution/demo",
   "/pgg/demo",
+  "/matching/demo",
 ]);
 
 export function teacherPageAvailable(path: string) {

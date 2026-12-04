@@ -107,3 +107,7 @@ npm run docs:check -- --base origin/main --head HEAD
 ## 公共品博弈
 
 服务器端 `PGG_FORMAL_APPROVAL_JSON` 必须含 `approved: true` 和六个非空字段；创建研究房、同意入房和正式开始时均检查。机构审批材料保存在仓库之外。 [规则与数据](pgg.md)
+
+## Matching
+
+Matching 房间保存 `formal` 或 `practice`。迁移将旧房间标为 `practice`，旧申报和结果可继续读取。正式组在结算事务内保存共同抽签，重试与导出复用同一顺序。 `node --import tsx --test tests/matching.test.ts` [规则与数据](matching.md)

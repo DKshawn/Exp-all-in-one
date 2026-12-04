@@ -107,3 +107,7 @@ This is a changed-file reminder. It cannot assess translation meaning or accurac
 ## Public Goods Games
 
 The server-only `PGG_FORMAL_APPROVAL_JSON` must contain `approved: true` and six nonempty fields. Research creation, consent admission and launch all recheck it. Keep institutional approval records outside the repository. [Rules and data](pgg.md)
+
+## Matching
+
+Matching rooms store a `formal` or `practice` profile. Migration marks older rooms as `practice` and preserves existing reports and outcomes. Each formal group saves its common lottery in the settlement transaction. Retries and exports use the stored draw. `node --import tsx --test tests/matching.test.ts` [Rules and data](matching.md)

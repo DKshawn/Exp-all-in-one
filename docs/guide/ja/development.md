@@ -109,3 +109,7 @@ npm run docs:check -- --base origin/main --head HEAD
 ## 公共財ゲーム
 
 サーバーだけで読む `PGG_FORMAL_APPROVAL_JSON` の `approved: true` と6つの非空項目が研究用ルーム作成・同意入室・開始に必要です。研究機関の承認資料をコードやリポジトリに入れないでください。 [ルールとデータ](pgg.md)
+
+## Matching
+
+Matching のルームは `formal` または `practice` を保持します。既存ルームは移行時に `practice` となり、申告と結果を引き継ぎます。本実験の共通抽選順はグループの採用確定と同じトランザクションで保存し、再送と CSV 出力でも同じ順を使います。 `node --import tsx --test tests/matching.test.ts` [ルールとデータ](matching.md)

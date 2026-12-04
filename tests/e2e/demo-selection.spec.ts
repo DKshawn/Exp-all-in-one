@@ -24,6 +24,7 @@ const demos = [
     heading: "確率的進化ゲーム",
   },
   { title: "Public Goods Games", url: /\/pgg\/demo$/, heading: "公共財ゲーム" },
+  { title: "Matching", url: /\/matching\/demo$/, heading: "Matching" },
 ];
 
 test("demo brands return to the experiment selection from every view", async ({
@@ -49,6 +50,7 @@ test("demo brands return to the experiment selection from every view", async ({
     "/judgment/demo",
     "/evolution/demo",
     "/pgg/demo",
+    "/matching/demo",
   ]) {
     await page.goto(path);
     await returnsToSelection();
@@ -166,6 +168,7 @@ test("student home omits demo while the teacher hub links to the shared selectio
     "judgment",
     "evolution",
     "pgg",
+    "matching",
   ]) {
     await page.goto(`/teacher?experiment=${experiment}`);
     await expect(
@@ -291,6 +294,7 @@ test("demo exit uses the formal color and returns to teacher setup", async ({
     ["/emh/demo", "/teacher?experiment=emh"],
     ["/judgment/demo", "/teacher?experiment=judgment"],
     ["/evolution/demo", "/teacher?experiment=evolution"],
+    ["/matching/demo", "/teacher?experiment=matching"],
     ["/demo/preview", "/teacher?experiment=institutions"],
     ["/emh/demo/preview", "/teacher?experiment=emh"],
   ]) {

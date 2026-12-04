@@ -1,5 +1,6 @@
 import { teacherAccessKey } from "@/lib/server/teacher-session";
 import { experimentFor } from "@/lib/server/experiment-registry";
+import { matchingService } from "@/experiments/matching/server/service";
 import { pggService } from "@/experiments/pgg/server/service";
 import { evolutionService } from "@/experiments/evolution/server/service";
 import { emhService } from "@/experiments/emh/server/service";
@@ -21,6 +22,14 @@ export async function POST(
       z.object({ password: z.string().min(8).max(128) }).strict(),
     );
     const experiment = await experimentFor(code);
+    if (experiment === "matching") {
+      teacherAccessKey(request);
+      return loginResponse(
+        request,
+        await (await matchingService()).recover(code, password),
+        "teacher",
+      );
+    }
     if (experiment === "pgg") {
       teacherAccessKey(request);
       return loginResponse(

@@ -110,3 +110,7 @@ The old `doubleauction.vercel.app` address redirects to the new address while pr
 ## Public Goods Games
 
 In all three interface languages, teachers select **Public Goods Games** to create a pilot or research room. Students enter the six-character room code at the platform entrance and present a single-use ticket to review the room’s information. Explicit agreement to the Japanese research consent form is required before admission. [Rules and data](pgg.md)
+
+## Matching
+
+New Matching rooms default to 150 applicants per formal group. Practice uses three. Start once all seats are filled. Each applicant submits one complete ranking, and each group completes matching when all reports arrive. Re-enter from room management to download the CSV. [Rules and data](matching.md)

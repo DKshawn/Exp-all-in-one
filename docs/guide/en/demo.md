@@ -82,3 +82,7 @@ Open the Stochastic Evolutionary Games demo (`/evolution/demo`) and select **Sta
 ## Public Goods Games
 
 Choose **Public Goods Games** in the teacher’s demo selector. This opens a separate session with one user and 29 computer seats after the user reviews the full research consent form with example fields for the six study-specific terms and agrees to use the demo. Demo rooms are excluded from research room management and research exports. Use the demo toolbar’s **割付条件** selector to choose the condition for your group. It defaults to automatic assignment and stays editable through round 8 feedback. The assignment locks when round 9 starts. Choose B to demonstrate the regrouping notice. A exchanges members only if both groups have eligible candidates. C keeps the groups fixed. [Rules and data](pgg.md)
+
+## Matching
+
+Matching opens in three-person practice mode. Group size also offers a preview of the 150-person, seven-company design. You control applicant 1 and the others report truthfully. After submission, view the teacher results or return to setup. Demo data stays in the current page. [Rules and data](matching.md)

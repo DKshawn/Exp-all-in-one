@@ -4,7 +4,7 @@
 
 手机上的 Double Auction 学生可以按原尺寸操作订单和盘口，上下滚动查看记录。即使浏览器限制保存语言偏好，随机演化博弈仍支持切换语言。
 
-面向课堂的统一实验平台，通过同一个入口开展 Double Auction、EMH、Judgement under Uncertainty、随机演化博弈和公共品博弈。界面默认使用日语。
+面向课堂的统一实验平台，通过同一个入口开展 Double Auction、EMH、Judgement under Uncertainty、随机演化博弈、公共品博弈和 Matching。界面默认使用日语。
 
 学生等待画面使用统一的卡片设计，并保留各实验的信息。点击实验卡片即可进入。前四项实验均可在教师端点击红色「结束实验」，确认后结束本次实验。
 
@@ -90,6 +90,7 @@ Judgement 教师页面和 Demo 共用任务卡片、已选列表和操作区，�
 | Judgement under Uncertainty   | 14项判断与认知偏差任务，支持条件分配、任务与选项顺序、计时及日中英显示                                                                        | [流程与数据](docs/guide/zh-CN/judgment.md)       | [Demo Model](https://exp-all-in-one.vercel.app/judgment/demo)  |
 | Stochastic Evolutionary Games | 协调或 Nash 需求博弈、鹿兔研究版、鹿兔：邻居对战，以及逐群结果与原始数据导出                                                                  | [规则与数据](docs/guide/zh-CN/evolution.md)      | [Demo Model](https://exp-all-in-one.vercel.app/evolution/demo) |
 | Public Goods Games            | 分组后倒计时 10 秒、五人投入、第 9 轮向实际换人的组显示换组提示、附计算过程的匿名反馈与研究导出。Demo 展示完整同意书，第 8 轮结束前可选 A/B/C | [规则与数据](docs/guide/zh-CN/pgg.md)            | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo)       |
+| Matching                      | 正式实验每组 150 人、7 家公司（A 12、B 13、C–G 各 25）。三人三公司版供练习。比较 Boston、DA 和 TTC 三种匹配机制。                             | [规则与数据](docs/guide/zh-CN/matching.md)       | [Demo Model](https://exp-all-in-one.vercel.app/matching/demo)  |
 
 ## 开发与资料
 

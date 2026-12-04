@@ -37,6 +37,12 @@ export const EXPERIMENT_CATALOG: Record<
     teacherHref: "/teacher?experiment=evolution",
     demoHref: "/evolution/demo",
   },
+  matching: {
+    title: "Matching",
+    description: "企業への志望順位を提出し、3つのアルゴリズムを比較する。",
+    teacherHref: "/teacher?experiment=matching",
+    demoHref: "/matching/demo",
+  },
   pgg: {
     title: "Public Goods Games",
     description: "5人の組で公共財への拠出を決め、組の構成と協力行動を調べる。",

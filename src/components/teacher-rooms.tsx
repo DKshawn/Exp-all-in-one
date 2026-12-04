@@ -379,7 +379,8 @@ export function TeacherRooms({ status }: { status: ServerStatus }) {
                     <span>
                       {room.experiment !== "judgment" &&
                         (room.experiment === "evolution" ||
-                        room.experiment === "pgg"
+                        room.experiment === "pgg" ||
+                        room.experiment === "matching"
                           ? t(
                               `${room.marketCount}グループ`,
                               `${room.marketCount} 组`,

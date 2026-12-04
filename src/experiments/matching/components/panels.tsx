@@ -1,0 +1,431 @@
+"use client";
+import { useState } from "react";
+import { useExperimentLanguage } from "@/components/experiment-language";
+import { StudentWaitingCard } from "@/components/student-waiting-card";
+import { EndExperimentButton } from "@/components/end-experiment-button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { translator } from "@/lib/ui-language";
+import { MECHANISMS, type Ranking, type Company } from "../engine";
+import {
+  designFor,
+  PRACTICE_PRIORITY,
+  isRanking,
+  type Profile,
+} from "../design";
+import type { ApplicantView, TeacherView, Market } from "../model";
+import { mechanismName, rule } from "./labels";
+
+export function ApplicantPanel({
+  v,
+  busy,
+  submit,
+}: {
+  v: ApplicantView;
+  busy: boolean;
+  submit: (report: Ranking) => void;
+}) {
+  const lang = useExperimentLanguage(),
+    t = translator(lang);
+  const design = designFor(v.profile),
+    practice = v.profile === "practice";
+  const [draft, setDraft] = useState<Company[]>([]);
+  if (v.phase === "waiting")
+    return (
+      <StudentWaitingCard>
+        <h2>{t("開始待ち", "等待开始", "Waiting for the start")}</h2>
+        <p>
+          {t("入室済み", "已入室", "Joined")} {v.joined} / {v.capacity}
+        </p>
+      </StudentWaitingCard>
+    );
+  const rank = v.report ?? draft;
+  return (
+    <>
+      <section className="panel matching-card">
+        <h2>
+          {t(
+            `応募者 ${v.applicant}`,
+            `应聘者 ${v.applicant}`,
+            `Applicant ${v.applicant}`,
+          )}
+        </h2>
+        <p>
+          {practice
+            ? t(
+                "各企業は1人を採用します。得点は実際の採用先で決まります。優先順位は左から高い順です。",
+                "每家公司录用一人。你的得分取决于最终录用你的公司。公司优先顺序从左至右递减。",
+                "Each company hires one person. Your points depend on who hires you. Priorities run from highest to lowest.",
+              )
+            : t(
+                "得点は採用先で決まります。各社は表の応募者番号を優先し、同じ優先区分では全員提出後の共通抽選で順位を決めます。",
+                "你的得分取决于录用公司。各公司优先考虑表内编号的应聘者，同一优先级内的顺序由全员提交后的一次共同抽签决定。",
+                "Your hire determines your points. Each company gives priority to the listed applicant numbers. A common lottery breaks ties after all rankings are submitted.",
+              )}
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>{t("企業", "公司", "Company")}</th>
+              <th>{t("自分の得点", "你的得分", "Your points")}</th>
+              {!practice && <th scope="col">{t("採用枠", "名额", "Jobs")}</th>}
+              <th scope="col">
+                {practice
+                  ? t("企業の優先順位", "公司优先顺序", "Company priority")
+                  : t("優先番号", "优先编号", "Priority IDs")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {design.companies.map((c, i) => (
+              <tr key={c.id}>
+                <th scope="row">{c.id}</th>
+                <td>{design.payoffs[v.applicant - 1][i]}</td>
+                {!practice && <td>{c.capacity}</td>}
+                <td>
+                  {practice
+                    ? PRACTICE_PRIORITY[i].join(" › ")
+                    : c.priorityGroup[0] + "–" + c.priorityGroup.at(-1)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <h3>{mechanismName(v.mechanism, lang)}</h3>
+        <p>{rule(v.mechanism, lang)}</p>
+      </section>
+      <section className="panel matching-card">
+        <h2>{t("志望順位", "申报排序", "Your ranking")}</h2>
+        {v.phase === "running" && !v.report ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (isRanking(draft, design)) submit(draft);
+            }}
+          >
+            <p>
+              {t(
+                `第1志望から順に${design.companies.length}社を選び、提出してください。提出は1回です。`,
+                `从第一志愿开始，依次选择全部 ${design.companies.length} 家公司。只能提交一次。`,
+                `Choose all ${design.companies.length} companies, starting with your first choice. You can submit once.`,
+              )}
+            </p>
+            <div className="matching-actions">
+              {design.companies.map(({ id: c }) => (
+                <button
+                  className="button secondary"
+                  type="button"
+                  key={c}
+                  disabled={busy || draft.includes(c)}
+                  onClick={() => setDraft([...draft, c])}
+                >
+                  {t(`企業 ${c}`, `公司 ${c}`, `Company ${c}`)}
+                </button>
+              ))}
+            </div>
+            <p className="matching-order" aria-live="polite">
+              {design.companies.map((_, i) => rank[i] ?? "＿").join(" › ")}
+            </p>
+            <div className="matching-actions">
+              <button
+                className="button secondary"
+                type="button"
+                disabled={busy || !draft.length}
+                onClick={() => setDraft([])}
+              >
+                {t("選び直す", "重新选择", "Clear choices")}
+              </button>
+              <button
+                className="button primary"
+                disabled={busy || !isRanking(draft, design)}
+              >
+                {t("順位を提出", "提交排序", "Submit ranking")}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <>
+            {v.report && (
+              <p className="matching-order">{v.report.join(" › ")}</p>
+            )}
+            {v.result ? (
+              <>
+                <h3>
+                  {t(
+                    `採用先 ${v.result.company} · ${v.result.points}点`,
+                    `获公司 ${v.result.company} 录用 · ${v.result.points} 分`,
+                    `Hired by ${v.result.company} · ${v.result.points} points`,
+                  )}
+                </h3>
+                <p>
+                  {t(
+                    `同じ優先順位と他者の申告では、正直な申告なら${v.result.truthfulPoints}点、可能な最高得点は${v.result.bestPoints}点です。`,
+                    `固定公司优先顺序和其他人的申报，你如实申报可得 ${v.result.truthfulPoints} 分，所有申报中的最高得分为 ${v.result.bestPoints} 分。`,
+                    `With priorities and other reports fixed, your truthful ranking earns ${v.result.truthfulPoints} points. Your best possible ranking earns ${v.result.bestPoints}.`,
+                  )}
+                </p>
+              </>
+            ) : (
+              <p role="status">
+                {v.phase === "finished"
+                  ? t(
+                      "このグループのマッチングが完了する前に実験が終了しました。",
+                      "实验已结束，本组未完成匹配。",
+                      "The session ended before your group finished matching.",
+                    )
+                  : t(
+                      "提出済みです。同じグループの他の応募者を待っています。",
+                      "已提交，正在等待同组的其他应聘者。",
+                      "Submitted. Waiting for the other applicants in your group.",
+                    )}
+              </p>
+            )}
+          </>
+        )}
+      </section>
+    </>
+  );
+}
+
+export function MarketPanel({
+  market: m,
+  profile,
+}: {
+  market: Market;
+  profile: Profile;
+}) {
+  const size = designFor(profile).truth.length;
+  const lang = useExperimentLanguage(),
+    t = translator(lang),
+    r = m.result;
+  const rows = r && (
+    <table>
+      <thead>
+        <tr>
+          {[
+            t("応募者", "应聘者", "Applicant"),
+            t("申告", "申报", "Report"),
+            t("採用先", "录用", "Hire"),
+            t("得点", "得分", "Points"),
+          ].map((h) => (
+            <th key={h}>{h}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {r.rows.map((row) => (
+          <tr key={row.applicant}>
+            <th scope="row">{row.applicant}</th>
+            <td>{row.report.join(" › ")}</td>
+            <td>{row.company}</td>
+            <td>{row.points}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+  return (
+    <section className="panel matching-card">
+      <h2>
+        {t(`グループ ${m.market}`, `第 ${m.market} 组`, `Group ${m.market}`)}
+      </h2>
+      <h3>{mechanismName(m.mechanism, lang)}</h3>
+      {!r ? (
+        <p>
+          {t("提出済み", "已提交", "Submitted")} {m.submitted} / {size}
+        </p>
+      ) : (
+        <>
+          {profile === "practice" && rows}
+          <dl className="matching-stats">
+            {[
+              [
+                t("正直な申告", "如实申报", "Truthful reports"),
+                r.rows.filter((row) => row.truthful).length + " / " + size,
+              ],
+              [t("合計得点", "总得分", "Total points"), r.total],
+              [
+                t("ブロッキングペア", "阻挡对", "Blocking pairs"),
+                r.blocking.length +
+                  (profile === "practice" && r.blocking.length
+                    ? " (" +
+                      r.blocking
+                        .map((b) => b.applicant + "–" + b.company)
+                        .join(", ") +
+                      ")"
+                    : ""),
+              ],
+              [
+                t("パレート効率的", "帕累托有效", "Pareto efficient"),
+                r.efficient ? t("はい", "是", "Yes") : t("いいえ", "否", "No"),
+              ],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {profile === "formal" && (
+            <details>
+              <summary className="button secondary small-button disclosure-button">
+                {t("個別の採用結果", "逐人录用结果", "Individual hires")}
+              </summary>
+              {rows}
+            </details>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+function Comparisons({ markets }: { markets: Market[] }) {
+  const lang = useExperimentLanguage(),
+    t = translator(lang);
+  const completed = markets.flatMap((m) =>
+    m.result ? [{ mechanism: m.mechanism, result: m.result }] : [],
+  );
+  if (completed.length < 2) return null;
+  return (
+    <section className="panel matching-card">
+      <h2>
+        {t("アルゴリズム別の結果", "匹配机制比较", "Results by mechanism")}
+      </h2>
+      <p>
+        {t(
+          "マッチングが完了したグループのみを集計します。得点は応募者1人あたりの平均です。",
+          "仅统计已完成匹配的组。均分按应聘者计算。",
+          "Completed groups only. Mean points are per applicant.",
+        )}
+      </p>
+      <table>
+        <thead>
+          <tr>
+            {[
+              t("アルゴリズム", "机制", "Mechanism"),
+              t("組数", "组数", "Groups"),
+              t("正直申告", "如实率", "Truthful"),
+              t("平均点", "均分", "Mean"),
+              t("安定", "稳定", "Stable"),
+            ].map((h) => (
+              <th key={h}>{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {MECHANISMS.map((m) => {
+            const sample = completed.filter((g) => g.mechanism === m);
+            if (!sample.length) return null;
+            const rows = sample.flatMap((g) => g.result.rows);
+            return (
+              <tr key={m}>
+                <th scope="row">
+                  {m === "boston" ? "Boston" : m.toUpperCase()}
+                </th>
+                <td>{sample.length}</td>
+                <td>
+                  {Math.round(
+                    (100 * rows.filter((r) => r.truthful).length) / rows.length,
+                  )}
+                  %
+                </td>
+                <td>
+                  {(
+                    sample.reduce((n, g) => n + g.result.total, 0) / rows.length
+                  ).toFixed(1)}
+                </td>
+                <td>
+                  {sample.filter((g) => !g.result.blocking.length).length}/
+                  {sample.length}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+export function TeacherPanel({
+  v,
+  busy,
+  command,
+  download,
+}: {
+  v: TeacherView;
+  busy: boolean;
+  command: (action: "start" | "finish") => Promise<void>;
+  download?: React.ReactNode;
+}) {
+  const lang = useExperimentLanguage(),
+    t = translator(lang),
+    [confirm, setConfirm] = useState(false);
+  return (
+    <>
+      <section className="panel matching-card">
+        <h2>{t("進行状況", "实验进度", "Session progress")}</h2>
+        <p>
+          {v.profile === "formal"
+            ? t("本実験", "正式实验", "Formal")
+            : t("練習", "练习", "Practice")}{" "}
+          ·{" "}
+          {designFor(v.profile)
+            .companies.map((c) => c.id + " " + c.capacity)
+            .join(" · ")}
+        </p>
+        <p>
+          {t("入室済み", "已入室", "Joined")} {v.joined} / {v.capacity} ·{" "}
+          {t("完了したグループ", "已完成匹配的组", "Completed groups")}{" "}
+          {v.markets.filter((m) => m.result).length} / {v.markets.length}
+        </p>
+        <div className="matching-actions">
+          {v.phase === "waiting" && (
+            <button
+              className="button primary"
+              disabled={busy || v.joined !== v.capacity}
+              onClick={() => void command("start")}
+            >
+              {t("実験を開始", "开始实验", "Start experiment")}
+            </button>
+          )}
+          {v.phase === "running" && (
+            <EndExperimentButton
+              label={t("実験を終了", "结束实验", "End experiment")}
+              disabled={busy}
+              onClick={() => setConfirm(true)}
+            />
+          )}
+          {v.phase === "finished" && (
+            <strong>{t("実験終了", "实验已结束", "Session finished")}</strong>
+          )}
+          {download}
+        </div>
+      </section>
+      <Comparisons markets={v.markets} />
+      {v.markets.map((m) => (
+        <MarketPanel key={m.market} market={m} profile={v.profile} />
+      ))}
+      {confirm && (
+        <ConfirmDialog
+          title={t(
+            "実験を終了しますか？",
+            "结束实验？",
+            "End this experiment?",
+          )}
+          message={t(
+            "未完了のグループは採用先が決まらないまま終了します。提出済みの順位は保存されます。",
+            "尚未完成匹配的组将结束实验，已提交的排序会保留。",
+            "Incomplete groups will finish without hires. Submitted rankings will be kept.",
+          )}
+          danger
+          confirmLabel={t("終了する", "确认结束", "End experiment")}
+          cancelLabel={t("戻る", "返回", "Back")}
+          onCancel={() => setConfirm(false)}
+          onConfirm={async () => {
+            await command("finish");
+            setConfirm(false);
+          }}
+        />
+      )}
+    </>
+  );
+}

@@ -1,4 +1,5 @@
 import { emhService } from "@/experiments/emh/server/service";
+import { matchingService } from "@/experiments/matching/server/service";
 import { pggService } from "@/experiments/pgg/server/service";
 import { evolutionService } from "@/experiments/evolution/server/service";
 import { judgmentService } from "@/experiments/judgment/server/service";
@@ -18,6 +19,7 @@ export async function POST(request: NextRequest) {
     const data = await body(request, schema);
     const accessKey = teacherAccessKey(request, data.accessKey);
     const rooms = [
+      ...(await (await matchingService()).list(accessKey)),
       ...(await (await pggService()).list(accessKey)),
       ...(await (await service()).listRooms(accessKey)),
       ...(await (await emhService()).listRooms(accessKey)),
