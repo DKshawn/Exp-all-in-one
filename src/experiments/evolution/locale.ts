@@ -67,12 +67,7 @@ const messages = {
   ],
   memoOpponent: ["相手が{choice}", "对手选{choice}", "vs. {choice}"],
   memoResult: ["前回の結果", "上轮结果", "Previous round"],
-  memoEarned: ["今回の得点", "本轮收益", "Payoff"],
-  memoTrend: [
-    "兎の割合（最大20回）",
-    "选兔比例（最多 20 轮）",
-    "Hare share (up to 20 rounds)",
-  ],
+  memoEarned: ["得点", "收益", "Payoff"],
   memoEligibleCount: ["見直し対象", "有改选资格", "Eligible"],
   h5Title: ["鹿兎：近傍対戦", "鹿兔：邻居对战", "Stag Hunt: Neighbors"],
   h5Description: [
@@ -126,7 +121,7 @@ const messages = {
     "已收到你的选择。",
     "Choice received.",
   ],
-  memoFeedback: ["グループ内の兎の割合", "组选兔比例", "Group hare share"],
+  memoFeedback: ["前回の兎の割合", "上轮组选兔比例", "Prior group hare share"],
   memoNoFeedback: [
     "このブロックの結果はまだありません。",
     "本区块还没有上一轮结果。",

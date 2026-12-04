@@ -48,6 +48,7 @@ import {
   MAX_ROUNDS,
   settingsSchema,
   isMemo,
+  isMemoV3,
   isNeighborMemo,
   H5_PROTOCOL,
   memoAnswerError,
@@ -509,9 +510,14 @@ export class EvolutionService {
         );
       }
       if (isNeighborMemo(g.settings)) return studentView(g, base, id, []);
+      // Include the last settled round across a block boundary on every poll.
+      const studentAfter =
+        isMemoV3(g.settings) && base.memoRound === 1
+          ? Math.min(after, Math.max(0, base.round - 2))
+          : after;
       const history = await tx.query<{ item: Personal }>(
         "SELECT personal -> $2::text AS item FROM evolution_rounds WHERE room=$1 AND number<$3 AND number>=greatest($3-$4,$5+1) ORDER BY number",
-        [code, id, Math.min(base.round, before), HISTORY_ROUNDS, after],
+        [code, id, Math.min(base.round, before), HISTORY_ROUNDS, studentAfter],
       );
       return studentView(
         g,

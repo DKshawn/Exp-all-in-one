@@ -206,6 +206,13 @@ for (const [order, initial, expected] of [
             [personal(archive.at(-1)!, "0")],
           );
           assert.deepEqual(v.history, []);
+          const previous = archive.at(-1)!;
+          assert.deepEqual(v.memoOutcome, {
+            block: m.block - 1,
+            round: 120,
+            choice: previous.entries["0"].choice,
+            pay: previous.entries["0"].pay,
+          });
         }
         const deerGroups = Object.values(perGroup).filter(
           (seats) => seats![0][1].memo!.initialChoice === 0,

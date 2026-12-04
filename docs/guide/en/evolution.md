@@ -10,7 +10,7 @@ Each formal room accepts up to 5,000 registrations. **Demo participants** accept
 
 ## Stag Hunt v3 (new room only)
 
-Select Stag Hunt v3 at room creation. Classic coordination remains the default and existing rooms are unchanged. Close formal admission at exactly 150 participants. The same cohort completes three blocks, with group sizes of 10, 30, and 150 in small-first or large-first order. The teacher chooses the order; allocation is shuffled for each block and the student-visible history starts fresh. The research export retains all blocks.
+Select Stag Hunt v3 at room creation. Classic coordination remains the default. Close formal admission at exactly 150 participants. The same cohort completes three blocks, with group sizes of 10, 30, and 150 in small-first or large-first order. The teacher chooses the order; allocation is shuffled for each block. The research export retains all blocks.
 
 In both formal rooms and demos, enter **Decision time (s)** when creating the room. It defaults to 5 seconds and accepts positive values such as 7 or 1.5 seconds that can be represented in whole milliseconds. Empty, nonnumeric, nonpositive or unrepresentable values show an error. The setting locks at creation. Formal rooms keep it on reload and re-entry, and older rooms without the setting use 5 seconds. In the same tab, reloading a v3 demo restores its configuration in the lobby and resets practice progress.
 
@@ -20,7 +20,7 @@ For the first 10 rounds, groups are locked to all stag or all hare. In size-10 g
 
 Each player has one choice per round. The system scores that choice against each other member of your group. If you chose Hare, you get 3 points against either choice. If you chose Stag, you get 4 against Stag and 0 against Hare. Your score for the round is the average of those points.
 
-In both formal rooms and demos, the choice card combines the revision status, the Stag and Hare buttons, and a one-opponent payoff table. Highlighted buttons are available for one-click submission, including keeping the same choice. A lock and muted buttons indicate a choice that is unavailable. During rounds 1–10, the card identifies the group's fixed choice. The previous round shows your group's hare share as a percentage and a bar, your own choice and score, and a full-width trend for up to 20 rounds in this block. The axes label rounds and 0%, 50%, and 100%. The full rules are displayed in the demo only. During feedback, the current payoff appears in the round progress panel. Payoffs are rounded to the nearest integer for display. Settlement, totals and research exports use exact values.
+In both formal rooms and demos, the choice card shows the Stag and Hare buttons and a one-opponent payoff table. A prompt above the buttons appears when a student may choose. Click once to submit, including to keep the same choice. A lock and muted buttons indicate a choice that is unavailable. During rounds 1–10, the card identifies the group's fixed choice. The progress panel shows the most recently settled block and round, the student's finalized choice, and the payoff until the next settlement. Group feedback shows only the preceding round's hare share in the current block. The full rules are displayed in the demo only. Payoffs are rounded to the nearest integer for display. Settlement, totals and research exports use exact values.
 
 The teacher's results show eligible players out of the selected group, actual submissions, timeouts, settled players, strategy shares and total payoffs. Strategy shares appear after settlement.
 

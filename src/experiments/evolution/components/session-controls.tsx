@@ -5,7 +5,7 @@ import { EndExperimentButton } from "@/components/end-experiment-button";
 import { RoundStrip, clockText } from "@/components/round-strip";
 import { AdmissionTimer } from "@/components/admission-timer";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { label, type Key, type Lang } from "../locale";
+import { displayChoices, label, type Key, type Lang } from "../locale";
 import { roundedAmount } from "../numbers";
 import type { Action, RunControl } from "../engine";
 import type { View } from "../views";
@@ -72,8 +72,8 @@ export function SessionOverview({
   const urgent =
     remaining <= 5 &&
     (!memoStudent || (!paused && v.current?.status === "choosing"));
-  const payoff =
-    memoStudent && v.phase === "feedback" ? (v.current?.pay ?? null) : null;
+  const showOutcome = memoV3 && v.role === "student";
+  const outcome = showOutcome ? v.memoOutcome : null;
   const phaseHeading = (!memoStudent || phaseLabel !== "playing") && (
     <h2 aria-live={v.role === "student" ? "polite" : undefined}>
       {t(phaseLabel)}
@@ -138,21 +138,7 @@ export function SessionOverview({
                 {t("round")} {v.memoRound ?? v.round}/
                 {memo ? MEMO_ROUNDS : v.settings.rounds}
               </strong>
-              {memoStudent ? (
-                <div className="ev-memo-phase-detail">
-                  {phaseHeading}
-                  <output className="ev-memo-round-payoff" aria-atomic="true">
-                    {payoff !== null && (
-                      <>
-                        <span>{t("memoEarned")}</span>
-                        <b>{roundedAmount(payoff)}</b>
-                      </>
-                    )}
-                  </output>
-                </div>
-              ) : (
-                phaseHeading
-              )}
+              {phaseHeading}
             </div>
             {v.deadline !== null && (
               <div className="timers">
@@ -178,6 +164,22 @@ export function SessionOverview({
                   />
                 </div>
               </div>
+            )}
+            {showOutcome && (
+              <output className="ev-memo-round-payoff" aria-atomic="true">
+                {outcome && (
+                  <>
+                    <span>
+                      {t("memoBlock")} {outcome.block} · {t("round")}{" "}
+                      {outcome.round}
+                    </span>{" "}
+                    <b>{displayChoices(lang, settings)[outcome.choice]}</b>{" "}
+                    <span>
+                      {t("memoEarned")} <b>{roundedAmount(outcome.pay)}</b>
+                    </span>
+                  </>
+                )}
+              </output>
             )}
             {v.role === "teacher" && v.phase !== "finished" && (
               <div className="control-buttons">
