@@ -90,7 +90,7 @@ Judgement 教师页面和 Demo 共用任务卡片、已选列表和操作区，�
 | Judgement under Uncertainty   | 14项判断与认知偏差任务，支持条件分配、任务与选项顺序、计时及日中英显示                                                                        | [流程与数据](docs/guide/zh-CN/judgment.md)       | [Demo Model](https://exp-all-in-one.vercel.app/judgment/demo)  |
 | Stochastic Evolutionary Games | 协调或 Nash 需求博弈、鹿兔研究版、鹿兔：邻居对战，以及逐群结果与原始数据导出                                                                  | [规则与数据](docs/guide/zh-CN/evolution.md)      | [Demo Model](https://exp-all-in-one.vercel.app/evolution/demo) |
 | Public Goods Games            | 分组后倒计时 10 秒、五人投入、第 9 轮向实际换人的组显示换组提示、附计算过程的匿名反馈与研究导出。Demo 展示完整同意书，第 8 轮结束前可选 A/B/C | [规则与数据](docs/guide/zh-CN/pgg.md)            | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo)       |
-| Matching                      | 三名应聘者为三家公司排序，比较 Boston、DA、TTC 的如实申报、稳定性与效率。                                                                     | [规则与数据](docs/guide/zh-CN/matching.md)       | [Demo Model](https://exp-all-in-one.vercel.app/matching/demo)  |
+| Matching                      | 正式市场 150 人、7 家公司（A 12、B 13、C–G 各 25）。三人三公司版供练习。比较 Boston、DA 和 TTC。                                              | [规则与数据](docs/guide/zh-CN/matching.md)       | [Demo Model](https://exp-all-in-one.vercel.app/matching/demo)  |
 
 ## 开发与资料
 

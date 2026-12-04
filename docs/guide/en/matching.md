@@ -2,40 +2,40 @@
 
 [日本語](../ja/matching.md) · [中文](../zh-CN/matching.md) · [English](../en/matching.md)
 
-## Run a class
+## Run a market
 
-Choose **Matching** in teacher setup and set the number of markets, mechanism and room password. The default is one Boston market for three people. Each market has three applicants and companies A, B and C, with one job each. Select a single mechanism for a demonstration. For a within-class comparison, choose three markets and random assignment so nine participants each decide once. Market and applicant roles are randomized. Every block of three markets uses each mechanism once. A partial block takes the first mechanisms of a new shuffled block.
+Choose **Matching** and set the number of markets, hiring mechanism and room password. The default is one formal Boston market with 150 applicants and 150 jobs at seven companies. A hires 12, B hires 13 and each company C through G hires 25. Each applicant receives one job. Choose Practice to run the original three-person market with one job at each of three companies.
 
-Share the six-character room code and start when all seats are filled. Each applicant sees their own points and the public company priorities, chooses three companies in order, and submits once. A market clears when all three rankings arrive. The room finishes when all markets clear. Ending early preserves submitted rankings and leaves hires and payoffs blank for incomplete markets. Participants re-enter with the same nickname and PIN.
+Share the six-character code and start when all seats are filled. Markets and applicant numbers are assigned randomly. Each applicant sees their own points and ranks all companies once. A market clears when all its rankings arrive. The room finishes when all markets clear. Ending early preserves submissions and leaves hires and scores blank for incomplete markets. Re-enter with the same nickname and PIN.
 
-## Fixed market conditions
+Each market uses one mechanism. Under random assignment, each block of three markets uses Boston, DA and TTC once. A partial block takes the first mechanisms from the next shuffled block. Comparing all three in class takes 450 formal participants or nine practice participants.
 
-| Applicant | 30 points | 20 points | 10 points |
-| --------- | --------- | --------- | --------- |
-| 1         | A         | B         | C         |
-| 2         | A         | C         | B         |
-| 3         | B         | C         | A         |
+## Formal market conditions
 
-Company priorities, from highest to lowest, are A (3, 2, 1), B (1, 2, 3) and C (2, 1, 3). All markets use the same conditions. Companies have fixed priorities. Only applicants submit rankings.
+The paper has three slots each at A and B and six each at C–G. Scaling to 150 makes each of A and B’s proportional shares 12.5, rounded here to 12 and 13. Each company gives priority to the applicant numbers in the table. After all reports arrive, one random order breaks ties within each priority tier. All companies and all counterfactuals in that market use the same draw.
 
-## Mechanisms and predictions
+| Company | Jobs | Priority applicant IDs |
+| ------- | ---- | ---------------------- |
+| A       | 12   | 1–12                   |
+| B       | 13   | 13–25                  |
+| C       | 25   | 26–50                  |
+| D       | 25   | 51–75                  |
+| E       | 25   | 76–100                 |
+| F       | 25   | 101–125                |
+| G       | 25   | 126–150                |
 
-- **Boston immediate acceptance.** Each vacant company permanently hires the highest-priority applicant applying in that round. Moving a safer choice up the list can improve an applicant’s payoff.
-- **Applicant-proposing deferred acceptance (DA).** Each company holds its highest-priority applicant so far. Rejected applicants continue down their lists. Truthful reporting is weakly dominant. When everyone reports truthfully, there are no blocking pairs.
-- **Top trading cycles (TTC).** Each applicant points to their first remaining company and each company to its highest-priority remaining applicant. Applicants in a cycle receive the jobs they point to. Remove them and their jobs, then repeat. Truthful reporting is weakly dominant. With truthful reports the outcome is Pareto efficient for the applicants.
+Points come from the random environment in Table 2 of Chen and Sönmez (2006). Each applicant has seven distinct point values between 1 and 16. The 36 source rows cycle within their respective priority companies, so each appears four or five times. All applicants use the same rules regardless of field of study. For example, applicant 1 earns 14, 8, 10, 13, 16, 12 and 3 points at A–G, making E, A, D, F, C, B, G their true order. [Original paper, section 4 and Table 2](https://doi.org/10.1016/j.jet.2004.10.006)
 
-| Mechanism | Hires for applicants 1, 2, 3 | Total points | Blocking pairs |
-| --------- | ---------------------------- | ------------ | -------------- |
-| Boston    | C, A, B                      | 70           | 1              |
-| DA        | B, A, C                      | 70           | 0              |
-| TTC       | A, C, B                      | 80           | 1              |
+## Three-person practice
 
-The table assumes all three applicants report truthfully. Holding applicants 2 and 3 fixed, changing applicant 1’s report from ABC to BAC raises their Boston payoff from 10 to 20. Truthful reporting already gives applicant 1 20 under DA and 30 under TTC.
+Each company has one job. Applicants 1–3 have true rankings ABC, ACB and BCA. Their first, second and third choices earn 30, 20 and 10 points. Fixed priorities are A (3›2›1), B (1›2›3) and C (2›1›3). If the other two applicants report truthfully, applicant 1 gets 10 points under Boston with ABC and 20 with BAC. Truthful reporting already gives 20 under DA and 30 under TTC. The individual demo opens in practice mode and can also preview the formal market.
 
-## Read the results
+## Mechanisms and results
 
-The teacher sees the number of truthful reports, total points, blocking pairs and Pareto efficiency for each market. A blocking pair exists if an applicant prefers another company and outranks that company’s hire. An allocation is Pareto inefficient if any of the six feasible assignments makes someone better off while making nobody worse off. A report counts as truthful when its entire order matches the applicant’s point ranking. From two cleared markets onward, the comparison table groups truthful rates, mean points per applicant and the fraction of stable markets by mechanism.
+- **Boston immediate acceptance.** Each round, companies fill their remaining jobs in priority order. Those hires are permanent. Moving a safer company up the list can improve an applicant’s payoff.
+- **Applicant-proposing DA.** Companies hold the highest-priority applicants up to capacity across new and held applicants. Rejected applicants continue down their lists. Truthful reporting is weakly dominant, and truthful reports yield a stable allocation.
+- **Top trading cycles (TTC).** Applicants point to their favorite company with a vacancy. Companies point to their highest-priority remaining applicant. Applicants in a cycle take the jobs they point to. Remove the filled jobs and repeat. Truthful reporting is weakly dominant and yields a Pareto-efficient allocation when everyone reports truthfully.
 
-The CSV has one row per seat with market, mechanism, role, nickname, true and submitted orders, submission time (UTC), company priorities, hire and points. The all-truthful hire is a common benchmark. An applicant’s own truthful payoff and best possible payoff hold the two other actual reports fixed and evaluate their truthful order or all six orders. Market statistics repeat on each row. Group by room and market before aggregating market outcomes.
+Teachers can compare truth-telling, points, stability and Pareto efficiency. A blocking pair is an applicant and a preferred company where at least one hire has lower priority. A Pareto improvement makes someone better off while making nobody worse off. Mechanism summaries appear from two cleared markets onward.
 
-This classroom adaptation retains the three mechanisms in Chen and Sönmez (2006). The original compared two preference environments with 36 participants and seven schools. This module uses one fixed environment and pays in experimental points. [Original paper](https://doi.org/10.1016/j.jet.2004.10.006)
+The CSV has one row per seat with profile, quotas, payoffs at each company, true and submitted orders, nickname, UTC submission time, hire and points. All-truthful hires give a common benchmark. The individual truthful and best possible payoffs hold other reports and the lottery fixed. In a cleared formal market, applicant 1’s row stores the lottery and each full company priority order. Practice retains its existing priority columns. Group by room and market before aggregating market statistics.

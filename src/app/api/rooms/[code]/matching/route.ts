@@ -9,7 +9,7 @@ import {
   tokenFor,
 } from "@/lib/server/http";
 import { AuctionError } from "@/lib/server/errors";
-import { isRanking } from "@/experiments/matching/engine";
+import { COMPANY_IDS } from "@/experiments/matching/design";
 import { matchingService } from "@/experiments/matching/server/service";
 type Context = { params: Promise<{ code: string }> };
 const action = z.discriminatedUnion("action", [
@@ -17,13 +17,7 @@ const action = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("submit"),
-      report: z
-        .tuple([
-          z.enum(["A", "B", "C"]),
-          z.enum(["A", "B", "C"]),
-          z.enum(["A", "B", "C"]),
-        ])
-        .refine(isRanking),
+      report: z.array(z.enum(COMPANY_IDS)).min(3).max(7),
     })
     .strict(),
 ]);

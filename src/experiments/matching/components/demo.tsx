@@ -5,13 +5,10 @@ import { DemoSelectionLink } from "@/components/demo-selection-link";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { DEMO_TEACHER_HREFS } from "@/lib/demo-navigation";
-import {
-  MECHANISMS,
-  TRUE_RANKS,
-  evaluate,
-  type Mechanism,
-  type Ranking,
-} from "../engine";
+import { MECHANISMS, evaluate, type Mechanism } from "../engine";
+import { randomInt } from "@/experiments/double-auction/lib/random";
+import { designFor, drawLottery, type Profile } from "../design";
+import { ProfileField } from "./profile-field";
 import { resultsCsv } from "../export";
 import type { Market, Phase } from "../model";
 import { ApplicantPanel, TeacherPanel } from "./panels";
@@ -20,27 +17,31 @@ import styles from "./room.module.css";
 export function MatchingDemo() {
   const lang = useExperimentLanguage(),
     t = translator(lang);
+  const [profile, setProfile] = useState<Profile>("practice");
+  const design = designFor(profile),
+    size = design.truth.length;
   const [m, setM] = useState<Mechanism>("boston"),
     [phase, setPhase] = useState<Phase | null>(null),
-    [report, setReport] = useState<Ranking | null>(null),
+    [result, setResult] = useState<ReturnType<typeof evaluate> | null>(null),
     [teacher, setTeacher] = useState(true);
-  const reports = [report, TRUE_RANKS[1], TRUE_RANKS[2]] as const;
-  const result = report ? evaluate(m, [report, ...TRUE_RANKS.slice(1)]) : null;
+  const report = result?.rows[0].report ?? null;
+  const reports = [report, ...design.truth.slice(1)];
   const market: Market = {
     market: 1,
     mechanism: m,
     result,
-    submitted: phase === "waiting" ? 0 : report ? 3 : 2,
+    submitted: phase === "waiting" ? 0 : report ? size : size - 1,
   };
   const base = {
+    profile,
     code: "DEMO",
     title: "Matching",
     phase: phase ?? "waiting",
-    capacity: 3,
-    joined: 3,
+    capacity: size,
+    joined: size,
   };
   function reset() {
-    setReport(null);
+    setResult(null);
     setPhase(null);
     setTeacher(true);
   }
@@ -56,11 +57,12 @@ export function MatchingDemo() {
         <h1>Matching</h1>
         {!phase ? (
           <section className="panel matching-card">
+            <ProfileField profile={profile} onChange={setProfile} />
             <p>
               {t(
-                "応募者1を操作します。他の2人は得点順に申告します。",
-                "你扮演应聘者 1，另外两人按各自的真实得分排序。",
-                "You are applicant 1. The other two applicants rank companies by their own points.",
+                `応募者1を操作します。他の${size - 1}人は得点順に申告します。`,
+                `你扮演应聘者 1，其他 ${size - 1} 人按各自的真实得分排序。`,
+                `You are applicant 1. The other ${size - 1} applicants rank companies by their own points.`,
               )}
             </p>
             <label className="field">
@@ -124,6 +126,7 @@ export function MatchingDemo() {
                             submitted_at: null,
                             result,
                           })),
+                          profile,
                         ),
                       )
                     }
@@ -140,13 +143,20 @@ export function MatchingDemo() {
                   market: 1,
                   applicant: 1,
                   mechanism: m,
-                  truth: TRUE_RANKS[0],
+                  truth: design.truth[0],
                   report,
                   result: result?.rows[0] ?? null,
                 }}
                 busy={false}
                 submit={(r) => {
-                  setReport(r);
+                  setResult(
+                    evaluate(
+                      m,
+                      [r, ...design.truth.slice(1)],
+                      design,
+                      drawLottery(design, randomInt),
+                    ),
+                  );
                   setPhase("finished");
                 }}
               />

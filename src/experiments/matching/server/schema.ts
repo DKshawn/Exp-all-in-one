@@ -4,6 +4,9 @@ export const MATCHING_SCHEMA = [
     teacher_hash text NOT NULL, created_at bigint NOT NULL, phase text NOT NULL DEFAULT 'waiting',
     joined integer NOT NULL DEFAULT 0, capacity integer NOT NULL, settled integer NOT NULL DEFAULT 0
   )`,
+  // Rooms created before profiles existed used three companies, even when their
+  // total capacity happened to equal a multiple of the new formal market size.
+  `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS profile text NOT NULL DEFAULT 'practice' CHECK (profile IN ('formal','practice'))`,
   `CREATE TABLE IF NOT EXISTS matching_markets (
     room text REFERENCES matching_rooms ON DELETE CASCADE, market integer NOT NULL,
     mechanism text NOT NULL, result jsonb, PRIMARY KEY(room, market)

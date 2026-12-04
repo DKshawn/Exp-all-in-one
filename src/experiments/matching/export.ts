@@ -1,11 +1,6 @@
 import { csv } from "@/experiments/double-auction/lib/csv";
-import {
-  PRIORITY,
-  TRUE_RANKS,
-  type MarketResult,
-  type Mechanism,
-  type Ranking,
-} from "./engine";
+import { designFor, prioritiesFor, type Profile, type Ranking } from "./design";
+import type { MarketResult, Mechanism } from "./engine";
 export type ExportSeat = {
   market: number;
   mechanism: Mechanism;
@@ -15,7 +10,15 @@ export type ExportSeat = {
   submitted_at: string | Date | null;
   result: MarketResult | null;
 };
-export function resultsCsv(code: string, seats: readonly ExportSeat[]) {
+
+export function resultsCsv(
+  code: string,
+  seats: readonly ExportSeat[],
+  profile: Profile,
+) {
+  const d = designFor(profile),
+    companies = d.companies;
+  const quota = companies.map((c) => c.id + "=" + c.capacity).join(" ");
   const headers = [
     "room",
     "market",
@@ -34,15 +37,25 @@ export function resultsCsv(code: string, seats: readonly ExportSeat[]) {
     "market_total",
     "blocking_pairs",
     "pareto_efficient",
-    "priority_A",
-    "priority_B",
-    "priority_C",
+    ...companies.map((c) => "priority_" + c.id),
+    "profile",
+    "market_size",
+    "quotas",
+    "priority_company",
+    "lottery",
+    ...companies.map((c) => "points_" + c.id),
   ];
   return csv([
     headers,
     ...seats.map((s) => {
       const row = s.result?.rows[s.applicant - 1],
-        truth = TRUE_RANKS[s.applicant - 1].join("");
+        truth = d.truth[s.applicant - 1].join("");
+      const lottery = s.result?.lottery;
+      const showPriority =
+        profile === "practice" || (s.applicant === 1 && !!lottery);
+      const orders = showPriority
+        ? prioritiesFor(d, lottery ?? []).map((ids) => ids.join(">"))
+        : companies.map(() => "");
       return [
         code,
         s.market,
@@ -61,7 +74,15 @@ export function resultsCsv(code: string, seats: readonly ExportSeat[]) {
         s.result?.total,
         s.result?.blocking.length,
         s.result?.efficient,
-        ...[PRIORITY.A, PRIORITY.B, PRIORITY.C].map((order) => order.join(">")),
+        ...orders,
+        profile,
+        d.truth.length,
+        quota,
+        profile === "formal"
+          ? companies.find((c) => c.priorityGroup.includes(s.applicant))?.id
+          : null,
+        s.applicant === 1 ? lottery?.join(">") : null,
+        ...d.payoffs[s.applicant - 1],
       ];
     }),
   ]);

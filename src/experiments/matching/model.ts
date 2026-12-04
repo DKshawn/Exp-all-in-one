@@ -1,7 +1,9 @@
 import type { MarketResult, Mechanism, Ranking } from "./engine";
+import { designFor, type Profile } from "./design";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 
-export const MAX_MARKETS = Math.floor(MAX_ROOM_PARTICIPANTS / 3);
+export const maxMarkets = (profile: Profile) =>
+  Math.floor(MAX_ROOM_PARTICIPANTS / designFor(profile).truth.length);
 export type Phase = "waiting" | "running" | "finished";
 export type Treatment = Mechanism | "balanced";
 export type Market = {
@@ -11,6 +13,7 @@ export type Market = {
   result: MarketResult | null;
 };
 type BaseView = {
+  profile: Profile;
   code: string;
   title: string;
   phase: Phase;

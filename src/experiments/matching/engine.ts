@@ -1,161 +1,213 @@
-export const COMPANIES = ["A", "B", "C"] as const;
-export type Company = (typeof COMPANIES)[number];
-export type Ranking = readonly [Company, Company, Company];
+import {
+  COMPANY_IDS,
+  PRACTICE,
+  isRanking,
+  prioritiesFor,
+  pointsFor,
+  type Company,
+  type Ranking,
+  type Design,
+} from "./design";
+export type { Company, Ranking } from "./design";
 export const MECHANISMS = ["boston", "da", "ttc"] as const;
 export type Mechanism = (typeof MECHANISMS)[number];
 
-// Applicant numbers in the interface are one-based. Each company has one job.
-export const PRIORITY: Record<Company, readonly number[]> = {
-  A: [3, 2, 1],
-  B: [1, 2, 3],
-  C: [2, 1, 3],
-};
-export const TRUE_RANKS: readonly Ranking[] = [
-  ["A", "B", "C"],
-  ["A", "C", "B"],
-  ["B", "C", "A"],
-];
-export const RANKINGS: readonly Ranking[] = [
-  ["A", "B", "C"],
-  ["A", "C", "B"],
-  ["B", "A", "C"],
-  ["B", "C", "A"],
-  ["C", "A", "B"],
-  ["C", "B", "A"],
-];
-export function isRanking(value: unknown): value is Ranking {
-  return (
-    Array.isArray(value) &&
-    value.length === 3 &&
-    RANKINGS.some((order) => order.every((company, i) => value[i] === company))
-  );
-}
-export function points(applicant: number, company: Company) {
-  return 30 - 10 * TRUE_RANKS[applicant - 1].indexOf(company);
-}
-
-function acceptance(reports: readonly Ranking[], deferred: boolean) {
-  const held = new Map<Company, number>();
-  const next = [0, 0, 0];
-  while (held.size < 3) {
-    const proposals = new Map<Company, number[]>();
-    const placed = new Set(held.values());
-    for (const applicant of [1, 2, 3]) {
-      if (placed.has(applicant)) continue;
-      const company = reports[applicant - 1][next[applicant - 1]++];
-      const pool = proposals.get(company) ?? [];
-      pool.push(applicant);
-      proposals.set(company, pool);
+function acceptance(
+  design: Design,
+  reports: readonly Ranking[],
+  priorities: number[][],
+  deferred: boolean,
+): Company[] {
+  const count = reports.length;
+  const held = design.companies.map(() => [] as number[]);
+  const next = Array<number>(count).fill(0);
+  let rejected = Array.from({ length: count }, (_, i) => i + 1);
+  while (rejected.length) {
+    const pools = design.companies.map(() => new Set<number>());
+    for (const id of rejected) {
+      const company = reports[id - 1][next[id - 1]++];
+      pools[COMPANY_IDS.indexOf(company)].add(id);
     }
-    for (const [company, pool] of proposals) {
-      const incumbent = held.get(company);
-      if (incumbent !== undefined) {
-        if (!deferred) continue;
-        pool.push(incumbent);
-      }
-      held.set(
-        company,
-        PRIORITY[company].find((id) => pool.includes(id))!,
-      );
+    rejected = [];
+    for (const [i, c] of design.companies.entries()) {
+      const pool = pools[i];
+      if (!pool.size) continue;
+      const available = c.capacity - (deferred ? 0 : held[i].length);
+      if (deferred) for (const id of held[i]) pool.add(id);
+      const ranked = priorities[i].filter((id) => pool.has(id));
+      const offers = ranked.slice(0, available);
+      held[i] = deferred ? offers : held[i].concat(offers);
+      rejected.push(...ranked.slice(available));
     }
   }
-  return invert(held);
-}
-function invert(placed: Map<Company, number>): Company[] {
   const outcome: Company[] = [];
-  for (const [company, applicant] of placed) outcome[applicant - 1] = company;
+  held.forEach((ids, i) => {
+    for (const id of ids) outcome[id - 1] = design.companies[i].id;
+  });
   return outcome;
 }
 
-function topTradingCycles(reports: readonly Ranking[]) {
-  const placed = new Map<Company, number>();
-  const remaining = new Set([1, 2, 3]);
-  while (remaining.size) {
-    const choices = new Map<number, Company>();
-    const successors = new Map<number, number>();
-    for (const applicant of remaining) {
-      const choice = reports[applicant - 1].find(
-        (company) => !placed.has(company),
-      )!;
-      choices.set(applicant, choice);
-      successors.set(
-        applicant,
-        PRIORITY[choice].find((id) => remaining.has(id))!,
-      );
-    }
-    // Disjoint cycles can be cleared one at a time. A cycle persists until cleared.
-    let current = remaining.values().next().value!;
-    const path = new Set<number>();
-    while (!path.has(current)) {
-      path.add(current);
-      current = successors.get(current)!;
-    }
-    const first = current;
-    do {
-      placed.set(choices.get(current)!, current);
-      remaining.delete(current);
-      current = successors.get(current)!;
-    } while (current !== first);
-  }
-  return invert(placed);
-}
-
-export function allocate(mechanism: Mechanism, reports: readonly Ranking[]) {
-  if (reports.length !== 3 || !reports.every(isRanking))
-    throw new Error("Three complete rankings required");
-  return mechanism === "ttc"
-    ? topTradingCycles(reports)
-    : acceptance(reports, mechanism === "da");
-}
-
-export function evaluate(mechanism: Mechanism, reports: readonly Ranking[]) {
-  const outcome = allocate(mechanism, reports);
-  const honest = allocate(mechanism, TRUE_RANKS);
-  const rows = reports.map((report, i) => ({
-    applicant: i + 1,
-    truth: TRUE_RANKS[i],
-    report,
-    truthful: report.join("") === TRUE_RANKS[i].join(""),
-    company: outcome[i],
-    points: points(i + 1, outcome[i]),
-    honestCompany: honest[i],
-    // Hold the other two submitted rankings fixed for this individual's comparison.
-    truthfulPoints: payoffForReport(mechanism, reports, i, TRUE_RANKS[i]),
-    bestPoints: Math.max(
-      ...RANKINGS.map((order) => payoffForReport(mechanism, reports, i, order)),
-    ),
-  }));
-  const blocking = rows.flatMap((row) =>
-    COMPANIES.filter((company) => {
-      const priority = PRIORITY[company];
-      return (
-        points(row.applicant, company) > row.points &&
-        priority.indexOf(row.applicant) <
-          priority.indexOf(outcome.indexOf(company) + 1)
-      );
-    }).map((company) => ({ applicant: row.applicant, company })),
+function topTradingCycles(
+  design: Design,
+  reports: readonly Ranking[],
+  priority: number[][],
+): Company[] {
+  const left = design.companies.map((c) => c.capacity);
+  const remaining = new Set(
+    Array.from({ length: reports.length }, (_, i) => i + 1),
   );
-  // All six permutations are feasible one-job-per-company assignments.
-  const efficient = !RANKINGS.some((assignment) => {
-    const gains = rows.map(
-      (row, i) => points(i + 1, assignment[i]) - row.points,
+  const outcome: Company[] = [];
+  while (remaining.size) {
+    const owners = left.map((n, i) =>
+      n ? priority[i].find((id) => remaining.has(id)) : undefined,
     );
-    return gains.every((gain) => gain >= 0) && gains.some((gain) => gain > 0);
+    // Clear a single cycle. Other disjoint cycles survive unchanged. A company
+    // contributes one job to this cycle and stays active until its quota is used.
+    let id = remaining.values().next().value!;
+    const path = new Map<number, Company>();
+    while (!path.has(id)) {
+      const company = reports[id - 1].find(
+        (c) => left[COMPANY_IDS.indexOf(c)] > 0,
+      )!;
+      path.set(id, company);
+      id = owners[COMPANY_IDS.indexOf(company)]!;
+    }
+    const first = id;
+    do {
+      const company = path.get(id)!,
+        i = COMPANY_IDS.indexOf(company);
+      outcome[id - 1] = company;
+      remaining.delete(id);
+      left[i]--;
+      id = owners[i]!;
+    } while (id !== first);
+  }
+  return outcome;
+}
+function match(
+  mechanism: Mechanism,
+  reports: readonly Ranking[],
+  design: Design,
+  priority: number[][],
+) {
+  return mechanism === "ttc"
+    ? topTradingCycles(design, reports, priority)
+    : acceptance(design, reports, priority, mechanism === "da");
+}
+function validate(design: Design, reports: readonly Ranking[]) {
+  if (
+    reports.length !== design.truth.length ||
+    !reports.every((r) => isRanking(r, design))
+  )
+    throw new Error("A complete ranking is required from every applicant");
+}
+export function allocate(
+  mechanism: Mechanism,
+  reports: readonly Ranking[],
+  design = PRACTICE,
+  lottery: readonly number[] = [],
+) {
+  validate(design, reports);
+  return match(mechanism, reports, design, prioritiesFor(design, lottery));
+}
+
+// With strict preferences and a full market, a Pareto improvement exists
+// exactly when applicants can trade jobs around a directed preference cycle.
+function paretoEfficient(design: Design, allocation: Company[]) {
+  const edges = design.companies.map(() => new Set<Company>());
+  allocation.forEach((current, i) => {
+    const truth = design.truth[i];
+    for (const better of truth.slice(0, truth.indexOf(current)))
+      edges[COMPANY_IDS.indexOf(current)].add(better);
   });
+  const active = new Set<Company>(),
+    done = new Set<Company>();
+  function cyclic(c: Company): boolean {
+    if (active.has(c)) return true;
+    if (done.has(c)) return false;
+    active.add(c);
+    for (const next of edges[COMPANY_IDS.indexOf(c)])
+      if (cyclic(next)) return true;
+    active.delete(c);
+    done.add(c);
+    return false;
+  }
+  return !design.companies.some((c) => cyclic(c.id));
+}
+export function evaluate(
+  mechanism: Mechanism,
+  reports: readonly Ranking[],
+  design = PRACTICE,
+  lottery: readonly number[] = [],
+) {
+  validate(design, reports);
+  const priority = prioritiesFor(design, lottery);
+  const outcome = match(mechanism, reports, design, priority);
+  const honest = match(mechanism, design.truth, design, priority);
+  const order = priority.map((list) => new Map(list.map((id, i) => [id, i])));
+  const worst = design.companies.map(() => -1);
+  outcome.forEach((c, i) => {
+    const col = COMPANY_IDS.indexOf(c);
+    worst[col] = Math.max(worst[col], order[col].get(i + 1)!);
+  });
+  const firstChoices = design.companies.map((c) =>
+    priority[COMPANY_IDS.indexOf(c.id)].filter(
+      (id) => reports[id - 1][0] === c.id,
+    ),
+  );
+  const rows = reports.map((report, i) => {
+    const applicant = i + 1,
+      truth = design.truth[i],
+      truthful = truth.every((c, j) => c === report[j]);
+    const truthfulCompany = truthful
+      ? outcome[i]
+      : match(
+          mechanism,
+          reports.map((r, j) => (i === j ? truth : r)),
+          design,
+          priority,
+        )[i];
+    const truthfulPoints = pointsFor(design, applicant, truthfulCompany);
+    // Under Boston, any company attainable in a later round can also be won
+    // in round one. DA and TTC are strategy-proof for applicants.
+    const best =
+      mechanism === "boston"
+        ? truth.find((c) => {
+            const col = COMPANY_IDS.indexOf(c),
+              rank = order[col].get(applicant)!;
+            return (
+              firstChoices[col].filter((id) => order[col].get(id)! < rank)
+                .length < design.companies[col].capacity
+            );
+          })!
+        : truthfulCompany;
+    return {
+      applicant,
+      truth,
+      report,
+      truthful,
+      company: outcome[i],
+      points: pointsFor(design, applicant, outcome[i]),
+      honestCompany: honest[i],
+      truthfulPoints,
+      bestPoints: pointsFor(design, applicant, best),
+    };
+  });
+  const blocking = rows.flatMap((row) =>
+    row.truth
+      .slice(0, row.truth.indexOf(row.company))
+      .filter((c) => {
+        const col = COMPANY_IDS.indexOf(c);
+        return order[col].get(row.applicant)! < worst[col];
+      })
+      .map((company) => ({ applicant: row.applicant, company })),
+  );
   return {
     rows,
     blocking,
-    efficient,
+    efficient: paretoEfficient(design, outcome),
     total: rows.reduce((n, row) => n + row.points, 0),
+    ...(design.profile === "formal" ? { lottery: [...lottery] } : {}),
   };
-}
-function payoffForReport(
-  mechanism: Mechanism,
-  reports: readonly Ranking[],
-  i: number,
-  alternative: Ranking,
-) {
-  const changed = reports.map((report, j) => (i === j ? alternative : report));
-  return points(i + 1, allocate(mechanism, changed)[i]);
 }
 export type MarketResult = ReturnType<typeof evaluate>;

@@ -6,7 +6,9 @@ import { TeacherPasswordHelp } from "@/components/teacher-password-help";
 import { translator } from "@/lib/ui-language";
 import { api, errorMessage } from "@/lib/client";
 import { teacherRoomHref } from "@/lib/room-navigation";
-import { MAX_MARKETS } from "../model";
+import { ProfileField } from "./profile-field";
+import type { Profile } from "../design";
+import { maxMarkets } from "../model";
 import { MECHANISMS } from "../engine";
 import { mechanismName } from "./labels";
 import styles from "./room.module.css";
@@ -15,18 +17,12 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
   const lang = useExperimentLanguage(),
     t = translator(lang),
     router = useRouter();
+  const [profile, setProfile] = useState<Profile>("formal");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   return (
     <section className={`panel ${styles.setup}`} lang={lang}>
       <h1>Matching</h1>
-      <p>
-        {t(
-          "1市場につき応募者3人と企業3社。各社が1人を採用します。",
-          "每个市场有三名应聘者和三家公司，每家公司录用一人。",
-          "Each market has three applicants and three companies with one job each.",
-        )}
-      </p>
       <form
         className="join-form"
         method="post"
@@ -40,6 +36,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
             const { code } = await api<{ code: string }>(
               "/api/matching/rooms",
               {
+                profile,
                 title: data.get("title"),
                 password: data.get("password"),
                 groups: Number(data.get("groups")),
@@ -69,13 +66,14 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
           />
           <TeacherPasswordHelp language={lang} />
         </label>
+        <ProfileField profile={profile} onChange={setProfile} />
         <label className="field">
           {t("市場数", "市场数", "Markets")}
           <input
             type="number"
             name="groups"
             min={1}
-            max={MAX_MARKETS}
+            max={maxMarkets(profile)}
             step={1}
             defaultValue={1}
             required

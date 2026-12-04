@@ -112,4 +112,4 @@ npm run docs:check -- --base origin/main --head HEAD
 
 ## Matching
 
-Matching は共通のルーム登録と教員・参加者別のセッションを使います。`matching_rooms`、`matching_markets`、`matching_applicants` に正式記録を保存し、デモはメモリ内で動きます。`node --import tsx --test tests/matching.test.ts` で検証できます。 [ルールとデータ](matching.md)
+Matching のルームは `formal` または `practice` を保持します。既存ルームは移行時に `practice` となり、申告と結果を引き継ぎます。本実験の共通抽選順は市場の精算と同じトランザクションで保存し、再送と CSV 出力でも同じ順を使います。 `node --import tsx --test tests/matching.test.ts` [ルールとデータ](matching.md)

@@ -85,4 +85,4 @@ Choose **Public Goods Games** in the teacher’s demo selector. This opens a sep
 
 ## Matching
 
-Open Matching in demo selection, choose a mechanism, create the demo and start. You control applicant 1. The two other applicants report truthfully. After submitting, switch to the teacher view to inspect the market, or return to setup to try another ranking or mechanism. Demo data stays in the current page. [Rules and data](matching.md)
+Matching opens in three-person practice mode. Market size also offers a preview of the 150-person, seven-company design. You control applicant 1 and the others report truthfully. After submission, view the teacher results or return to setup. Demo data stays in the current page. [Rules and data](matching.md)
