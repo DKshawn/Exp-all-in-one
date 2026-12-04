@@ -11,6 +11,9 @@ import {
   isNeighborMemo,
   H5_RADIUS,
   memoAnswerMilliseconds,
+  outcome,
+  showsMemoHistory,
+  usesMemoPairing,
 } from "./settings";
 import type { Entry, Game } from "./engine";
 
@@ -56,6 +59,8 @@ export function openMemoRound(g: Game, now: number) {
   const groupCount = MEMO_PARTICIPANTS / groupSize;
   const fresh = blockRound === 1;
   const neighbors = isNeighborMemo(g.settings);
+  const paired = usesMemoPairing(g.settings);
+  const showHistory = showsMemoHistory(g.settings);
   if (neighbors && fresh) g.memoRing = shuffled(g.seats).map((seat) => seat.id);
   const ring = neighbors ? g.memoRing! : null;
   const ringPositions = ring && new Map(ring.map((id, index) => [id, index]));
@@ -89,7 +94,7 @@ export function openMemoRound(g: Game, now: number) {
     );
     const last = previous?.memo?.feedback[group] ?? [];
     feedback[group] =
-      fresh || neighbors
+      fresh || !showHistory
         ? []
         : [
             ...last,
@@ -145,6 +150,17 @@ export function openMemoRound(g: Game, now: number) {
         },
       };
     }
+    if (paired) {
+      const roster = shuffled(seats);
+      for (let i = 0; i < roster.length; i += 2) {
+        const left = roster[i].id,
+          right = roster[i + 1].id;
+        entries[left].opponent = right;
+        entries[left].position = "row";
+        entries[right].opponent = left;
+        entries[right].position = "column";
+      }
+    }
   }
   g.round = {
     number,
@@ -197,26 +213,41 @@ export function neighborIndices(index: number, size: number) {
 }
 export function settleMemo(g: Game) {
   const score = !isNeighborMemo(g.settings);
+  const paired = usesMemoPairing(g.settings);
   const r = g.round!;
   const counts = new Map<number, number>();
   for (const e of Object.values(r.entries)) {
     const m = e.memo!;
     m.timedOut = m.eligible && e.submittedAt === null;
     e.choice ??= m.carriedChoice;
-    if (score && e.choice === 0)
+    if (score && !paired && e.choice === 0)
       counts.set(m.group, (counts.get(m.group) ?? 0) + 1);
     e.status = "settled";
   }
   if (!score) return;
+  if (paired) {
+    for (const entry of Object.values(r.entries)) {
+      if (entry.position !== "row") continue;
+      const partner = r.entries[entry.opponent!];
+      const [pay, partnerPay] = outcome(
+        g.settings,
+        entry.choice!,
+        partner.choice!,
+      ).pay;
+      entry.pay = pay;
+      partner.pay = partnerPay;
+    }
+  }
   for (const seat of g.seats) {
     const e = r.entries[seat.id],
       m = e.memo!;
-    e.pay =
-      e.choice === 1
-        ? "3"
-        : canonical(
-            `${4 * ((counts.get(m.group) ?? 1) - 1)}/${m.groupSize - 1}`,
-          );
-    e.total = seat.total = add(seat.total, e.pay);
+    if (!paired)
+      e.pay =
+        e.choice === 1
+          ? "3"
+          : canonical(
+              `${4 * ((counts.get(m.group) ?? 1) - 1)}/${m.groupSize - 1}`,
+            );
+    e.total = seat.total = add(seat.total, e.pay!);
   }
 }

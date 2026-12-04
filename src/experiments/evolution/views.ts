@@ -12,16 +12,22 @@ import {
   choices,
   continuous,
   demandBand,
+  isMemo,
   isMemoV3,
+  memoScoring,
+  showsMemoHistory,
+  usesMemoPairing,
   memoAnswerSeconds,
-  MEMO_ROUNDS,
   isNeighborMemo,
   outcome,
 } from "./settings";
 
-export function personal(r: Round, id: string) {
+export function personal(r: Round, id: string, showMemoHistory = false) {
   const e = r.entries[id],
-    peer = e.status === "settled" && e.opponent ? r.entries[e.opponent] : null;
+    peer =
+      !r.memo && e.status === "settled" && e.opponent
+        ? r.entries[e.opponent]
+        : null;
   return {
     round: r.number,
     ...(r.memo && e.memo
@@ -38,11 +44,11 @@ export function personal(r: Round, id: string) {
             ...(e.memo.neighborhood
               ? { neighborhood: e.memo.neighborhood }
               : {}),
-            feedback: e.memo.neighborhood ? [] : r.memo.feedback[e.memo.group],
+            feedback: showMemoHistory ? r.memo.feedback[e.memo.group] : [],
           },
         }
       : {}),
-    position: e.position,
+    position: r.memo ? null : e.position,
     status: e.status,
     choice: e.choice,
     ...(e.draftChoice === undefined ? {} : { draftChoice: e.draftChoice }),
@@ -113,7 +119,7 @@ export function summaries(g: Game, r: Round, includeMemoStats = false) {
         : {}),
       group: i + 1,
       assigned: seats.length,
-      paired: r.memo ? 0 : seats.length - byes,
+      paired: !r.memo || usesMemoPairing(g.settings) ? seats.length - byes : 0,
       seen,
       submitted,
       counts: counts(null),
@@ -223,7 +229,9 @@ export function studentView(
   history: Personal[],
 ) {
   const seat = g.seats.find((p) => p.id === id)!;
-  const current = g.round ? personal(g.round, id) : null;
+  const current = g.round
+    ? personal(g.round, id, showsMemoHistory(g.settings))
+    : null;
   return {
     ...base,
     settings: isNeighborMemo(base.settings)
@@ -237,13 +245,7 @@ export function studentView(
     ...(isMemoV3(g.settings)
       ? { memoOutcome: memoOutcome(current, history) }
       : {}),
-    history: isNeighborMemo(g.settings)
-      ? []
-      : g.round?.memo
-        ? history.filter(
-            (item) => item.round > (g.round!.memo!.block - 1) * MEMO_ROUNDS,
-          )
-        : history,
+    history: isMemo(g.settings) ? [] : history,
   };
 }
 export type View =
@@ -279,7 +281,11 @@ export function rawRows(g: Game, r: Round, code: string) {
               feedbackPriorPay: e.memo.priorPay,
             }),
             ...(isMemoV3(g.settings)
-              ? { memoAnswerSeconds: memoAnswerSeconds(g.settings) }
+              ? {
+                  memoAnswerSeconds: memoAnswerSeconds(g.settings),
+                  memoScoring: memoScoring(g.settings),
+                  memoShowHistory: showsMemoHistory(g.settings),
+                }
               : {}),
           }
         : {}),

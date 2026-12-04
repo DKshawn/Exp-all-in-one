@@ -4,7 +4,13 @@ import { CopyJoinLinkButton } from "@/components/copy-join-link-button";
 import { StudentWaitingCard } from "@/components/student-waiting-card";
 import { StudyDetailDialog } from "@/experiments/double-auction/components/study-detail-dialog";
 import { studentJoinHref } from "@/lib/room-navigation";
-import { label, displayChoices, type Key, type Lang } from "../locale";
+import {
+  label,
+  displayChoices,
+  memoRules,
+  type Key,
+  type Lang,
+} from "../locale";
 import type { Action } from "../engine";
 import type { View, Personal } from "../views";
 import { Admission, SessionOverview } from "./session-controls";
@@ -17,6 +23,8 @@ import {
   isMemoV3,
   isNeighborMemo,
   memoAnswerSeconds,
+  showsMemoHistory,
+  usesMemoPairing,
 } from "../settings";
 import { MemoStudent } from "./memo-student";
 import { MemoResults } from "./memo-results";
@@ -395,7 +403,14 @@ export function Panels({
               </div>
               {isMemoV3(settings) && (
                 <p>
-                  {t("memoAnswerTime")} <b>{memoAnswerSeconds(settings)}</b>
+                  {t("memoAnswerTime")} <b>{memoAnswerSeconds(settings)}</b> ·{" "}
+                  {t(usesMemoPairing(settings) ? "memoPair" : "memoAverage")} ·{" "}
+                  {t("memoHistory")}{" "}
+                  {t(
+                    showsMemoHistory(settings)
+                      ? "memoHistoryOn"
+                      : "memoHistoryOff",
+                  )}
                 </p>
               )}
               <Admission view={v} lang={lang} now={now} busy={busy} act={act} />
@@ -485,7 +500,7 @@ export function Panels({
             >
               {memo ? (
                 <>
-                  <p>{t(neighbors ? "h5Description" : "memoRule")}</p>
+                  <p>{memoRules(lang, settings)}</p>
                   <p>{t(neighbors ? "h5Revision" : "memoRevisionRule")}</p>
                   {neighbors && <p>{t("h5Pending")}</p>}
                 </>

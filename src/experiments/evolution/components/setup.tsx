@@ -17,13 +17,21 @@ import {
   memoAnswerError,
   memoAnswerSeconds,
   memoDefaults,
+  memoScoring,
+  showsMemoHistory,
   parseMemoAnswerTime,
   MEMO_PARTICIPANTS,
   type DemandStep,
   type Settings,
   type Mode,
 } from "../settings";
-import { label, displayChoices, type Key, type Lang } from "../locale";
+import {
+  label,
+  displayChoices,
+  memoRules,
+  type Key,
+  type Lang,
+} from "../locale";
 import { PayoffMatrix, PayoffRules } from "./rules";
 import { useLanguage } from "./language";
 
@@ -300,6 +308,8 @@ export function SetupForm({
                         s.memoCounterbalance,
                       ),
                       memoAnswerSeconds: s.memoAnswerSeconds,
+                      memoScoring: s.memoScoring,
+                      memoShowHistory: s.memoShowHistory,
                     })
                   }
                 >
@@ -314,14 +324,7 @@ export function SetupForm({
                 value={s.memoCounterbalance}
                 onChange={(e) => {
                   const initial = e.target.value === "hare" ? "hare" : "deer";
-                  set(
-                    neighbors
-                      ? neighborDefaults(initial)
-                      : {
-                          ...memoDefaults(s.memoOrder, initial),
-                          memoAnswerSeconds: s.memoAnswerSeconds,
-                        },
-                  );
+                  set({ ...s, memoCounterbalance: initial });
                 }}
               >
                 <option value="deer">
@@ -339,10 +342,46 @@ export function SetupForm({
                 onChange={(value) => set({ ...s, memoAnswerSeconds: value })}
               />
             )}
+            {isMemoV3(s) && (
+              <>
+                <label className="field">
+                  {t("memoScoring")}
+                  <select
+                    name="memoScoring"
+                    value={memoScoring(s)}
+                    onChange={(e) =>
+                      set({
+                        ...s,
+                        memoScoring:
+                          e.target.value === "random-pair"
+                            ? "random-pair"
+                            : "group-average",
+                      })
+                    }
+                  >
+                    <option value="group-average">{t("memoAverage")}</option>
+                    <option value="random-pair">{t("memoPair")}</option>
+                  </select>
+                </label>
+                <label className="field">
+                  {t("memoHistory")}
+                  <select
+                    name="memoShowHistory"
+                    value={showsMemoHistory(s) ? "show" : "hide"}
+                    onChange={(e) =>
+                      set({ ...s, memoShowHistory: e.target.value === "show" })
+                    }
+                  >
+                    <option value="hide">{t("memoHistoryOff")}</option>
+                    <option value="show">{t("memoHistoryOn")}</option>
+                  </select>
+                </label>
+              </>
+            )}
           </div>
           {onDemo && (
             <>
-              <p>{t(neighbors ? "h5Description" : "memoRule")}</p>
+              <p>{memoRules(lang, s)}</p>
               <p>{t(neighbors ? "h5Revision" : "memoRevisionRule")}</p>
             </>
           )}

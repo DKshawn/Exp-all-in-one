@@ -1,9 +1,29 @@
-import { choices, type Settings } from "./settings";
+import {
+  choices,
+  isNeighborMemo,
+  usesMemoPairing,
+  type Settings,
+} from "./settings";
 import type { UiLanguage } from "@/lib/ui-language";
 export type Lang = UiLanguage;
 const messages = {
   memo: ["鹿兎・研究版 v3", "鹿兔研究版 v3", "Stag Hunt v3"],
   memoOrder: ["ブロック順", "区块顺序", "Block order"],
+  memoScoring: ["得点方式", "计分方式", "Scoring method"],
+  memoAverage: ["グループ全員との平均", "全组平均", "Group average"],
+  memoPair: [
+    "グループ内でランダムに1対1",
+    "组内随机一对一",
+    "Random pair within the group",
+  ],
+  memoHistory: ["履歴グラフ", "历史趋势图", "History chart"],
+  memoHistoryOn: ["表示", "显示", "Show"],
+  memoHistoryOff: ["非表示", "隐藏", "Hide"],
+  memoTrend: [
+    "兎の割合（最大20回）",
+    "选兔比例（最多 20 轮）",
+    "Hare share (up to 20 rounds)",
+  ],
   memoInitial: [
     "開始条件の割当",
     "初始条件分配",
@@ -43,11 +63,6 @@ const messages = {
     "Close admission when 150 participants have joined.",
   ],
   memoBlock: ["ブロック", "区块", "Block"],
-  memoNew: [
-    "新しいグループです。",
-    "这是新分配的群体。",
-    "This is a new group.",
-  ],
   memoLocked: ["選択固定中", "选择锁定中", "Choices locked"],
   memoForced: [
     "最初の10回はグループ全員が「{choice}」に固定。",
@@ -125,11 +140,20 @@ const messages = {
     "已收到你的选择。",
     "Choice received.",
   ],
-  memoFeedback: ["前回の兎の割合", "上轮组选兔比例", "Prior group hare share"],
   memoNoFeedback: [
     "このブロックの結果はまだありません。",
     "本区块还没有上一轮结果。",
     "No previous result in this block yet.",
+  ],
+  memoPairPay: [
+    "各ラウンドで同じグループの1人と無作為に組み、その対戦の点数が得点になります。",
+    "每轮随机匹配同组的一人，该场对局的得分就是本轮收益。",
+    "Each round you play one randomly matched group member. Your points from that match are your score.",
+  ],
+  memoPairRule: [
+    "各ラウンドで同じグループの1人と無作為に組みます。相手が鹿なら鹿を選ぶと4点、相手が兎なら0点です。兎を選ぶと相手にかかわらず3点です。",
+    "每轮随机与你同组的一人配对。你选鹿时，对手选鹿得4分，对手选兔得0分。你选兔时，无论对手选什么都得3分。",
+    "Each round you play one randomly matched group member. Stag scores 4 against Stag and 0 against Hare. Hare scores 3 against either choice.",
   ],
   memoRule: [
     "各ラウンドで使う選択は1人につき1つです。その選択を使い、同じグループの自分以外の全員について、相手ごとに点数を計算します。兎を選ぶと、相手が鹿でも兎でも3点。鹿を選ぶと、相手が鹿なら4点、兎なら0点です。相手ごとの点数を平均したものが、そのラウンドの得点です。",
@@ -378,4 +402,15 @@ export function displayChoices(lang: Lang, s: Settings) {
   if (s.mode === "coordination" && s.names[0] === "鹿" && s.names[1] === "兎")
     return [label(lang, "stag"), label(lang, "hare")];
   return choices(s);
+}
+
+export function memoRules(lang: Lang, settings: Settings) {
+  return label(
+    lang,
+    isNeighborMemo(settings)
+      ? "h5Description"
+      : usesMemoPairing(settings)
+        ? "memoPairRule"
+        : "memoRule",
+  );
 }

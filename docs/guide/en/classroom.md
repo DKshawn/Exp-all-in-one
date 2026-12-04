@@ -25,7 +25,7 @@ Judgement room creation places task cards beside the selection and create contro
 In CDA and EMH, switch the order book between the list (一覧) and the bar chart (棒グラフ). Student views mark their own orders and omit other participant identifiers. Each experiment module keeps its own order and settlement rules.
 
 In formal setup or Demo, choose **Stag Hunt: Neighbors** in the Stochastic Evolutionary Games **Game** menu. Room management lists it under Stochastic Evolutionary Games. [Rules and data](evolution.md)
-In Stag Hunt v3, a green prompt above the student’s buttons and three brief border pulses indicate when they can revise. The progress panel shows their latest settled choice and payoff until the next settlement. [Rules and data](evolution.md)
+In Stag Hunt v3, a green prompt above the student’s buttons and three brief border pulses indicate when they can revise. The progress panel shows their latest settled choice and payoff until the next settlement. At creation, choose group-average scoring or one random match within each group per participant. The history chart is hidden by default. [Rules and data](evolution.md)
 
 ## 1. Choose an experiment and create a room
 

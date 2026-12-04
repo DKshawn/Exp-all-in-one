@@ -1,10 +1,21 @@
 import { csv } from "@/experiments/double-auction/lib/csv";
 import type { rawRows } from "./views";
-import { isMemoV3, memoAnswerSeconds, type Settings } from "./settings";
+import {
+  isMemoV3,
+  memoAnswerSeconds,
+  memoScoring,
+  showsMemoHistory,
+  type Settings,
+} from "./settings";
 
 export function exportSettings(settings: Settings) {
   return isMemoV3(settings)
-    ? { ...settings, memoAnswerSeconds: memoAnswerSeconds(settings) }
+    ? {
+        ...settings,
+        memoAnswerSeconds: memoAnswerSeconds(settings),
+        memoScoring: memoScoring(settings),
+        memoShowHistory: showsMemoHistory(settings),
+      }
     : settings;
 }
 
@@ -62,6 +73,8 @@ export function responsesCsv(
                 "feedbackHistory",
                 "feedbackPriorPay",
                 "memoAnswerSeconds",
+                "memoScoring",
+                "memoShowHistory",
               ] as const)),
         ]
       : standardFields;
