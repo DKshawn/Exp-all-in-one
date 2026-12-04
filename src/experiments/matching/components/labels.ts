@@ -15,7 +15,11 @@ export function mechanismName(m: Treatment, lang: UiLanguage) {
       "顶级交易循环（TTC）",
       "Top trading cycles (TTC)",
     ),
-    balanced: t("3方式を無作為に割付", "随机分配三种机制", "Random assignment"),
+    balanced: t(
+      "グループごとに無作為割付",
+      "随机分配三种机制",
+      "Random assignment",
+    ),
   }[m];
 }
 export function rule(m: Mechanism, lang: UiLanguage) {

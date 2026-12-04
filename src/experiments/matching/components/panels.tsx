@@ -287,7 +287,9 @@ function Comparisons({ markets }: { markets: Market[] }) {
   if (completed.length < 2) return null;
   return (
     <section className="panel matching-card">
-      <h2>{t("メカニズム別の結果", "匹配机制比较", "Results by mechanism")}</h2>
+      <h2>
+        {t("アルゴリズム別の結果", "匹配机制比较", "Results by mechanism")}
+      </h2>
       <p>
         {t(
           "マッチングが完了したグループのみを集計します。得点は応募者1人あたりの平均です。",
@@ -299,7 +301,7 @@ function Comparisons({ markets }: { markets: Market[] }) {
         <thead>
           <tr>
             {[
-              t("方式", "机制", "Mechanism"),
+              t("アルゴリズム", "机制", "Mechanism"),
               t("組数", "组数", "Groups"),
               t("正直申告", "如实率", "Truthful"),
               t("平均点", "均分", "Mean"),

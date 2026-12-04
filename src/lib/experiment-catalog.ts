@@ -39,8 +39,7 @@ export const EXPERIMENT_CATALOG: Record<
   },
   matching: {
     title: "Matching",
-    description:
-      "企業への志望順位を提出し、3つのマッチングメカニズムを比較する。",
+    description: "企業への志望順位を提出し、3つのアルゴリズムを比較する。",
     teacherHref: "/teacher?experiment=matching",
     demoHref: "/matching/demo",
   },

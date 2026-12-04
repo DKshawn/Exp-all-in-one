@@ -80,7 +80,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
           />
         </label>
         <label className="field">
-          {t("マッチングメカニズム", "匹配机制", "Matching mechanism")}
+          {t("アルゴリズム", "匹配机制", "Matching mechanism")}
           <select name="treatment" defaultValue="boston">
             {[...MECHANISMS, "balanced" as const].map((m) => (
               <option key={m} value={m}>
