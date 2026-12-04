@@ -4,7 +4,7 @@
 
 On phones, Double Auction students can scroll through their orders and the market book at native size. Stochastic game participants can switch languages even when their browser blocks preference storage.
 
-A classroom experiment platform for Double Auction, EMH, Judgement under Uncertainty, Stochastic Evolutionary Games and Public Goods Games. The interface opens in Japanese by default.
+A classroom experiment platform for Double Auction, EMH, Judgement under Uncertainty, Stochastic Evolutionary Games, Public Goods Games and Matching. The interface opens in Japanese by default.
 
 Student waiting screens share a consistent card design while retaining experiment-specific information. Select an experiment by clicking its card. In the first four experiments, teachers can end the current run with the red **End experiment** button and a confirmation.
 
@@ -90,6 +90,7 @@ Judgement teacher pages and the demo share task cards, the selection list and co
 | Judgement under Uncertainty   | 14 judgment and cognitive bias tasks, condition assignment, task and option ordering, timing, and Japanese/Chinese/English display                                                                                                                                 | [Flow and data](docs/guide/en/judgment.md)        | [Demo Model](https://exp-all-in-one.vercel.app/judgment/demo)  |
 | Stochastic Evolutionary Games | Coordination, Nash demand, Stag Hunt v3, and Stag Hunt: Neighbors, with group results and raw exports                                                                                                                                                              | [Rules and data](docs/guide/en/evolution.md)      | [Demo Model](https://exp-all-in-one.vercel.app/evolution/demo) |
 | Public Goods Games            | A 10-second countdown after grouping, five-person contributions, an R9 notice for groups whose membership changes, anonymous feedback with payoff calculations, and research export. The demo includes the full consent form and a choice of A/B/C through round 8 | [Rules and data](docs/guide/en/pgg.md)            | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo)       |
+| Matching                      | Three applicants rank three companies. Compare truth-telling, stability and efficiency under Boston, DA and TTC.                                                                                                                                                   | [Rules and data](docs/guide/en/matching.md)       | [Demo Model](https://exp-all-in-one.vercel.app/matching/demo)  |
 
 ## Development and materials
 

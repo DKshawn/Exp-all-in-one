@@ -1,6 +1,7 @@
 import { DOUBLE_AUCTION_SCHEMA } from "@/experiments/double-auction/server/schema";
 import { EMH_SCHEMA } from "@/experiments/emh/server/schema";
 import { JUDGMENT_SCHEMA } from "@/experiments/judgment/server/schema";
+import { MATCHING_SCHEMA } from "@/experiments/matching/server/schema";
 import { PGG_SCHEMA } from "@/experiments/pgg/server/schema";
 import { REGISTRY_SCHEMA } from "./experiment-schema";
 import { EVOLUTION_SCHEMA } from "@/experiments/evolution/server/schema";
@@ -34,6 +35,7 @@ export const SCHEMA = [
   ...JUDGMENT_SCHEMA,
   ...EVOLUTION_SCHEMA,
   ...PGG_SCHEMA,
+  ...MATCHING_SCHEMA,
   ...REGISTRY_SCHEMA,
 ];
 

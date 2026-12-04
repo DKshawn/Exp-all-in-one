@@ -1,3 +1,4 @@
+import { matchingService } from "@/experiments/matching/server/service";
 import { AuctionError } from "@/lib/server/errors";
 import { experimentFor } from "@/lib/server/experiment-registry";
 import { evolutionService } from "@/experiments/evolution/server/service";
@@ -23,6 +24,12 @@ export async function POST(
     const code = codeFor((await ctx.params).code);
     const { nickname, pin } = await body(request, joinSchema);
     const experiment = await experimentFor(code);
+    if (experiment === "matching")
+      return loginResponse(
+        request,
+        await (await matchingService()).join(code, nickname, pin),
+        "student",
+      );
     if (experiment === "pgg")
       throw new AuctionError("参加券と研究参加への同意が必要です。", 403);
     if (experiment === "evolution")

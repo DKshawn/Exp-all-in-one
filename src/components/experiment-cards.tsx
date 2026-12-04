@@ -18,6 +18,10 @@ const descriptions = {
     "通过概率判断和决策观察认知偏差。",
     "Explore cognitive biases through probability judgments and decisions.",
   ],
+  matching: [
+    "提交公司志愿排序，比较三种录用机制。",
+    "Rank companies and compare three hiring mechanisms.",
+  ],
   pgg: [
     "五人一组决定公共品投入，观察分组与合作行为。",
     "Choose contributions in groups of five and observe cooperation as group membership changes.",

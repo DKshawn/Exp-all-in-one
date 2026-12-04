@@ -1,4 +1,5 @@
 import { experimentFor } from "@/lib/server/experiment-registry";
+import { MatchingRoom } from "@/experiments/matching/components/room";
 import { PggRoom } from "@/experiments/pgg/components/room";
 import { EvolutionRoom } from "@/experiments/evolution/components/room";
 import { SessionClient } from "@/experiments/emh/components/session-client";
@@ -24,6 +25,14 @@ export default async function RoomPage({
   if (entry === "teacher")
     await requireTeacherPage(`/room/${code.toUpperCase()}?entry=teacher`);
   const experiment = await experimentFor(code.toUpperCase());
+  if (experiment === "matching")
+    return (
+      <MatchingRoom
+        key={`${code}-${entry}`}
+        code={code.toUpperCase()}
+        role={entry === "teacher" ? "teacher" : "student"}
+      />
+    );
   if (experiment === "pgg")
     return (
       <PggRoom

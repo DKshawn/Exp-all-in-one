@@ -1,0 +1,132 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { Header } from "@/components/shell";
+import { CopyJoinLinkButton } from "@/components/copy-join-link-button";
+import { useExperimentLanguage } from "@/components/experiment-language";
+import { api, errorMessage } from "@/lib/client";
+import { roomApiHref, type RoomSession } from "@/lib/room-session";
+import {
+  studentJoinHref,
+  teacherReentryHref,
+  teacherSetupHref,
+} from "@/lib/room-navigation";
+import { translator } from "@/lib/ui-language";
+import type { View } from "../model";
+import type { Ranking } from "../engine";
+import { ApplicantPanel, TeacherPanel } from "./panels";
+import styles from "./room.module.css";
+
+export function MatchingRoom({
+  code,
+  role,
+}: {
+  code: string;
+  role: RoomSession;
+}) {
+  const lang = useExperimentLanguage(),
+    t = translator(lang);
+  const [view, setView] = useState<View | null>(null),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const version = useRef(0),
+    url = roomApiHref(code, role, "/matching");
+  const finished = view?.phase === "finished";
+  useEffect(() => {
+    if (finished) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      const start = version.current;
+      try {
+        const next = await api<View>(url, undefined, controller.signal);
+        if (!controller.signal.aborted && start === version.current) {
+          setView(next);
+          setError("");
+        }
+      } catch (e) {
+        if (!controller.signal.aborted) setError(errorMessage(e));
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(poll, 2500);
+      }
+    }
+    void poll();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [url, finished]);
+  async function act(action: "start" | "finish" | "submit", report?: Ranking) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    version.current++;
+    try {
+      await api(url, { action, report });
+      const next = await api<View>(url);
+      version.current++;
+      setView(next);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <Header homeHref={role === "teacher" ? teacherSetupHref(code) : "/"} />
+      <main className={styles.room} lang={lang}>
+        <h1>Matching</h1>
+        <div className="matching-actions">
+          <strong>
+            {t("ルーム", "房间", "Room")} {code}
+          </strong>
+          {role === "teacher" && view?.phase === "waiting" && (
+            <CopyJoinLinkButton href={studentJoinHref(code)} lang={lang} />
+          )}
+        </div>
+        {error && (
+          <div role="alert" className="error-message">
+            {error}{" "}
+            <Link
+              className="button secondary small-button"
+              href={
+                role === "teacher"
+                  ? teacherReentryHref(code)
+                  : studentJoinHref(code)
+              }
+            >
+              {t("再入室", "重新入室", "Re-enter")}
+            </Link>
+          </div>
+        )}
+        {!view && !error && (
+          <p role="status">{t("読み込み中…", "加载中…", "Loading…")}</p>
+        )}
+        {view?.role === "student" && (
+          <ApplicantPanel
+            v={view}
+            busy={busy}
+            submit={(r) => void act("submit", r)}
+          />
+        )}
+        {view?.role === "teacher" && (
+          <TeacherPanel
+            v={view}
+            busy={busy}
+            command={act}
+            download={
+              <a
+                className="button secondary small-button"
+                download
+                href={roomApiHref(code, "teacher", "/matching/export")}
+              >
+                {t("CSVを保存", "下载 CSV", "Download CSV")}
+              </a>
+            }
+          />
+        )}
+      </main>
+    </>
+  );
+}
