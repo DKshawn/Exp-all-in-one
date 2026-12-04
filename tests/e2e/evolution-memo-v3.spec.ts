@@ -291,9 +291,9 @@ test("memo v3 demo shows the payoff table, fixed start, and one-click revision",
 
   const originalViewport = page.viewportSize()!;
   for (const [lang, expected] of [
-    ["ja", "ブロック 1 · ラウンド 1 兎 得点 3"],
-    ["zh-CN", "区块 1 · 轮次 1 兔 收益 3"],
-    ["en", "Block 1 · Round 1 Hare Payoff 3"],
+    ["ja", "ブロック 1 · ラウンド 1 あなたの選択は兎、得点 3"],
+    ["zh-CN", "区块 1 · 轮次 1 你的选择是兔，得点 3"],
+    ["en", "Block 1 · Round 1 Your choice was Hare, payoff 3"],
   ] as const) {
     await language.selectOption(lang);
     await expect(payoff).toHaveText(expected);
@@ -303,19 +303,30 @@ test("memo v3 demo shows the payoff table, fixed start, and one-click revision",
       const hint = (await payoff.boundingBox())!;
       const timer = (await progressArea.locator(".timers").boundingBox())!;
       expect(hint.y).toBeGreaterThan(timer.y + timer.height);
+      const progress = (await progressArea
+        .locator(".session-bar")
+        .boundingBox())!;
+      expect(hint.x + hint.width / 2).toBeCloseTo(
+        progress.x + progress.width / 2,
+        0,
+      );
     }
   }
   await page.setViewportSize(originalViewport);
   await page.clock.runFor(1000);
   await expect(page.getByText(/Round 2\/120/)).toBeVisible();
-  await expect(payoff).toHaveText("Block 1 · Round 1 Hare Payoff 3");
+  await expect(payoff).toHaveText(
+    "Block 1 · Round 1 Your choice was Hare, payoff 3",
+  );
   await page.clock.resume();
   const initialLayout = await studentLayout(page);
   await page.clock.fastForward(24000);
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   await expect(page.locator(".ev-memo-proportion strong")).toHaveText("100%");
   expect(await studentLayout(page)).toEqual(initialLayout);
-  await expect(payoff).toHaveText("Block 1 · Round 5 Hare Payoff 3");
+  await expect(payoff).toHaveText(
+    "Block 1 · Round 5 Your choice was Hare, payoff 3",
+  );
   await checkStudentViewport(page, testInfo, "demo");
   await page.getByRole("button", { name: "Resume", exact: true }).click();
   await page.getByRole("button", { name: "Advance 30 s" }).click();
@@ -339,16 +350,27 @@ test("memo v3 demo shows the payoff table, fixed start, and one-click revision",
     await expect(prompt).toBeInViewport({ ratio: 1 });
     const box = (await prompt.boundingBox())!;
     expect(box.y + box.height).toBeLessThan((await stag.boundingBox())!.y);
+    const card = (await choice.boundingBox())!;
+    expect(box.x + box.width / 2).toBeCloseTo(card.x + card.width / 2, 0);
     await expect(prompt).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   }
   await page.setViewportSize({ width: 390, height: 740 });
+  const border = choice.locator(".ev-memo-revision-border");
+  await expect(prompt).toHaveCSS("color", "rgb(35, 128, 101)");
+  await expect(border).toHaveCSS("animation-iteration-count", "3");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(border).toHaveCSS("animation-name", "none");
+  await expect(prompt).toBeVisible();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await choice.screenshot({
     path: testInfo.outputPath("demo-eligible-390.png"),
     animations: "disabled",
   });
   await stag.click();
   await expect(choice.getByRole("status")).toHaveText("Choice received.");
-  await expect(payoff).toHaveText("Block 1 · Round 10 Hare Payoff 3");
+  await expect(payoff).toHaveText(
+    "Block 1 · Round 10 Your choice was Hare, payoff 3",
+  );
   await expect(lock).toBeVisible();
   expect(await studentLayout(page)).toEqual(initialLayout);
   await expect(
@@ -359,7 +381,9 @@ test("memo v3 demo shows the payoff table, fixed start, and one-click revision",
   });
   await page.clock.fastForward(6000);
   await expect(page.getByText(/Round 12\/120/)).toBeVisible();
-  await expect(payoff).toHaveText(/Block 1 · Round 11 Stag Payoff \d/);
+  await expect(payoff).toHaveText(
+    /Block 1 · Round 11 Your choice was Stag, payoff \d/,
+  );
   await expect(
     choice.getByText("Not selected. Previous choice carries over."),
   ).toBeVisible();
@@ -383,11 +407,15 @@ test("memo v3 demo shows the payoff table, fixed start, and one-click revision",
   await expect(page.getByText(/Block 2\/3.*Round 1\/120/)).toBeVisible();
   await expect(page.getByText("This is a new group.")).toBeVisible();
   await expect(page.locator(".ev-memo-feedback figure")).toHaveCount(0);
-  await expect(payoff).toHaveText(/Block 1 · Round 120 (Hare|Stag) Payoff \d/);
+  await expect(payoff).toHaveText(
+    /Block 1 · Round 120 Your choice was (Hare|Stag), payoff \d/,
+  );
   expect(await studentLayout(page)).toEqual(initialLayout);
   await page.clock.fastForward(25 * 6000);
   await expect(page.getByText(/Block 2\/3.*Round 26\/120/)).toBeVisible();
-  await expect(payoff).toHaveText(/Block 2 · Round 25 (Hare|Stag) Payoff \d/);
+  await expect(payoff).toHaveText(
+    /Block 2 · Round 25 Your choice was (Hare|Stag), payoff \d/,
+  );
   await page.getByRole("button", { name: "View teacher screen" }).click();
   await page
     .getByRole("combobox", { name: "Group", exact: true })
@@ -593,7 +621,7 @@ test("memo v3 formal teacher and student use normal entries with a 150-seat synt
     await page.getByRole("button", { name: "Pause", exact: true }).click();
     const outcome = student.locator(".ev-memo-round-payoff");
     await expect(outcome).toHaveText(
-      /Block 1 · Round 1 (Stag Payoff 4|Hare Payoff 3)/,
+      /Block 1 · Round 1 Your choice was (Stag, payoff 4|Hare, payoff 3)/,
     );
     const previousOutcome = await outcome.innerText();
     await student.reload();

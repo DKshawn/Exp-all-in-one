@@ -28,6 +28,7 @@ export function MemoStudent({
   const names = displayChoices(lang, view.settings);
   const t = (k: Key) => label(lang, k);
   const neighbors = isNeighborMemo(view.settings);
+  const showRevisionPrompt = !neighbors && canChoose;
   const prior = memo.feedback.at(-1);
   const format = new Intl.NumberFormat(lang, {
     style: "percent",
@@ -52,8 +53,15 @@ export function MemoStudent({
       <section
         className="panel ev-panel ev-memo-choice"
         data-can-choose={canChoose}
-        data-revision-prompt={!neighbors && canChoose ? true : undefined}
+        data-revision-prompt={showRevisionPrompt ? true : undefined}
       >
+        {showRevisionPrompt && (
+          <span
+            key={view.round}
+            className="ev-memo-revision-border"
+            aria-hidden="true"
+          />
+        )}
         <h2>{t("mine")}</h2>
         <p className="ev-memo-choice-status" id={statusId} role="status">
           {status}

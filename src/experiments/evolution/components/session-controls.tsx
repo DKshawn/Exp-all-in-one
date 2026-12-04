@@ -74,6 +74,8 @@ export function SessionOverview({
     (!memoStudent || (!paused && v.current?.status === "choosing"));
   const showOutcome = memoV3 && v.role === "student";
   const outcome = showOutcome ? v.memoOutcome : null;
+  const [beforeChoice, beforePay] =
+    t("memoOutcome").split(/\{choice\}|\{pay\}/);
   const phaseHeading = (!memoStudent || phaseLabel !== "playing") && (
     <h2 aria-live={v.role === "student" ? "polite" : undefined}>
       {t(phaseLabel)}
@@ -173,9 +175,11 @@ export function SessionOverview({
                       {t("memoBlock")} {outcome.block} · {t("round")}{" "}
                       {outcome.round}
                     </span>{" "}
-                    <b>{displayChoices(lang, settings)[outcome.choice]}</b>{" "}
                     <span>
-                      {t("memoEarned")} <b>{roundedAmount(outcome.pay)}</b>
+                      {beforeChoice}
+                      <b>{displayChoices(lang, settings)[outcome.choice]}</b>
+                      {beforePay}
+                      <b>{roundedAmount(outcome.pay)}</b>
                     </span>
                   </>
                 )}
