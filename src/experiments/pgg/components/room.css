@@ -242,6 +242,89 @@
   min-height: 44px;
   margin-top: 5px;
 }
+/* The 21 contributions fit in five rows, even on a narrow phone. */
+.pgg-surface .score-field {
+  margin: 12px 0;
+}
+.pgg-surface .score-field label {
+  margin: 0;
+}
+.pgg-surface .grid-options {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+}
+.pgg-surface .grid-options button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 42px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: white;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.pgg-surface .grid-options button[aria-pressed="true"] {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+  background: var(--tint);
+  font-weight: 750;
+}
+.pgg-surface .grid-options button:focus-visible {
+  background: var(--tint);
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.pgg-surface .grid-options button[data-wide] {
+  grid-column: 1 / -1;
+}
+.pgg-surface .grid-trigger {
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin-top: 5px;
+}
+.pgg-surface .grid-trigger::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.pgg-surface dialog.grid-dialog {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-height: calc(100dvh - 16px);
+  overscroll-behavior: contain;
+  width: min(20rem, calc(100vw - 16px));
+  padding: 8px;
+}
+.pgg-surface .grid-dialog::backdrop {
+  background: transparent;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.pgg-surface .grid-dialog > button {
+  width: 100%;
+  margin-top: 6px;
+}
+@media (max-height: 480px) {
+  .pgg-surface .grid-options button {
+    min-height: 32px;
+  }
+}
+@media (max-height: 480px) and (min-width: 480px) {
+  .pgg-surface dialog.grid-dialog {
+    width: min(27rem, calc(100vw - 16px));
+  }
+  .pgg-surface .grid-options {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
 .pgg-surface input[type="checkbox"] {
   width: 20px;
   height: 20px;
@@ -643,8 +726,15 @@
   justify-content: space-between;
   align-items: baseline;
 }
+.pgg-surface .score-detail strong {
+  font-size: clamp(24px, 3vw, 32px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
 .pgg-surface .score-formula {
   font-size: 14px;
+  font-weight: 500;
+  letter-spacing: normal;
   color: #5c5474;
   margin-top: 6px;
   font-variant-numeric: tabular-nums;
@@ -795,13 +885,13 @@
 .pgg-surface .monitor-heading :is(h2, h3, label) {
   margin: 0;
 }
-.pgg-surface .monitor-heading label {
+.pgg-surface .filter-field {
   display: flex;
   align-items: center;
   gap: 8px;
   color: var(--muted);
 }
-.pgg-surface .monitor-heading select {
+.pgg-surface .monitor-heading :is(select, .grid-trigger) {
   margin: 0;
   width: auto;
 }
@@ -850,7 +940,7 @@
   .pgg-surface .monitor-table :is(th, td) {
     padding: 7px 8px;
   }
-  .pgg-surface .monitor-heading label {
+  .pgg-surface .filter-field {
     gap: 5px;
   }
   .pgg-surface .monitor-filters {

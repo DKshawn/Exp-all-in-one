@@ -1,3 +1,4 @@
+import { syncGridPicker } from "./grid-picker";
 import { api as platformApi } from "@/lib/client";
 // The participant tasks and instructor dashboard follow the two-practice review.
 export function mountPgg(root, { code, role }) {
@@ -58,30 +59,12 @@ export function mountPgg(root, { code, role }) {
     '"' +
     (required ? " required" : "") +
     "></label>";
-  const select = (id, title, options, required = false) =>
-    '<label for="' +
-    id +
-    '">' +
-    title +
-    ' <select id="' +
-    id +
-    '"' +
-    (required ? " required" : "") +
-    ">" +
-    options
-      .map(([v, l]) => '<option value="' + v + '">' + l + "</option>")
-      .join("") +
-    "</select></label>";
+  const payoffFormula =
+    '<p class="decision-formula"><span>得点 ＝ 20 − 自分の拠出</span> <span>＋ 0.4 × 5人の拠出合計</span></p>';
   const scoreSelect = (id, title) =>
-    select(
-      id,
-      title,
-      [
-        ["", "選択してください"],
-        ...Array.from({ length: 21 }, (_, n) => [n, n]),
-      ],
-      true,
-    );
+    `<div class="score-field"><label for="${id}" id="${id}-label">${title}</label>
+     <select class="grid-select" id="${id}" required><option value="" data-wide>選択してください</option>
+     ${Array.from({ length: 21 }, (_, n) => `<option value="${n}">${n}</option>`).join("")}</select></div>`;
   // One in-flight action per view. The toolbar and task share a room revision.
   function busy(value) {
     view.inert = value;
@@ -351,9 +334,10 @@ export function mountPgg(root, { code, role }) {
     return `<section class="round-results" aria-label="${title}">
   <div class="result-heading"><h2>${title}</h2></div>
   <div class="result-columns"><div class="result-score">
-   <dl><dt>あなたの得点</dt><dd>${points(f.score)}</dd></dl>
+   <dl><dt>あなたの得点</dt><dd>${points(f.score)}
+    <p class="score-formula">${f.score == null ? "組内に未回答があります。" : `20 − ${f.own} ＋ 0.4 × ${f.total} ＝ ${f.score}`}</p>
+   </dd></dl>
    <div class="score-detail"><span>あなたの拠出</span><strong>${points(f.own, "欠測")}</strong></div>
-   ${f.score == null ? '<p class="score-formula">組内に未回答があります。</p>' : `<p class="score-formula">20 − ${f.own} ＋ 0.4 × ${f.total} ＝ ${f.score}</p>`}
   </div><div class="group-result"><h3>組の拠出</h3>
    <dl class="group-stats"><div><dt>合計</dt><dd>${points(f.total)}</dd></div><div><dt>平均</dt><dd>${points(f.mean)}</dd></div></dl>
    ${rows ? '<ul class="member-chart" aria-label="メンバー別の拠出">' + rows + "</ul>" : ""}
@@ -365,7 +349,7 @@ export function mountPgg(root, { code, role }) {
       rows
         .map(
           (r) =>
-            `<tr><th scope="row">${r.round}</th><td>${points(r.own, "欠測")}</td><td>${points(r.score)}</td></tr>`,
+            `<tr><th scope="row">${r.round}</th><td>${r.own ?? "欠測"}</td><td>${r.score ?? "未確定"}</td></tr>`,
         )
         .join("") +
       "</tbody></table>"
@@ -586,7 +570,7 @@ export function mountPgg(root, { code, role }) {
   ${practice ? `<p>練習では他の4人の拠出は合計${s.practiceOthers}点です。${s.practiceRound === 1 ? "練習の得点は本実験に含めません。" : ""}</p>` : ""}
   <p>${s.submitted ? `${s.submittedValue} 点を送信しました。` : "点数を選ぶと送信されます。"}</p>
   <form class="grid" aria-label="拠出点" id="picker"></form>
-  <p class="decision-formula"><span>得点 ＝ 20 − 自分の拠出</span> <span>＋ 0.4 × 5人の拠出合計</span></p></section>`;
+  ${payoffFormula}</section>`;
   }
   function practiceWorkspace(s) {
     const previous = s.practiceRounds.length;
@@ -623,6 +607,7 @@ export function mountPgg(root, { code, role }) {
   function preparation(s) {
     if (s.stage === "quiz")
       return `<h1>理解問題</h1>
+ ${payoffFormula}
  <form>
  ${s.quizCases.map(({ own, others }, i) => field("q" + (i + 1), `あなたの拠出額は${own}点、他の4人の拠出額は合わせて${others}点です。この回のあなたの得点は何点ですか？`, "number", true)).join("")}
  <button type="submit" id="checkQuiz">回答を確認</button></form>
@@ -816,6 +801,8 @@ export function mountPgg(root, { code, role }) {
     }
     for (const [id, value] of Object.entries(draft.fields))
       if ($(id)) $(id).value = value;
+    if ($("ready"))
+      view.querySelectorAll(".grid-select").forEach(syncGridPicker);
     if ($("checkQuiz")) {
       const submit = async (quiz) => {
         await api("quiz", { quiz });

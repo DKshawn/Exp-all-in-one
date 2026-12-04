@@ -81,4 +81,4 @@ Open the Stochastic Evolutionary Games demo (`/evolution/demo`) and select **Sta
 
 ## Public Goods Games
 
-The teacher demo selector opens a separate session with one user and 29 computer seats after consent. Demo rooms are excluded from research room management and research exports. [Rules and data](pgg.md)
+Choose **Public Goods Games** in the teacher’s demo selector. This opens a separate session with one user and 29 computer seats after consent. Demo rooms are excluded from research room management and research exports. [Rules and data](pgg.md)

@@ -48,9 +48,12 @@ export function PggRoom({
           <section id="groupMonitor" className="panel group-monitor" hidden>
             <div className="monitor-heading">
               <h2 id="rosterTitle">参加者の割り当て</h2>
-              <label>
-                グループ<select id="liveGroup"></select>
-              </label>
+              <div className="filter-field">
+                <label id="liveGroup-label" htmlFor="liveGroup">
+                  グループ
+                </label>
+                <select className="grid-select" id="liveGroup"></select>
+              </div>
             </div>
             <div
               className="monitor-table"
@@ -79,12 +82,18 @@ export function PggRoom({
           <div className="monitor-heading">
             <h3 id="resultsTitle">ラウンド別結果</h3>
             <div className="monitor-filters">
-              <label>
-                ラウンド<select id="dashboardRound"></select>
-              </label>
-              <label>
-                グループ<select id="dashboardGroup"></select>
-              </label>
+              <div className="filter-field">
+                <label id="dashboardRound-label" htmlFor="dashboardRound">
+                  ラウンド
+                </label>
+                <select className="grid-select" id="dashboardRound"></select>
+              </div>
+              <div className="filter-field">
+                <label id="dashboardGroup-label" htmlFor="dashboardGroup">
+                  グループ
+                </label>
+                <select className="grid-select" id="dashboardGroup"></select>
+              </div>
             </div>
           </div>
           <div

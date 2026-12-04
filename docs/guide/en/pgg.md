@@ -4,7 +4,7 @@
 
 Teachers select Public Goods Games to create a pilot or research room. Students enter the six-character room code at the platform entrance and present a single-use ticket to review the room’s information. Explicit agreement to the Japanese consent text `ja-draft-2` is required before admission.
 
-Both practice rounds use peer contributions of 1, 3, 5 and 7. Participants review each result, answer both comprehension questions correctly, then complete the enabled single pre-choice and/or the 11-entry conditional schedule (peer means 0, 2, …, 20). Only Demo permits skipping preparation. Practice points are separate from research rounds.
+Both practice rounds use peer contributions of 1, 3, 5 and 7. Participants review each result, answer both comprehension questions correctly, then complete the enabled single pre-choice and/or the 11-entry conditional schedule (peer means 0, 2, …, 20). Only Demo permits skipping preparation. Practice points are separate from research rounds. The comprehension questions show the payoff formula. Each pre-choice picker shows all values from 0 to 20 at once. The result shows the calculation under the participant’s score, and personal history displays contributions and scores as numbers.
 
 The standard is 150 seats, groups of five and 24 rounds. Pilots support 30–150 seats in steps of 30 and 1–24 rounds. One click submits an integer from a 20-point endowment. Payoff is 20 − own contribution + 0.4 × the five-person total. Each decision and feedback phase lasts ten seconds. Unanswered is null, intentional zero is 0, and withdrawal has a separate status. Any missing contribution leaves the group total, mean and all five scores undefined. Pause freezes the remaining time.
 

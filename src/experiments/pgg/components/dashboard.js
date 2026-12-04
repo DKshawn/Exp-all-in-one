@@ -1,3 +1,5 @@
+import { syncGridPicker } from "./grid-picker";
+
 // The live roster and the round archive share the same anonymous seat representation.
 export function createTeacherDashboard(loadRound, escape, byId) {
   const dialog = byId("dashboard"),
@@ -28,7 +30,7 @@ export function createTeacherDashboard(loadRound, escape, byId) {
     render(
       select,
       labels
-        .map(([value, label]) => `<option value="${value}">${label}</option>`)
+        .map(([value, label]) => `<option value="${value}"${value === "live" || value === "all" ? " data-wide" : ""}>${label}</option>`)
         .join(""),
     );
     if (labels.some(([value]) => String(value) === chosen))
@@ -176,6 +178,7 @@ export function createTeacherDashboard(loadRound, escape, byId) {
       ...rounds,
     ]);
     groupSelect.disabled = roundSelect.disabled = !groups.length;
+    [liveGroup, groupSelect, roundSelect].forEach(syncGridPicker);
     const trigger = byId("showDashboard");
     if (trigger) {
       trigger.hidden = false;

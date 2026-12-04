@@ -49,11 +49,7 @@ export function ExperimentCards({ mode }: { mode: "teacher" | "demo" }) {
               mode === "demo" ? experiment.demoHref : experiment.teacherHref
             }
           >
-            <h2 lang={id === "pgg" ? language : "en"}>
-              {id === "pgg"
-                ? t(experiment.title, "公共品博弈", "Public Goods Games")
-                : experiment.title}
-            </h2>
+            <h2 lang="en">{experiment.title}</h2>
             <p>{t(experiment.description, ...descriptions[id])}</p>
             {id === "emh" ? (
               <span>

@@ -23,7 +23,7 @@ const demos = [
     url: /\/evolution\/demo$/,
     heading: "確率的進化ゲーム",
   },
-  { title: "公共財ゲーム", url: /\/pgg\/demo$/, heading: "公共財ゲーム" },
+  { title: "Public Goods Games", url: /\/pgg\/demo$/, heading: "公共財ゲーム" },
 ];
 
 test("demo brands return to the experiment selection from every view", async ({
@@ -104,6 +104,20 @@ test("student home omits demo while the teacher hub links to the shared selectio
   ).toHaveCount(0);
   await page.goto("/teacher");
   await enterTeacherPage(page);
+  for (const path of ["/teacher", "/demo/select"]) {
+    await page.goto(path);
+    for (const language of ["zh-CN", "en", "ja"]) {
+      await page.locator('select[name="language"]').selectOption(language);
+      await expect(page.locator(".experiment-grid")).toHaveAttribute(
+        "lang",
+        language,
+      );
+      await expect(
+        page.getByRole("heading", { name: "Public Goods Games", exact: true }),
+      ).toHaveAttribute("lang", "en");
+    }
+  }
+  await page.goto("/teacher");
   await page.getByRole("link", { name: "Demo Model", exact: true }).click();
   await expect(page).toHaveURL(/\/demo\/select$/);
   await expect(

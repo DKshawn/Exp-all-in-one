@@ -1,10 +1,36 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { enterTeacherPage } from "./helpers/teacher-login";
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import type { Row, Seat } from "../../src/experiments/pgg/rules";
 
+async function checkOpenOptions(page: Page, selector: string, count: number) {
+  const options = page.locator(selector);
+  await expect(options).toHaveCount(count);
+  // Hit-test each option before interacting. Its layout box alone can extend past a clipped popup.
+  const observations = await options.evaluateAll((items) =>
+    items.map((item) => {
+      const box = item.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        box.x + box.width / 2,
+        box.y + box.height / 2,
+      );
+      return {
+        value: (item as HTMLOptionElement | HTMLButtonElement).value,
+        visible:
+          box.width > 0 &&
+          box.height > 0 &&
+          box.left >= 0 &&
+          box.top >= 0 &&
+          box.right <= innerWidth + 1 &&
+          box.bottom <= innerHeight + 1 &&
+          item.contains(hit),
+      };
+    }),
+  );
+  expect(observations.filter((option) => !option.visible)).toEqual([]);
+}
 test.beforeEach(({ baseURL }) => {
   test.skip(
     !baseURL ||
@@ -19,7 +45,7 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
   await page.goto("/demo/select");
   await enterTeacherPage(page);
   await page.setViewportSize({ width: 390, height: 740 });
-  await page.getByRole("link", { name: /公共財ゲーム/ }).click();
+  await page.getByRole("link", { name: /Public Goods Games/ }).click();
   await expect(page.locator("iframe")).toHaveCount(0);
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 740 });
@@ -48,9 +74,22 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
       await zero.focus();
       await page.keyboard.press("Enter");
     } else await zero.click();
-    await expect(page.locator(".score-formula")).toContainText("26.4");
+    await expect(page.locator(".result-score dd .score-formula")).toHaveText(
+      "20 − 0 ＋ 0.4 × 16 ＝ 26.4",
+    );
+    await expect(
+      page.locator(".history-content tbody tr").first().locator("td"),
+    ).toHaveText(["0", "26.4"]);
+    expect(
+      await page
+        .locator(".score-detail strong")
+        .evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+    ).toBeGreaterThanOrEqual(24);
     await page.locator("#practiceNext").click();
   }
+  await expect(page.locator(".task .decision-formula")).toContainText(
+    "0.4 × 5人の拠出合計",
+  );
   let releaseQuiz!: () => void;
   const delayed = new Promise<void>((resolve) => {
     releaseQuiz = resolve;
@@ -66,6 +105,14 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
     releaseQuiz();
   }
 
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.locator("#pre-trigger").click();
+  await checkOpenOptions(page, ".grid-dialog .grid-options button", 22);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#pre")).toHaveValue("");
+  await page.locator("#pre-trigger").click();
+  await page.locator('.grid-options button[value="0"]').click();
+  await expect(page.locator("#pre")).toHaveValue("0");
   await page.locator("#demoSkip").click();
   await expect(page.locator('#picker button[value="0"]')).toBeEnabled();
   const demoCode = await page.evaluate(() =>
@@ -120,7 +167,7 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
   test.setTimeout(300000);
   await page.goto("/teacher");
   await enterTeacherPage(page);
-  await page.getByRole("link", { name: /公共財ゲーム/ }).click();
+  await page.getByRole("link", { name: /Public Goods Games/ }).click();
   const formal = process.env.PGG_E2E_FORMAL_FIXTURE === "1";
   await page
     .locator('[name="title"]')
@@ -170,18 +217,51 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
         student.getByRole("heading", { name: `練習 ${n} / 2` }),
       ).toBeVisible();
       await student.locator('#picker button[value="20"]').click();
-      await expect(student.locator(".score-formula")).toContainText("14.4");
+      await expect(
+        student.locator(".result-score dd .score-formula"),
+      ).toHaveText("20 − 20 ＋ 0.4 × 36 ＝ 14.4");
+      await expect(
+        student.locator(".history-content tbody tr").first().locator("td"),
+      ).toHaveText(["20", "14.4"]);
       await student.locator("#practiceNext").click();
     }
+    await expect(student.locator(".task .decision-formula")).toContainText(
+      "得点 ＝ 20 − 自分の拠出",
+    );
     await student.locator("#q1").fill("19");
     await student.locator("#q2").fill("28");
     await student.locator("#checkQuiz").click();
     await expect(student.locator("#error")).toContainText("もう一度");
     await student.locator("#q1").fill("20");
     await student.locator("#checkQuiz").click();
-    await student.locator("#pre").selectOption("0");
-    for (let i = 0; i < 11; i++)
-      await student.locator("#c" + i).selectOption("16");
+    for (const [width, height] of [
+      [320, 740],
+      [390, 740],
+      [740, 320],
+      [1280, 740],
+    ]) {
+      await student.setViewportSize({ width, height });
+      for (const id of ["pre", "c10"]) {
+        await student.locator("#" + id + "-trigger").click();
+        await checkOpenOptions(student, ".grid-options button", 22);
+        await student.keyboard.press("Escape");
+      }
+    }
+    await student.setViewportSize({ width: 390, height: 740 });
+    await student.locator("#pre-trigger").click();
+    const zero = await student
+      .locator('.grid-options button[value="0"]')
+      .boundingBox();
+    assert(zero && zero.height > 0);
+    await student.mouse.click(
+      zero.x + zero.width / 2,
+      zero.y + zero.height / 2,
+    );
+    await expect(student.locator("#pre")).toHaveValue("0");
+    for (let i = 0; i < 11; i++) {
+      await student.locator("#c" + i + "-trigger").click();
+      await student.locator('.grid-options button[value="16"]').click();
+    }
     await student.locator("#ready").click();
     await student.reload();
     await expect(
@@ -353,9 +433,20 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
       .fill(recovery);
     await page.getByRole("button", { name: "管理画面に入る" }).click();
     await page.locator("#showDashboard").click();
-    await page.locator("#dashboardRound").selectOption("8");
+    await page.setViewportSize({ width: 320, height: 740 });
+    for (const [id, count] of [
+      ["dashboardRound", 25],
+      ["dashboardGroup", 31],
+    ] as const) {
+      await page.locator("#" + id + "-trigger").click();
+      await checkOpenOptions(page, ".grid-options button", count);
+      await page.keyboard.press("Escape");
+    }
+    await page.locator("#dashboardRound-trigger").click();
+    await page.locator('.grid-options button[value="8"]').click();
     await expect(page.locator("#dashboardResults table")).toBeVisible();
-    await page.locator("#dashboardRound").selectOption("9");
+    await page.locator("#dashboardRound-trigger").click();
+    await page.locator('.grid-options button[value="9"]').click();
     await expect(page.locator("#dashboardResults table")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator("#export")).toBeVisible();

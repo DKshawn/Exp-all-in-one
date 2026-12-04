@@ -47,7 +47,7 @@ function experimentGroups(
       },
     },
     pgg: {
-      name: t("公共財ゲーム", "公共品博弈", "Public Goods Games"),
+      name: EXPERIMENT_CATALOG.pgg.title,
       variants: {},
     },
     evolution: {
