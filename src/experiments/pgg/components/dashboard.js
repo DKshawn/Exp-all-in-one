@@ -30,7 +30,10 @@ export function createTeacherDashboard(loadRound, escape, byId) {
     render(
       select,
       labels
-        .map(([value, label]) => `<option value="${value}"${value === "live" || value === "all" ? " data-wide" : ""}>${label}</option>`)
+        .map(
+          ([value, label]) =>
+            `<option value="${value}"${value === "live" || value === "all" ? " data-wide" : ""}>${label}</option>`,
+        )
         .join(""),
     );
     if (labels.some(([value]) => String(value) === chosen))
