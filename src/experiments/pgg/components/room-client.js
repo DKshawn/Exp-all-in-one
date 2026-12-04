@@ -29,6 +29,7 @@ export function mountPgg(root, { code, role }) {
     clockTick = null;
   let demoOverview = false,
     draft = null;
+  let regroupingStartedAt = null;
   let ownHistory = [],
     monitor = null;
 
@@ -695,12 +696,53 @@ export function mountPgg(root, { code, role }) {
     return `<section class="session-overview"><div class="session-line"><h1>${title}</h1><div class="session-status"><span class="session-phase">${status}</span>${clockMarkup(s)}</div></div>
   ${s.round ? roundStrip(s) : ""}</section>`;
   }
+  function animateRegrouping(notice) {
+    const key = "pgg:regrouping:" + session.code;
+    const now = performance.now();
+    if (regroupingStartedAt === null) {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "seen");
+      regroupingStartedAt = now;
+    }
+    // A submission or poll can rebuild the notice during the same animation.
+    const duration = 1500;
+    const elapsed = now - regroupingStartedAt;
+    if (
+      elapsed >= duration ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+
+    const box = notice.firstElementChild.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const width = viewport?.width ?? document.documentElement.clientWidth;
+    const centerX = (viewport?.offsetLeft ?? 0) + width / 2;
+    const centerY =
+      (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight) / 2;
+    notice.style.setProperty(
+      "--from-x",
+      `${centerX - box.left - box.width / 2}px`,
+    );
+    notice.style.setProperty(
+      "--from-y",
+      `${centerY - box.top - box.height / 2}px`,
+    );
+    notice.style.setProperty(
+      "--from-scale",
+      Math.min(1.45, (width - 16) / (box.width + 24)),
+    );
+    notice.style.setProperty("--regroup-duration", duration + "ms");
+    notice.style.setProperty("--regroup-delay", -elapsed + "ms");
+    notice.classList.add("regroup-intro");
+  }
   function roundWorkspace(s) {
     if (s.phase === "done" || s.phase === "feedback")
       return sessionHeader(s) + feedback(s);
     return (
       sessionHeader(s) +
-      (s.round === 9 ? '<p class="phase">メンバーを再編成しました。</p>' : "") +
+      (s.round === 9
+        ? '<p class="phase" id="regroupNotice" role="status"><span>メンバーを再編成しました。</span></p>'
+        : "") +
       `<div class="decision-workspace">${decisionPanel(s)}${feedback(s)}</div>`
     );
   }
@@ -780,6 +822,7 @@ export function mountPgg(root, { code, role }) {
         "</h1></section>";
     else body = "<div data-draft>" + roundWorkspace(s) + "</div>";
     view.innerHTML = (demo ? demoToolbar(s) : "") + body;
+    if ($("regroupNotice")) animateRegrouping($("regroupNotice"));
     if (demo) bindDemoControls(s);
     void bindHistory(s);
     if (focus) {

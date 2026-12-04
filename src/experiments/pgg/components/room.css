@@ -392,6 +392,67 @@
   border-radius: 7px;
   margin: 10px 0 20px;
 }
+/* The inline notice reserves its final place throughout the introduction. */
+.pgg-surface #regroupNotice,
+.pgg-surface #regroupNotice * {
+  pointer-events: none;
+}
+.pgg-surface #regroupNotice span {
+  display: inline-block;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pgg-surface .regroup-intro {
+    animation: pgg-regroup-strip var(--regroup-duration) var(--regroup-delay)
+      backwards;
+  }
+  .pgg-surface .regroup-intro span {
+    position: relative;
+    z-index: 2;
+    isolation: isolate;
+    animation: pgg-regroup-move var(--regroup-duration) var(--regroup-delay)
+      backwards;
+  }
+  .pgg-surface .regroup-intro span::before {
+    content: "";
+    position: absolute;
+    inset: -8px -12px;
+    z-index: -1;
+    opacity: 0;
+    border: 1px solid var(--formal-accent);
+    border-radius: 8px;
+    background: var(--tint);
+    box-shadow: 0 4px 18px rgb(34 40 61 / 18%);
+    animation: pgg-regroup-card var(--regroup-duration) var(--regroup-delay)
+      backwards;
+  }
+}
+@keyframes pgg-regroup-move {
+  0%,
+  60% {
+    transform: translate(var(--from-x), var(--from-y)) scale(var(--from-scale));
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes pgg-regroup-card {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes pgg-regroup-strip {
+  0%,
+  60% {
+    background-color: transparent;
+  }
+  100% {
+    background-color: var(--tint);
+  }
+}
 .pgg-surface .panel > button,
 .pgg-surface .tools {
   margin: 8px 6px 4px 0;

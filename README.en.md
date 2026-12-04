@@ -89,7 +89,7 @@ Judgement teacher pages and the demo share task cards, the selection list and co
 | EMH                           | Configure round count, round, trade and break durations in both experiments; Experiment 2 also configures participants, information and dividends | [Flow and rules](docs/guide/en/emh.md)            | [Demo Model](https://exp-all-in-one.vercel.app/emh/demo)       |
 | Judgement under Uncertainty   | 14 judgment and cognitive bias tasks, condition assignment, task and option ordering, timing, and Japanese/Chinese/English display                | [Flow and data](docs/guide/en/judgment.md)        | [Demo Model](https://exp-all-in-one.vercel.app/judgment/demo)  |
 | Stochastic Evolutionary Games | Coordination, Nash demand, Stag Hunt v3, and Stag Hunt: Neighbors, with group results and raw exports                                             | [Rules and data](docs/guide/en/evolution.md)      | [Demo Model](https://exp-all-in-one.vercel.app/evolution/demo) |
-| Public Goods Games | Five-person contributions, R9 reassignment, anonymous feedback with payoff calculations, and research export. The demo also shows the full research consent form | [Rules and data](docs/guide/en/pgg.md) | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo) |
+| Public Goods Games | Five-person contributions, R9 reassignment with an animated notice, anonymous feedback with payoff calculations, and research export. The demo also shows the full research consent form | [Rules and data](docs/guide/en/pgg.md) | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo) |
 
 ## Development and materials
 

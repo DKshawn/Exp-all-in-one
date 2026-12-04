@@ -199,6 +199,71 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
     ),
   ).toBe(true);
 });
+for (const motion of ["no-preference", "reduce"] as const) {
+  test(`PGG demo round 9 notice with ${motion} motion`, async ({ page }) => {
+    await page.setViewportSize({
+      width: motion === "reduce" ? 320 : 1280,
+      height: 740,
+    });
+    await page.emulateMedia({ reducedMotion: motion });
+    await page.goto("/demo/select");
+    await enterTeacherPage(page);
+    await page.getByRole("link", { name: /Public Goods Games/ }).click();
+    await page.locator("#agree").check();
+    await page.locator("#enter").click();
+    await page.locator("#demoSkip").click();
+    const notice = page.locator("#regroupNotice");
+    for (let n = 1; n <= 8; n++) {
+      await expect(notice).toHaveCount(0);
+      await page.locator('#picker button[value="0"]').click();
+      await page.locator("#next").click();
+      await expect(page.locator(".session-phase")).toHaveText("結果表示");
+      await page.locator("#next").click();
+    }
+    await expect(notice).toHaveText("メンバーを再編成しました。");
+    const message = notice.locator("span");
+    if (motion === "no-preference") {
+      const start = await message.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const x = box.x + box.width / 2,
+          y = box.y + box.height / 2;
+        return {
+          dx: Math.abs(x - document.documentElement.clientWidth / 2),
+          dy: Math.abs(y - innerHeight / 2),
+          scale: box.width / (el as HTMLSpanElement).offsetWidth,
+          interceptsClicks: el.contains(document.elementFromPoint(x, y)),
+        };
+      });
+      expect(start.dx).toBeLessThan(2);
+      expect(start.dy).toBeLessThan(2);
+      expect(start.scale).toBeGreaterThan(1.1);
+      expect(start.interceptsClicks).toBe(false);
+    } else {
+      expect(await message.evaluate((el) => el.getAnimations().length)).toBe(0);
+    }
+    await page.locator('#picker button[value="7"]').click();
+    await expect(page.getByText("7 点を送信しました。")).toBeVisible();
+    await expect(message).toHaveCSS("transform", "none");
+    const landed = await message.evaluate((el) => {
+      const box = el.getBoundingClientRect(),
+        strip = el.parentElement!.getBoundingClientRect();
+      return (
+        box.left >= strip.left &&
+        box.top >= strip.top &&
+        box.bottom <= strip.bottom
+      );
+    });
+    expect(landed).toBe(true);
+    await page.reload();
+    await expect(message).toBeVisible();
+    expect(await message.evaluate((el) => el.getAnimations().length)).toBe(0);
+    await page.locator("#next").click();
+    await expect(notice).toHaveCount(0);
+    await page.locator("#demoEnd").click();
+    await page.locator("#confirmAction").click();
+  });
+}
+
 async function pool<T>(
   items: T[],
   width: number,
@@ -416,10 +481,15 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
       const value = (i: number) => (i === 0 ? 0 : (i + round) % 21);
       if ([1, 9].includes(round)) {
         await expect(student.locator("#picker")).toBeVisible();
-        if (round === 9)
-          await expect(
-            student.getByText("メンバーを再編成しました。"),
-          ).toBeVisible();
+        if (round === 9) {
+          const notice = student.locator("#regroupNotice");
+          await expect(notice).toHaveClass(/regroup-intro/);
+          await expect(notice).toHaveText("メンバーを再編成しました。");
+          await expect(notice.locator("span")).toHaveCSS(
+            "pointer-events",
+            "none",
+          );
+        }
         await student.locator('#picker button[value="0"]').click();
         await expect(student.getByText("0 点を送信しました。")).toBeVisible();
         if (round === 1) {
