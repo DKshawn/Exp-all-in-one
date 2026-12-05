@@ -26,7 +26,7 @@ export function RobotTeacher({
       <p>
         {t("企業数 N", "公司数 N", "Firms (N)")} ·{" "}
         {v.config.size === "balanced" ? "10 / 50 / 200 / 1000" : v.config.size}{" "}
-        ·{" "}
+        · {t("総ラウンド数", "总轮数", "Total rounds")} {v.config.rounds} ·{" "}
         {v.config.feedback
           ? t("比較結果あり", "显示对照结果", "Full-acceptance feedback")
           : t("実際の結果のみ", "仅实际结果", "Actual feedback only")}

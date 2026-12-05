@@ -7,6 +7,7 @@ import { MATCHING_VARIANT_LABELS } from "../variant-labels";
 import styles from "../components/room.module.css";
 import { RobotFields } from "./fields";
 import {
+  DEFAULT_ROBOT_ROUNDS,
   newRun,
   participantState,
   transition,
@@ -19,8 +20,11 @@ import { robotCsv } from "./export";
 export function RobotDemo({ selector }: { selector: ReactNode }) {
   const lang = useExperimentLanguage(),
     t = translator(lang),
-    [config, setConfig] = useState<RobotConfig>({ size: 50, feedback: false }),
-    [perBlock, setPerBlock] = useState<1 | 20>(1),
+    [config, setConfig] = useState<RobotConfig>({
+      size: 50,
+      feedback: false,
+      rounds: DEFAULT_ROBOT_ROUNDS,
+    }),
     [run, setRun] = useState<Run | null>(null),
     [teacher, setTeacher] = useState(false),
     [ended, setEnded] = useState(false);
@@ -28,42 +32,28 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
     return (
       <>
         <h1>Matching</h1>
-        <section className="panel matching-card">
+        <form
+          className="panel matching-card"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setTeacher(false);
+            setEnded(false);
+            setRun(
+              newRun(
+                config.size === "balanced" ? 50 : config.size,
+                config.rounds,
+                config.feedback,
+                randomInt(2 ** 32),
+              ),
+            );
+          }}
+        >
           {selector}
           <RobotFields config={config} change={setConfig} demo />
-          <label className="field">
-            {t("ラウンド数", "轮数", "Rounds")}
-            <select
-              name="rounds"
-              value={perBlock}
-              onChange={(e) => setPerBlock(e.target.value === "1" ? 1 : 20)}
-            >
-              <option value="1">
-                {t("短縮・3回", "快速体验 · 3 轮", "Quick · 3 rounds")}
-              </option>
-              <option value="20">
-                {t("本実験と同じ60回", "正式流程 · 60 轮", "Full · 60 rounds")}
-              </option>
-            </select>
-          </label>
-          <button
-            className="button primary"
-            onClick={() => {
-              setTeacher(false);
-              setEnded(false);
-              setRun(
-                newRun(
-                  config.size === "balanced" ? 50 : config.size,
-                  perBlock,
-                  config.feedback,
-                  randomInt(2 ** 32),
-                ),
-              );
-            }}
-          >
+          <button type="submit" className="button primary">
             {t("デモを開始", "开始演示", "Start demo")}
           </button>
-        </section>
+        </form>
       </>
     );
   const phase = ended || run.stage === "done" ? "finished" : "running";

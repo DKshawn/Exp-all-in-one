@@ -2,7 +2,7 @@
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { SIZES, type Size } from "./market";
-import type { RobotConfig } from "./protocol";
+import { MAX_ROBOT_ROUNDS, type RobotConfig } from "./protocol";
 import {
   MATCHING_VARIANT_LABELS,
   type MatchingVariant,
@@ -95,6 +95,22 @@ export function RobotFields({
             )}
           </option>
         </select>
+      </label>
+      <label className="field">
+        {t("総ラウンド数", "总轮数", "Total rounds")}
+        <input
+          name="rounds"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={MAX_ROBOT_ROUNDS}
+          step={1}
+          required
+          value={Number.isNaN(config.rounds) ? "" : config.rounds}
+          onChange={(e) =>
+            change({ ...config, rounds: e.target.valueAsNumber })
+          }
+        />
       </label>
     </>
   );

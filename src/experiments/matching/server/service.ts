@@ -43,6 +43,8 @@ import {
 } from "../design";
 
 import {
+  DEFAULT_ROBOT_ROUNDS,
+  MAX_ROBOT_ROUNDS,
   newRun,
   participantState,
   ProtocolError,
@@ -65,6 +67,10 @@ import {
   type GroupingUpdate,
 } from "../grouping";
 
+type RobotRoomSettings = Omit<RobotConfig, "rounds"> & { rounds?: number };
+// Rooms created before the total was configurable always ran 60 rounds.
+const storedRobotRounds = (config: RobotRoomSettings) => config.rounds ?? 60;
+
 type RoomSettings = { title: string; password: string } & (
   | ({
       variant?: "chen";
@@ -73,7 +79,7 @@ type RoomSettings = { title: string; password: string } & (
       companyCount?: number;
       treatment: Treatment;
     } & ({ groups: number } | { grouping: "attendance" }))
-  | ({ variant: "robot" } & RobotConfig)
+  | ({ variant: "robot" } & RobotRoomSettings)
 );
 
 type Room = {
@@ -82,7 +88,7 @@ type Room = {
   group_size: number | null;
   company_count: number | null;
   arrival_treatment: Treatment | null;
-  robot_config: (RobotConfig & { allocation: Size[] }) | null;
+  robot_config: (RobotRoomSettings & { allocation: Size[] }) | null;
   profile: Profile;
   code: string;
   title: string;
@@ -230,10 +236,12 @@ export class MatchingService {
       "grouping" in settings && settings.grouping === "attendance";
     let robotConfig: Room["robot_config"] = null;
     if (settings.variant === "robot") {
-      const { size, feedback } = settings;
+      const { size, feedback, rounds = DEFAULT_ROBOT_ROUNDS } = settings;
       if (size !== "balanced" && !SIZES.includes(size))
         throw new AuctionError("規模を確認してください。");
-      robotConfig = { size, feedback, allocation: shuffle([...SIZES]) };
+      if (!Number.isInteger(rounds) || rounds < 1 || rounds > MAX_ROBOT_ROUNDS)
+        throw new AuctionError("総ラウンド数を確認してください。");
+      robotConfig = { size, feedback, rounds, allocation: shuffle([...SIZES]) };
     } else {
       const { treatment } = settings;
       const groups = "groups" in settings ? settings.groups : 0;
@@ -370,7 +378,7 @@ export class MatchingService {
               : r.robot_config.size;
           const run = newRun(
             n,
-            20,
+            storedRobotRounds(r.robot_config),
             r.robot_config.feedback,
             randomInt(2 ** 32),
           );
@@ -419,6 +427,7 @@ export class MatchingService {
         config: {
           size: r.robot_config.size,
           feedback: r.robot_config.feedback,
+          rounds: storedRobotRounds(r.robot_config),
         },
       };
       if (role === "teacher") {
@@ -743,7 +752,7 @@ export class MatchingService {
       createdAt: Number(r.created_at),
       phase: r.phase,
       round: r.robot_config ? r.current_round : r.phase === "waiting" ? 0 : 1,
-      totalRounds: r.robot_config ? 60 : 1,
+      totalRounds: r.robot_config ? storedRobotRounds(r.robot_config) : 1,
       participantCount: r.joined,
       capacity: r.arrival_treatment ? r.joined : r.capacity,
       flexibleAdmission:
