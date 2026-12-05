@@ -13,6 +13,12 @@ const columns = new Map(COMPANY_IDS.map((id, i) => [id, i]));
 export const companyIndex = (id: Company) => columns.get(id) ?? -1;
 export type Ranking = readonly Company[];
 export type Profile = "formal" | "practice";
+export const defaultGroupSize = (profile: Profile) =>
+  profile === "practice" ? 3 : FORMAL_APPLICANTS;
+export const profileForSize = (
+  groupSize: number,
+  companyCount: number,
+): Profile => (groupSize === 3 && companyCount === 3 ? "practice" : "formal");
 
 export type CompanyTerms = {
   id: Company;
@@ -115,7 +121,7 @@ const formalPayoffs = capacities.flatMap((capacity, i) => {
   );
 });
 export const FORMAL = design("formal", capacities, formalPayoffs);
-const formalDesigns = new Map([[DEFAULT_COMPANY_COUNT, FORMAL]]);
+const formalDesigns = new Map<string, Design>();
 
 // Keep the seven original values for each applicant. Additional firms draw
 // unused integers first, then distinct tenths on the same 1–16 point scale.
@@ -131,20 +137,34 @@ function expandedScores(row: readonly number[], applicant: number) {
     );
   return [...row, ...extra.map(({ score }) => score)];
 }
-let expandedPayoffs: number[][] | undefined;
-
-export function validCompanyCount(count: number) {
+export function validGroupSize(count: number) {
   return Number.isInteger(count) && count >= 1 && count <= FORMAL_APPLICANTS;
+}
+
+export function validMarketSize(groupSize: number, companyCount: number) {
+  return (
+    validGroupSize(groupSize) &&
+    Number.isInteger(companyCount) &&
+    companyCount >= 1 &&
+    companyCount <= groupSize
+  );
 }
 
 export function designFor(
   profile: Profile,
-  companyCount = DEFAULT_COMPANY_COUNT,
+  companyCount = profile === "practice" ? 3 : DEFAULT_COMPANY_COUNT,
+  groupSize = defaultGroupSize(profile),
 ): Design {
+  if (
+    !validMarketSize(groupSize, companyCount) ||
+    profile !== profileForSize(groupSize, companyCount)
+  )
+    throw new Error("Invalid matching group dimensions");
   if (profile === "practice") return PRACTICE;
-  if (!validCompanyCount(companyCount))
-    throw new Error("Invalid company count");
-  const cached = formalDesigns.get(companyCount);
+  if (groupSize === FORMAL_APPLICANTS && companyCount === DEFAULT_COMPANY_COUNT)
+    return FORMAL;
+  const key = groupSize + "/" + companyCount;
+  const cached = formalDesigns.get(key);
   if (cached) return cached;
 
   // A and B have weight 1; later companies have weight 2. Round cumulative
@@ -157,29 +177,32 @@ export function designFor(
     cumulativeWeight = 0;
   const quotas = weights.map((weight, i) => {
     cumulativeWeight += weight;
-    const target = Math.floor(
-      (FORMAL_APPLICANTS * cumulativeWeight) / totalWeight,
-    );
+    const target = Math.floor((groupSize * cumulativeWeight) / totalWeight);
     const end = Math.min(
-      FORMAL_APPLICANTS - (companyCount - i - 1),
+      groupSize - (companyCount - i - 1),
       Math.max(filled + 1, target),
     );
     const quota = end - filled;
     filled = end;
     return quota;
   });
-  const scores =
-    companyCount <= DEFAULT_COMPANY_COUNT
-      ? formalPayoffs
-      : (expandedPayoffs ??= formalPayoffs.map((row, i) =>
-          expandedScores(row, i + 1),
-        ));
-  const result = design(
-    "formal",
-    quotas,
-    scores.map((row) => row.slice(0, companyCount)),
-  );
-  formalDesigns.set(companyCount, result);
+  // Preserve the published 150-seat adaptation. Other sizes sample evenly
+  // across the source table, so a 36-seat group recovers all 36 rows in order.
+  const scores = Array.from({ length: groupSize }, (_, i) => {
+    const row =
+      groupSize === FORMAL_APPLICANTS
+        ? formalPayoffs[i]
+        : sourcePayoffs[
+            Math.floor(((i + 0.5) * sourcePayoffs.length) / groupSize)
+          ];
+    return (
+      companyCount <= DEFAULT_COMPANY_COUNT ? row : expandedScores(row, i + 1)
+    ).slice(0, companyCount);
+  });
+  const result = design("formal", quotas, scores);
+  if (formalDesigns.size >= 12)
+    formalDesigns.delete(formalDesigns.keys().next().value!);
+  formalDesigns.set(key, result);
   return result;
 }
 export const pointsFor = (

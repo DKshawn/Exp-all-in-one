@@ -12,8 +12,9 @@ const chen = z
     variant: z.literal("chen").optional(),
     title: z.string().trim().min(1).max(60),
     password: z.string().min(8).max(128),
-    groups: z.number().int().min(1).max(maxMarkets("practice")),
-    profile: z.enum(["formal", "practice"]).default("formal"),
+    groups: z.number().int().min(1).max(maxMarkets(1)),
+    profile: z.enum(["formal", "practice"]).optional(),
+    groupSize: z.number().int().min(1).max(FORMAL_APPLICANTS).optional(),
     companyCount: z.number().int().min(1).max(FORMAL_APPLICANTS).optional(),
     treatment: z.enum([...MECHANISMS, "balanced"]),
   })
@@ -35,7 +36,7 @@ const robot = z
   .strict();
 const attendance = chen
   .omit({ groups: true })
-  .extend({ grouping: z.literal("attendance"), profile: z.literal("practice") })
+  .extend({ grouping: z.literal("attendance") })
   .strict();
 const schema = z.union([chen, attendance, robot]);
 export async function POST(request: NextRequest) {

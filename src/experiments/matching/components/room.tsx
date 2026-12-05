@@ -155,7 +155,7 @@ export function MatchingRoom({
           <TeacherPanel
             v={view}
             busy={busy}
-            command={act}
+            command={(action, grouping) => post({ action, grouping })}
             download={download}
           />
         )}

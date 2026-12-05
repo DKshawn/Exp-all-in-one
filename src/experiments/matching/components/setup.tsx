@@ -8,10 +8,8 @@ import { api, errorMessage } from "@/lib/client";
 import { teacherRoomHref } from "@/lib/room-navigation";
 import { VariantField, RobotFields, type Variant } from "../robot/fields";
 import type { RobotConfig } from "../robot/protocol";
-import { GroupingField } from "./grouping-field";
-import { ProfileField } from "./profile-field";
-import { DEFAULT_COMPANY_COUNT, type Profile } from "../design";
-import { maxMarkets } from "../model";
+import { CompanyField } from "./company-field";
+import { DEFAULT_COMPANY_COUNT, validGroupSize } from "../design";
 import { MECHANISMS } from "../engine";
 import { mechanismName } from "./labels";
 import styles from "./room.module.css";
@@ -25,12 +23,8 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
       size: "balanced",
       feedback: false,
     });
-  const [profile, setProfile] = useState<Profile>("formal");
-  const [companyCount, setCompanyCount] = useState(
-    String(DEFAULT_COMPANY_COUNT),
-  );
-  const [attendance, setAttendance] = useState(true);
-  const byAttendance = profile === "practice" && attendance;
+  const [companies, setCompanies] = useState(String(DEFAULT_COMPANY_COUNT));
+  const companyCount = Number(companies);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   return (
@@ -56,15 +50,10 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
                     ...config,
                   }
                 : {
-                    profile,
-                    ...(profile === "formal" && {
-                      companyCount: Number(companyCount),
-                    }),
+                    companyCount,
                     title: data.get("title"),
                     password: data.get("password"),
-                    ...(byAttendance
-                      ? { grouping: "attendance" }
-                      : { groups: Number(data.get("groups")) }),
+                    grouping: "attendance",
                     treatment: data.get("treatment"),
                   },
             );
@@ -105,37 +94,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
           </>
         ) : (
           <>
-            <ProfileField
-              profile={profile}
-              onChange={setProfile}
-              companyCount={companyCount}
-              onCompanyCountChange={setCompanyCount}
-            />
-            {profile === "practice" && (
-              <GroupingField attendance={attendance} change={setAttendance} />
-            )}
-            {byAttendance ? (
-              <p className="field-help">
-                {t(
-                  "入室後に3人ずつに分け、最後の組の空席はロボットが担当します。",
-                  "入室后每三人一组，最后一组的空位由机器人补齐。",
-                  "Group arrivals in threes. Robots fill any empty seats in the last group.",
-                )}
-              </p>
-            ) : (
-              <label className="field">
-                {t("グループ数", "组数", "Groups")}
-                <input
-                  type="number"
-                  name="groups"
-                  min={1}
-                  max={maxMarkets(profile)}
-                  step={1}
-                  defaultValue={1}
-                  required
-                />
-              </label>
-            )}
+            <CompanyField value={companies} change={setCompanies} />
             <label className="field">
               {t("アルゴリズム", "匹配机制", "Matching mechanism")}
               <select name="treatment" defaultValue="boston">
@@ -160,7 +119,14 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
             {error}
           </p>
         )}
-        <button className="button primary" disabled={!ready || busy}>
+        <button
+          className="button primary"
+          disabled={
+            !ready ||
+            busy ||
+            (variant === "chen" && !validGroupSize(companyCount))
+          }
+        >
           {t("ルームを作成", "创建房间", "Create room")}
         </button>
       </form>

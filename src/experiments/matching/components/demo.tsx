@@ -10,15 +10,15 @@ import { randomInt } from "@/experiments/double-auction/lib/random";
 import {
   designFor,
   drawLottery,
-  validCompanyCount,
-  DEFAULT_COMPANY_COUNT,
-  type Profile,
+  profileForSize,
+  validGroupSize,
   type Ranking,
 } from "../design";
 import { VariantField, type Variant } from "../robot/fields";
 import { RobotDemo } from "../robot/demo";
-import { GroupingField } from "./grouping-field";
-import { ProfileField } from "./profile-field";
+import { CompanyField } from "./company-field";
+import { planGrouping, studentsInGroup, type Grouping } from "../grouping";
+import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import { resultsCsv } from "../export";
 import type { Market, Phase } from "../model";
 import { ApplicantPanel, TeacherPanel } from "./panels";
@@ -28,41 +28,43 @@ export function MatchingDemo() {
   const lang = useExperimentLanguage(),
     t = translator(lang);
   const [variant, setVariant] = useState<Variant>("chen");
-  const [profile, setProfile] = useState<Profile>("practice");
-  const [attendance, setAttendance] = useState(true);
-  const byAttendance = profile === "practice" && attendance;
-  const [companyCount, setCompanyCount] = useState(
-    String(DEFAULT_COMPANY_COUNT),
-  );
+  const [companies, setCompanies] = useState("3");
+  const [setting, setSetting] = useState<Grouping>({ by: "size", value: 3 });
+  const [arrivals, setArrivals] = useState("1");
+  const [otherMarkets, setOtherMarkets] = useState<Market[]>([]);
+  const companyCount = validGroupSize(Number(companies))
+    ? Number(companies)
+    : 3;
+  const joined = Number(arrivals);
+  const validJoined =
+    Number.isInteger(joined) && joined >= 1 && joined <= MAX_ROOM_PARTICIPANTS;
+  const plan = planGrouping(validJoined ? joined : 0, companyCount, setting);
   const [applicant, setApplicant] = useState(1);
   const [finishedApplicant, setFinishedApplicant] = useState<number | null>(
     null,
   );
   const [drafts, setDrafts] = useState<Record<number, Ranking>>({});
-  const count = Number(companyCount);
-  const design = designFor(
-      profile,
-      validCompanyCount(count) ? count : DEFAULT_COMPANY_COUNT,
-    ),
-    size = design.truth.length;
+  const size = Math.max(companyCount, Math.min(150, plan.size));
+  const profile = profileForSize(size, companyCount);
+  const design = designFor(profile, companyCount, size);
   const [m, setM] = useState<Mechanism>("boston"),
     [phase, setPhase] = useState<Phase | null>(null),
     [result, setResult] = useState<ReturnType<typeof evaluate> | null>(null),
     [teacher, setTeacher] = useState(true);
   const variantField = <VariantField value={variant} change={setVariant} />;
-  const report = result?.rows[applicant - 1].report ?? null;
-  const humanApplicant = finishedApplicant ?? applicant;
+  const report = result?.rows[applicant - 1]?.report ?? null;
+  const humanApplicant = Math.min(finishedApplicant ?? applicant, size);
+  const firstGroupStudents = studentsInGroup(joined, setting, plan.groups, 0);
+  const bots = design.truth
+    .map((_, i) => i + 1)
+    .filter((id) => id !== humanApplicant)
+    .slice(Math.max(0, firstGroupStudents - 1));
   const reports = result
     ? result.rows.map((row) => row.report)
     : design.truth.map((truth, i) => (i + 1 === humanApplicant ? null : truth));
   const market: Market = {
     market: 1,
-    bots:
-      byAttendance && phase !== "waiting"
-        ? design.truth
-            .map((_, i) => i + 1)
-            .filter((id) => id !== humanApplicant)
-        : [],
+    bots: phase === "waiting" ? [] : bots,
     mechanism: m,
     result,
     submitted: phase === "waiting" ? 0 : result ? size : size - 1,
@@ -70,15 +72,17 @@ export function MatchingDemo() {
   const base = {
     profile,
     companyCount: design.companies.length,
+    groupSize: size,
     code: "DEMO",
     title: "Matching",
     phase: phase ?? "waiting",
-    byAttendance,
-    capacity: byAttendance && phase === "waiting" ? 0 : size,
-    joined: byAttendance ? 1 : size,
+    byAttendance: true,
+    capacity: phase === "waiting" ? 0 : size * plan.groups,
+    joined: validJoined ? joined : 0,
   };
   function reset() {
     setResult(null);
+    setOtherMarkets([]);
     setFinishedApplicant(null);
     setDrafts({});
     setPhase(null);
@@ -99,18 +103,7 @@ export function MatchingDemo() {
         ) : !phase ? (
           <section className="panel matching-card">
             {variantField}
-            <ProfileField
-              profile={profile}
-              onChange={(p) => {
-                setProfile(p);
-                setApplicant(1);
-              }}
-              companyCount={companyCount}
-              onCompanyCountChange={setCompanyCount}
-            />
-            {profile === "practice" && (
-              <GroupingField attendance={attendance} change={setAttendance} />
-            )}
+            <CompanyField value={companies} change={setCompanies} />
             <p>
               {t(
                 "選択した応募者以外は、得点順に申告します。",
@@ -133,8 +126,13 @@ export function MatchingDemo() {
             </label>
             <button
               className="button primary"
-              disabled={profile === "formal" && !validCompanyCount(count)}
-              onClick={() => setPhase("waiting")}
+              disabled={!validGroupSize(Number(companies))}
+              onClick={() => {
+                setSetting({ by: "size", value: Math.max(3, companyCount) });
+                setArrivals("1");
+                setApplicant(1);
+                setPhase("waiting");
+              }}
             >
               {t("デモを作成", "创建演示", "Create demo")}
             </button>
@@ -147,10 +145,24 @@ export function MatchingDemo() {
             >
               <div className="demo-controls">
                 <div className="demo-options">
+                  {phase === "waiting" && (
+                    <label className="field">
+                      {t("デモ入室人数", "模拟到场人数", "Demo attendance")}
+                      <input
+                        type="number"
+                        name="demoAttendance"
+                        min={1}
+                        max={MAX_ROOM_PARTICIPANTS}
+                        step={1}
+                        value={arrivals}
+                        onChange={(e) => setArrivals(e.target.value)}
+                      />
+                    </label>
+                  )}
                   <label className="field">
                     {t("応募者", "应聘者", "Applicant")}
                     <select
-                      value={applicant}
+                      value={Math.min(applicant, size)}
                       onChange={(e) => {
                         setApplicant(Number(e.target.value));
                         if (phase !== "waiting") setTeacher(false);
@@ -191,13 +203,51 @@ export function MatchingDemo() {
                 v={{
                   ...base,
                   role: "teacher",
-                  markets: byAttendance && phase === "waiting" ? [] : [market],
+                  grouping: setting,
+                  markets: phase === "waiting" ? [] : [market, ...otherMarkets],
                 }}
                 busy={false}
-                command={async (action) => {
-                  setPhase(action === "start" ? "running" : "finished");
-                  if (action === "start") setTeacher(false);
-                  else setFinishedApplicant(applicant);
+                command={async (action, grouping) => {
+                  if (action === "finish") {
+                    setPhase("finished");
+                    setFinishedApplicant(applicant);
+                    return;
+                  }
+                  const next = grouping ?? setting;
+                  const preview = planGrouping(joined, companyCount, next);
+                  setSetting(next);
+                  setApplicant(Math.min(applicant, preview.size));
+                  if (action === "configure" || !validJoined || !preview.ready)
+                    return;
+                  const d = designFor(
+                    profileForSize(preview.size, companyCount),
+                    companyCount,
+                    preview.size,
+                  );
+                  setOtherMarkets(
+                    Array.from({ length: preview.groups - 1 }, (_, i) => {
+                      const humans = studentsInGroup(
+                        joined,
+                        next,
+                        preview.groups,
+                        i + 1,
+                      );
+                      return {
+                        market: i + 2,
+                        mechanism: m,
+                        submitted: preview.size,
+                        bots: d.truth.map((_, j) => j + 1).slice(humans),
+                        result: evaluate(
+                          m,
+                          d.truth,
+                          d,
+                          drawLottery(d, randomInt),
+                        ),
+                      };
+                    }),
+                  );
+                  setPhase("running");
+                  setTeacher(false);
                 }}
                 download={
                   <a
@@ -208,22 +258,25 @@ export function MatchingDemo() {
                       encodeURIComponent(
                         resultsCsv(
                           "DEMO",
-                          (byAttendance && phase === "waiting"
+                          (phase === "waiting"
                             ? []
-                            : reports
-                          ).map((r, i) => ({
-                            is_bot: market.bots?.includes(i + 1),
-                            market: 1,
-                            mechanism: m,
-                            applicant: i + 1,
-                            nickname: null,
-                            report: phase === "waiting" ? null : r,
-                            submitted_at: null,
-                            result,
-                          })),
+                            : [market, ...otherMarkets]
+                          ).flatMap((g) =>
+                            design.truth.map((truth, i) => ({
+                              is_bot: g.bots?.includes(i + 1),
+                              market: g.market,
+                              mechanism: g.mechanism,
+                              applicant: i + 1,
+                              nickname: null,
+                              report: g.market === 1 ? reports[i] : truth,
+                              submitted_at: null,
+                              result: g.result,
+                            })),
+                          ),
                           profile,
-                          byAttendance,
+                          true,
                           design.companies.length,
+                          size,
                         ),
                       )
                     }
@@ -238,10 +291,10 @@ export function MatchingDemo() {
                   ...base,
                   role: "student",
                   market: 1,
-                  applicant,
+                  applicant: Math.min(applicant, size),
                   bots: market.bots,
                   mechanism: m,
-                  truth: design.truth[applicant - 1],
+                  truth: design.truth[Math.min(applicant, size) - 1],
                   report:
                     phase === "finished" ? reports[applicant - 1] : report,
                   result: result?.rows[applicant - 1] ?? null,

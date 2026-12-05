@@ -13,6 +13,7 @@ import {
   COMPANY_IDS,
   FORMAL,
   designFor,
+  profileForSize,
   PRACTICE,
   PRACTICE_PRIORITY,
   isRanking,
@@ -480,6 +481,155 @@ test("custom formal company counts preserve shared points and fill 150 positions
   }
 });
 
+test("both dimensions determine the design and group quotas", () => {
+  assert.equal(designFor(profileForSize(3, 3), 3, 3), PRACTICE);
+  assert.equal(designFor(profileForSize(150, 7), 7, 150), FORMAL);
+  const original = designFor("formal", 7, 36);
+  assert.deepEqual(
+    original.companies.map((c) => c.capacity),
+    [3, 3, 6, 6, 6, 6, 6],
+  );
+  assert.equal(new Set(original.payoffs.map((row) => row.join(","))).size, 36);
+  for (const [n, c] of [
+    [1, 1],
+    [3, 2],
+    [4, 3],
+    [30, 10],
+    [36, 7],
+    [100, 100],
+  ]) {
+    const design = designFor("formal", c, n);
+    assert.equal(design.truth.length, n);
+    assert.deepEqual(
+      design.companies.flatMap((firm) => firm.priorityGroup),
+      Array.from({ length: n }, (_, i) => i + 1),
+    );
+    assert.ok(design.companies.every((firm) => firm.capacity > 0));
+    assert.ok(
+      design.truth.every((row) => row.length === c && new Set(row).size === c),
+    );
+    const lottery = Array.from({ length: n }, (_, i) => n - i);
+    for (const mechanism of MECHANISMS)
+      assert.ok(
+        evaluate(mechanism, design.truth, design, lottery).rows.every(
+          (row) => row.company !== null,
+        ),
+      );
+  }
+  for (const [n, c] of [
+    [0, 1],
+    [151, 1],
+    [3, 4],
+    [10, 0],
+    [10, 2.5],
+  ])
+    assert.throws(() => designFor("formal", c, n));
+});
+
+test("rooms created with dimensions alone use them for admission, bots, results and CSV", async () => {
+  const pg = new PGlite(),
+    db = localDatabase(pg),
+    svc = new MatchingService(db);
+  const key = process.env.TEACHER_ACCESS_KEY ?? "";
+  const defaults = {
+    title: "Sizes",
+    password: "teacher-pass",
+    treatment: "da" as const,
+  };
+  try {
+    await migrate(db);
+    await assert.rejects(
+      svc.create(
+        { ...defaults, groups: 1, groupSize: 3, companyCount: 4 },
+        key,
+      ),
+    );
+    for (const [n, c] of [
+      [3, 3],
+      [150, 7],
+      [30, 10],
+    ]) {
+      const teacher = await svc.create(
+        { ...defaults, groups: 2, groupSize: n, companyCount: c },
+        key,
+      );
+      const v = await svc.view(teacher.code, teacher.token, "teacher");
+      assert.ok(v.role === "teacher" && v.variant !== "robot");
+      assert.equal(v.groupSize, n);
+      assert.equal(v.companyCount, c);
+      assert.equal(v.profile, profileForSize(n, c));
+      assert.equal(v.capacity, 2 * n);
+      assert.equal(
+        (await svc.list(key)).find((room) => room.code === teacher.code)
+          ?.marketCount,
+        2,
+      );
+    }
+    const { code, token } = await svc.create(
+      { ...defaults, grouping: "attendance", groupSize: 8, companyCount: 4 },
+      key,
+    );
+    await assert.rejects(
+      db.query("UPDATE matching_rooms SET group_size=2 WHERE code=$1", [code]),
+      /matching_rooms_group_size_check/,
+    );
+    const students = [];
+    for (let i = 0; i < 9; i++)
+      students.push(await svc.join(code, "s" + i, "1234"));
+    await svc.command(code, token, "start");
+    const teacher = await svc.view(code, token, "teacher");
+    assert.ok(teacher.role === "teacher" && teacher.variant !== "robot");
+    assert.equal(teacher.capacity, 16);
+    assert.deepEqual(
+      teacher.markets.map((m) => m.bots?.length),
+      [0, 7],
+    );
+    for (const student of students) {
+      const v = await svc.view(code, student.token, "student");
+      assert.ok(
+        v.role === "student" &&
+          v.variant !== "robot" &&
+          !("waitingForGroup" in v),
+      );
+      assert.equal(v.groupSize, 8);
+      assert.equal(v.truth.length, 4);
+      await svc.submit(code, student.token, [v.truth[0]]);
+    }
+    const final = await svc.view(code, token, "teacher");
+    assert.ok(
+      final.role === "teacher" &&
+        final.variant !== "robot" &&
+        final.phase === "finished",
+    );
+    assert.deepEqual(
+      final.markets.map((m) => m.result?.lottery?.length),
+      [8, 8],
+    );
+    const [header, ...rows] = (await svc.export(code, token))
+      .trim()
+      .split("\r\n")
+      .map((line) => line.slice(1, -1).split('","'));
+    assert.equal(rows.length, 16);
+    for (const row of rows) {
+      assert.equal(row[header.indexOf("market_size")], "8");
+      assert.equal(row[header.indexOf("company_count")], "4");
+      assert.equal(
+        row[header.indexOf("reported_length")],
+        row[header.indexOf("seat_type")] === "robot" ? "4" : "1",
+      );
+    }
+    // Rooms from before both dimensions existed still infer their original size.
+    await db.query(
+      "UPDATE matching_rooms SET group_size=NULL WHERE code<>$1 AND profile='practice'",
+      [code],
+    );
+    const legacy = (await svc.list(key)).find((room) => room.capacity === 6);
+    assert.equal(legacy?.marketCount, 2);
+  } finally {
+    await pg.close();
+  }
+});
+
 test("legacy classrooms retain three seats per market through migration", async () => {
   const pg = new PGlite(),
     db = localDatabase(pg);
@@ -608,6 +758,121 @@ test("attendance practice locks the roster once and fills only the final group w
   }
 });
 
+test("formal attendance fills only the final 150-seat group with truthful robots after a schema upgrade", async () => {
+  const pg = new PGlite(),
+    db = localDatabase(pg),
+    svc = new MatchingService(db);
+  const key = process.env.TEACHER_ACCESS_KEY ?? "";
+  try {
+    await migrate(db);
+    const legacy = await svc.create(
+      {
+        title: "Practice",
+        password: "teacher-pass",
+        profile: "practice",
+        grouping: "attendance",
+        treatment: "da",
+      },
+      key,
+    );
+    await db.query(`ALTER TABLE matching_rooms DROP CONSTRAINT matching_rooms_attendance_check,
+      ADD CHECK (arrival_treatment IS NULL OR (arrival_treatment IN ('boston','da','ttc','balanced') AND profile='practice' AND robot_config IS NULL))`);
+    await migrate(db);
+    await migrate(db);
+    const oldView = await svc.view(legacy.code, legacy.token, "teacher");
+    assert.ok(
+      oldView.variant !== "robot" &&
+        oldView.byAttendance &&
+        oldView.profile === "practice",
+    );
+
+    const design = designFor("formal", 10);
+    for (const count of [30, 150, 151]) {
+      const { code, token } = await svc.create(
+        {
+          title: "Attendance",
+          password: "teacher-pass",
+          profile: "formal",
+          grouping: "attendance",
+          companyCount: 10,
+          treatment: "da",
+        },
+        key,
+      );
+      await assert.rejects(svc.command(code, token, "start"));
+      const students = [];
+      for (let i = 0; i < count; i++)
+        students.push(await svc.join(code, "s" + i, "4321"));
+      await svc.command(code, token, "start");
+      await svc.command(code, token, "start");
+      await assert.rejects(svc.join(code, "late", "4321"));
+      const started = await svc.view(code, token, "teacher");
+      assert.ok(started.role === "teacher" && started.variant !== "robot");
+      const groups = Math.ceil(count / 150);
+      assert.equal(started.capacity, groups * 150);
+      assert.equal(started.joined, count);
+      assert.equal(started.markets.length, groups);
+      for (const m of started.markets) {
+        const expected = m.market === groups ? groups * 150 - count : 0;
+        assert.equal(m.bots?.length, expected);
+        assert.equal(m.submitted, expected);
+      }
+      if (count !== 30) continue;
+      const humanReports = new Map<number, Ranking>();
+      for (const [i, s] of students.entries()) {
+        const v = await svc.view(code, s.token, "student");
+        assert.ok(
+          v.role === "student" &&
+            v.variant !== "robot" &&
+            !("waitingForGroup" in v),
+        );
+        const report = [v.truth[0]];
+        humanReports.set(v.applicant, report);
+        if (i === count - 1) {
+          const pending = await svc.view(code, token, "teacher");
+          assert.ok(pending.role === "teacher" && pending.variant !== "robot");
+          assert.equal(pending.markets[0].submitted, 149);
+          assert.equal(pending.markets[0].result, null);
+        }
+        await svc.submit(code, s.token, report);
+      }
+      const final = await svc.view(code, token, "teacher");
+      assert.ok(
+        final.role === "teacher" &&
+          final.variant !== "robot" &&
+          final.phase === "finished",
+      );
+      const result = final.markets[0].result;
+      assert.ok(result?.lottery);
+      const reports = design.truth.map(
+        (truth, i) => humanReports.get(i + 1) ?? truth,
+      );
+      assert.deepEqual(result, evaluate("da", reports, design, result.lottery));
+      const [header, ...rows] = (await svc.export(code, token))
+        .trim()
+        .split("\r\n")
+        .map((line) => line.slice(1, -1).split('","'));
+      assert.equal(rows.length, 150);
+      for (const row of rows) {
+        const human = humanReports.has(
+          Number(row[header.indexOf("applicant")]),
+        );
+        assert.equal(
+          row[header.indexOf("seat_type")],
+          human ? "human" : "robot",
+        );
+        assert.equal(
+          row[header.indexOf("reported_length")],
+          human ? "1" : "10",
+        );
+        assert.equal(row[header.indexOf("group_bots")], "120");
+      }
+    }
+  } finally {
+    await pg.close();
+  }
+});
+
 test("default live market waits for all 150 distinct reports and persists the draw and every hire", async () => {
   const pg = new PGlite(),
     db = localDatabase(pg),
@@ -690,6 +955,68 @@ test("default live market waits for all 150 distinct reports and persists the dr
         "A=12 B=13 C=25 D=25 E=25 F=25 G=25",
       );
     }
+  } finally {
+    await pg.close();
+  }
+});
+
+test("a teacher can change grouping as students arrive and start a balanced group count", async () => {
+  const pg = new PGlite();
+  const db = localDatabase(pg);
+  const service = new MatchingService(db);
+  try {
+    await migrate(db);
+    const { code, token } = await service.create(
+      {
+        title: "Open roster",
+        password: "teacher-pass",
+        companyCount: 3,
+        treatment: "da",
+        grouping: "attendance",
+      },
+      process.env.TEACHER_ACCESS_KEY ?? "",
+    );
+    const configure = (by: "size" | "count", value: number) =>
+      service.command(code, token, "configure", { by, value });
+    await configure("size", 3);
+    await assert.rejects(configure("size", 2));
+    const students = [];
+    for (let i = 0; i < 7; i++)
+      students.push(await service.join(code, "S" + i, "1234"));
+    await assert.rejects(
+      service.command(code, students[0].token, "configure", {
+        by: "size",
+        value: 7,
+      }),
+    );
+    await configure("count", 3);
+    await assert.rejects(
+      service.command(code, token, "start", { by: "count", value: 8 }),
+    );
+    const pending = await service.view(code, token, "teacher");
+    assert.ok(pending.role === "teacher" && pending.variant !== "robot");
+    assert.deepEqual(pending.grouping, { by: "count", value: 3 });
+    assert.equal(pending.joined, 7);
+    await Promise.all([
+      service.command(code, token, "start"),
+      service.command(code, token, "start"),
+    ]);
+    await assert.rejects(configure("count", 1));
+    const started = await service.view(code, token, "teacher");
+    assert.ok(started.role === "teacher" && started.variant !== "robot");
+    assert.equal(started.groupSize, 3);
+    assert.equal(started.profile, "practice");
+    assert.equal(started.capacity, 9);
+    assert.deepEqual(
+      started.markets.map((m) => m.bots?.length),
+      [0, 1, 1],
+    );
+    for (const s of students) await service.submit(code, s.token, ["A"]);
+    const final = await service.view(code, token, "teacher");
+    assert.ok(final.role === "teacher" && final.variant !== "robot");
+    assert.equal(final.phase, "finished");
+    const exported = (await service.export(code, token)).trim().split("\r\n");
+    assert.equal(exported.length, 10);
   } finally {
     await pg.close();
   }
