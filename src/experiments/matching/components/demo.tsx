@@ -14,7 +14,7 @@ import { ProfileField } from "./profile-field";
 import { resultsCsv } from "../export";
 import type { Market, Phase } from "../model";
 import { ApplicantPanel, TeacherPanel } from "./panels";
-import { mechanismName } from "./labels";
+import { MATCHING_VARIANT_LABELS, mechanismName } from "./labels";
 import styles from "./room.module.css";
 export function MatchingDemo() {
   const lang = useExperimentLanguage(),
@@ -58,7 +58,9 @@ export function MatchingDemo() {
         leading={<DemoSelectionLink label={t("戻る", "返回", "Back")} />}
       />
       <main className={styles.room} lang={lang}>
-        <h1>Matching</h1>
+        <h1>
+          {variant === "robot" ? MATCHING_VARIANT_LABELS.robot : "Matching"}
+        </h1>
         {variant === "robot" ? (
           <RobotDemo selector={variantField} />
         ) : !phase ? (

@@ -11,6 +11,7 @@ import type { ServerStatus } from "@/lib/server/config";
 import type { Phase } from "@/experiments/double-auction/lib/types";
 import { INSTITUTIONS } from "@/experiments/double-auction/lib/study-rules";
 import { EMH_EXPERIMENT_LABELS } from "@/experiments/emh/types";
+import { MATCHING_VARIANT_LABELS } from "@/experiments/matching/components/labels";
 import { H5_PROTOCOL } from "@/experiments/evolution/settings";
 import { label } from "@/experiments/evolution/locale";
 import { translator, type UiLanguage } from "@/lib/ui-language";
@@ -48,14 +49,7 @@ function experimentGroups(
     },
     matching: {
       name: "Matching",
-      variants: {
-        chen: "1 · Chen–Sönmez",
-        robot: t(
-          "2 · 企業の採用範囲",
-          "2 · 公司录用范围",
-          "2 · Hiring cutoffs",
-        ),
-      },
+      variants: MATCHING_VARIANT_LABELS,
     },
     pgg: {
       name: EXPERIMENT_CATALOG.pgg.title,

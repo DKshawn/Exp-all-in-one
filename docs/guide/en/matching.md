@@ -40,7 +40,7 @@ Teachers can compare truth-telling, points, stability and Pareto efficiency. A b
 
 The CSV has one row per seat with profile, quotas, payoffs at each company, true and submitted orders, nickname, UTC submission time, hire and points. All-truthful hires give a common benchmark. The individual truthful and best possible payoffs hold other reports and the lottery fixed. In a completed formal group, applicant 1’s row stores the lottery and each full company priority order. Practice retains its existing priority columns. Use the room and group number (the `market` column) to aggregate group-level statistics.
 
-## Experiment 2 · Hiring cutoffs
+## Experiment 2 · Kojima
 
 The professor’s design uses a one-to-one adaptation of Kojima and Pathak to study how the receiver’s cutoff changes with market size and structure. [Kojima and Pathak (2009)](https://doi.org/10.1257/aer.99.3.608)
 

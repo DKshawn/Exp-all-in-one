@@ -3,7 +3,8 @@ import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { SIZES, type Size } from "./market";
 import type { RobotConfig } from "./protocol";
-export type Variant = "chen" | "robot";
+import { MATCHING_VARIANT_LABELS } from "../components/labels";
+export type Variant = keyof typeof MATCHING_VARIANT_LABELS;
 export function VariantField({
   value,
   change,
@@ -20,10 +21,8 @@ export function VariantField({
         value={value}
         onChange={(e) => change(e.target.value as Variant)}
       >
-        <option value="chen">1 · Chen–Sönmez</option>
-        <option value="robot">
-          {t("2 · 企業の採用範囲", "2 · 公司录用范围", "2 · Hiring cutoffs")}
-        </option>
+        <option value="chen">{MATCHING_VARIANT_LABELS.chen}</option>
+        <option value="robot">{MATCHING_VARIANT_LABELS.robot}</option>
       </select>
     </label>
   );
