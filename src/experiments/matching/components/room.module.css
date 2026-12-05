@@ -186,6 +186,17 @@
   background: var(--bg);
   font-size: 0.82rem;
 }
+.marketCounts :is(th, td) {
+  border: 1px solid var(--line);
+  text-align: center;
+  vertical-align: middle;
+}
+.marketCounts th {
+  width: 33.333%;
+}
+.marketCounts td {
+  font-weight: 700;
+}
 .room .roundOutcomes :is(th, td) {
   padding: 0.55rem clamp(0.2rem, 1vw, 0.65rem);
   text-align: start;

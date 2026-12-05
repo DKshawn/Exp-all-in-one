@@ -94,7 +94,7 @@ Judgement teacher pages and the demo share task cards, the selection list and co
 
 Choose either experiment under **Matching** in classroom and demo setup. Both student views are titled **Matching**. In Chen–Sönmez (Experiment 1), applicants choose which companies to rank. Only listed companies can hire them. Choose the company count (default seven) and mechanism at creation. In the teacher room, set applicants per group (default 150) or the number of groups. A group count divides attending students as evenly as possible. Robots fill vacant seats. Kojima (Experiment 2) uses the live room roster. The teacher can start once at least one person has joined. Starting closes admission.
 
-In Experiment 2, each bar shows the hiring rank and its score. Round feedback pairs the participant’s choice with the hiring outcome and points in one row. Optional feedback adds a separate row for hypothetical full acceptance.
+In Experiment 2, a two-row table shows the numbers of firms, applicants and candidates for the participant’s firm (L). Each bar in the score chart shows the hiring rank and its score. Round feedback pairs the participant’s choice with the hiring outcome and points in one row. Optional feedback adds a separate row for hypothetical full acceptance.
 
 ## Development and materials
 

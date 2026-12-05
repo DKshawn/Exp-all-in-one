@@ -372,28 +372,31 @@ export function RobotParticipant({
             {t("ラウンド", "轮次", "Round")} {s.round} / {s.rounds} ·{" "}
             {condition(s.structure, t)}
           </p>
-          <dl className="matching-stats">
-            {[
-              [t("企業数", "公司数", "Firms"), s.n],
-              [
-                t("応募者数", "应聘者数", "Applicants"),
-                applicantCount(s.n, s.structure),
-              ],
-              [
-                t(
-                  "自社の候補者数 L",
-                  "本公司候选人数 L",
-                  "Your candidates (L)",
-                ),
-                s.L,
-              ],
-            ].map(([k, v]) => (
-              <div key={k}>
-                <dt>{k}</dt>
-                <dd>{v}</dd>
-              </div>
-            ))}
-          </dl>
+          <table
+            className={styles.marketCounts}
+            aria-label={t("市場の人数", "本轮市场人数", "Round market counts")}
+          >
+            <thead>
+              <tr>
+                <th scope="col">{t("企業数", "公司数", "Firms")}</th>
+                <th scope="col">{t("応募者数", "应聘者数", "Applicants")}</th>
+                <th scope="col">
+                  {t(
+                    "自社の候補者数 L",
+                    "本公司候选人数 L",
+                    "Your candidates (L)",
+                  )}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>{s.n}</td>
+                <td>{applicantCount(s.n, s.structure)}</td>
+                <td>{s.L}</td>
+              </tr>
+            </tbody>
+          </table>
         </>
       )}
       {s.stage === "decision" &&
