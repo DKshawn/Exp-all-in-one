@@ -1,5 +1,16 @@
-export const COMPANY_IDS = ["A", "B", "C", "D", "E", "F", "G"] as const;
-export type Company = (typeof COMPANY_IDS)[number];
+import { seededRandom } from "@/lib/seeded-random";
+
+export const FORMAL_APPLICANTS = 150;
+export const DEFAULT_COMPANY_COUNT = 7;
+export const COMPANY_IDS = Array.from({ length: FORMAL_APPLICANTS }, (_, i) => {
+  const letter = String.fromCharCode(65 + (i % 26));
+  return i < 26
+    ? letter
+    : String.fromCharCode(64 + Math.floor(i / 26)) + letter;
+});
+export type Company = string;
+const columns = new Map(COMPANY_IDS.map((id, i) => [id, i]));
+export const companyIndex = (id: Company) => columns.get(id) ?? -1;
 export type Ranking = readonly Company[];
 export type Profile = "formal" | "practice";
 
@@ -104,23 +115,89 @@ const formalPayoffs = capacities.flatMap((capacity, i) => {
   );
 });
 export const FORMAL = design("formal", capacities, formalPayoffs);
-export const designFor = (profile: Profile) =>
-  profile === "formal" ? FORMAL : PRACTICE;
+const formalDesigns = new Map([[DEFAULT_COMPANY_COUNT, FORMAL]]);
+
+// Keep the seven original values for each applicant. Additional firms draw
+// unused integers first, then distinct tenths on the same 1–16 point scale.
+function expandedScores(row: readonly number[], applicant: number) {
+  const random = seededRandom(applicant);
+  const extra = Array.from({ length: 151 }, (_, i) => (10 + i) / 10)
+    .filter((score) => !row.includes(score))
+    .map((score) => ({ score, order: random() }))
+    .sort(
+      (a, b) =>
+        Number(Number.isInteger(b.score)) - Number(Number.isInteger(a.score)) ||
+        a.order - b.order,
+    );
+  return [...row, ...extra.map(({ score }) => score)];
+}
+let expandedPayoffs: number[][] | undefined;
+
+export function validCompanyCount(count: number) {
+  return Number.isInteger(count) && count >= 1 && count <= FORMAL_APPLICANTS;
+}
+
+export function designFor(
+  profile: Profile,
+  companyCount = DEFAULT_COMPANY_COUNT,
+): Design {
+  if (profile === "practice") return PRACTICE;
+  if (!validCompanyCount(companyCount))
+    throw new Error("Invalid company count");
+  const cached = formalDesigns.get(companyCount);
+  if (cached) return cached;
+
+  // A and B have weight 1; later companies have weight 2. Round cumulative
+  // quotas down while reserving at least one position for each company.
+  const weights = Array.from({ length: companyCount }, (_, i) =>
+    i < 2 ? 1 : 2,
+  );
+  const totalWeight = weights.reduce<number>((sum, w) => sum + w, 0);
+  let filled = 0,
+    cumulativeWeight = 0;
+  const quotas = weights.map((weight, i) => {
+    cumulativeWeight += weight;
+    const target = Math.floor(
+      (FORMAL_APPLICANTS * cumulativeWeight) / totalWeight,
+    );
+    const end = Math.min(
+      FORMAL_APPLICANTS - (companyCount - i - 1),
+      Math.max(filled + 1, target),
+    );
+    const quota = end - filled;
+    filled = end;
+    return quota;
+  });
+  const scores =
+    companyCount <= DEFAULT_COMPANY_COUNT
+      ? formalPayoffs
+      : (expandedPayoffs ??= formalPayoffs.map((row, i) =>
+          expandedScores(row, i + 1),
+        ));
+  const result = design(
+    "formal",
+    quotas,
+    scores.map((row) => row.slice(0, companyCount)),
+  );
+  formalDesigns.set(companyCount, result);
+  return result;
+}
 export const pointsFor = (
   design: Design,
   applicant: number,
   company: Company | null,
 ) =>
-  company === null
-    ? 0
-    : design.payoffs[applicant - 1][COMPANY_IDS.indexOf(company)];
+  company === null ? 0 : design.payoffs[applicant - 1][companyIndex(company)];
 export function isRanking(value: unknown, design: Design): value is Ranking {
   return (
     Array.isArray(value) &&
     value.length > 0 &&
     value.length <= design.companies.length &&
     new Set(value).size === value.length &&
-    value.every((id) => design.companies.some((c) => c.id === id))
+    Array.from(value).every((id) => {
+      const col = companyIndex(id);
+      return col >= 0 && col < design.companies.length;
+    })
   );
 }
 export function prioritiesFor(

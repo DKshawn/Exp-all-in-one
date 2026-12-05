@@ -7,7 +7,14 @@ import { translator } from "@/lib/ui-language";
 import { DEMO_TEACHER_HREFS } from "@/lib/demo-navigation";
 import { MECHANISMS, evaluate, type Mechanism } from "../engine";
 import { randomInt } from "@/experiments/double-auction/lib/random";
-import { designFor, drawLottery, type Profile } from "../design";
+import {
+  designFor,
+  drawLottery,
+  validCompanyCount,
+  DEFAULT_COMPANY_COUNT,
+  type Profile,
+  type Ranking,
+} from "../design";
 import { VariantField, type Variant } from "../robot/fields";
 import { RobotDemo } from "../robot/demo";
 import { ProfileField } from "./profile-field";
@@ -21,23 +28,38 @@ export function MatchingDemo() {
     t = translator(lang);
   const [variant, setVariant] = useState<Variant>("chen");
   const [profile, setProfile] = useState<Profile>("practice");
-  const design = designFor(profile),
+  const [companyCount, setCompanyCount] = useState(
+    String(DEFAULT_COMPANY_COUNT),
+  );
+  const [applicant, setApplicant] = useState(1);
+  const [stoppedApplicant, setStoppedApplicant] = useState<number | null>(null);
+  const [drafts, setDrafts] = useState<Record<number, Ranking>>({});
+  const count = Number(companyCount);
+  const design = designFor(
+      profile,
+      validCompanyCount(count) ? count : DEFAULT_COMPANY_COUNT,
+    ),
     size = design.truth.length;
   const [m, setM] = useState<Mechanism>("boston"),
     [phase, setPhase] = useState<Phase | null>(null),
     [result, setResult] = useState<ReturnType<typeof evaluate> | null>(null),
     [teacher, setTeacher] = useState(true);
   const variantField = <VariantField value={variant} change={setVariant} />;
-  const report = result?.rows[0].report ?? null;
-  const reports = [report, ...design.truth.slice(1)];
+  const report = result?.rows[applicant - 1].report ?? null;
+  const reports = result
+    ? result.rows.map((row) => row.report)
+    : design.truth.map((truth, i) =>
+        i + 1 === (stoppedApplicant ?? applicant) ? null : truth,
+      );
   const market: Market = {
     market: 1,
     mechanism: m,
     result,
-    submitted: phase === "waiting" ? 0 : report ? size : size - 1,
+    submitted: phase === "waiting" ? 0 : result ? size : size - 1,
   };
   const base = {
     profile,
+    companyCount: design.companies.length,
     code: "DEMO",
     title: "Matching",
     phase: phase ?? "waiting",
@@ -46,11 +68,13 @@ export function MatchingDemo() {
   };
   function reset() {
     setResult(null);
+    setStoppedApplicant(null);
+    setDrafts({});
     setPhase(null);
     setTeacher(true);
   }
   return (
-    <div className="demo-theme">
+    <div className={`demo-theme ${styles.frame}`}>
       <Header
         demoLabel={t("DEMOモード", "演示模式", "Demo mode")}
         demoExitLabel={t("DEMOモードを終了", "退出演示", "Exit demo")}
@@ -66,12 +90,20 @@ export function MatchingDemo() {
         ) : !phase ? (
           <section className="panel matching-card">
             {variantField}
-            <ProfileField profile={profile} onChange={setProfile} />
+            <ProfileField
+              profile={profile}
+              onChange={(p) => {
+                setProfile(p);
+                setApplicant(1);
+              }}
+              companyCount={companyCount}
+              onCompanyCountChange={setCompanyCount}
+            />
             <p>
               {t(
-                `応募者1を操作します。他の${size - 1}人は得点順に申告します。`,
-                `你扮演应聘者 1，其他 ${size - 1} 人按各自的真实得分排序。`,
-                `You are applicant 1. The other ${size - 1} applicants rank companies by their own points.`,
+                "選択した応募者以外は、得点順に申告します。",
+                "除你操作的应聘者外，其他人按各自的得分排序。",
+                "The other applicants rank companies by their own points.",
               )}
             </p>
             <label className="field">
@@ -89,6 +121,7 @@ export function MatchingDemo() {
             </label>
             <button
               className="button primary"
+              disabled={profile === "formal" && !validCompanyCount(count)}
               onClick={() => setPhase("waiting")}
             >
               {t("デモを作成", "创建演示", "Create demo")}
@@ -96,19 +129,51 @@ export function MatchingDemo() {
           </section>
         ) : (
           <>
-            <div className="matching-actions">
-              <button
-                className="button secondary small-button"
-                onClick={() => setTeacher(!teacher)}
-              >
-                {teacher
-                  ? t("応募者画面を見る", "查看应聘者界面", "View applicant")
-                  : t("教員画面を見る", "查看教师界面", "View teacher")}
-              </button>
-              <button className="button secondary small-button" onClick={reset}>
-                {t("設定に戻る", "返回设置", "Back to setup")}
-              </button>
-            </div>
+            <section
+              className={`demo-panel ${styles.debug}`}
+              aria-label={t("デモ操作", "演示调试面板", "Demo controls")}
+            >
+              <div className="demo-controls">
+                <div className="demo-options">
+                  <label className="field">
+                    {t("応募者", "应聘者", "Applicant")}
+                    <select
+                      value={applicant}
+                      onChange={(e) => {
+                        setApplicant(Number(e.target.value));
+                        if (phase !== "waiting") setTeacher(false);
+                      }}
+                    >
+                      {design.truth.map((_, i) => (
+                        <option key={i} value={i + 1}>
+                          {i + 1}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    className="button secondary small-button"
+                    onClick={() => setTeacher(!teacher)}
+                  >
+                    {teacher
+                      ? t(
+                          "応募者画面を見る",
+                          "查看应聘者界面",
+                          "View applicant",
+                        )
+                      : t("教員画面を見る", "查看教师界面", "View teacher")}
+                  </button>
+                </div>
+                <div className="demo-actions">
+                  <button
+                    className="button secondary small-button"
+                    onClick={reset}
+                  >
+                    {t("設定に戻る", "返回设置", "Back to setup")}
+                  </button>
+                </div>
+              </div>
+            </section>
             {teacher ? (
               <TeacherPanel
                 v={{ ...base, role: "teacher", markets: [market] }}
@@ -116,6 +181,7 @@ export function MatchingDemo() {
                 command={async (action) => {
                   setPhase(action === "start" ? "running" : "finished");
                   if (action === "start") setTeacher(false);
+                  else setStoppedApplicant(applicant);
                 }}
                 download={
                   <a
@@ -136,6 +202,7 @@ export function MatchingDemo() {
                             result,
                           })),
                           profile,
+                          design.companies.length,
                         ),
                       )
                     }
@@ -150,18 +217,25 @@ export function MatchingDemo() {
                   ...base,
                   role: "student",
                   market: 1,
-                  applicant: 1,
+                  applicant,
                   mechanism: m,
-                  truth: design.truth[0],
-                  report,
-                  result: result?.rows[0] ?? null,
+                  truth: design.truth[applicant - 1],
+                  report:
+                    phase === "finished" ? reports[applicant - 1] : report,
+                  result: result?.rows[applicant - 1] ?? null,
                 }}
                 busy={false}
+                draftRanking={drafts[applicant] ?? []}
+                onDraftChange={(r) =>
+                  setDrafts((prev) => ({ ...prev, [applicant]: r }))
+                }
                 submit={(r) => {
                   setResult(
                     evaluate(
                       m,
-                      [r, ...design.truth.slice(1)],
+                      design.truth.map((truth, i) =>
+                        i + 1 === applicant ? r : truth,
+                      ),
                       design,
                       drawLottery(design, randomInt),
                     ),

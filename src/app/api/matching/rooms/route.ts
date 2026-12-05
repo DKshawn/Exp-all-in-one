@@ -3,6 +3,7 @@ import { z } from "zod";
 import { body, failure, loginResponse } from "@/lib/server/http";
 import { teacherAccessKey } from "@/lib/server/teacher-session";
 import { MECHANISMS } from "@/experiments/matching/engine";
+import { FORMAL_APPLICANTS } from "@/experiments/matching/design";
 import { maxMarkets } from "@/experiments/matching/model";
 import { matchingService } from "@/experiments/matching/server/service";
 
@@ -13,6 +14,7 @@ const chen = z
     password: z.string().min(8).max(128),
     groups: z.number().int().min(1).max(maxMarkets("practice")),
     profile: z.enum(["formal", "practice"]).default("formal"),
+    companyCount: z.number().int().min(1).max(FORMAL_APPLICANTS).optional(),
     treatment: z.enum([...MECHANISMS, "balanced"]),
   })
   .strict();

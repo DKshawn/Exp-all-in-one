@@ -88,7 +88,7 @@ export function MatchingRoom({
     </a>
   );
   return (
-    <>
+    <div className={styles.frame}>
       <Header homeHref={role === "teacher" ? teacherSetupHref(code) : "/"} />
       <main className={styles.room} lang={lang}>
         <h1>
@@ -161,6 +161,6 @@ export function MatchingRoom({
           />
         )}
       </main>
-    </>
+    </div>
   );
 }

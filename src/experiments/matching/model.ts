@@ -13,6 +13,7 @@ export type Market = {
   result: MarketResult | null;
 };
 type BaseView = {
+  companyCount: number;
   variant?: "chen";
   profile: Profile;
   code: string;

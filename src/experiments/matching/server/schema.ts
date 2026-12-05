@@ -8,6 +8,7 @@ export const MATCHING_SCHEMA = [
   // total capacity happened to equal a multiple of the new formal market size.
   `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS profile text NOT NULL DEFAULT 'practice' CHECK (profile IN ('formal','practice'))`,
   `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS robot_config jsonb`,
+  `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS company_count integer CHECK (company_count BETWEEN 1 AND 150)`,
   `CREATE TABLE IF NOT EXISTS matching_markets (
     room text REFERENCES matching_rooms ON DELETE CASCADE, market integer NOT NULL,
     mechanism text NOT NULL, result jsonb, PRIMARY KEY(room, market)

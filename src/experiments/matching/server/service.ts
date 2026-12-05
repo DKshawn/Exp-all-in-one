@@ -28,7 +28,14 @@ import {
   type View,
 } from "../model";
 
-import { designFor, drawLottery, isRanking, type Profile } from "../design";
+import {
+  DEFAULT_COMPANY_COUNT,
+  designFor,
+  drawLottery,
+  isRanking,
+  validCompanyCount,
+  type Profile,
+} from "../design";
 
 import {
   newRun,
@@ -51,11 +58,13 @@ type RoomSettings = { title: string; password: string } & (
       groups: number;
       treatment: Treatment;
       profile?: Profile;
+      companyCount?: number;
     }
   | ({ variant: "robot" } & RobotConfig)
 );
 
 type Room = {
+  company_count: number | null;
   robot_config: (RobotConfig & { allocation: Size[] }) | null;
   profile: Profile;
   code: string;
@@ -121,6 +130,7 @@ export class MatchingService {
       settings.variant === "robot" ? "formal" : (settings.profile ?? "formal");
     const groupSize = designFor(profile).truth.length;
     let capacity = 0;
+    let companyCount: number | null = null;
     let robotConfig: Room["robot_config"] = null;
     if (settings.variant === "robot") {
       const { size, feedback } = settings;
@@ -129,7 +139,12 @@ export class MatchingService {
       robotConfig = { size, feedback, allocation: shuffle([...SIZES]) };
     } else {
       const { groups, treatment } = settings;
+      companyCount =
+        settings.companyCount ??
+        (profile === "practice" ? 3 : DEFAULT_COMPANY_COUNT);
       if (
+        !validCompanyCount(companyCount) ||
+        (profile === "practice" && companyCount !== 3) ||
         !Number.isInteger(groups) ||
         groups < 1 ||
         groups > maxMarkets(profile) ||
@@ -150,7 +165,7 @@ export class MatchingService {
         ).join("");
       } while (!(await claimCode(tx, code, "matching")));
       await tx.query(
-        "INSERT INTO matching_rooms(code,title,password_hash,teacher_hash,created_at,capacity,profile,robot_config) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb)",
+        "INSERT INTO matching_rooms(code,title,password_hash,teacher_hash,created_at,capacity,profile,robot_config,company_count) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)",
         [
           code,
           settings.title,
@@ -160,6 +175,7 @@ export class MatchingService {
           capacity,
           profile,
           robotConfig ? JSON.stringify(robotConfig) : null,
+          companyCount,
         ],
       );
       // Robot seats are created on arrival. Their final count is set at start.
@@ -326,15 +342,23 @@ export class MatchingService {
         FROM matching_markets m JOIN matching_applicants a USING(room,market) WHERE m.room=$1 GROUP BY m.room,m.market ORDER BY m.market`,
         [code],
       );
-      return { ...base, role, markets: rows };
+      return {
+        ...base,
+        companyCount: designFor(r.profile, r.company_count ?? undefined)
+          .companies.length,
+        role,
+        markets: rows,
+      };
     }
     const s = await applicant(this.db, code, token);
+    const design = designFor(r.profile, r.company_count ?? undefined);
     return {
       ...base,
+      companyCount: design.companies.length,
       role,
       market: s.market,
       applicant: s.applicant,
-      truth: designFor(r.profile).truth[s.applicant - 1],
+      truth: design.truth[s.applicant - 1],
       mechanism: s.mechanism,
       report: s.report,
       result: s.result,
@@ -375,10 +399,10 @@ export class MatchingService {
       const s = await applicant(tx, code, token);
       if (r.robot_config)
         throw new AuctionError("操作を確認してください。", 409);
-      const design = designFor(r.profile);
+      const design = designFor(r.profile, r.company_count ?? undefined);
       if (!isRanking(report, design))
         throw new AuctionError("志望する企業を重複なく選んでください。");
-      if (s.report && s.report.join("") === report.join("")) return;
+      if (s.report && s.report.join(">") === report.join(">")) return;
       if (s.report || r.phase !== "running")
         throw new AuctionError("現在は提出できません。", 409);
       await tx.query(
@@ -486,6 +510,7 @@ export class MatchingService {
         seats.map((s) => ({ ...s, ...market })),
       ),
       r.profile,
+      r.company_count ?? undefined,
     );
   }
   async list(key: string): Promise<RoomSummary[]> {
