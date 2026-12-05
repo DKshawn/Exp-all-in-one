@@ -198,7 +198,7 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
     await migrate(db);
     const teacher = await svc.create(
       {
-        title: "Matching",
+        title: "Chen–Sönmez seminar",
         password: "teacher-pass",
         groups: 3,
         treatment: "balanced",
@@ -216,6 +216,10 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
     const renewed = await svc.join(code, "User0", "4321");
     await assert.rejects(svc.view(code, logins[0].token, "student"));
     logins[0] = renewed;
+    assert.equal(
+      (await svc.view(code, renewed.token, "student")).title,
+      "Matching",
+    );
     const readTeacher = async () => {
       const v = await svc.view(code, teacher.token, "teacher");
       assert.ok(v.role === "teacher" && v.variant !== "robot");

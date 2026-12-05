@@ -208,5 +208,10 @@ export type RobotBase = {
 export type RobotView = RobotBase &
   (
     | { role: "student"; participant: ParticipantState }
-    | { role: "teacher"; progress: Progress[]; finished: number }
+    | {
+        role: "teacher";
+        studyLabel: string;
+        progress: Progress[];
+        finished: number;
+      }
   );

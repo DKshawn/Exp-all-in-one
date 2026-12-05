@@ -13,7 +13,7 @@ import { ProfileField } from "./profile-field";
 import { DEFAULT_COMPANY_COUNT, type Profile } from "../design";
 import { maxMarkets } from "../model";
 import { MECHANISMS } from "../engine";
-import { MATCHING_VARIANT_LABELS, mechanismName } from "./labels";
+import { mechanismName } from "./labels";
 import styles from "./room.module.css";
 
 export function MatchingSetup({ ready }: { ready: boolean }) {
@@ -35,9 +35,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
     [error, setError] = useState("");
   return (
     <section className={`panel ${styles.setup}`} lang={lang}>
-      <h1>
-        {variant === "robot" ? MATCHING_VARIANT_LABELS.robot : "Matching"}
-      </h1>
+      <h1>Matching</h1>
       <form
         className="join-form"
         method="post"

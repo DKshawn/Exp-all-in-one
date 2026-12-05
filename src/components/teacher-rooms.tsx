@@ -11,7 +11,7 @@ import type { ServerStatus } from "@/lib/server/config";
 import type { Phase } from "@/experiments/double-auction/lib/types";
 import { INSTITUTIONS } from "@/experiments/double-auction/lib/study-rules";
 import { EMH_EXPERIMENT_LABELS } from "@/experiments/emh/types";
-import { MATCHING_VARIANT_LABELS } from "@/experiments/matching/components/labels";
+import { MATCHING_VARIANT_LABELS } from "@/experiments/matching/variant-labels";
 import { H5_PROTOCOL } from "@/experiments/evolution/settings";
 import { label } from "@/experiments/evolution/locale";
 import { translator, type UiLanguage } from "@/lib/ui-language";
