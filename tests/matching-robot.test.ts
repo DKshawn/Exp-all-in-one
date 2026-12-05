@@ -129,7 +129,7 @@ test("formal robot classroom persists independent 60-round runs, retries, re-ent
     const { code, token } = await svc.create(
       {
         variant: "robot",
-        title: "Robot",
+        title: "Kojima seminar",
         password: "password-one",
         size: "balanced",
         feedback: true,
@@ -142,6 +142,8 @@ test("formal robot classroom persists independent 60-round runs, retries, re-ent
     const get = async (auth = active) => {
       const v = await svc.view(code, auth, "student");
       assert.ok(v.variant === "robot" && v.role === "student");
+      assert.equal(v.title, "Matching");
+      assert.ok(!("studyLabel" in v));
       return v.participant;
     };
     const send = async (e: RobotEvent) => {
@@ -193,6 +195,8 @@ test("formal robot classroom persists independent 60-round runs, retries, re-ent
     assert.equal(fin.stage, "done");
     const teacher = await svc.view(code, token, "teacher");
     assert.ok(teacher.variant === "robot" && teacher.role === "teacher");
+    assert.equal(teacher.title, "Kojima seminar");
+    assert.equal(teacher.studyLabel, "2 · Kojima");
     assert.equal(teacher.finished, 1);
     assert.equal(teacher.phase, "running");
     assert.equal((await get(b.token)).stage, "rules");

@@ -3,7 +3,7 @@ import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { SIZES, type Size } from "./market";
 import type { RobotConfig } from "./protocol";
-import { MATCHING_VARIANT_LABELS } from "../components/labels";
+import { MATCHING_VARIANT_LABELS } from "../variant-labels";
 export type Variant = keyof typeof MATCHING_VARIANT_LABELS;
 export function VariantField({
   value,

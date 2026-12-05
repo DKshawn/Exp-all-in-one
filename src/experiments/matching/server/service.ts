@@ -1,4 +1,5 @@
 import { randomInt } from "node:crypto";
+import { MATCHING_VARIANT_LABELS } from "../variant-labels";
 import { resultsCsv, type ExportSeat } from "../export";
 import { database, type Database, type Sql } from "@/lib/server/database";
 import { claimCode } from "@/lib/server/experiment-registry";
@@ -402,7 +403,7 @@ export class MatchingService {
       profile: r.profile,
       byAttendance: r.arrival_treatment !== null,
       code,
-      title: r.title,
+      title: role === "teacher" ? r.title : "Matching",
       phase: r.phase,
       capacity: r.capacity,
       joined: r.joined,
@@ -424,7 +425,13 @@ export class MatchingService {
           FROM matching_applicants WHERE room=$1 AND nickname IS NOT NULL ORDER BY admission_order`,
           [code],
         );
-        return { ...shared, role, progress: rows, finished: r.settled };
+        return {
+          ...shared,
+          role,
+          studyLabel: MATCHING_VARIANT_LABELS.robot,
+          progress: rows,
+          finished: r.settled,
+        };
       }
       const { rows } = await this.db.query<{ robot_view: ParticipantState }>(
         "SELECT robot_view FROM matching_applicants WHERE room=$1 AND token_hash=$2",
