@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import { MATCHING_VARIANT_LABELS } from "../variant-labels";
 import { resultsCsv, type ExportSeat } from "../export";
+import { applicantCompanies, type InformationLevel } from "../information";
 import { database, type Database, type Sql } from "@/lib/server/database";
 import { claimCode } from "@/lib/server/experiment-registry";
 import {
@@ -76,6 +77,7 @@ type RoomSettings = { title: string; password: string } & (
 );
 
 type Room = {
+  information_level: InformationLevel;
   requested_groups: number | null;
   group_size: number | null;
   company_count: number | null;
@@ -93,6 +95,7 @@ type Room = {
   teacher_hash: string;
 };
 type Seat = {
+  published_lottery: number[] | null;
   bots: number[];
   market: number;
   applicant: number;
@@ -197,7 +200,7 @@ function requireTeacher(r: Room, token?: string) {
 }
 async function applicant(tx: Sql, code: string, token?: string) {
   const { rows } = await tx.query<Seat>(
-    `SELECT a.market,a.applicant,a.report,m.mechanism,ARRAY(SELECT b.applicant FROM matching_applicants b WHERE b.room=a.room AND b.market=a.market AND b.is_bot ORDER BY b.applicant) AS bots,m.result->'rows'->(a.applicant-1) AS result
+    `SELECT a.market,a.applicant,a.report,m.mechanism,m.published_lottery,ARRAY(SELECT b.applicant FROM matching_applicants b WHERE b.room=a.room AND b.market=a.market AND b.is_bot ORDER BY b.applicant) AS bots,m.result->'rows'->(a.applicant-1) AS result
     FROM matching_applicants a JOIN matching_markets m USING(room,market) WHERE a.room=$1 AND a.token_hash=$2`,
     [code, digest(token ?? "")],
   );
@@ -448,6 +451,7 @@ export class MatchingService {
     const design = roomDesign(r);
     const chenBase = {
       ...base,
+      informationLevel: r.information_level,
       groupSize: design.truth.length,
       companyCount: design.companies.length,
     };
@@ -480,6 +484,11 @@ export class MatchingService {
       market: s.market,
       applicant: s.applicant,
       truth: design.truth[s.applicant - 1],
+      companies: applicantCompanies(design, s.applicant, r.information_level),
+      publishedLottery:
+        r.information_level === "full" && r.phase !== "waiting"
+          ? (s.published_lottery ?? undefined)
+          : undefined,
       mechanism: s.mechanism,
       report: s.report,
       result: s.result,
@@ -511,6 +520,7 @@ export class MatchingService {
         if (!validGrouping(setting, companies))
           throw new AuctionError("グループ分けの設定を確認してください。");
         r.company_count = companies;
+        r.information_level = setting.informationLevel ?? r.information_level;
         r.requested_groups = setting.by === "count" ? setting.value : null;
         r.group_size =
           setting.by === "size"
@@ -518,8 +528,15 @@ export class MatchingService {
             : Math.max(companies, currentSize);
         r.profile = profileForSize(r.group_size, companies);
         await tx.query(
-          "UPDATE matching_rooms SET group_size=$2,profile=$3,requested_groups=$4,company_count=$5 WHERE code=$1",
-          [code, r.group_size, r.profile, r.requested_groups, companies],
+          "UPDATE matching_rooms SET group_size=$2,profile=$3,requested_groups=$4,company_count=$5,information_level=$6 WHERE code=$1",
+          [
+            code,
+            r.group_size,
+            r.profile,
+            r.requested_groups,
+            companies,
+            r.information_level,
+          ],
         );
       }
       if (action === "configure") return;
@@ -555,6 +572,21 @@ export class MatchingService {
           await tx.query(
             "UPDATE matching_rooms SET group_size=$2,profile=$3,company_count=$4 WHERE code=$1",
             [code, plan.size, r.profile, companies],
+          );
+        }
+        if (
+          !r.robot_config &&
+          r.information_level === "full" &&
+          r.profile === "formal"
+        ) {
+          const design = roomDesign(r);
+          const lotteries = Array.from(
+            { length: capacity / design.truth.length },
+            () => drawLottery(design, randomInt),
+          );
+          await tx.query(
+            "UPDATE matching_markets SET published_lottery = $2::jsonb -> (market - 1) WHERE room=$1 AND market>0",
+            [code, JSON.stringify(lotteries)],
           );
         }
         await tx.query(
@@ -596,7 +628,7 @@ export class MatchingService {
           s.mechanism,
           rows.map((row) => row.report),
           design,
-          drawLottery(design, randomInt),
+          s.published_lottery ?? drawLottery(design, randomInt),
         );
         await tx.query(
           "UPDATE matching_markets SET result=$3::jsonb WHERE room=$1 AND market=$2",
@@ -676,9 +708,13 @@ export class MatchingService {
       market: number;
       mechanism: Mechanism;
       result: MarketResult | null;
-      seats: Omit<ExportSeat, "result" | "market" | "mechanism">[];
+      published_lottery: number[] | null;
+      seats: Omit<
+        ExportSeat,
+        "result" | "market" | "mechanism" | "published_lottery"
+      >[];
     }>(
-      `SELECT m.market,m.mechanism,m.result,jsonb_agg(jsonb_build_object('applicant',a.applicant,'nickname',a.nickname,'is_bot',a.is_bot,'report',a.report,'submitted_at',a.submitted_at) ORDER BY a.applicant) AS seats
+      `SELECT m.market,m.mechanism,m.result,m.published_lottery,jsonb_agg(jsonb_build_object('applicant',a.applicant,'nickname',a.nickname,'is_bot',a.is_bot,'report',a.report,'submitted_at',a.submitted_at) ORDER BY a.applicant) AS seats
       FROM matching_markets m JOIN matching_applicants a USING(room,market) WHERE m.room=$1 AND m.market>0 GROUP BY m.room,m.market ORDER BY m.market`,
       [code],
     );
@@ -691,6 +727,7 @@ export class MatchingService {
       r.arrival_treatment !== null,
       r.company_count ?? undefined,
       r.group_size ?? undefined,
+      r.information_level,
     );
   }
   async list(key: string): Promise<RoomSummary[]> {

@@ -211,7 +211,10 @@ export const pointsFor = (
   company: Company | null,
 ) =>
   company === null ? 0 : design.payoffs[applicant - 1][companyIndex(company)];
-export function isRanking(value: unknown, design: Design): value is Ranking {
+export function isRanking(
+  value: unknown,
+  design: { companies: readonly { id: Company }[] },
+): value is Ranking {
   return (
     Array.isArray(value) &&
     value.length > 0 &&

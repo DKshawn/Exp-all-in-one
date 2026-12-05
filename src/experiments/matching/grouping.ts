@@ -1,9 +1,13 @@
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import { FORMAL_APPLICANTS, validGroupSize, validMarketSize } from "./design";
+import type { InformationLevel } from "./information";
 
 export type Grouping = { by: "size" | "count"; value: number };
 
-export type GroupingUpdate = Grouping & { companyCount?: number };
+export type GroupingUpdate = Grouping & {
+  companyCount?: number;
+  informationLevel?: InformationLevel;
+};
 
 export function validGrouping(setting: Grouping, companies: number) {
   return setting.by === "size"

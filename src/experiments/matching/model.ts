@@ -1,5 +1,6 @@
 import type { MarketResult, Mechanism, Ranking } from "./engine";
 import type { Profile } from "./design";
+import type { ApplicantCompany, InformationLevel } from "./information";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 
 export const maxMarkets = (groupSize: number) =>
@@ -14,6 +15,7 @@ export type Market = {
   result: MarketResult | null;
 };
 type BaseView = {
+  informationLevel: InformationLevel;
   groupSize: number;
   companyCount: number;
   variant?: "chen";
@@ -37,6 +39,8 @@ export type ApplicantView = BaseView & {
   applicant: number;
   mechanism: Mechanism;
   truth: Ranking;
+  companies: ApplicantCompany[];
+  publishedLottery?: number[];
   report: Ranking | null;
   result: MarketResult["rows"][number] | null;
 };

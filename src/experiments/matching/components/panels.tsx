@@ -6,12 +6,7 @@ import { EndExperimentButton } from "@/components/end-experiment-button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { translator } from "@/lib/ui-language";
 import { MECHANISMS, type Ranking } from "../engine";
-import {
-  designFor,
-  PRACTICE_PRIORITY,
-  isRanking,
-  type Profile,
-} from "../design";
+import { designFor, isRanking, type Profile } from "../design";
 import type {
   ApplicantView,
   AttendanceLobby,
@@ -20,7 +15,8 @@ import type {
 } from "../model";
 import { GroupingField } from "./grouping-field";
 import type { GroupingUpdate } from "../grouping";
-import { mechanismName } from "./labels";
+import { informationName, mechanismName } from "./labels";
+import { FullInformation } from "./full-information";
 
 import styles from "./room.module.css";
 
@@ -39,8 +35,7 @@ export function ApplicantPanel({
 }) {
   const lang = useExperimentLanguage(),
     t = translator(lang);
-  const design = designFor(v.profile, v.companyCount, v.groupSize),
-    practice = v.profile === "practice";
+  const practice = v.profile === "practice";
   const [localDraft, setLocalDraft] = useState<Ranking>([]);
   const draft = draftRanking ?? localDraft,
     setDraft = onDraftChange ?? setLocalDraft;
@@ -65,96 +60,113 @@ export function ApplicantPanel({
     );
   return (
     <div className={styles.applicantWorkspace}>
-      <section className="panel matching-card">
-        <h2>
-          {t(
-            `応募者 ${v.applicant}`,
-            `应聘者 ${v.applicant}`,
-            `Applicant ${v.applicant}`,
-          )}
-        </h2>
-        {v.byAttendance &&
-          (v.result || v.phase === "finished") &&
-          v.bots &&
-          v.bots.length > 0 && (
-            <p>
-              {practice
-                ? t(
-                    "ロボットの応募者番号",
-                    "机器人应聘者编号",
-                    "Robot applicant IDs",
-                  ) +
-                  " " +
-                  v.bots.join(", ")
-                : t(
-                    `ロボット ${v.bots.length}体`,
-                    `${v.bots.length} 名机器人`,
-                    `Robots: ${v.bots.length}`,
-                  )}
-            </p>
-          )}
-        <p>
-          {practice
-            ? t(
-                "各社の採用枠は1人です。得点は採用先で決まります。優先順位は左から高い順です。",
-                "每家公司有一个职位。你的得分取决于录用你的公司。公司优先顺序从左至右递减。",
-                "Each company has one job. Your points depend on who hires you. Priorities run from highest to lowest.",
-              )
-            : t(
-                "得点は採用先で決まります。各社は表の応募者番号を優先し、同じ優先区分では全員提出後の共通抽選で順位を決めます。",
-                "你的得分取决于录用公司。各公司优先考虑表内编号的应聘者，同一优先级内的顺序由全员提交后的一次共同抽签决定。",
-                "Your hire determines your points. Each company gives priority to the listed applicant numbers. A common lottery breaks ties after all rankings are submitted.",
-              )}
-        </p>
-        <div
-          className={styles.payoffs}
-          role="region"
-          aria-label={t(
-            "企業別得点と採用枠",
-            "公司得分和名额",
-            "Company points and jobs",
-          )}
-          tabIndex={0}
-        >
-          <table>
-            <thead>
-              <tr>
-                <th>{t("企業", "公司", "Company")}</th>
-                <th>{t("自分の得点", "你的得分", "Your points")}</th>
-                {!practice && (
-                  <th scope="col">{t("採用枠", "名额", "Jobs")}</th>
+      <div className={styles.applicantInformation}>
+        <section className="panel matching-card">
+          <h2>
+            {t(
+              `応募者 ${v.applicant}`,
+              `应聘者 ${v.applicant}`,
+              `Applicant ${v.applicant}`,
+            )}
+          </h2>
+          {v.byAttendance &&
+            (v.result || v.phase === "finished") &&
+            v.bots &&
+            v.bots.length > 0 && (
+              <p>
+                {practice
+                  ? t(
+                      "ロボットの応募者番号",
+                      "机器人应聘者编号",
+                      "Robot applicant IDs",
+                    ) +
+                    " " +
+                    v.bots.join(", ")
+                  : t(
+                      `ロボット ${v.bots.length}体`,
+                      `${v.bots.length} 名机器人`,
+                      `Robots: ${v.bots.length}`,
+                    )}
+              </p>
+            )}
+          <p>
+            {v.informationLevel === "partial" && !practice
+              ? t(
+                  "得点は採用先で決まります。各社は表の応募者番号を優先し、同じ優先区分では全員提出後の共通抽選で順位を決めます。",
+                  "你的得分取决于录用公司。各公司优先考虑表内编号的应聘者，同一优先级内的顺序由全员提交后的一次共同抽签决定。",
+                  "Your hire determines your points. Each company gives priority to the listed applicant numbers. A common lottery breaks ties after all rankings are submitted.",
+                )
+              : t(
+                  "得点は採用先で決まります。",
+                  "你的得分取决于录用你的公司。",
+                  "Your points depend on which company hires you.",
                 )}
-                <th scope="col">
-                  {practice
-                    ? t("企業の優先順位", "公司优先顺序", "Company priority")
-                    : t("優先番号", "优先编号", "Priority IDs")}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {design.companies.map((c, i) => (
-                <tr key={c.id}>
-                  <th scope="row">{c.id}</th>
-                  <td>{design.payoffs[v.applicant - 1][i]}</td>
-                  {!practice && <td>{c.capacity}</td>}
-                  <td>
-                    {practice
-                      ? PRACTICE_PRIORITY[i].join(" › ")
-                      : c.priorityGroup[0] + "–" + c.priorityGroup.at(-1)}
-                  </td>
+          </p>
+          <div
+            className={styles.payoffs}
+            role="region"
+            aria-label={t(
+              "企業別得点と採用枠",
+              "公司得分和名额",
+              "Company points and jobs",
+            )}
+            tabIndex={0}
+          >
+            <table>
+              <thead>
+                <tr>
+                  <th>{t("企業", "公司", "Company")}</th>
+                  <th>{t("自分の得点", "你的得分", "Your points")}</th>
+                  <th scope="col">{t("採用枠", "名额", "Jobs")}</th>
+                  {v.informationLevel !== "zero" && (
+                    <th scope="col">
+                      {v.informationLevel === "low"
+                        ? t("自分を優先", "优先本人", "Prioritizes you")
+                        : t("優先番号", "优先编号", "Priority IDs")}
+                    </th>
+                  )}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+              </thead>
+              <tbody>
+                {v.companies.map((c) => (
+                  <tr key={c.id}>
+                    <th scope="row">{c.id}</th>
+                    <td>{c.points}</td>
+                    <td>{c.capacity}</td>
+                    {v.informationLevel === "low" && (
+                      <td>
+                        {c.preferred
+                          ? t("はい", "是", "Yes")
+                          : t("いいえ", "否", "No")}
+                      </td>
+                    )}
+                    {c.priorityIds && (
+                      <td>
+                        {c.priorityIds.length === 1
+                          ? c.priorityIds[0]
+                          : c.priorityIds[0] + "–" + c.priorityIds.at(-1)}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        {v.informationLevel === "full" && (
+          <FullInformation
+            design={designFor(v.profile, v.companyCount, v.groupSize)}
+            lottery={v.publishedLottery}
+          />
+        )}
+      </div>
       <section className="panel matching-card">
         <h2>{t("志望順位", "申报排序", "Your ranking")}</h2>
         {v.phase === "running" && !v.report ? (
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (isRanking(draft, design)) submit(draft);
+              if (isRanking(draft, v)) submit(draft);
             }}
           >
             <p>
@@ -165,7 +177,7 @@ export function ApplicantPanel({
               )}
             </p>
             <div className={`matching-actions ${styles.companyChoices}`}>
-              {design.companies.map(({ id: c }) => (
+              {v.companies.map(({ id: c }) => (
                 <button
                   className="button secondary"
                   type="button"
@@ -192,7 +204,7 @@ export function ApplicantPanel({
               <button
                 className="button primary"
                 type="submit"
-                disabled={busy || !isRanking(draft, design)}
+                disabled={busy || !isRanking(draft, v)}
               >
                 {t("順位を提出", "提交排序", "Submit ranking")}
               </button>
@@ -478,18 +490,27 @@ export function TeacherPanel({
           <h2>{t("進行状況", "实验进度", "Session progress")}</h2>
           {v.phase === "waiting" ? (
             <GroupingField
-              key={[v.code, grouping.by, grouping.value, v.companyCount].join(
-                "/",
-              )}
+              key={[
+                v.code,
+                grouping.by,
+                grouping.value,
+                v.companyCount,
+                v.informationLevel,
+              ].join("/")}
               saved={grouping}
               fixedCapacity={v.byAttendance ? undefined : v.capacity}
               joined={v.joined}
               companies={v.companyCount}
+              informationLevel={v.informationLevel}
               busy={busy}
               command={command}
             />
           ) : (
             <>
+              <p>
+                {t("情報公開の範囲", "信息公开程度", "Information disclosure")}{" "}
+                · {informationName(v.informationLevel, lang)}
+              </p>
               <p className={styles.quotas}>
                 {t(
                   `1組${groupSize}人`,
