@@ -92,7 +92,7 @@ Judgement 教师页面和 Demo 共用任务卡片、已选列表和操作区，�
 | Public Goods Games            | 分组后倒计时 10 秒、五人投入、第 9 轮向实际换人的组显示换组提示、附计算过程的匿名反馈与研究导出。Demo 展示完整同意书，第 8 轮结束前可选 A/B/C                                      | [规则与数据](docs/guide/zh-CN/pgg.md)            | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo)       |
 | Matching                      | 正式实验每组 150 人、7 家公司（A 12、B 13、C–G 各 25）。三人三公司版供练习。比较 Boston、DA 和 TTC 三种匹配机制。 实验二由真人代表一家公司，与如实申报的机器人进行 60 轮 DA 匹配。 | [规则与数据](docs/guide/zh-CN/matching.md)       | [Demo Model](https://exp-all-in-one.vercel.app/matching/demo)  |
 
-Matching 实验一「Chen–Sönmez」允许应聘者自行选择公司并排序，只匹配已填志愿。实验二「Kojima」按实际入室人数开场，无需提前清点。有一人入室即可开始，开始时锁定名单。
+Matching 实验一「Chen–Sönmez」允许应聘者自行选择公司并排序，只匹配已填志愿。三人练习默认「按到场人数分组」。学生到齐后，教师点击「分组并开始」，最后一组的空位由机器人补齐，结果和 CSV 会标明机器人。实验二「Kojima」按实际入室人数开场，无需提前清点。有一人入室即可开始，开始时锁定名单。
 
 ## 开发与资料
 
