@@ -18,6 +18,8 @@ import type {
   TeacherView,
   Market,
 } from "../model";
+import { GroupingField } from "./grouping-field";
+import type { Grouping } from "../grouping";
 import { mechanismName, rule } from "./labels";
 
 import styles from "./room.module.css";
@@ -37,7 +39,7 @@ export function ApplicantPanel({
 }) {
   const lang = useExperimentLanguage(),
     t = translator(lang);
-  const design = designFor(v.profile, v.companyCount),
+  const design = designFor(v.profile, v.companyCount, v.groupSize),
     practice = v.profile === "practice";
   const [localDraft, setLocalDraft] = useState<Ranking>([]);
   const draft = draftRanking ?? localDraft,
@@ -83,12 +85,19 @@ export function ApplicantPanel({
                 <>
                   {" "}
                   ·{" "}
-                  {t(
-                    "ロボットの応募者番号",
-                    "机器人应聘者编号",
-                    "Robot applicant IDs",
-                  )}{" "}
-                  {v.bots?.join(", ")}
+                  {practice
+                    ? t(
+                        "ロボットの応募者番号",
+                        "机器人应聘者编号",
+                        "Robot applicant IDs",
+                      ) +
+                      " " +
+                      v.bots?.join(", ")
+                    : t(
+                        `ロボット ${v.bots?.length}体`,
+                        `${v.bots?.length} 名机器人`,
+                        `Robots: ${v.bots?.length}`,
+                      )}
                 </>
               )}
           </p>
@@ -253,11 +262,12 @@ export function ApplicantPanel({
 export function MarketPanel({
   market: m,
   profile,
+  size,
 }: {
   market: Market;
   profile: Profile;
+  size: number;
 }) {
-  const size = designFor(profile).truth.length;
   const lang = useExperimentLanguage(),
     t = translator(lang),
     r = m.result;
@@ -461,84 +471,103 @@ export function TeacherPanel({
 }: {
   v: TeacherView;
   busy: boolean;
-  command: (action: "start" | "finish") => Promise<void>;
+  command: (
+    action: "start" | "finish" | "configure",
+    grouping?: Grouping,
+  ) => Promise<void>;
   download?: React.ReactNode;
 }) {
   const lang = useExperimentLanguage(),
     t = translator(lang),
     [confirm, setConfirm] = useState(false);
-  const groupSize = designFor(v.profile).truth.length;
-  const plannedGroups = Math.ceil(v.joined / groupSize);
-  const robotsNeeded = plannedGroups * groupSize - v.joined;
+  const groupSize = v.groupSize;
   return (
     <div className={styles.teacherWorkspace}>
       <div className={styles.teacherControls}>
         <section className="panel matching-card">
           <h2>{t("進行状況", "实验进度", "Session progress")}</h2>
-          <p className={styles.quotas}>
-            {v.profile === "formal"
-              ? t("本実験", "正式实验", "Formal")
-              : t("練習", "练习", "Practice")}{" "}
-            ·{" "}
-            {t(
-              `${v.companyCount}社`,
-              `${v.companyCount} 家公司`,
-              `${v.companyCount} ${v.companyCount === 1 ? "company" : "companies"}`,
-            )}{" "}
-            ·{" "}
-            {designFor(v.profile, v.companyCount)
-              .companies.map((c) => c.id + " " + c.capacity)
-              .join(" · ")}
-          </p>
-          <p>
-            {t("入室済み", "已入室", "Joined")} {v.joined}
-            {!v.byAttendance && ` / ${v.capacity}`} ·{" "}
-            {v.byAttendance && v.phase === "waiting" ? (
-              t(
-                `予定 ${plannedGroups}組 · ロボット ${robotsNeeded}体`,
-                `预计 ${plannedGroups} 组 · 需补 ${robotsNeeded} 名机器人`,
-                `Groups planned: ${plannedGroups} · Robots needed: ${robotsNeeded}`,
-              )
-            ) : (
-              <>
+          {v.phase === "waiting" && v.grouping ? (
+            <GroupingField
+              key={v.code + v.grouping.by + v.grouping.value}
+              saved={v.grouping}
+              joined={v.joined}
+              companies={v.companyCount}
+              busy={busy}
+              command={command}
+            />
+          ) : (
+            <>
+              <p className={styles.quotas}>
+                {t(
+                  `1組${groupSize}人`,
+                  `每组 ${groupSize} 人`,
+                  `${groupSize} per group`,
+                )}{" "}
+                ·{" "}
+                {t(
+                  `${v.companyCount}社`,
+                  `${v.companyCount} 家公司`,
+                  `${v.companyCount} ${v.companyCount === 1 ? "company" : "companies"}`,
+                )}{" "}
+                ·{" "}
+                {designFor(v.profile, v.companyCount, groupSize)
+                  .companies.map((c) => c.id + " " + c.capacity)
+                  .join(" · ")}
+              </p>
+              <p>
+                {t("入室済み", "已入室", "Joined")} {v.joined}
+                {!v.byAttendance && ` / ${v.capacity}`} ·{" "}
                 {t("完了したグループ", "已完成匹配的组", "Completed groups")}{" "}
                 {v.markets.filter((m) => m.result).length} / {v.markets.length}
-              </>
-            )}
-          </p>
-          <div className="matching-actions">
-            {v.phase === "waiting" && (
-              <button
-                className="button primary"
-                disabled={
-                  busy ||
-                  (v.byAttendance ? v.joined === 0 : v.joined !== v.capacity)
-                }
-                onClick={() => void command("start")}
-              >
-                {v.byAttendance
-                  ? t("グループ分けして開始", "分组并开始", "Group and start")
-                  : t("実験を開始", "开始实验", "Start experiment")}
-              </button>
-            )}
-            {v.phase === "running" && (
-              <EndExperimentButton
-                label={t("実験を終了", "结束实验", "End experiment")}
-                disabled={busy}
-                onClick={() => setConfirm(true)}
-              />
-            )}
-            {v.phase === "finished" && (
-              <strong>{t("実験終了", "实验已结束", "Session finished")}</strong>
-            )}
-            {download}
-          </div>
+              </p>
+              <div className="matching-actions">
+                {v.phase === "waiting" && (
+                  <button
+                    className="button primary"
+                    disabled={
+                      busy ||
+                      (v.byAttendance
+                        ? v.joined === 0
+                        : v.joined !== v.capacity)
+                    }
+                    onClick={() => void command("start")}
+                  >
+                    {v.byAttendance
+                      ? t(
+                          "グループ分けして開始",
+                          "分组并开始",
+                          "Group and start",
+                        )
+                      : t("実験を開始", "开始实验", "Start experiment")}
+                  </button>
+                )}
+                {v.phase === "running" && (
+                  <EndExperimentButton
+                    label={t("実験を終了", "结束实验", "End experiment")}
+                    disabled={busy}
+                    onClick={() => setConfirm(true)}
+                  />
+                )}
+                {v.phase === "finished" && (
+                  <strong>
+                    {t("実験終了", "实验已结束", "Session finished")}
+                  </strong>
+                )}
+              </div>
+            </>
+          )}
+          {download && <div className="matching-actions">{download}</div>}
         </section>
         <Comparisons markets={v.markets} />
       </div>
       <div className={styles.groups}>
         {v.markets.map((m) => (
-          <MarketPanel key={m.market} market={m} profile={v.profile} />
+          <MarketPanel
+            key={m.market}
+            market={m}
+            profile={v.profile}
+            size={groupSize}
+          />
         ))}
       </div>
       {confirm && (

@@ -18,8 +18,9 @@ export function resultsCsv(
   profile: Profile,
   byAttendance = false,
   companyCount?: number,
+  groupSize?: number,
 ) {
-  const d = designFor(profile, companyCount),
+  const d = designFor(profile, companyCount, groupSize),
     companies = d.companies;
   const separator = companies.length > 26 ? ">" : "";
   const quota = companies.map((c) => c.id + "=" + c.capacity).join(" ");

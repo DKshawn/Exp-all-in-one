@@ -1,9 +1,9 @@
 import type { MarketResult, Mechanism, Ranking } from "./engine";
-import { designFor, type Profile } from "./design";
+import type { Profile } from "./design";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 
-export const maxMarkets = (profile: Profile) =>
-  Math.floor(MAX_ROOM_PARTICIPANTS / designFor(profile).truth.length);
+export const maxMarkets = (groupSize: number) =>
+  Math.floor(MAX_ROOM_PARTICIPANTS / groupSize);
 export type Phase = "waiting" | "running" | "finished";
 export type Treatment = Mechanism | "balanced";
 export type Market = {
@@ -14,6 +14,7 @@ export type Market = {
   result: MarketResult | null;
 };
 type BaseView = {
+  groupSize: number;
   companyCount: number;
   variant?: "chen";
   profile: Profile;
@@ -24,7 +25,11 @@ type BaseView = {
   joined: number;
   byAttendance?: boolean;
 };
-export type TeacherView = BaseView & { role: "teacher"; markets: Market[] };
+export type TeacherView = BaseView & {
+  role: "teacher";
+  grouping?: import("./grouping").Grouping;
+  markets: Market[];
+};
 export type ApplicantView = BaseView & {
   role: "student";
   market: number;

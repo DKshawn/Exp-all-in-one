@@ -29,12 +29,14 @@ import {
 } from "../model";
 
 import {
-  PRACTICE,
+  type Design,
   DEFAULT_COMPANY_COUNT,
   designFor,
   drawLottery,
   isRanking,
-  validCompanyCount,
+  validMarketSize,
+  defaultGroupSize,
+  profileForSize,
   type Profile,
 } from "../design";
 
@@ -53,24 +55,27 @@ import { SIZES, type Size } from "../robot/market";
 import { robotCsv } from "../robot/export";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 
+import {
+  planGrouping,
+  studentsInGroup,
+  validGrouping,
+  type Grouping,
+} from "../grouping";
+
 type RoomSettings = { title: string; password: string } & (
-  | {
+  | ({
       variant?: "chen";
-      groups: number;
-      treatment: Treatment;
       profile?: Profile;
+      groupSize?: number;
       companyCount?: number;
-    }
-  | {
-      variant?: "chen";
-      profile: "practice";
-      grouping: "attendance";
       treatment: Treatment;
-    }
+    } & ({ groups: number } | { grouping: "attendance" }))
   | ({ variant: "robot" } & RobotConfig)
 );
 
 type Room = {
+  requested_groups: number | null;
+  group_size: number | null;
   company_count: number | null;
   arrival_treatment: Treatment | null;
   robot_config: (RobotConfig & { allocation: Size[] }) | null;
@@ -125,15 +130,24 @@ async function groupArrivals(
   code: string,
   joined: number,
   treatment: Treatment,
+  design: Design,
+  setting: Grouping,
+  groups: number,
 ) {
-  const size = PRACTICE.truth.length,
-    groups = Math.ceil(joined / size),
+  const size = design.truth.length,
     capacity = groups * size;
-  const order = shuffle(Array.from({ length: joined }, (_, i) => i + 1));
+  const students = shuffle(Array.from({ length: joined }, (_, i) => i + 1));
+  const order: number[] = [];
+  let offset = 0,
+    nextBot = joined + 1;
+  for (let i = 0; i < groups; i++) {
+    const count = studentsInGroup(joined, setting, groups, i);
+    const seats = students.slice(offset, offset + count);
+    offset += count;
+    while (seats.length < size) seats.push(nextBot++);
+    order.push(...shuffle(seats));
+  }
   if (capacity > joined) {
-    const tail = order.splice((groups - 1) * size);
-    for (let bot = joined + 1; bot <= capacity; bot++) tail.push(bot);
-    order.push(...shuffle(tail));
     await tx.query(
       "INSERT INTO matching_applicants(room,market,applicant,admission_order,is_bot) SELECT $1,0,n,n,true FROM generate_series($2::int,$3::int) AS n",
       [code, joined + 1, capacity],
@@ -148,7 +162,7 @@ async function groupArrivals(
     submitted_at=CASE WHEN a.is_bot THEN now() END
     FROM unnest($2::int[]) WITH ORDINALITY AS s(arrival,n)
     WHERE a.room=$1 AND a.market=0 AND a.admission_order=s.arrival`,
-    [code, order, size, JSON.stringify(PRACTICE.truth)],
+    [code, order, size, JSON.stringify(design.truth)],
   );
   await tx.query("DELETE FROM matching_markets WHERE room=$1 AND market=0", [
     code,
@@ -162,6 +176,18 @@ async function room(tx: Sql, code: string, lock = false) {
   );
   if (!rows[0]) throw new AuctionError("ルームが見つかりません。", 404);
   return rows[0];
+}
+function roomDesign(r: Room) {
+  return designFor(
+    r.profile,
+    r.company_count ?? undefined,
+    r.group_size ?? undefined,
+  );
+}
+function roomGrouping(r: Room): Grouping {
+  return r.requested_groups == null
+    ? { by: "size", value: r.group_size ?? defaultGroupSize(r.profile) }
+    : { by: "count", value: r.requested_groups };
 }
 function requireTeacher(r: Room, token?: string) {
   if (!token || !equal(digest(token), r.teacher_hash))
@@ -187,9 +213,12 @@ export class MatchingService {
   constructor(private db: Database) {}
   async create(settings: RoomSettings, key: string) {
     assertTeacherAccess(key);
-    const profile =
-      settings.variant === "robot" ? "formal" : (settings.profile ?? "formal");
-    const groupSize = designFor(profile).truth.length;
+    let profile: Profile = "formal";
+    const groupSize =
+      settings.variant === "robot"
+        ? null
+        : (settings.groupSize ??
+          defaultGroupSize(settings.profile ?? "formal"));
     let capacity = 0;
     let companyCount: number | null = null;
     const byAttendance =
@@ -204,16 +233,17 @@ export class MatchingService {
       const { treatment } = settings;
       const groups = "groups" in settings ? settings.groups : 0;
       companyCount =
-        ("companyCount" in settings ? settings.companyCount : undefined) ??
-        (profile === "practice" ? 3 : DEFAULT_COMPANY_COUNT);
+        settings.companyCount ??
+        (settings.profile === "practice" ? 3 : DEFAULT_COMPANY_COUNT);
+      if (groupSize === null || !validMarketSize(groupSize, companyCount))
+        throw new AuctionError("応募者数と企業数を確認してください。");
+      profile = profileForSize(groupSize, companyCount);
       if (
-        !validCompanyCount(companyCount) ||
-        (profile === "practice" && companyCount !== 3) ||
-        (byAttendance
-          ? profile !== "practice"
-          : !Number.isInteger(groups) ||
+        (settings.profile !== undefined && settings.profile !== profile) ||
+        (!byAttendance &&
+          (!Number.isInteger(groups) ||
             groups < 1 ||
-            groups > maxMarkets(profile)) ||
+            groups > maxMarkets(groupSize))) ||
         (treatment !== "balanced" && !MECHANISMS.includes(treatment))
       )
         throw new AuctionError("設定を確認してください。");
@@ -231,7 +261,7 @@ export class MatchingService {
         ).join("");
       } while (!(await claimCode(tx, code, "matching")));
       await tx.query(
-        "INSERT INTO matching_rooms(code,title,password_hash,teacher_hash,created_at,capacity,profile,robot_config,company_count,arrival_treatment) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10)",
+        "INSERT INTO matching_rooms(code,title,password_hash,teacher_hash,created_at,capacity,profile,robot_config,company_count,arrival_treatment,group_size) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11)",
         [
           code,
           settings.title,
@@ -243,6 +273,7 @@ export class MatchingService {
           robotConfig ? JSON.stringify(robotConfig) : null,
           companyCount,
           byAttendance ? settings.treatment : null,
+          groupSize,
         ],
       );
       // Robot seats are created on arrival. Their final count is set at start.
@@ -406,6 +437,12 @@ export class MatchingService {
         participant: rows[0].robot_view,
       };
     }
+    const design = roomDesign(r);
+    const chenBase = {
+      ...base,
+      groupSize: design.truth.length,
+      companyCount: design.companies.length,
+    };
     if (role === "teacher") {
       requireTeacher(r, token);
       const { rows } = await this.db.query<Market>(
@@ -415,26 +452,22 @@ export class MatchingService {
         [code],
       );
       return {
-        ...base,
-        companyCount: designFor(r.profile, r.company_count ?? undefined)
-          .companies.length,
+        ...chenBase,
         role,
+        grouping: r.arrival_treatment ? roomGrouping(r) : undefined,
         markets: rows,
       };
     }
     const s = await applicant(this.db, code, token);
-    const design = designFor(r.profile, r.company_count ?? undefined);
     if (r.arrival_treatment && r.phase === "waiting")
       return {
-        ...base,
-        companyCount: design.companies.length,
+        ...chenBase,
         role,
         waitingForGroup: true,
       };
     return {
       bots: s.result || r.phase === "finished" ? s.bots : undefined,
-      ...base,
-      companyCount: design.companies.length,
+      ...chenBase,
       role,
       market: s.market,
       applicant: s.applicant,
@@ -447,22 +480,66 @@ export class MatchingService {
   async command(
     code: string,
     token: string | undefined,
-    action: "start" | "finish",
+    action: "start" | "finish" | "configure",
+    setting?: Grouping,
   ) {
     await this.db.transaction(async (tx) => {
       const r = await room(tx, code, true);
       requireTeacher(r, token);
+      if (action === "start" && r.arrival_treatment && r.phase === "running")
+        return;
+      if (setting || action === "configure") {
+        if (!setting || !r.arrival_treatment || r.phase !== "waiting")
+          throw new AuctionError("グループ分けを変更できません。", 409);
+        const companies = roomDesign(r).companies.length;
+        if (!validGrouping(setting, companies))
+          throw new AuctionError("グループ分けの設定を確認してください。");
+        r.company_count = companies;
+        r.requested_groups = setting.by === "count" ? setting.value : null;
+        if (setting.by === "size") {
+          r.group_size = setting.value;
+          r.profile = profileForSize(setting.value, companies);
+        }
+        await tx.query(
+          "UPDATE matching_rooms SET group_size=$2,profile=$3,requested_groups=$4,company_count=$5 WHERE code=$1",
+          [code, r.group_size, r.profile, r.requested_groups, companies],
+        );
+      }
+      if (action === "configure") return;
       if (action === "start") {
-        if (r.arrival_treatment && r.phase === "running") return;
         if (r.phase !== "waiting")
           throw new AuctionError("このルームはすでに開始しています。", 409);
         if (r.joined === 0)
           throw new AuctionError("参加者の入室を待ってください。", 409);
         if (r.capacity > 0 && r.joined !== r.capacity)
           throw new AuctionError("全員の入室を待ってください。", 409);
-        const capacity = r.arrival_treatment
-          ? await groupArrivals(tx, code, r.joined, r.arrival_treatment)
-          : r.joined;
+        let capacity = r.joined;
+        if (r.arrival_treatment) {
+          const grouping = roomGrouping(r);
+          const companies = roomDesign(r).companies.length;
+          const plan = planGrouping(r.joined, companies, grouping);
+          if (!plan.ready)
+            throw new AuctionError(
+              "入室人数に合わせてグループ数を確認してください。",
+              409,
+            );
+          r.company_count = companies;
+          r.group_size = plan.size;
+          r.profile = profileForSize(plan.size, companies);
+          capacity = await groupArrivals(
+            tx,
+            code,
+            r.joined,
+            r.arrival_treatment,
+            roomDesign(r),
+            grouping,
+            plan.groups,
+          );
+          await tx.query(
+            "UPDATE matching_rooms SET group_size=$2,profile=$3,company_count=$4 WHERE code=$1",
+            [code, plan.size, r.profile, companies],
+          );
+        }
         await tx.query(
           "UPDATE matching_rooms SET phase='running',capacity=$2 WHERE code=$1",
           [code, capacity],
@@ -483,7 +560,7 @@ export class MatchingService {
       const s = await applicant(tx, code, token);
       if (r.robot_config)
         throw new AuctionError("操作を確認してください。", 409);
-      const design = designFor(r.profile, r.company_count ?? undefined);
+      const design = roomDesign(r);
       if (!isRanking(report, design))
         throw new AuctionError("志望する企業を重複なく選んでください。");
       if (s.report && s.report.join(">") === report.join(">")) return;
@@ -596,12 +673,13 @@ export class MatchingService {
       r.profile,
       r.arrival_treatment !== null,
       r.company_count ?? undefined,
+      r.group_size ?? undefined,
     );
   }
   async list(key: string): Promise<RoomSummary[]> {
     assertTeacherAccess(key);
     const { rows } = await this.db.query<Room & { current_round: number }>(
-      `SELECT code,title,profile,robot_config,arrival_treatment,phase,created_at,capacity,joined,CASE WHEN robot_config IS NOT NULL THEN (SELECT COALESCE(max((robot_view->>'round')::int),0) FROM matching_applicants WHERE room=code) ELSE 0 END AS current_round FROM matching_rooms`,
+      `SELECT code,title,profile,group_size,robot_config,arrival_treatment,phase,created_at,capacity,joined,CASE WHEN robot_config IS NOT NULL THEN (SELECT COALESCE(max((robot_view->>'round')::int),0) FROM matching_applicants WHERE room=code) ELSE 0 END AS current_round FROM matching_rooms`,
     );
     return rows.map((r) => ({
       experiment: "matching",
@@ -619,7 +697,7 @@ export class MatchingService {
         r.capacity === 0,
       marketCount: r.robot_config
         ? r.capacity || r.joined
-        : r.capacity / designFor(r.profile).truth.length,
+        : r.capacity / (r.group_size ?? defaultGroupSize(r.profile)),
       institutions: [],
     }));
   }

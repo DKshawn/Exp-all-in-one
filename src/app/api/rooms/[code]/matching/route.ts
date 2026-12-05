@@ -34,6 +34,9 @@ const robotEvent = z.discriminatedUnion("type", [
     .object({ type: z.literal("risk"), choice: z.enum(["certain", "lottery"]) })
     .strict(),
 ]);
+const grouping = z
+  .object({ by: z.enum(["size", "count"]), value: z.number().int().positive() })
+  .strict();
 const action = z.discriminatedUnion("action", [
   z
     .object({
@@ -42,7 +45,11 @@ const action = z.discriminatedUnion("action", [
       event: robotEvent,
     })
     .strict(),
-  z.object({ action: z.enum(["start", "finish"]) }).strict(),
+  z.object({ action: z.literal("configure"), grouping }).strict(),
+  z
+    .object({ action: z.literal("start"), grouping: grouping.optional() })
+    .strict(),
+  z.object({ action: z.literal("finish") }).strict(),
   z
     .object({
       action: z.literal("submit"),
@@ -76,7 +83,13 @@ export async function POST(request: NextRequest, ctx: Context) {
     if (d.action === "submit") await service.submit(code, token, d.report);
     else if (d.action === "robot")
       await service.robotAction(code, token, d.version, d.event);
-    else await service.command(code, token, d.action);
+    else
+      await service.command(
+        code,
+        token,
+        d.action,
+        "grouping" in d ? d.grouping : undefined,
+      );
     return json({ ok: true });
   } catch (e) {
     return failure(e);

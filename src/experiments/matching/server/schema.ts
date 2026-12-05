@@ -9,7 +9,16 @@ export const MATCHING_SCHEMA = [
   `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS profile text NOT NULL DEFAULT 'practice' CHECK (profile IN ('formal','practice'))`,
   `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS robot_config jsonb`,
   `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS company_count integer CHECK (company_count BETWEEN 1 AND 150)`,
-  `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS arrival_treatment text CHECK (arrival_treatment IS NULL OR (arrival_treatment IN ('boston','da','ttc','balanced') AND profile='practice' AND robot_config IS NULL))`,
+  `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS group_size integer CONSTRAINT matching_rooms_group_size_check CHECK (group_size BETWEEN 1 AND 150 AND company_count <= group_size)`,
+  `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS arrival_treatment text`,
+  `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS requested_groups integer CHECK (requested_groups > 0)`,
+  // The original cross-column check allowed only practice rooms to group on arrival.
+  `DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='matching_rooms'::regclass AND conname='matching_rooms_attendance_check') THEN
+      ALTER TABLE matching_rooms DROP CONSTRAINT IF EXISTS matching_rooms_check,
+        ADD CONSTRAINT matching_rooms_attendance_check CHECK (arrival_treatment IS NULL OR (arrival_treatment IN ('boston','da','ttc','balanced') AND robot_config IS NULL));
+    END IF;
+  END $$`,
   `CREATE TABLE IF NOT EXISTS matching_markets (
     room text REFERENCES matching_rooms ON DELETE CASCADE, market integer NOT NULL,
     mechanism text NOT NULL, result jsonb, PRIMARY KEY(room, market)

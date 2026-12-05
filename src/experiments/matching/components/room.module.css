@@ -335,3 +335,16 @@
     grid-template-rows: fit-content(45%) minmax(0, 1fr);
   }
 }
+.groupingInputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.65rem;
+}
+.teacherWorkspace:has(.groups:empty) {
+  width: min(100%, 42rem);
+  margin-inline: auto;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.groups:empty {
+  display: none;
+}
