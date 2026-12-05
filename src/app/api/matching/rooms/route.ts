@@ -5,6 +5,10 @@ import { teacherAccessKey } from "@/lib/server/teacher-session";
 import { MECHANISMS } from "@/experiments/matching/engine";
 import { FORMAL_APPLICANTS } from "@/experiments/matching/design";
 import { maxMarkets } from "@/experiments/matching/model";
+import {
+  DEFAULT_ROBOT_ROUNDS,
+  MAX_ROBOT_ROUNDS,
+} from "@/experiments/matching/robot/protocol";
 import { matchingService } from "@/experiments/matching/server/service";
 
 const chen = z
@@ -32,6 +36,12 @@ const robot = z
       z.literal(1000),
     ]),
     feedback: z.boolean(),
+    rounds: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_ROBOT_ROUNDS)
+      .default(DEFAULT_ROBOT_ROUNDS),
   })
   .strict();
 const attendance = chen

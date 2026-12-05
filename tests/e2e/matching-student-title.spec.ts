@@ -51,7 +51,7 @@ test("the live student page keeps the study name out of every stage", async ({
   await expectStudentPage(page);
   await page.getByRole("radio", { name: /100%/ }).check();
   await page.getByRole("button", { name: "実験を始める" }).click();
-  await expect(page.getByText(/ラウンド 1 \/ 60/)).toBeVisible();
+  await expect(page.getByText(/ラウンド 1 \/ 3/)).toBeVisible();
   await expectStudentPage(page);
   const full = page.getByRole("radio", { name: /100%/ });
   if (await full.count()) {
@@ -73,12 +73,36 @@ test("switching the demo back to the firm restores the student heading", async (
   await signInTeacher(page.request);
   await page.goto("/matching/demo");
   await page.locator('select[name="variant"]').selectOption("robot");
+  const rounds = page.getByRole("spinbutton", { name: "総ラウンド数" });
+  await expect(rounds).toHaveValue("3");
+  await rounds.fill("2.5");
+  await page.getByRole("button", { name: "デモを開始" }).click();
+  await expect(rounds).toBeFocused();
+  await rounds.fill("5");
   await page.getByRole("button", { name: "デモを開始" }).click();
   await expectStudentPage(page);
   await page.getByRole("button", { name: "教員画面を見る" }).click();
+  await expect(page.getByText(/総ラウンド数 5/)).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "2 · Kojima",
   );
   await page.getByRole("button", { name: "企業画面を見る" }).click();
   await expectStudentPage(page);
+});
+
+test("classroom room creation saves a custom total from the number field", async ({
+  page,
+}) => {
+  await signInTeacher(page.request);
+  await page.goto("/teacher?experiment=matching");
+  await page.locator('select[name="variant"]').selectOption("robot");
+  const rounds = page.getByRole("spinbutton", { name: "総ラウンド数" });
+  await expect(rounds).toHaveValue("3");
+  await page.locator('input[name="password"]').fill("room-password");
+  await rounds.fill("0");
+  await page.getByRole("button", { name: "ルームを作成" }).click();
+  await expect(rounds).toBeFocused();
+  await rounds.fill("5");
+  await page.getByRole("button", { name: "ルームを作成" }).click();
+  await expect(page.getByText(/総ラウンド数 5/)).toBeVisible();
 });

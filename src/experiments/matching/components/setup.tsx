@@ -7,7 +7,7 @@ import { translator } from "@/lib/ui-language";
 import { api, errorMessage } from "@/lib/client";
 import { teacherRoomHref } from "@/lib/room-navigation";
 import { VariantField, RobotFields, type Variant } from "../robot/fields";
-import type { RobotConfig } from "../robot/protocol";
+import { DEFAULT_ROBOT_ROUNDS, type RobotConfig } from "../robot/protocol";
 import { CompanyField } from "./company-field";
 import { DEFAULT_COMPANY_COUNT, validGroupSize } from "../design";
 import { MECHANISMS } from "../engine";
@@ -22,6 +22,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
     [config, setConfig] = useState<RobotConfig>({
       size: "balanced",
       feedback: false,
+      rounds: DEFAULT_ROBOT_ROUNDS,
     });
   const [companies, setCompanies] = useState(String(DEFAULT_COMPANY_COUNT));
   const companyCount = Number(companies);
@@ -86,9 +87,9 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
             <RobotFields config={config} change={setConfig} />
             <p className="field-help">
               {t(
-                "各自が1社を担当します。3条件を各20回、計60回実施します。",
-                "每人独自代表一家公司，三种条件各 20 轮，共 60 轮。",
-                "Each person runs one firm independently, playing 20 rounds in each of three conditions.",
+                "各自が1社を担当します。教授の実験計画は60ラウンド（各条件20回）です。",
+                "每人代表一家公司。教授的原方案为 60 轮，每种条件 20 轮。",
+                "Each person runs one firm. The original design uses 60 rounds, 20 per condition.",
               )}
             </p>
           </>

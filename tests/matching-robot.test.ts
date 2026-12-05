@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { localDatabase, migrate } from "../src/lib/server/database";
 import { MatchingService } from "../src/experiments/matching/server/service";
+import { robotCsv } from "../src/experiments/matching/robot/export";
 import {
   applicantCount,
   candidateCount,
@@ -103,7 +104,7 @@ test("empty receiver list is recorded as no decision and zero points", () => {
   let seed = 1;
   while (candidateCount(10, "short", seed) !== 0) seed++;
   const r = {
-    ...newRun(10, 1, false, 4),
+    ...newRun(10, 3, false, 4),
     order: ["short", "surplus", "balanced"] as Structure[],
     seeds: [seed, 2, 3],
   };
@@ -118,6 +119,46 @@ test("empty receiver list is recorded as no decision and zero points", () => {
   assert.equal(result.records[0].keep, null);
   assert.ok(!("truthRank" in participantState(result).result!));
 });
+test("custom totals split consecutive rounds evenly across the shuffled conditions", () => {
+  for (const total of [1, 2, 3, 4, 5, 7, 8, 60]) {
+    let run = newRun(10, total, false, 1234);
+    const act = (event: RobotEvent) => {
+      run = transition(run, run.version, event, run.version + 1);
+    };
+    act({ type: "read" });
+    act({ type: "quiz", answer: 1 });
+    act({ type: "practice", keep: 100 });
+    const expected = run.order.flatMap((structure, block) =>
+      Array<Structure>(Math.floor(total / 3) + Number(block < total % 3)).fill(
+        structure,
+      ),
+    );
+    for (const structure of expected) {
+      assert.equal(participantState(run).structure, structure);
+      act({ type: "choose", keep: run.L ? 100 : null });
+      act({ type: "advance" });
+    }
+    assert.equal(run.records.length, total);
+    const rows = robotCsv("DEMO", [
+      { market: 1, nickname: "Firm", robot_state: run },
+    ])
+      .trim()
+      .split("\r\n");
+    assert.equal(rows.length, total + 1);
+    const columns = rows[0].split(",");
+    const cell = (name: string) =>
+      rows[1].split(",")[columns.indexOf(`"${name}"`)];
+    assert.equal(cell("total_rounds"), `"${total}"`);
+    assert.equal(
+      cell("rounds_per_block"),
+      total % 3 === 0 ? `"${total / 3}"` : '""',
+    );
+    assert.equal(run.stage, "risk");
+    act({ type: "risk", choice: "certain" });
+    assert.equal(run.stage, "done");
+  }
+});
+
 test("formal robot classroom persists independent 60-round runs, retries, re-entry, private views and export", async () => {
   const pg = new PGlite(),
     db = localDatabase(pg),
@@ -133,6 +174,7 @@ test("formal robot classroom persists independent 60-round runs, retries, re-ent
         password: "password-one",
         size: "balanced",
         feedback: true,
+        rounds: 60,
       },
       key,
     );
@@ -254,6 +296,8 @@ test("open admission balances arriving participants and freezes the roster at st
     );
     const [listing] = await svc.list(key);
     assert.equal(listing.flexibleAdmission, true);
+    assert.equal(listing.totalRounds, 3);
+    assert.equal(before.config.rounds, 3);
     assert.equal(listing.participantCount, 7);
     const [start, arrival] = await Promise.allSettled([
       svc.command(code, token, "start"),
@@ -270,7 +314,39 @@ test("open admission balances arriving participants and freezes the roster at st
     );
     assert.equal(active.capacity, arrival.status === "fulfilled" ? 8 : 7);
     assert.equal(active.joined, active.capacity);
+    assert.equal(active.participant.rounds, 3);
     assert.equal((await svc.list(key))[0].flexibleAdmission, false);
+  } finally {
+    await pg.close();
+  }
+});
+
+test("rooms saved before round configuration keep 60 rounds for new arrivals and the room list", async () => {
+  const pg = new PGlite();
+  try {
+    const db = localDatabase(pg);
+    await migrate(db);
+    const svc = new MatchingService(db);
+    const key = process.env.TEACHER_ACCESS_KEY ?? "";
+    const { code } = await svc.create(
+      {
+        variant: "robot",
+        title: "Seminar",
+        password: "teacher-pass",
+        size: 10,
+        feedback: false,
+      },
+      key,
+    );
+    await db.query(
+      "UPDATE matching_rooms SET robot_config = robot_config - 'rounds' WHERE code = $1",
+      [code],
+    );
+    const { token } = await svc.join(code, "Returning class", "4321");
+    const view = await svc.view(code, token, "student");
+    assert.ok(view.variant === "robot" && view.role === "student");
+    assert.equal(view.participant.rounds, 60);
+    assert.equal((await svc.list(key))[0].totalRounds, 60);
   } finally {
     await pg.close();
   }

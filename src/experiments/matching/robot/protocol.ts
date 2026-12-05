@@ -9,7 +9,13 @@ import {
   type Structure,
 } from "./market";
 
-export type RobotConfig = { size: Size | "balanced"; feedback: boolean };
+export const DEFAULT_ROBOT_ROUNDS = 3;
+export const MAX_ROBOT_ROUNDS = 10_000;
+export type RobotConfig = {
+  size: Size | "balanced";
+  feedback: boolean;
+  rounds: number;
+};
 export type Stage =
   "rules" | "quiz" | "practice" | "decision" | "result" | "risk" | "done";
 export type RobotEvent =
@@ -29,7 +35,6 @@ export type RoundRecord = ReturnType<typeof evaluateRound> & {
 };
 export type Run = {
   n: Size;
-  perBlock: 1 | 20;
   feedback: boolean;
   order: Structure[];
   seeds: number[];
@@ -46,7 +51,7 @@ export type Run = {
 };
 export function newRun(
   n: Size,
-  perBlock: 1 | 20,
+  rounds: number,
   feedback: boolean,
   seed: number,
 ): Run {
@@ -58,12 +63,9 @@ export function newRun(
   }
   return {
     n,
-    perBlock,
     feedback,
     order,
-    seeds: Array.from({ length: perBlock * 3 }, () =>
-      Math.floor(random() * 2 ** 32),
-    ),
+    seeds: Array.from({ length: rounds }, () => Math.floor(random() * 2 ** 32)),
     stage: "rules",
     version: 0,
     lastEvent: null,
@@ -76,8 +78,10 @@ export function newRun(
     records: [],
   };
 }
+// Split the total evenly across the shuffled blocks, giving earlier blocks
+// the spare rounds. Existing 60-round runs keep their original boundaries.
 const structureAt = (r: Run, round: number) =>
-  r.order[Math.floor((round - 1) / r.perBlock)];
+  r.order[Math.floor(((round - 1) * r.order.length) / r.seeds.length)];
 function openRound(r: Run, now: number): Run {
   const round = r.round + 1;
   return {

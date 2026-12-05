@@ -37,6 +37,7 @@ export function robotCsv(
     "opened_utc",
     "submitted_utc",
     ...KEEPS.map((k) => "points_keep_" + k),
+    "total_rounds",
   ];
   const rows: unknown[][] = [headers];
   for (const { market, nickname, robot_state: r } of seats) {
@@ -47,7 +48,9 @@ export function robotCsv(
       "robot-da-v1",
       r.n,
       r.order.join(">"),
-      r.perBlock,
+      r.seeds.length % r.order.length === 0
+        ? r.seeds.length / r.order.length
+        : null,
       r.feedback,
       r.stage,
       r.attempts,
@@ -57,7 +60,8 @@ export function robotCsv(
     if (!r.records.length)
       rows.push([
         ...prefix,
-        ...Array(headers.length - prefix.length).fill(null),
+        ...Array(headers.length - prefix.length - 1).fill(null),
+        r.seeds.length,
       ]);
     for (const row of r.records)
       rows.push([
@@ -81,6 +85,7 @@ export function robotCsv(
         new Date(row.openedAt).toISOString(),
         new Date(row.submittedAt).toISOString(),
         ...row.alternatives.map((rank) => score(row.L, rank)),
+        r.seeds.length,
       ]);
   }
   return csv(rows);
