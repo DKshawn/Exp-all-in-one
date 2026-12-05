@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { StudentWaitingCard } from "@/components/student-waiting-card";
@@ -32,6 +32,88 @@ export function stageLabel(s: Stage, t: Translate) {
     done: t("完了", "已完成", "Done"),
   }[s];
 }
+function ScoreChart({ L, t }: { L: number; t: Translate }) {
+  const headingId = useId();
+  const count = Math.min(L, 8);
+  return (
+    <>
+      <h2 id={headingId}>{t("順位と得点", "名次与得分", "Rank and points")}</h2>
+      <figure className={styles.chart} aria-labelledby={headingId}>
+        <dl>
+          {Array.from({ length: count }, (_, i) => {
+            const rank = 1 + Math.round((i * (L - 1)) / Math.max(1, count - 1));
+            const value = score(L, rank);
+            const label = points(value);
+            return (
+              <div key={rank}>
+                <dt>{t(`${rank}位`, `第 ${rank} 名`, `Rank ${rank}`)}</dt>
+                <dd>
+                  <span aria-hidden="true" style={{ width: `${value}%` }} />
+                  {t(`${label}点`, `${label} 分`, `${label} pts`)}
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+      </figure>
+    </>
+  );
+}
+
+function OutcomeRow({
+  t,
+  keep,
+  cutoff,
+  rank,
+  payoff,
+  hypothetical = false,
+}: {
+  t: Translate;
+  keep: Keep | null;
+  cutoff: number;
+  rank: number | null;
+  payoff: number;
+  hypothetical?: boolean;
+}) {
+  let choice = t("候補者なし", "无候选人", "No candidates");
+  if (keep === 100) {
+    choice = t(
+      `100% · 全${cutoff}人`,
+      `100% · 全部 ${cutoff} 人`,
+      `100% · All ${cutoff}`,
+    );
+  } else if (keep !== null) {
+    choice = t(
+      `${keep}% · 上位${cutoff}人`,
+      `${keep}% · 前 ${cutoff} 人`,
+      `${keep}% · Top ${cutoff}`,
+    );
+  }
+  return (
+    <tr className={hypothetical ? undefined : styles.actualOutcome}>
+      <th scope="row">
+        {hypothetical
+          ? t("比較用の仮定", "假设对照", "Hypothetical")
+          : t("あなたの選択", "我的选择", "Your choice")}
+        <small>{choice}</small>
+      </th>
+      <td>
+        {rank === null
+          ? t("空席", "空缺", "Vacancy")
+          : t(`${rank}位`, `第 ${rank} 名`, `Rank ${rank}`)}
+      </td>
+      <td>
+        <strong>{points(payoff)}</strong>
+        <small>
+          {hypothetical
+            ? t("加算なし", "不计入总分", "Not counted")
+            : t("合計に加算", "计入总分", "Counted")}
+        </small>
+      </td>
+    </tr>
+  );
+}
+
 function RangeField({
   L,
   value,
@@ -290,44 +372,37 @@ export function RobotParticipant({
             {t("ラウンド", "轮次", "Round")} {s.round} / {s.rounds} ·{" "}
             {condition(s.structure, t)}
           </p>
-          <dl className="matching-stats">
-            {[
-              [t("企業数", "公司数", "Firms"), s.n],
-              [
-                t("応募者数", "应聘者数", "Applicants"),
-                applicantCount(s.n, s.structure),
-              ],
-              [
-                t(
-                  "自社の候補者数 L",
-                  "本公司候选人数 L",
-                  "Your candidates (L)",
-                ),
-                s.L,
-              ],
-            ].map(([k, v]) => (
-              <div key={k}>
-                <dt>{k}</dt>
-                <dd>{v}</dd>
-              </div>
-            ))}
-          </dl>
+          <table
+            className={styles.marketCounts}
+            aria-label={t("市場の人数", "本轮市场人数", "Round market counts")}
+          >
+            <thead>
+              <tr>
+                <th scope="col">{t("企業数", "公司数", "Firms")}</th>
+                <th scope="col">{t("応募者数", "应聘者数", "Applicants")}</th>
+                <th scope="col">
+                  {t(
+                    "自社の候補者数 L",
+                    "本公司候选人数 L",
+                    "Your candidates (L)",
+                  )}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>{s.n}</td>
+                <td>{applicantCount(s.n, s.structure)}</td>
+                <td>{s.L}</td>
+              </tr>
+            </tbody>
+          </table>
         </>
       )}
       {s.stage === "decision" &&
         (s.L > 0 ? (
           <>
-            <h2>{t("順位と得点", "名次与得分", "Rank and points")}</h2>
-            <div className={styles.chart} aria-hidden>
-              {Array.from({ length: Math.min(s.L, 32) }, (_, i) => {
-                const rank =
-                  1 +
-                  Math.round(
-                    (i * (s.L - 1)) / Math.max(1, Math.min(s.L, 32) - 1),
-                  );
-                return <i key={i} style={{ height: score(s.L, rank) + "%" }} />;
-              })}
-            </div>
+            <ScoreChart L={s.L} t={t} />
             <p>
               {t(
                 "1位は100点。順位 r の得点は 100 × (L − r + 1) / L。空席は0点です。",
@@ -366,36 +441,39 @@ export function RobotParticipant({
       {s.stage === "result" && result && (
         <>
           <h2>{stageLabel("result", t)}</h2>
-          <p>
-            {result.rank === null
-              ? t("空席", "空缺", "Vacancy")
-              : t("採用順位", "录用名次", "Rank hired") +
-                " " +
-                result.rank}{" "}
-            · {points(result.points)} {t("点", "分", "points")}
-          </p>
-          {result.keep !== null && (
-            <p>
-              {t("提出した範囲", "提交的范围", "Submitted cutoff")}{" "}
-              {result.keep}% · {t("上位", "前 ", "Top ")}
-              {result.cutoff}
-            </p>
-          )}
-          {"truthRank" in result && (
-            <p>
-              {t(
-                "全員を受け入れた場合",
-                "若接受全部候选人",
-                "With full acceptance",
-              )}{" "}
-              ·{" "}
-              {result.truthRank == null
-                ? t("空席", "空缺", "Vacancy")
-                : t("順位", "名次", "Rank") + " " + result.truthRank}{" "}
-              · {points(score(s.L, result.truthRank ?? null))}{" "}
-              {t("点", "分", "points")}
-            </p>
-          )}
+          <table
+            className={styles.roundOutcomes}
+            aria-label={stageLabel("result", t)}
+          >
+            <thead>
+              <tr>
+                <th scope="col">
+                  {t("受け入れる範囲", "接受范围", "Acceptance range")}
+                </th>
+                <th scope="col">{t("採用順位", "录用名次", "Rank hired")}</th>
+                <th scope="col">{t("得点", "得分", "Points")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <OutcomeRow
+                t={t}
+                keep={result.keep}
+                cutoff={result.cutoff}
+                rank={result.rank}
+                payoff={result.points}
+              />
+              {result.truthRank !== undefined && (
+                <OutcomeRow
+                  t={t}
+                  keep={100}
+                  cutoff={s.L}
+                  rank={result.truthRank}
+                  payoff={score(s.L, result.truthRank)}
+                  hypothetical
+                />
+              )}
+            </tbody>
+          </table>
           {action(
             s.round === s.rounds
               ? t("終了課題へ", "进入结束任务", "Final task")
