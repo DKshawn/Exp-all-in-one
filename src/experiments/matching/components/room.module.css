@@ -192,3 +192,146 @@
 .room select {
   max-width: 100%;
 }
+.room:has(.teacherWorkspace, .applicantWorkspace) {
+  width: min(100%, 66rem);
+  padding-block: 0.85rem 1rem;
+  gap: 0.7rem;
+  align-content: start;
+}
+.debug:global(.demo-panel) {
+  margin: 0;
+}
+.teacherWorkspace,
+.applicantWorkspace,
+.teacherControls,
+.groups {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 0.7rem;
+}
+.teacherWorkspace,
+.applicantWorkspace {
+  align-items: start;
+}
+.groups,
+.quotas,
+.companyChoices,
+.resultsScroll,
+.payoffs,
+.applicantWorkspace :global(.matching-order) {
+  min-width: 0;
+  overflow: auto;
+}
+.quotas {
+  max-block-size: 3.8em;
+}
+.room .companyChoices {
+  max-block-size: clamp(6.5rem, 19dvh, 11rem);
+  padding: 0.2rem;
+}
+.applicantWorkspace :global(.matching-order) {
+  max-block-size: 4.5rem;
+}
+.resultsScroll,
+.payoffs {
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+}
+.resultsScroll {
+  block-size: clamp(7rem, 27dvh, 15rem);
+  margin-top: 0.6rem;
+  overscroll-behavior: contain;
+}
+.resultsScroll th:nth-child(2) {
+  width: 50%;
+}
+.resultsScroll td:nth-child(2) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.payoffs {
+  max-block-size: clamp(7rem, 30dvh, 17rem);
+}
+.resultsScroll thead th,
+.payoffs thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+}
+@media (min-width: 48rem) {
+  .teacherWorkspace,
+  .applicantWorkspace {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .groups {
+    max-block-size: 100%;
+  }
+}
+@media (max-width: 47.99rem) {
+  .room:has(.teacherWorkspace, .applicantWorkspace) {
+    padding-block: 0.6rem;
+    gap: 0.5rem;
+  }
+  .teacherWorkspace :global(.matching-card),
+  .applicantWorkspace :global(.matching-card) {
+    padding: 0.75rem;
+    gap: 0.5rem;
+  }
+  .payoffs {
+    max-block-size: 18dvh;
+  }
+  .room .companyChoices {
+    max-block-size: 6.3rem;
+  }
+  .debug:global(.demo-panel) {
+    padding: 0.45rem 0.65rem;
+  }
+  .debug :global(.demo-options) :global(.field) {
+    width: auto;
+  }
+  .debug :global(.demo-controls),
+  .debug :global(.demo-options) {
+    gap: 0.4rem;
+  }
+  .room .groups :global(.matching-stats) {
+    font-size: 0.88rem;
+  }
+}
+@media (min-height: 34rem) {
+  .frame:has(.teacherWorkspace, .applicantWorkspace) {
+    block-size: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+  .frame > header {
+    flex: none;
+  }
+  .frame .room:has(.teacherWorkspace, .applicantWorkspace) {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .teacherWorkspace,
+  .applicantWorkspace {
+    min-height: 0;
+    overflow: auto;
+  }
+  .teacherWorkspace {
+    flex: 1;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .teacherControls,
+  .groups {
+    max-height: 100%;
+    overflow: auto;
+  }
+}
+@media (max-width: 47.99rem) and (min-height: 34rem) {
+  .teacherWorkspace {
+    align-content: stretch;
+    grid-template-rows: fit-content(45%) minmax(0, 1fr);
+  }
+}

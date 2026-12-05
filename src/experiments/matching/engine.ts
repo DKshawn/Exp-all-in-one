@@ -1,5 +1,5 @@
 import {
-  COMPANY_IDS,
+  companyIndex,
   PRACTICE,
   isRanking,
   prioritiesFor,
@@ -28,7 +28,7 @@ function acceptance(
       const report = reports[id - 1];
       if (next[id - 1] >= report.length) continue;
       const company = report[next[id - 1]++];
-      pools[COMPANY_IDS.indexOf(company)].add(id);
+      pools[companyIndex(company)].add(id);
     }
     rejected = [];
     for (const [i, c] of design.companies.entries()) {
@@ -68,22 +68,20 @@ function topTradingCycles(
     let id = remaining.values().next().value!;
     const path = new Map<number, Company>();
     while (!path.has(id)) {
-      const company = reports[id - 1].find(
-        (c) => left[COMPANY_IDS.indexOf(c)] > 0,
-      );
+      const company = reports[id - 1].find((c) => left[companyIndex(c)] > 0);
       if (company === undefined) {
         // This applicant exits unmatched. Recompute ownership before following another path.
         remaining.delete(id);
         break;
       }
       path.set(id, company);
-      id = owners[COMPANY_IDS.indexOf(company)]!;
+      id = owners[companyIndex(company)]!;
     }
     if (!remaining.has(id)) continue;
     const first = id;
     do {
       const company = path.get(id)!,
-        i = COMPANY_IDS.indexOf(company);
+        i = companyIndex(company);
       outcome[id - 1] = company;
       remaining.delete(id);
       left[i]--;
@@ -129,7 +127,7 @@ function paretoEfficient(design: Design, allocation: (Company | null)[]) {
   allocation.forEach((current, i) => {
     const truth = design.truth[i];
     for (const better of truth.slice(0, truth.indexOf(current)))
-      edges[COMPANY_IDS.indexOf(current)].add(better);
+      edges[companyIndex(current)].add(better);
   });
   const active = new Set<Company>(),
     done = new Set<Company>();
@@ -137,8 +135,7 @@ function paretoEfficient(design: Design, allocation: (Company | null)[]) {
     if (active.has(c)) return true;
     if (done.has(c)) return false;
     active.add(c);
-    for (const next of edges[COMPANY_IDS.indexOf(c)])
-      if (cyclic(next)) return true;
+    for (const next of edges[companyIndex(c)]) if (cyclic(next)) return true;
     active.delete(c);
     done.add(c);
     return false;
@@ -160,14 +157,12 @@ export function evaluate(
   const vacancies = design.companies.map((c) => c.capacity);
   outcome.forEach((c, i) => {
     if (c === null) return;
-    const col = COMPANY_IDS.indexOf(c);
+    const col = companyIndex(c);
     vacancies[col]--;
     worst[col] = Math.max(worst[col], order[col].get(i + 1)!);
   });
   const firstChoices = design.companies.map((c) =>
-    priority[COMPANY_IDS.indexOf(c.id)].filter(
-      (id) => reports[id - 1][0] === c.id,
-    ),
+    priority[companyIndex(c.id)].filter((id) => reports[id - 1][0] === c.id),
   );
   const rows = reports.map((report, i) => {
     const applicant = i + 1,
@@ -187,7 +182,7 @@ export function evaluate(
     const best =
       mechanism === "boston"
         ? truth.find((c) => {
-            const col = COMPANY_IDS.indexOf(c),
+            const col = companyIndex(c),
               rank = order[col].get(applicant)!;
             return (
               firstChoices[col].filter((id) => order[col].get(id)! < rank)
@@ -214,7 +209,7 @@ export function evaluate(
         : row.truth.slice(0, row.truth.indexOf(row.company));
     return preferred
       .filter((c) => {
-        const col = COMPANY_IDS.indexOf(c);
+        const col = companyIndex(c);
         return (
           vacancies[col] > 0 || order[col].get(row.applicant)! < worst[col]
         );
@@ -225,7 +220,7 @@ export function evaluate(
     rows,
     blocking,
     efficient: paretoEfficient(design, outcome),
-    total: rows.reduce((n, row) => n + row.points, 0),
+    total: rows.reduce((n, row) => n + Math.round(row.points * 10), 0) / 10,
     ...(design.profile === "formal" ? { lottery: [...lottery] } : {}),
   };
 }

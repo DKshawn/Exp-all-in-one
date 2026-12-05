@@ -12,6 +12,7 @@ import {
 import {
   COMPANY_IDS,
   FORMAL,
+  designFor,
   PRACTICE,
   PRACTICE_PRIORITY,
   isRanking,
@@ -299,7 +300,15 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
     );
     const submitted = exportRows.find((row) => row.includes('"one"'))!;
     assert.equal(submitted.split(",")[6], '"C"');
-    assert.equal(submitted.split(",").at(-1), '"1"');
+    const exportedFields = exportRows[0].split(",");
+    assert.equal(
+      submitted.split(",")[exportedFields.indexOf('"reported_length"')],
+      '"1"',
+    );
+    assert.equal(
+      submitted.split(",")[exportedFields.indexOf('"company_count"')],
+      '"3"',
+    );
     assert.equal(submitted.split(",")[9], '""'); // An incomplete market has no hire.
   } finally {
     await pg.close();
@@ -398,7 +407,9 @@ test("formal market has 150 neutral roles, fills the seven quotas and uses one c
     // A single first choice for everyone makes capacity cutoffs visible in all rules.
     const congested = allocate(
       m,
-      Array.from({ length: 150 }, () => COMPANY_IDS),
+      Array.from({ length: 150 }, () =>
+        d.companies.map((company) => company.id),
+      ),
       d,
       lottery,
     ).map(requireHire);
@@ -416,6 +427,52 @@ test("formal market has 150 neutral roles, fills the seven quotas and uses one c
           .sort((a, b) => a - b),
       );
     }
+  }
+});
+
+test("custom formal company counts preserve shared points and fill 150 positions", () => {
+  const largest = designFor("formal", 150);
+  for (const n of [1, 2, 3, 7, 10, 16, 17, 26, 27, 149, 150]) {
+    const d = designFor("formal", n);
+    assert.equal(d.companies.length, n);
+    assert.equal(d.truth.length, 150);
+    assert.deepEqual(
+      d.companies.flatMap((c) => c.priorityGroup),
+      Array.from({ length: 150 }, (_, i) => i + 1),
+    );
+    assert.ok(
+      d.companies.every(
+        (c) => c.capacity === c.priorityGroup.length && c.capacity >= 1,
+      ),
+    );
+    for (const [i, row] of d.payoffs.entries()) {
+      assert.deepEqual(row, largest.payoffs[i].slice(0, n));
+      assert.equal(new Set(row).size, n);
+      assert.ok(row.every((p) => p >= 1 && p <= 16));
+    }
+    assert.ok(isRanking([d.companies[n - 1].id], d));
+    assert.equal(isRanking(["EU"], d), false);
+  }
+  for (const n of [0, -1, 1.5, 151])
+    assert.throws(() => designFor("formal", n));
+  assert.equal(designFor("formal", 7), FORMAL);
+  const d = designFor("formal", 27),
+    lottery = Array.from({ length: 150 }, (_, i) => 150 - i);
+  for (const mechanism of MECHANISMS) {
+    const reports = d.truth.map((truth, i) =>
+      i === 149 ? ["AA", "A"] : truth,
+    );
+    const result = evaluate(mechanism, reports, d, lottery);
+    assert.deepEqual(result.rows[149].report, ["AA", "A"]);
+    assert.ok(
+      result.rows.every(
+        (r) => r.company === null || r.report.includes(r.company),
+      ),
+    );
+    for (const c of d.companies)
+      assert.ok(
+        result.rows.filter((r) => r.company === c.id).length <= c.capacity,
+      );
   }
 });
 
@@ -567,6 +624,7 @@ test("default live market waits for all 150 distinct reports and persists the dr
       return v;
     };
     assert.equal((await view()).profile, "formal");
+    assert.equal((await view()).companyCount, 7);
     assert.equal((await view()).capacity, 150);
     await svc.command(code, token, "start");
     await assert.rejects(svc.submit(code, seats[0].token, []));

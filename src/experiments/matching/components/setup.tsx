@@ -10,7 +10,7 @@ import { VariantField, RobotFields, type Variant } from "../robot/fields";
 import type { RobotConfig } from "../robot/protocol";
 import { GroupingField } from "./grouping-field";
 import { ProfileField } from "./profile-field";
-import type { Profile } from "../design";
+import { DEFAULT_COMPANY_COUNT, type Profile } from "../design";
 import { maxMarkets } from "../model";
 import { MECHANISMS } from "../engine";
 import { MATCHING_VARIANT_LABELS, mechanismName } from "./labels";
@@ -26,6 +26,9 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
       feedback: false,
     });
   const [profile, setProfile] = useState<Profile>("formal");
+  const [companyCount, setCompanyCount] = useState(
+    String(DEFAULT_COMPANY_COUNT),
+  );
   const [attendance, setAttendance] = useState(true);
   const byAttendance = profile === "practice" && attendance;
   const [busy, setBusy] = useState(false),
@@ -56,6 +59,9 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
                   }
                 : {
                     profile,
+                    ...(profile === "formal" && {
+                      companyCount: Number(companyCount),
+                    }),
                     title: data.get("title"),
                     password: data.get("password"),
                     ...(byAttendance
@@ -101,7 +107,12 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
           </>
         ) : (
           <>
-            <ProfileField profile={profile} onChange={setProfile} />
+            <ProfileField
+              profile={profile}
+              onChange={setProfile}
+              companyCount={companyCount}
+              onCompanyCountChange={setCompanyCount}
+            />
             {profile === "practice" && (
               <GroupingField attendance={attendance} change={setAttendance} />
             )}

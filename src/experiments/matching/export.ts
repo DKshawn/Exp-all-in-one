@@ -17,9 +17,11 @@ export function resultsCsv(
   seats: readonly ExportSeat[],
   profile: Profile,
   byAttendance = false,
+  companyCount?: number,
 ) {
-  const d = designFor(profile),
+  const d = designFor(profile, companyCount),
     companies = d.companies;
+  const separator = companies.length > 26 ? ">" : "";
   const quota = companies.map((c) => c.id + "=" + c.capacity).join(" ");
   const botCounts = new Map<number, number>();
   if (byAttendance)
@@ -52,13 +54,14 @@ export function resultsCsv(
     "lottery",
     ...companies.map((c) => "points_" + c.id),
     "reported_length",
+    "company_count",
     ...(byAttendance ? ["seat_type", "group_bots"] : []),
   ];
   return csv([
     headers,
     ...seats.map((s) => {
       const row = s.result?.rows[s.applicant - 1],
-        truth = d.truth[s.applicant - 1].join("");
+        truth = d.truth[s.applicant - 1].join(separator);
       const lottery = s.result?.lottery;
       const showPriority =
         profile === "practice" || (s.applicant === 1 && !!lottery);
@@ -72,8 +75,8 @@ export function resultsCsv(
         s.applicant,
         s.nickname,
         truth,
-        s.report?.join(""),
-        s.report ? s.report.join("") === truth : null,
+        s.report?.join(separator),
+        s.report ? s.report.join(separator) === truth : null,
         s.submitted_at ? new Date(s.submitted_at).toISOString() : null,
         row?.company,
         row?.points,
@@ -93,6 +96,7 @@ export function resultsCsv(
         s.applicant === 1 ? lottery?.join(">") : null,
         ...d.payoffs[s.applicant - 1],
         s.report?.length,
+        companies.length,
         ...(byAttendance
           ? [s.is_bot ? "robot" : "human", botCounts.get(s.market) ?? 0]
           : []),

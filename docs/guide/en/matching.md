@@ -6,13 +6,13 @@
 
 Choose **Matching** and set the formal group count, matching mechanism and room password. The default is one group using the Boston mechanism in the formal experiment, with 150 applicants and 150 jobs at seven companies. A has 12 jobs, B has 13 and each company C through G has 25. Each applicant can receive at most one job. Choose Practice to run the original three-person group with one job at each of three companies.
 
-Share the six-character code. Fixed-size rooms start once all seats are filled. Applicants are randomly assigned to groups and given an applicant number within their group. Each applicant sees their own points, selects the companies they wish to apply to in preference order and submits once. A list can contain one to seven companies in the formal experiment or one to three in practice. Only listed companies can hire the applicant. An unmatched applicant earns zero points. A group completes matching when all its rankings arrive. The room finishes when all groups finish. Ending early preserves submissions and leaves hires and scores blank for incomplete groups. Re-enter with the same nickname and PIN.
+Share the six-character code. Fixed-size rooms start once all seats are filled. Applicants are randomly assigned to groups and given an applicant number within their group. Each applicant sees their own points, selects the companies they wish to apply to in preference order and submits once. A list can contain one to the room’s configured number of companies in the formal experiment or one to three in practice. Only listed companies can hire the applicant. An unmatched applicant earns zero points. A group completes matching when all its rankings arrive. The room finishes when all groups finish. Ending early preserves submissions and leaves hires and scores blank for incomplete groups. Re-enter with the same nickname and PIN.
 
 Each group uses one matching mechanism. Under random assignment, each block of three groups uses Boston, DA and TTC once. A partial block takes the first mechanisms from the next shuffled block. Comparing all three in class takes 450 formal participants or nine students in all-human practice groups. Seven students suffice when grouping practice by attendance.
 
 ## Formal experiment settings
 
-The paper has three slots each at A and B and six each at C–G. Scaling to 150 makes each of A and B’s proportional shares 12.5, rounded here to 12 and 13. Each company gives priority to the applicant numbers in the table. After all reports arrive, one random order breaks ties within each priority tier. All companies and all counterfactuals in that group use the same draw.
+The table shows the default seven-company design. The paper has three slots each at A and B and six each at C–G. Scaling to 150 makes each of A and B’s proportional shares 12.5, rounded here to 12 and 13. Each company gives priority to the applicant numbers in the table. After all reports arrive, one random order breaks ties within each priority tier. All companies and all counterfactuals in that group use the same draw.
 
 | Company | Jobs | Priority applicant IDs |
 | ------- | ---- | ---------------------- |
@@ -24,7 +24,9 @@ The paper has three slots each at A and B and six each at C–G. Scaling to 150 
 | F       | 25   | 101–125                |
 | G       | 25   | 126–150                |
 
-Points come from the random environment in Table 2 of Chen and Sönmez (2006). Each applicant has seven distinct point values between 1 and 16. The 36 source rows cycle within their respective priority companies, so each appears four or five times. All applicants use the same rules regardless of field of study. For example, applicant 1 earns 14, 8, 10, 13, 16, 12 and 3 points at A–G, making E, A, D, F, C, B, G their true order. [Original paper, section 4 and Table 2](https://doi.org/10.1016/j.jet.2004.10.006)
+In the seven-company design, points come from the random environment in Table 2 of Chen and Sönmez (2006). Each applicant has seven distinct point values between 1 and 16. The 36 source rows cycle within their respective priority companies, so each appears four or five times. All applicants use the same rules regardless of field of study. For example, applicant 1 earns 14, 8, 10, 13, 16, 12 and 3 points at A–G, making E, A, D, F, C, B, G their true order. [Original paper, section 4 and Table 2](https://doi.org/10.1016/j.jet.2004.10.006)
+
+For a custom room, choose 1–150 companies at creation. Each group has 150 applicants and 150 jobs. A and B each have weight 1 and subsequent companies have weight 2. Round cumulative proportional quotas down, reserving at least one job per company. Priority IDs follow these quotas in company order. For a given applicant number, common companies keep the same points across rooms. Companies H through P use the remaining distinct integers on the 1–16 scale in a reproducible order. Further companies use distinct tenths on that scale.
 
 ## Three-person practice
 
@@ -42,7 +44,9 @@ Each company has one job. Applicants 1–3 have true rankings ABC, ACB and BCA. 
 
 Teachers can compare truth-telling, points, stability and Pareto efficiency. These measures use the preferences induced by the point table. A blocking pair is an applicant and a company they prefer to their outcome that has a vacancy or a lower-priority hire. A Pareto improvement makes someone better off while making nobody worse off. Results by matching mechanism appear once two groups finish.
 
-The CSV has one row per seat with profile, quotas, payoffs at each company, true and submitted orders, submitted list length (`reported_length`), nickname, UTC submission time, hire and points. The truthful indicator requires the full point-based order. Completed unmatched outcomes have a blank company and zero points. All-truthful hires give a common benchmark. The individual truthful and best possible payoffs hold other reports and the lottery fixed. In a completed formal group, applicant 1’s row stores the lottery and each full company priority order. Practice retains its existing priority columns. Use the room and group number (the `market` column) to aggregate group-level statistics.
+In the formal teacher view, expand **Individual hires** and scroll inside the table. The demo controls let you select any applicant number in the chosen group.
+
+The CSV has one row per seat with profile, available company count (`company_count`), quotas, payoffs at each company, true and submitted orders, submitted list length (`reported_length`), nickname, UTC submission time, hire and points. For more than 26 companies, the two order columns separate company IDs with `>` (for example, `A>AA`). To compare list lengths across rooms using the same mechanism, group submitted rows by `company_count` and compare `reported_length`. A blank length marks an unsubmitted seat. The truthful indicator requires the full point-based order. Completed unmatched outcomes have a blank company and zero points. All-truthful hires give a common benchmark. The individual truthful and best possible payoffs hold other reports and the lottery fixed. In a completed formal group, applicant 1’s row stores the lottery and each full company priority order. Practice retains its existing priority columns. Use the room and group number (the `market` column) to aggregate group-level statistics.
 
 ## Experiment 2 · Kojima
 

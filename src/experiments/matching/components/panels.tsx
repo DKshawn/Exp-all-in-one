@@ -5,7 +5,7 @@ import { StudentWaitingCard } from "@/components/student-waiting-card";
 import { EndExperimentButton } from "@/components/end-experiment-button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { translator } from "@/lib/ui-language";
-import { MECHANISMS, type Ranking, type Company } from "../engine";
+import { MECHANISMS, type Ranking } from "../engine";
 import {
   designFor,
   PRACTICE_PRIORITY,
@@ -20,20 +20,28 @@ import type {
 } from "../model";
 import { mechanismName, rule } from "./labels";
 
+import styles from "./room.module.css";
+
 export function ApplicantPanel({
   v,
   busy,
   submit,
+  draftRanking,
+  onDraftChange,
 }: {
   v: ApplicantView | AttendanceLobby;
   busy: boolean;
   submit: (report: Ranking) => void;
+  draftRanking?: Ranking;
+  onDraftChange?: (ranking: Ranking) => void;
 }) {
   const lang = useExperimentLanguage(),
     t = translator(lang);
-  const design = designFor(v.profile),
+  const design = designFor(v.profile, v.companyCount),
     practice = v.profile === "practice";
-  const [draft, setDraft] = useState<Company[]>([]);
+  const [localDraft, setLocalDraft] = useState<Ranking>([]);
+  const draft = draftRanking ?? localDraft,
+    setDraft = onDraftChange ?? setLocalDraft;
   if (v.phase === "waiting" || "waitingForGroup" in v)
     return (
       <StudentWaitingCard>
@@ -54,7 +62,7 @@ export function ApplicantPanel({
       </StudentWaitingCard>
     );
   return (
-    <>
+    <div className={styles.applicantWorkspace}>
       <section className="panel matching-card">
         <h2>
           {t(
@@ -98,34 +106,47 @@ export function ApplicantPanel({
                 "Your hire determines your points. Each company gives priority to the listed applicant numbers. A common lottery breaks ties after all rankings are submitted.",
               )}
         </p>
-        <table>
-          <thead>
-            <tr>
-              <th>{t("企業", "公司", "Company")}</th>
-              <th>{t("自分の得点", "你的得分", "Your points")}</th>
-              {!practice && <th scope="col">{t("採用枠", "名额", "Jobs")}</th>}
-              <th scope="col">
-                {practice
-                  ? t("企業の優先順位", "公司优先顺序", "Company priority")
-                  : t("優先番号", "优先编号", "Priority IDs")}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {design.companies.map((c, i) => (
-              <tr key={c.id}>
-                <th scope="row">{c.id}</th>
-                <td>{design.payoffs[v.applicant - 1][i]}</td>
-                {!practice && <td>{c.capacity}</td>}
-                <td>
+        <div
+          className={styles.payoffs}
+          role="region"
+          aria-label={t(
+            "企業別得点と採用枠",
+            "公司得分和名额",
+            "Company points and jobs",
+          )}
+          tabIndex={0}
+        >
+          <table>
+            <thead>
+              <tr>
+                <th>{t("企業", "公司", "Company")}</th>
+                <th>{t("自分の得点", "你的得分", "Your points")}</th>
+                {!practice && (
+                  <th scope="col">{t("採用枠", "名额", "Jobs")}</th>
+                )}
+                <th scope="col">
                   {practice
-                    ? PRACTICE_PRIORITY[i].join(" › ")
-                    : c.priorityGroup[0] + "–" + c.priorityGroup.at(-1)}
-                </td>
+                    ? t("企業の優先順位", "公司优先顺序", "Company priority")
+                    : t("優先番号", "优先编号", "Priority IDs")}
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {design.companies.map((c, i) => (
+                <tr key={c.id}>
+                  <th scope="row">{c.id}</th>
+                  <td>{design.payoffs[v.applicant - 1][i]}</td>
+                  {!practice && <td>{c.capacity}</td>}
+                  <td>
+                    {practice
+                      ? PRACTICE_PRIORITY[i].join(" › ")
+                      : c.priorityGroup[0] + "–" + c.priorityGroup.at(-1)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <h3>{mechanismName(v.mechanism, lang)}</h3>
         <p>{rule(v.mechanism, lang)}</p>
       </section>
@@ -145,7 +166,7 @@ export function ApplicantPanel({
                 "Choose the companies you wish to apply to, starting with your first choice. Only companies on your list can hire you. If you are unmatched, you earn 0 points. You can submit once.",
               )}
             </p>
-            <div className="matching-actions">
+            <div className={`matching-actions ${styles.companyChoices}`}>
               {design.companies.map(({ id: c }) => (
                 <button
                   className="button secondary"
@@ -225,7 +246,7 @@ export function ApplicantPanel({
           </>
         )}
       </section>
-    </>
+    </div>
   );
 }
 
@@ -336,7 +357,18 @@ export function MarketPanel({
               <summary className="button secondary small-button disclosure-button">
                 {t("個別の採用結果", "逐人录用结果", "Individual hires")}
               </summary>
-              {rows}
+              <div
+                className={styles.resultsScroll}
+                role="region"
+                aria-label={t(
+                  "個別の採用結果",
+                  "逐人录用结果",
+                  "Individual hires",
+                )}
+                tabIndex={0}
+              >
+                {rows}
+              </div>
             </details>
           )}
         </>
@@ -439,66 +471,76 @@ export function TeacherPanel({
   const plannedGroups = Math.ceil(v.joined / groupSize);
   const robotsNeeded = plannedGroups * groupSize - v.joined;
   return (
-    <>
-      <section className="panel matching-card">
-        <h2>{t("進行状況", "实验进度", "Session progress")}</h2>
-        <p>
-          {v.profile === "formal"
-            ? t("本実験", "正式实验", "Formal")
-            : t("練習", "练习", "Practice")}{" "}
-          ·{" "}
-          {designFor(v.profile)
-            .companies.map((c) => c.id + " " + c.capacity)
-            .join(" · ")}
-        </p>
-        <p>
-          {t("入室済み", "已入室", "Joined")} {v.joined}
-          {!v.byAttendance && ` / ${v.capacity}`} ·{" "}
-          {v.byAttendance && v.phase === "waiting" ? (
-            t(
-              `予定 ${plannedGroups}組 · ロボット ${robotsNeeded}体`,
-              `预计 ${plannedGroups} 组 · 需补 ${robotsNeeded} 名机器人`,
-              `Groups planned: ${plannedGroups} · Robots needed: ${robotsNeeded}`,
-            )
-          ) : (
-            <>
-              {t("完了したグループ", "已完成匹配的组", "Completed groups")}{" "}
-              {v.markets.filter((m) => m.result).length} / {v.markets.length}
-            </>
-          )}
-        </p>
-        <div className="matching-actions">
-          {v.phase === "waiting" && (
-            <button
-              className="button primary"
-              disabled={
-                busy ||
-                (v.byAttendance ? v.joined === 0 : v.joined !== v.capacity)
-              }
-              onClick={() => void command("start")}
-            >
-              {v.byAttendance
-                ? t("グループ分けして開始", "分组并开始", "Group and start")
-                : t("実験を開始", "开始实验", "Start experiment")}
-            </button>
-          )}
-          {v.phase === "running" && (
-            <EndExperimentButton
-              label={t("実験を終了", "结束实验", "End experiment")}
-              disabled={busy}
-              onClick={() => setConfirm(true)}
-            />
-          )}
-          {v.phase === "finished" && (
-            <strong>{t("実験終了", "实验已结束", "Session finished")}</strong>
-          )}
-          {download}
-        </div>
-      </section>
-      <Comparisons markets={v.markets} />
-      {v.markets.map((m) => (
-        <MarketPanel key={m.market} market={m} profile={v.profile} />
-      ))}
+    <div className={styles.teacherWorkspace}>
+      <div className={styles.teacherControls}>
+        <section className="panel matching-card">
+          <h2>{t("進行状況", "实验进度", "Session progress")}</h2>
+          <p className={styles.quotas}>
+            {v.profile === "formal"
+              ? t("本実験", "正式实验", "Formal")
+              : t("練習", "练习", "Practice")}{" "}
+            ·{" "}
+            {t(
+              `${v.companyCount}社`,
+              `${v.companyCount} 家公司`,
+              `${v.companyCount} ${v.companyCount === 1 ? "company" : "companies"}`,
+            )}{" "}
+            ·{" "}
+            {designFor(v.profile, v.companyCount)
+              .companies.map((c) => c.id + " " + c.capacity)
+              .join(" · ")}
+          </p>
+          <p>
+            {t("入室済み", "已入室", "Joined")} {v.joined}
+            {!v.byAttendance && ` / ${v.capacity}`} ·{" "}
+            {v.byAttendance && v.phase === "waiting" ? (
+              t(
+                `予定 ${plannedGroups}組 · ロボット ${robotsNeeded}体`,
+                `预计 ${plannedGroups} 组 · 需补 ${robotsNeeded} 名机器人`,
+                `Groups planned: ${plannedGroups} · Robots needed: ${robotsNeeded}`,
+              )
+            ) : (
+              <>
+                {t("完了したグループ", "已完成匹配的组", "Completed groups")}{" "}
+                {v.markets.filter((m) => m.result).length} / {v.markets.length}
+              </>
+            )}
+          </p>
+          <div className="matching-actions">
+            {v.phase === "waiting" && (
+              <button
+                className="button primary"
+                disabled={
+                  busy ||
+                  (v.byAttendance ? v.joined === 0 : v.joined !== v.capacity)
+                }
+                onClick={() => void command("start")}
+              >
+                {v.byAttendance
+                  ? t("グループ分けして開始", "分组并开始", "Group and start")
+                  : t("実験を開始", "开始实验", "Start experiment")}
+              </button>
+            )}
+            {v.phase === "running" && (
+              <EndExperimentButton
+                label={t("実験を終了", "结束实验", "End experiment")}
+                disabled={busy}
+                onClick={() => setConfirm(true)}
+              />
+            )}
+            {v.phase === "finished" && (
+              <strong>{t("実験終了", "实验已结束", "Session finished")}</strong>
+            )}
+            {download}
+          </div>
+        </section>
+        <Comparisons markets={v.markets} />
+      </div>
+      <div className={styles.groups}>
+        {v.markets.map((m) => (
+          <MarketPanel key={m.market} market={m} profile={v.profile} />
+        ))}
+      </div>
       {confirm && (
         <ConfirmDialog
           title={t(
@@ -521,6 +563,6 @@ export function TeacherPanel({
           }}
         />
       )}
-    </>
+    </div>
   );
 }
