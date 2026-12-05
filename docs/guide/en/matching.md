@@ -60,6 +60,8 @@ The teacher sees a live count and can start once at least one person has joined.
 
 The firm sees its eligible list size L. Other preferences are private. Choose the top 100%, 75%, 50%, 25%, 10% or 5%. Buttons show the resulting count rounded up. Rank r earns 100 × (L − r + 1) / L points. A vacancy earns zero. An empty list records a vacancy and is excluded from choice analysis. Optional feedback shows the full-acceptance outcome for the same draw after submission.
 
+In the classroom and demo, each bar shows the firm’s rank for that candidate on the left and the points on the right (up to two decimal places). For more than eight candidates, the chart shows eight ranks from first to last. Enter any rank to see its score.
+
 After the last round, participants choose between a hypothetical sure 40 points and an even chance of 100 or zero. This choice is unscored. The experiment records points. The last completion ends the room automatically. Teachers can end early and retain submitted rounds.
 
 The CSV has one row per participant and submitted round, plus a progress row for participants without decisions. It includes the configured total (`total_rounds`), N, block order, quiz and practice, feedback, risk choice, protocol version, seed, L, submitted percentage, cutoff, actual and truthful results, vacancies, counts of firm partners differing from each truthful stable benchmark, realized points for all six cutoffs and UTC timestamps. The `rounds_per_block` field is blank when the blocks differ in length. A blank hire rank denotes a vacancy. Alternative payoffs are realized for that draw.

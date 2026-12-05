@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { StudentWaitingCard } from "@/components/student-waiting-card";
@@ -32,6 +32,63 @@ export function stageLabel(s: Stage, t: Translate) {
     done: t("完了", "已完成", "Done"),
   }[s];
 }
+function ScoreChart({ L, t }: { L: number; t: Translate }) {
+  const headingId = useId();
+  const rankId = useId();
+  const [lookup, setLookup] = useState("");
+  const rankToFind = Number(lookup);
+  const validRank =
+    Number.isInteger(rankToFind) && rankToFind >= 1 && rankToFind <= L;
+  const count = Math.min(L, 8);
+  function scoreLabel(rank: number) {
+    const value = points(score(L, rank));
+    return t(`${value}点`, `${value} 分`, `${value} pts`);
+  }
+  return (
+    <>
+      <h2 id={headingId}>{t("順位と得点", "名次与得分", "Rank and points")}</h2>
+      <figure className={styles.chart} aria-labelledby={headingId}>
+        <dl>
+          {Array.from({ length: count }, (_, i) => {
+            const rank = 1 + Math.round((i * (L - 1)) / Math.max(1, count - 1));
+            const value = score(L, rank);
+            return (
+              <div key={rank}>
+                <dt>{t(`${rank}位`, `第 ${rank} 名`, `Rank ${rank}`)}</dt>
+                <dd>
+                  <span aria-hidden="true" style={{ width: `${value}%` }} />
+                  {scoreLabel(rank)}
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+        {L > count && (
+          <div className={styles.rankLookup}>
+            <label htmlFor={rankId}>
+              {t("順位で検索", "按名次查分", "Look up rank")}
+            </label>
+            <input
+              id={rankId}
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={L}
+              step={1}
+              placeholder={`1–${L}`}
+              value={lookup}
+              onChange={(event) => setLookup(event.target.value)}
+            />
+            <output htmlFor={rankId}>
+              {validRank ? scoreLabel(rankToFind) : lookup ? `1–${L}` : ""}
+            </output>
+          </div>
+        )}
+      </figure>
+    </>
+  );
+}
+
 function RangeField({
   L,
   value,
@@ -317,17 +374,7 @@ export function RobotParticipant({
       {s.stage === "decision" &&
         (s.L > 0 ? (
           <>
-            <h2>{t("順位と得点", "名次与得分", "Rank and points")}</h2>
-            <div className={styles.chart} aria-hidden>
-              {Array.from({ length: Math.min(s.L, 32) }, (_, i) => {
-                const rank =
-                  1 +
-                  Math.round(
-                    (i * (s.L - 1)) / Math.max(1, Math.min(s.L, 32) - 1),
-                  );
-                return <i key={i} style={{ height: score(s.L, rank) + "%" }} />;
-              })}
-            </div>
+            <ScoreChart L={s.L} t={t} />
             <p>
               {t(
                 "1位は100点。順位 r の得点は 100 × (L − r + 1) / L。空席は0点です。",

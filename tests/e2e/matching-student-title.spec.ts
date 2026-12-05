@@ -54,10 +54,35 @@ test("the live student page keeps the study name out of every stage", async ({
   await expect(page.getByText(/ラウンド 1 \/ 3/)).toBeVisible();
   await expectStudentPage(page);
   const full = page.getByRole("radio", { name: /100%/ });
+  const chart = page.getByRole("figure", { name: "順位と得点" });
   if (await full.count()) {
+    const { participant } = await (
+      await page.request.get(api + "/matching?session=student")
+    ).json();
+    const count = Math.min(8, participant.L);
+    await expect(chart.getByRole("term")).toHaveCount(count);
+    for (let i = 0; i < count; i++) {
+      const rank =
+        1 + Math.round((i * (participant.L - 1)) / Math.max(1, count - 1));
+      const points = Number(
+        ((100 * (participant.L - rank + 1)) / participant.L).toFixed(2),
+      );
+      await expect(chart.getByRole("term").nth(i)).toHaveText(`${rank}位`);
+      await expect(chart.getByRole("definition").nth(i)).toHaveText(
+        `${points}点`,
+      );
+    }
+    if (participant.L > count) {
+      const lookup = chart.getByRole("spinbutton", { name: "順位で検索" });
+      await lookup.fill("2");
+      await expect(chart.locator("output")).toHaveText(
+        `${Number(((100 * (participant.L - 1)) / participant.L).toFixed(2))}点`,
+      );
+    }
     await full.check();
     await page.getByRole("button", { name: "この範囲で提出" }).click();
   } else {
+    await expect(chart).toHaveCount(0);
     await page.getByRole("button", { name: "結果を見る" }).click();
   }
   await expect(page.getByRole("heading", { name: "採用結果" })).toBeVisible();
