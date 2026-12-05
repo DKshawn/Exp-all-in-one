@@ -13,6 +13,7 @@ import {
 } from "@/lib/room-navigation";
 import { translator } from "@/lib/ui-language";
 import type { View } from "../model";
+import { MATCHING_VARIANT_LABELS } from "../variant-labels";
 import { RobotParticipant } from "../robot/participant";
 import { RobotTeacher } from "../robot/teacher";
 import type { RobotEvent } from "../robot/protocol";
@@ -90,9 +91,11 @@ export function MatchingRoom({
     <div className={styles.frame}>
       <Header homeHref={role === "teacher" ? teacherSetupHref(code) : "/"} />
       <main className={styles.room} lang={lang}>
-        <h1>
-          {view?.role === "teacher" && view.variant === "robot"
-            ? view.studyLabel
+        <h1
+          className={view?.role === "teacher" ? styles.studyHeading : undefined}
+        >
+          {view?.role === "teacher"
+            ? MATCHING_VARIANT_LABELS[lang][view.variant ?? "chen"]
             : "Matching"}
         </h1>
         <div className="matching-actions">

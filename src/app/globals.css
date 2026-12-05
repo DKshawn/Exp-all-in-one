@@ -714,6 +714,12 @@ summary.disclosure-button {
   border-radius: 6px;
   white-space: nowrap;
 }
+.teacher-room-card-heading:has([data-experiment="matching"]) {
+  container-type: inline-size;
+}
+.teacher-room-experiment[data-experiment="matching"]:lang(en) {
+  font-size: min(12px, 4cqi);
+}
 .teacher-room-status.is-running,
 .teacher-room-status.is-paused {
   color: var(--accent);

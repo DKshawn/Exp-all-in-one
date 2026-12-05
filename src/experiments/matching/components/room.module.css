@@ -102,7 +102,23 @@
 .setup :global(.join-form) {
   padding: 0;
 }
+.variantField {
+  container-type: inline-size;
+}
+.variantField:global(.field) select {
+  font-size: min(1rem, calc((100cqi - 2.25rem) / 19));
+  padding-inline: 0.4rem;
+}
+.variantField:lang(en) select {
+  font-size: min(1rem, calc((100cqi - 2.25rem) / 24));
+}
+@media (max-width: 30rem) {
+  :global(.teacher-setup-main):has(.setup) {
+    padding-inline: 0.75rem;
+  }
+}
 .room {
+  container-type: inline-size;
   width: min(100%, 42rem);
   padding: 1.5rem clamp(0.75rem, 3vw, 1.5rem) 3rem;
   margin-inline: auto;
@@ -119,6 +135,12 @@
 }
 .room h1 {
   font-size: 1.75rem;
+}
+.room .studyHeading {
+  font-size: min(1.75rem, 5cqi);
+}
+.room:lang(en) .studyHeading {
+  font-size: min(1.75rem, 4cqi);
 }
 .room h2 {
   font-size: 1.2rem;

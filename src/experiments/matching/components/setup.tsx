@@ -6,7 +6,8 @@ import { TeacherPasswordHelp } from "@/components/teacher-password-help";
 import { translator } from "@/lib/ui-language";
 import { api, errorMessage } from "@/lib/client";
 import { teacherRoomHref } from "@/lib/room-navigation";
-import { VariantField, RobotFields, type Variant } from "../robot/fields";
+import { VariantField, RobotFields } from "../robot/fields";
+import type { MatchingVariant } from "../variant-labels";
 import type { RobotConfig } from "../robot/protocol";
 import { MECHANISMS } from "../engine";
 import { mechanismName } from "./labels";
@@ -16,7 +17,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
   const lang = useExperimentLanguage(),
     t = translator(lang),
     router = useRouter();
-  const [variant, setVariant] = useState<Variant>("chen"),
+  const [variant, setVariant] = useState<MatchingVariant>("chen"),
     [config, setConfig] = useState<RobotConfig>({
       size: "balanced",
       feedback: false,

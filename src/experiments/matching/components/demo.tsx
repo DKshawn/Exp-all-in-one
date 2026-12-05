@@ -13,7 +13,11 @@ import {
   profileForSize,
   type Ranking,
 } from "../design";
-import { VariantField, type Variant } from "../robot/fields";
+import { VariantField } from "../robot/fields";
+import {
+  MATCHING_VARIANT_LABELS,
+  type MatchingVariant,
+} from "../variant-labels";
 import { RobotDemo } from "../robot/demo";
 import { planGrouping, studentsInGroup, type Grouping } from "../grouping";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
@@ -30,7 +34,7 @@ import styles from "./room.module.css";
 export function MatchingDemo() {
   const lang = useExperimentLanguage(),
     t = translator(lang);
-  const [variant, setVariant] = useState<Variant>("chen");
+  const [variant, setVariant] = useState<MatchingVariant>("chen");
   const [companyCount, setCompanyCount] = useState(3);
   const [informationLevel, setInformationLevel] =
     useState<InformationLevel>(DEFAULT_INFORMATION);
@@ -101,7 +105,11 @@ export function MatchingDemo() {
         leading={<DemoSelectionLink label={t("戻る", "返回", "Back")} />}
       />
       <main className={styles.room} lang={lang}>
-        {variant === "chen" && <h1>Matching</h1>}
+        {variant === "chen" && (
+          <h1 className={phase && teacher ? styles.studyHeading : undefined}>
+            {phase && teacher ? MATCHING_VARIANT_LABELS[lang].chen : "Matching"}
+          </h1>
+        )}
         {variant === "robot" ? (
           <RobotDemo selector={variantField} />
         ) : !phase ? (

@@ -196,7 +196,7 @@ test("formal robot classroom persists independent 60-round runs, retries, re-ent
     const teacher = await svc.view(code, token, "teacher");
     assert.ok(teacher.variant === "robot" && teacher.role === "teacher");
     assert.equal(teacher.title, "Kojima seminar");
-    assert.equal(teacher.studyLabel, "2 · Kojima");
+    assert.equal(teacher.studyLabel, "Kojima–Pathak｜大規模マッチング理論");
     assert.equal(teacher.finished, 1);
     assert.equal(teacher.phase, "running");
     assert.equal((await get(b.token)).stage, "rules");

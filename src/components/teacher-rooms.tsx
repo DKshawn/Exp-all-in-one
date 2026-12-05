@@ -12,6 +12,7 @@ import type { Phase } from "@/experiments/double-auction/lib/types";
 import { INSTITUTIONS } from "@/experiments/double-auction/lib/study-rules";
 import { EMH_EXPERIMENT_LABELS } from "@/experiments/emh/types";
 import { MATCHING_VARIANT_LABELS } from "@/experiments/matching/variant-labels";
+import matchingStyles from "@/experiments/matching/components/room.module.css";
 import { H5_PROTOCOL } from "@/experiments/evolution/settings";
 import { label } from "@/experiments/evolution/locale";
 import { translator, type UiLanguage } from "@/lib/ui-language";
@@ -49,7 +50,7 @@ function experimentGroups(
     },
     matching: {
       name: "Matching",
-      variants: MATCHING_VARIANT_LABELS,
+      variants: MATCHING_VARIANT_LABELS[language],
     },
     pgg: {
       name: EXPERIMENT_CATALOG.pgg.title,
@@ -165,9 +166,11 @@ export function TeacherRooms({ status }: { status: ServerStatus }) {
       createdMonth: monthKey.format(room.createdAt),
       experimentName,
       experimentLabel:
-        group && variantName
-          ? `${group.name} · ${variantName}`
-          : experimentName,
+        room.experiment === "matching" && variantName
+          ? variantName
+          : group && variantName
+            ? `${group.name} · ${variantName}`
+            : experimentName,
     };
   });
   const months = [
@@ -261,7 +264,9 @@ export function TeacherRooms({ status }: { status: ServerStatus }) {
                 />
               </span>
             </label>
-            <label className="field teacher-room-experiment-filter">
+            <label
+              className={`field teacher-room-experiment-filter ${experiment.startsWith("matching:") ? matchingStyles.variantField : ""}`}
+            >
               {t("実験", "实验", "Experiment")}
               <select
                 value={experiment}
@@ -367,7 +372,10 @@ export function TeacherRooms({ status }: { status: ServerStatus }) {
               {filtered.slice(0, limit).map(({ room, experimentLabel }) => (
                 <li className="teacher-room-card" key={room.code}>
                   <div className="teacher-room-card-heading">
-                    <span className="teacher-room-experiment">
+                    <span
+                      className="teacher-room-experiment"
+                      data-experiment={room.experiment}
+                    >
                       {experimentLabel}
                     </span>
                     <span className={`teacher-room-status is-${room.phase}`}>

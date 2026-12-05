@@ -3,26 +3,31 @@ import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { SIZES, type Size } from "./market";
 import type { RobotConfig } from "./protocol";
-import { MATCHING_VARIANT_LABELS } from "../variant-labels";
-export type Variant = keyof typeof MATCHING_VARIANT_LABELS;
+import {
+  MATCHING_VARIANT_LABELS,
+  type MatchingVariant,
+} from "../variant-labels";
+import styles from "../components/room.module.css";
 export function VariantField({
   value,
   change,
 }: {
-  value: Variant;
-  change: (v: Variant) => void;
+  value: MatchingVariant;
+  change: (v: MatchingVariant) => void;
 }) {
-  const t = translator(useExperimentLanguage());
+  const lang = useExperimentLanguage();
+  const t = translator(lang);
+  const names = MATCHING_VARIANT_LABELS[lang];
   return (
-    <label className="field">
+    <label className={`field ${styles.variantField}`}>
       {t("実験", "实验", "Experiment")}
       <select
         name="variant"
         value={value}
-        onChange={(e) => change(e.target.value as Variant)}
+        onChange={(e) => change(e.target.value as MatchingVariant)}
       >
-        <option value="chen">{MATCHING_VARIANT_LABELS.chen}</option>
-        <option value="robot">{MATCHING_VARIANT_LABELS.robot}</option>
+        <option value="chen">{names.chen}</option>
+        <option value="robot">{names.robot}</option>
       </select>
     </label>
   );

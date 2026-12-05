@@ -432,7 +432,7 @@ export class MatchingService {
         return {
           ...shared,
           role,
-          studyLabel: MATCHING_VARIANT_LABELS.robot,
+          studyLabel: MATCHING_VARIANT_LABELS.ja.robot,
           progress: rows,
           finished: r.settled,
         };
