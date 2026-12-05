@@ -127,13 +127,14 @@ test("formal robot classroom persists independent 60-round runs, retries, re-ent
     await migrate(db);
     await migrate(db);
     const { code, token } = await svc.create(
-      "Robot",
-      "password-one",
-      2,
-      "da",
+      {
+        variant: "robot",
+        title: "Robot",
+        password: "password-one",
+        size: "balanced",
+        feedback: true,
+      },
       key,
-      "formal",
-      { size: "balanced", feedback: true },
     );
     const a = await svc.join(code, "First", "1234"),
       b = await svc.join(code, "Second", "2345");
@@ -213,6 +214,59 @@ test("formal robot classroom persists independent 60-round runs, retries, re-ent
     assert.match(incompleteRows[0], /,"rules",/);
     await assert.rejects(svc.export(code, b.token));
     await svc.remove(code, key);
+  } finally {
+    await pg.close();
+  }
+});
+
+test("open admission balances arriving participants and freezes the roster at start", async () => {
+  const pg = new PGlite();
+  const db = localDatabase(pg);
+  const svc = new MatchingService(db);
+  const key = process.env.TEACHER_ACCESS_KEY ?? "";
+  try {
+    await migrate(db);
+    const { code, token } = await svc.create(
+      {
+        variant: "robot",
+        title: "Open room",
+        password: "teacher-pass",
+        size: "balanced",
+        feedback: false,
+      },
+      key,
+    );
+    await assert.rejects(svc.command(code, token, "start"));
+    const names = Array.from({ length: 7 }, (_, i) => `User${i}`);
+    await Promise.all(names.map((name) => svc.join(code, name, "1234")));
+    const before = await svc.view(code, token, "teacher");
+    assert.ok(before.variant === "robot" && before.role === "teacher");
+    assert.equal(before.joined, 7);
+    assert.deepEqual(
+      SIZES.map(
+        (size) => before.progress.filter((p) => p.n === size).length,
+      ).sort(),
+      [1, 2, 2, 2],
+    );
+    const [listing] = await svc.list(key);
+    assert.equal(listing.flexibleAdmission, true);
+    assert.equal(listing.participantCount, 7);
+    const [start, arrival] = await Promise.allSettled([
+      svc.command(code, token, "start"),
+      svc.join(code, "AtStart", "1234"),
+    ]);
+    assert.equal(start.status, "fulfilled");
+    await assert.rejects(svc.join(code, "Late", "1234"));
+    const returning = await svc.join(code, names[0], "1234");
+    const active = await svc.view(code, returning.token, "student");
+    assert.ok(active.variant === "robot" && active.role === "student");
+    assert.equal(
+      active.participant.n,
+      before.progress.find((p) => p.nickname === names[0])?.n,
+    );
+    assert.equal(active.capacity, arrival.status === "fulfilled" ? 8 : 7);
+    assert.equal(active.joined, active.capacity);
+    assert.equal((await svc.list(key))[0].flexibleAdmission, false);
   } finally {
     await pg.close();
   }

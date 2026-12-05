@@ -8,7 +8,6 @@ import { api, errorMessage } from "@/lib/client";
 import { teacherRoomHref } from "@/lib/room-navigation";
 import { VariantField, RobotFields, type Variant } from "../robot/fields";
 import type { RobotConfig } from "../robot/protocol";
-import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import { ProfileField } from "./profile-field";
 import type { Profile } from "../design";
 import { maxMarkets } from "../model";
@@ -48,7 +47,6 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
                     variant,
                     title: data.get("title"),
                     password: data.get("password"),
-                    participants: Number(data.get("participants")),
                     ...config,
                   }
                 : {
@@ -85,17 +83,6 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
         </label>
         {variant === "robot" ? (
           <>
-            <label className="field">
-              {t("参加者数", "真人参与人数", "Participants")}
-              <input
-                name="participants"
-                type="number"
-                min={1}
-                max={MAX_ROOM_PARTICIPANTS}
-                defaultValue={1}
-                required
-              />
-            </label>
             <RobotFields config={config} change={setConfig} />
             <p className="field-help">
               {t(

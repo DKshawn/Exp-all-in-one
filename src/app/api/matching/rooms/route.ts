@@ -2,7 +2,6 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { body, failure, loginResponse } from "@/lib/server/http";
 import { teacherAccessKey } from "@/lib/server/teacher-session";
-import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import { MECHANISMS } from "@/experiments/matching/engine";
 import { maxMarkets } from "@/experiments/matching/model";
 import { matchingService } from "@/experiments/matching/server/service";
@@ -22,7 +21,6 @@ const robot = z
     variant: z.literal("robot"),
     title: z.string().trim().min(1).max(60),
     password: z.string().min(8).max(128),
-    participants: z.number().int().min(1).max(MAX_ROOM_PARTICIPANTS),
     size: z.union([
       z.literal("balanced"),
       z.literal(10),
@@ -41,24 +39,7 @@ export async function POST(request: NextRequest) {
     const service = await matchingService();
     return loginResponse(
       request,
-      settings.variant === "robot"
-        ? await service.create(
-            settings.title,
-            settings.password,
-            settings.participants,
-            "da",
-            key,
-            "formal",
-            { size: settings.size, feedback: settings.feedback },
-          )
-        : await service.create(
-            settings.title,
-            settings.password,
-            settings.groups,
-            settings.treatment,
-            key,
-            settings.profile,
-          ),
+      await service.create(settings, key),
       "teacher",
     );
   } catch (e) {

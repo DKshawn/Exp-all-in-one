@@ -113,4 +113,4 @@ In all three interface languages, teachers select **Public Goods Games** to crea
 
 ## Matching
 
-New Matching rooms default to 150 applicants per formal group. Practice uses three. Start once all seats are filled. Each applicant submits one complete ranking, and each group completes matching when all reports arrive. Re-enter from room management to download the CSV. Under Matching, select «2 · Hiring cutoffs», enter the human participant count, and assign a fixed N or randomize across four sizes. Start once everyone joins. Participants progress independently and can re-enter. [Rules and data](matching.md)
+New Matching rooms default to 150 applicants per formal group. Practice uses three. Start once all seats are filled. Each applicant submits one complete ranking, and each group completes matching when all reports arrive. Re-enter from room management to download the CSV. Under Matching, select «2 · Hiring cutoffs», then assign a fixed N or randomize across four sizes. The teacher can start once at least one person has joined. Starting closes admission. Participants progress independently and can re-enter. [Rules and data](matching.md)

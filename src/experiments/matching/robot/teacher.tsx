@@ -19,6 +19,7 @@ export function RobotTeacher({
 }) {
   const t = translator(useExperimentLanguage()),
     [confirm, setConfirm] = useState(false);
+  const openAdmission = v.phase === "waiting" && v.capacity === 0;
   return (
     <section className="panel matching-card">
       <h2>{t("企業の採用範囲", "公司录用范围", "Hiring cutoffs")}</h2>
@@ -30,15 +31,25 @@ export function RobotTeacher({
           ? t("比較結果あり", "显示对照结果", "Full-acceptance feedback")
           : t("実際の結果のみ", "仅实际结果", "Actual feedback only")}
       </p>
-      <p>
-        {t("入室", "已入室", "Joined")} {v.joined} / {v.capacity} ·{" "}
-        {t("完了", "已完成", "Finished")} {v.finished} / {v.capacity}
+      <p role="status">
+        {t("入室", "已入室", "Joined")} {v.joined}
+        {!openAdmission && (
+          <>
+            {" "}
+            / {v.capacity} · {t("完了", "已完成", "Finished")} {v.finished} /{" "}
+            {v.capacity}
+          </>
+        )}
       </p>
       <div className="matching-actions">
         {v.phase === "waiting" && (
           <button
             className="button primary"
-            disabled={busy || v.joined !== v.capacity}
+            disabled={
+              busy ||
+              v.joined === 0 ||
+              (!openAdmission && v.joined !== v.capacity)
+            }
             onClick={() => void command("start")}
           >
             {t("実験を開始", "开始实验", "Start experiment")}

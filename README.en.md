@@ -92,6 +92,8 @@ Judgement teacher pages and the demo share task cards, the selection list and co
 | Public Goods Games            | A 10-second countdown after grouping, five-person contributions, an R9 notice for groups whose membership changes, anonymous feedback with payoff calculations, and research export. The demo includes the full consent form and a choice of A/B/C through round 8 | [Rules and data](docs/guide/en/pgg.md)            | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo)       |
 | Matching                      | Formal groups have 150 applicants and seven companies (A 12, B 13, C–G 25 each). Three-person practice uses the same three matching mechanisms (Boston, DA and TTC). Experiment 2 has each participant run one firm against truthful robots for 60 DA rounds.      | [Rules and data](docs/guide/en/matching.md)       | [Demo Model](https://exp-all-in-one.vercel.app/matching/demo)  |
 
+Matching Experiment 2 uses the live room roster. The teacher can start once at least one person has joined. Starting closes admission.
+
 ## Development and materials
 
 Built with Next.js / React / TypeScript, deployed on Vercel + Neon PostgreSQL, and run with Node.js 24.x. Released experiments are independent modules maintained together on `main`.

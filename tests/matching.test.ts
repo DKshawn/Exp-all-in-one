@@ -109,12 +109,14 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
   try {
     await migrate(db);
     const teacher = await svc.create(
-      "Matching",
-      "teacher-pass",
-      3,
-      "balanced",
+      {
+        title: "Matching",
+        password: "teacher-pass",
+        groups: 3,
+        treatment: "balanced",
+        profile: "practice",
+      },
       key,
-      "practice",
     );
     const { code } = teacher;
     await assert.rejects(svc.command(code, teacher.token, "start"));
@@ -177,12 +179,14 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
     await assert.rejects(svc.view(code, recovered.token, "teacher"));
 
     const early = await svc.create(
-      "Short session",
-      "classroom-pass",
-      1,
-      "da",
+      {
+        title: "Short session",
+        password: "classroom-pass",
+        groups: 1,
+        treatment: "da",
+        profile: "practice",
+      },
       key,
-      "practice",
     );
     const seats = await Promise.all(
       ["one", "two", "three"].map((name) => svc.join(early.code, name, "4321")),
@@ -347,10 +351,7 @@ test("default live market waits for all 150 distinct reports and persists the dr
   try {
     await migrate(db);
     const teacher = await svc.create(
-      "Formal",
-      "teacher-pass",
-      1,
-      "da",
+      { title: "Formal", password: "teacher-pass", groups: 1, treatment: "da" },
       process.env.TEACHER_ACCESS_KEY ?? "",
     );
     const { code, token } = teacher;
