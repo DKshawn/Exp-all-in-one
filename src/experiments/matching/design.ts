@@ -109,13 +109,18 @@ export const designFor = (profile: Profile) =>
 export const pointsFor = (
   design: Design,
   applicant: number,
-  company: Company,
-) => design.payoffs[applicant - 1][COMPANY_IDS.indexOf(company)];
+  company: Company | null,
+) =>
+  company === null
+    ? 0
+    : design.payoffs[applicant - 1][COMPANY_IDS.indexOf(company)];
 export function isRanking(value: unknown, design: Design): value is Ranking {
   return (
     Array.isArray(value) &&
-    value.length === design.companies.length &&
-    design.companies.every((c) => value.includes(c.id))
+    value.length > 0 &&
+    value.length <= design.companies.length &&
+    new Set(value).size === value.length &&
+    value.every((id) => design.companies.some((c) => c.id === id))
   );
 }
 export function prioritiesFor(

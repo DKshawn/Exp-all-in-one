@@ -7,6 +7,7 @@ export const MATCHING_SCHEMA = [
   // Rooms created before profiles existed used three companies, even when their
   // total capacity happened to equal a multiple of the new formal market size.
   `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS profile text NOT NULL DEFAULT 'practice' CHECK (profile IN ('formal','practice'))`,
+  `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS robot_config jsonb`,
   `CREATE TABLE IF NOT EXISTS matching_markets (
     room text REFERENCES matching_rooms ON DELETE CASCADE, market integer NOT NULL,
     mechanism text NOT NULL, result jsonb, PRIMARY KEY(room, market)
@@ -17,4 +18,5 @@ export const MATCHING_SCHEMA = [
     PRIMARY KEY(room, market, applicant), UNIQUE(room, admission_order), UNIQUE(room, nickname), UNIQUE(room, token_hash),
     FOREIGN KEY(room, market) REFERENCES matching_markets(room, market) ON DELETE CASCADE
   )`,
+  `ALTER TABLE matching_applicants ADD COLUMN IF NOT EXISTS robot_state jsonb, ADD COLUMN IF NOT EXISTS robot_view jsonb`,
 ];

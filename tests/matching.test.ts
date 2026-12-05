@@ -16,9 +16,14 @@ import {
   PRACTICE_PRIORITY,
   isRanking,
   prioritiesFor,
+  type Company,
   type Ranking,
 } from "../src/experiments/matching/design";
 const TRUE_RANKS = PRACTICE.truth;
+function requireHire(job: Company | null): Company {
+  assert.ok(job !== null);
+  return job;
+}
 const RANKINGS: Ranking[] = [
   ["A", "B", "C"],
   ["A", "C", "B"],
@@ -54,12 +59,15 @@ test("all truthful benchmarks and the profitable Boston deviation", () => {
   );
   for (const malformed of [
     null,
+    [],
     ["A", "A", "C"],
-    ["A", "B"],
+    ["B", "B"],
     ["A", "B", "C", "D"],
     ["A", "B", "D"],
   ])
     assert.equal(isRanking(malformed, PRACTICE), false);
+  for (const report of [["C"], ["B", "A"], ["C", "A", "B"]])
+    assert.equal(isRanking(report, PRACTICE), true);
 });
 
 test("exhaustive three-person markets satisfy feasibility, DA stability, TTC efficiency and individual incentives", () => {
@@ -68,7 +76,7 @@ test("exhaustive three-person markets satisfy feasibility, DA stability, TTC eff
       for (const c of RANKINGS) {
         const prefs = [a, b, c];
         for (const m of MECHANISMS) {
-          const allocation = allocate(m, prefs);
+          const allocation = allocate(m, prefs).map(requireHire);
           assert.equal(allocation.length, 3);
           assert.deepEqual(new Set(allocation), new Set(["A", "B", "C"]));
           if (m === "boston") continue;
@@ -76,7 +84,9 @@ test("exhaustive three-person markets satisfy feasibility, DA stability, TTC eff
             const rank = pref.indexOf(allocation[i]);
             for (const alt of RANKINGS) {
               const changed = prefs.map((p, j) => (i === j ? alt : p));
-              assert.ok(pref.indexOf(allocate(m, changed)[i]) >= rank);
+              assert.ok(
+                pref.indexOf(requireHire(allocate(m, changed)[i])) >= rank,
+              );
             }
             if (m === "da")
               for (const company of pref.slice(0, rank)) {
@@ -101,6 +111,83 @@ test("exhaustive three-person markets satisfy feasibility, DA stability, TTC eff
       }
 });
 
+test("partial lists permit vacancies and unmatched outcomes under every mechanism", () => {
+  const lists: Ranking[] = [
+    ["A"],
+    ["B"],
+    ["C"],
+    ...RANKINGS.map((r) => r.slice(0, 2)),
+    ...RANKINGS,
+  ];
+  for (const a of lists)
+    for (const b of lists)
+      for (const c of lists) {
+        const reports = [a, b, c];
+        for (const mechanism of MECHANISMS) {
+          const r = evaluate(mechanism, reports);
+          const jobs = r.rows.map((row) => row.company);
+          const filled = jobs.filter((job) => job !== null);
+          assert.equal(new Set(filled).size, filled.length);
+          for (const [i, job] of jobs.entries()) {
+            assert.ok(job === null || reports[i].includes(job));
+            assert.equal(
+              r.rows[i].points,
+              job === null ? 0 : PRACTICE.payoffs[i][COMPANY_IDS.indexOf(job)],
+            );
+            if (mechanism === "da") {
+              const preferred =
+                job === null
+                  ? reports[i]
+                  : reports[i].slice(0, reports[i].indexOf(job));
+              for (const target of preferred) {
+                const hired = jobs.indexOf(target) + 1;
+                const priority = PRACTICE_PRIORITY[COMPANY_IDS.indexOf(target)];
+                assert.ok(
+                  hired > 0 &&
+                    priority.indexOf(hired) < priority.indexOf(i + 1),
+                );
+              }
+            }
+          }
+          // Every job is worth more than the outside option. An improving assignment,
+          // if one exists, can therefore be extended to a full permutation.
+          const canImprove = RANKINGS.some((perm) => {
+            const gains = perm.map(
+              (job, i) =>
+                PRACTICE.payoffs[i][COMPANY_IDS.indexOf(job)] -
+                r.rows[i].points,
+            );
+            return (
+              gains.every((gain) => gain >= 0) && gains.some((gain) => gain > 0)
+            );
+          });
+          assert.equal(r.efficient, !canImprove);
+          const blocks = r.rows.flatMap((row, i) =>
+            row.truth
+              .filter((job) => {
+                const col = COMPANY_IDS.indexOf(job);
+                const holder = jobs.indexOf(job) + 1;
+                const priority = PRACTICE_PRIORITY[col];
+                return (
+                  PRACTICE.payoffs[i][col] > row.points &&
+                  (!holder ||
+                    priority.indexOf(i + 1) < priority.indexOf(holder))
+                );
+              })
+              .map((company) => ({ applicant: i + 1, company })),
+          );
+          assert.deepEqual(r.blocking, blocks);
+        }
+      }
+  // All three mechanisms must release an applicant who has exhausted their list.
+  for (const mechanism of MECHANISMS)
+    assert.deepEqual(allocate(mechanism, [["A"], ["A"], ["A"]]), [
+      null,
+      null,
+      "A",
+    ]);
+});
+
 test("classroom assignment, recovery, private views, concurrent settlement and export", async () => {
   const pg = new PGlite(),
     db = localDatabase(pg),
@@ -109,12 +196,14 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
   try {
     await migrate(db);
     const teacher = await svc.create(
-      "Matching",
-      "teacher-pass",
-      3,
-      "balanced",
+      {
+        title: "Matching",
+        password: "teacher-pass",
+        groups: 3,
+        treatment: "balanced",
+        profile: "practice",
+      },
       key,
-      "practice",
     );
     const { code } = teacher;
     await assert.rejects(svc.command(code, teacher.token, "start"));
@@ -128,7 +217,7 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
     logins[0] = renewed;
     const readTeacher = async () => {
       const v = await svc.view(code, teacher.token, "teacher");
-      assert.ok(v.role === "teacher");
+      assert.ok(v.role === "teacher" && v.variant !== "robot");
       return v;
     };
     assert.deepEqual(
@@ -143,7 +232,7 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
     await Promise.all(
       logins.map(async ({ token }) => {
         const s = await svc.view(code, token, "student");
-        assert.ok(s.role === "student");
+        assert.ok(s.role === "student" && s.variant !== "robot");
         assert.equal("markets" in s, false);
         assert.equal(s.result, null);
         await svc.submit(code, token, s.truth);
@@ -177,29 +266,32 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
     await assert.rejects(svc.view(code, recovered.token, "teacher"));
 
     const early = await svc.create(
-      "Short session",
-      "classroom-pass",
-      1,
-      "da",
+      {
+        title: "Short session",
+        password: "classroom-pass",
+        groups: 1,
+        treatment: "da",
+        profile: "practice",
+      },
       key,
-      "practice",
     );
     const seats = await Promise.all(
       ["one", "two", "three"].map((name) => svc.join(early.code, name, "4321")),
     );
     await svc.command(early.code, early.token, "start");
-    await svc.submit(early.code, seats[0].token, TRUE_RANKS[0]);
+    await svc.submit(early.code, seats[0].token, ["C"]);
     await svc.command(early.code, early.token, "finish");
     await assert.rejects(svc.submit(early.code, seats[1].token, TRUE_RANKS[1]));
     const partial = await svc.view(early.code, seats[0].token, "student");
-    assert.ok(partial.role === "student");
-    assert.deepEqual(partial.report, TRUE_RANKS[0]);
+    assert.ok(partial.role === "student" && partial.variant !== "robot");
+    assert.deepEqual(partial.report, ["C"]);
     assert.equal(partial.result, null);
     const exportRows = (await svc.export(early.code, early.token)).split(
       "\r\n",
     );
     const submitted = exportRows.find((row) => row.includes('"one"'))!;
-    assert.ok(submitted.includes('"ABC"'));
+    assert.equal(submitted.split(",")[6], '"C"');
+    assert.equal(submitted.split(",").at(-1), '"1"');
     assert.equal(submitted.split(",")[9], '""'); // An incomplete market has no hire.
   } finally {
     await pg.close();
@@ -243,7 +335,8 @@ test("formal market has 150 neutral roles, fills the seven quotas and uses one c
       lottery.map(() => 1),
     ),
   );
-  assert.equal(isRanking(["A", "B", "C"], d), false);
+  assert.equal(isRanking(["A", "B", "C"], d), true);
+  assert.equal(isRanking(["G", "B", "E", "C", "A"], d), true);
   assert.equal(isRanking(["A", "B", "C", "D", "E", "F", "F"], d), false);
   for (const m of MECHANISMS) {
     const truthful = evaluate(m, d.truth, d, lottery);
@@ -272,7 +365,10 @@ test("formal market has 150 neutral roles, fills the seven quotas and uses one c
       );
     const expectedBlocks = observed.rows.flatMap((r) =>
       r.truth
-        .slice(0, r.truth.indexOf(r.company))
+        .slice(
+          0,
+          r.company === null ? r.truth.length : r.truth.indexOf(r.company),
+        )
         .filter((c) => {
           const priority = priorities[COMPANY_IDS.indexOf(c)];
           return observed.rows.some(
@@ -297,7 +393,7 @@ test("formal market has 150 neutral roles, fills the seven quotas and uses one c
       Array.from({ length: 150 }, () => COMPANY_IDS),
       d,
       lottery,
-    );
+    ).map(requireHire);
     for (const [i, c] of d.companies.entries()) {
       const previous = congested.flatMap((job, j) =>
         COMPANY_IDS.indexOf(job) < i ? [j + 1] : [],
@@ -347,10 +443,7 @@ test("default live market waits for all 150 distinct reports and persists the dr
   try {
     await migrate(db);
     const teacher = await svc.create(
-      "Formal",
-      "teacher-pass",
-      1,
-      "da",
+      { title: "Formal", password: "teacher-pass", groups: 1, treatment: "da" },
       process.env.TEACHER_ACCESS_KEY ?? "",
     );
     const { code, token } = teacher;
@@ -359,16 +452,16 @@ test("default live market waits for all 150 distinct reports and persists the dr
       seats.push(await svc.join(code, "ID" + i, "4321"));
     const view = async () => {
       const v = await svc.view(code, token, "teacher");
-      assert.ok(v.role === "teacher");
+      assert.ok(v.role === "teacher" && v.variant !== "robot");
       return v;
     };
     assert.equal((await view()).profile, "formal");
     assert.equal((await view()).capacity, 150);
     await svc.command(code, token, "start");
-    await assert.rejects(svc.submit(code, seats[0].token, PRACTICE.truth[0]));
+    await assert.rejects(svc.submit(code, seats[0].token, []));
     for (const s of seats.slice(0, -1)) {
       const v = await svc.view(code, s.token, "student");
-      assert.ok(v.role === "student");
+      assert.ok(v.role === "student" && v.variant !== "robot");
       await svc.submit(code, s.token, v.truth);
     }
     const pending = await view();
@@ -376,7 +469,7 @@ test("default live market waits for all 150 distinct reports and persists the dr
     assert.equal(pending.markets[0].result, null);
     const last = seats[149],
       personal = await svc.view(code, last.token, "student");
-    assert.ok(personal.role === "student");
+    assert.ok(personal.role === "student" && personal.variant !== "robot");
     await Promise.all([
       svc.submit(code, last.token, personal.truth),
       svc.submit(code, last.token, personal.truth),
@@ -391,7 +484,7 @@ test("default live market waits for all 150 distinct reports and persists the dr
       evaluate("da", FORMAL.truth, FORMAL, result.lottery),
     );
     const saved = await svc.view(code, last.token, "student");
-    assert.ok(saved.role === "student");
+    assert.ok(saved.role === "student" && saved.variant !== "robot");
     assert.deepEqual(saved.result, result.rows[saved.applicant - 1]);
     const csv = await svc.export(code, token);
     const rows = csv

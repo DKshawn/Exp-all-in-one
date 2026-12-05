@@ -1,3 +1,4 @@
+import { seededRandom } from "@/lib/seeded-random";
 import { equilibrium } from "./equilibrium";
 import { isValidPrice, MAX_PRICE } from "./price";
 import { z } from "zod";
@@ -164,13 +165,7 @@ export function generateStaircase(
 /** Stable Mulberry32 + Fisher–Yates; arrival order is the input order. */
 export function seededShuffle<T>(items: readonly T[], seed: number): T[] {
   validateAssignmentSeed(seed);
-  let state = seed >>> 0;
-  const next = () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let n = Math.imul(state ^ (state >>> 15), state | 1);
-    n ^= n + Math.imul(n ^ (n >>> 7), n | 61);
-    return ((n ^ (n >>> 14)) >>> 0) / 4294967296;
-  };
+  const next = seededRandom(seed);
   const result = [...items];
   for (let i = result.length - 1; i > 0; i--) {
     const j = Math.floor(next() * (i + 1));

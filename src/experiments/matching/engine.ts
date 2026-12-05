@@ -17,7 +17,7 @@ function acceptance(
   reports: readonly Ranking[],
   priorities: number[][],
   deferred: boolean,
-): Company[] {
+): (Company | null)[] {
   const count = reports.length;
   const held = design.companies.map(() => [] as number[]);
   const next = Array<number>(count).fill(0);
@@ -25,7 +25,9 @@ function acceptance(
   while (rejected.length) {
     const pools = design.companies.map(() => new Set<number>());
     for (const id of rejected) {
-      const company = reports[id - 1][next[id - 1]++];
+      const report = reports[id - 1];
+      if (next[id - 1] >= report.length) continue;
+      const company = report[next[id - 1]++];
       pools[COMPANY_IDS.indexOf(company)].add(id);
     }
     rejected = [];
@@ -40,7 +42,7 @@ function acceptance(
       rejected.push(...ranked.slice(available));
     }
   }
-  const outcome: Company[] = [];
+  const outcome = Array<Company | null>(count).fill(null);
   held.forEach((ids, i) => {
     for (const id of ids) outcome[id - 1] = design.companies[i].id;
   });
@@ -51,12 +53,12 @@ function topTradingCycles(
   design: Design,
   reports: readonly Ranking[],
   priority: number[][],
-): Company[] {
+): (Company | null)[] {
   const left = design.companies.map((c) => c.capacity);
   const remaining = new Set(
     Array.from({ length: reports.length }, (_, i) => i + 1),
   );
-  const outcome: Company[] = [];
+  const outcome = Array<Company | null>(reports.length).fill(null);
   while (remaining.size) {
     const owners = left.map((n, i) =>
       n ? priority[i].find((id) => remaining.has(id)) : undefined,
@@ -68,10 +70,16 @@ function topTradingCycles(
     while (!path.has(id)) {
       const company = reports[id - 1].find(
         (c) => left[COMPANY_IDS.indexOf(c)] > 0,
-      )!;
+      );
+      if (company === undefined) {
+        // This applicant exits unmatched. Recompute ownership before following another path.
+        remaining.delete(id);
+        break;
+      }
       path.set(id, company);
       id = owners[COMPANY_IDS.indexOf(company)]!;
     }
+    if (!remaining.has(id)) continue;
     const first = id;
     do {
       const company = path.get(id)!,
@@ -99,7 +107,7 @@ function validate(design: Design, reports: readonly Ranking[]) {
     reports.length !== design.truth.length ||
     !reports.every((r) => isRanking(r, design))
   )
-    throw new Error("A complete ranking is required from every applicant");
+    throw new Error("A valid ranking is required from every applicant");
 }
 export function allocate(
   mechanism: Mechanism,
@@ -113,7 +121,10 @@ export function allocate(
 
 // With strict preferences and a full market, a Pareto improvement exists
 // exactly when applicants can trade jobs around a directed preference cycle.
-function paretoEfficient(design: Design, allocation: Company[]) {
+function paretoEfficient(design: Design, allocation: (Company | null)[]) {
+  // There is one job per applicant and all jobs have positive value in the induced preferences.
+  // An unmatched applicant can take a vacant job without displacing anyone.
+  if (!allocation.every((c) => c !== null)) return false;
   const edges = design.companies.map(() => new Set<Company>());
   allocation.forEach((current, i) => {
     const truth = design.truth[i];
@@ -146,8 +157,11 @@ export function evaluate(
   const honest = match(mechanism, design.truth, design, priority);
   const order = priority.map((list) => new Map(list.map((id, i) => [id, i])));
   const worst = design.companies.map(() => -1);
+  const vacancies = design.companies.map((c) => c.capacity);
   outcome.forEach((c, i) => {
+    if (c === null) return;
     const col = COMPANY_IDS.indexOf(c);
+    vacancies[col]--;
     worst[col] = Math.max(worst[col], order[col].get(i + 1)!);
   });
   const firstChoices = design.companies.map((c) =>
@@ -193,15 +207,20 @@ export function evaluate(
       bestPoints: pointsFor(design, applicant, best),
     };
   });
-  const blocking = rows.flatMap((row) =>
-    row.truth
-      .slice(0, row.truth.indexOf(row.company))
+  const blocking = rows.flatMap((row) => {
+    const preferred =
+      row.company === null
+        ? row.truth
+        : row.truth.slice(0, row.truth.indexOf(row.company));
+    return preferred
       .filter((c) => {
         const col = COMPANY_IDS.indexOf(c);
-        return order[col].get(row.applicant)! < worst[col];
+        return (
+          vacancies[col] > 0 || order[col].get(row.applicant)! < worst[col]
+        );
       })
-      .map((company) => ({ applicant: row.applicant, company })),
-  );
+      .map((company) => ({ applicant: row.applicant, company }));
+  });
   return {
     rows,
     blocking,

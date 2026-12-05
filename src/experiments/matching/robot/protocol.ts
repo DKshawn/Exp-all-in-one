@@ -1,0 +1,212 @@
+import { seededRandom } from "@/lib/seeded-random";
+import {
+  candidateCount,
+  evaluateRound,
+  KEEPS,
+  STRUCTURES,
+  type Keep,
+  type Size,
+  type Structure,
+} from "./market";
+
+export type RobotConfig = { size: Size | "balanced"; feedback: boolean };
+export type Stage =
+  "rules" | "quiz" | "practice" | "decision" | "result" | "risk" | "done";
+export type RobotEvent =
+  | { type: "read" }
+  | { type: "quiz"; answer: 0 | 1 | 2 }
+  | { type: "practice"; keep: Keep }
+  | { type: "choose"; keep: Keep | null }
+  | { type: "advance" }
+  | { type: "risk"; choice: "certain" | "lottery" };
+export type RoundRecord = ReturnType<typeof evaluateRound> & {
+  round: number;
+  seed: number;
+  structure: Structure;
+  keep: Keep | null;
+  openedAt: number;
+  submittedAt: number;
+};
+export type Run = {
+  n: Size;
+  perBlock: 1 | 20;
+  feedback: boolean;
+  order: Structure[];
+  seeds: number[];
+  stage: Stage;
+  version: number;
+  lastEvent: RobotEvent | null;
+  attempts: number;
+  practice: Keep | null;
+  risk: "certain" | "lottery" | null;
+  round: number;
+  L: number;
+  openedAt: number;
+  records: RoundRecord[];
+};
+export function newRun(
+  n: Size,
+  perBlock: 1 | 20,
+  feedback: boolean,
+  seed: number,
+): Run {
+  const random = seededRandom(seed),
+    order = [...STRUCTURES];
+  for (let i = 0; i < order.length - 1; i++) {
+    const j = i + Math.floor(random() * (order.length - i));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return {
+    n,
+    perBlock,
+    feedback,
+    order,
+    seeds: Array.from({ length: perBlock * 3 }, () =>
+      Math.floor(random() * 2 ** 32),
+    ),
+    stage: "rules",
+    version: 0,
+    lastEvent: null,
+    attempts: 0,
+    practice: null,
+    risk: null,
+    round: 0,
+    L: 0,
+    openedAt: 0,
+    records: [],
+  };
+}
+const structureAt = (r: Run, round: number) =>
+  r.order[Math.floor((round - 1) / r.perBlock)];
+function openRound(r: Run, now: number): Run {
+  const round = r.round + 1;
+  return {
+    ...r,
+    stage: "decision",
+    round,
+    openedAt: now,
+    L: candidateCount(r.n, structureAt(r, round), r.seeds[round - 1]),
+  };
+}
+// JSONB may reorder object keys. Compare the typed choice, not its serialized text.
+function sameEvent(a: RobotEvent, b: RobotEvent) {
+  if (a.type !== b.type) return false;
+  if (a.type === "quiz" && b.type === "quiz") return a.answer === b.answer;
+  if (a.type === "risk" && b.type === "risk") return a.choice === b.choice;
+  if ("keep" in a && "keep" in b) return a.keep === b.keep;
+  return true;
+}
+export class ProtocolError extends Error {}
+export function transition(
+  run: Run,
+  version: number,
+  event: RobotEvent,
+  now: number,
+): Run {
+  if (
+    version === run.version - 1 &&
+    run.lastEvent &&
+    sameEvent(event, run.lastEvent)
+  )
+    return run;
+  if (version !== run.version) throw new ProtocolError("Stale decision");
+  const r = { ...run, version: version + 1, lastEvent: event };
+  switch (event.type) {
+    case "read":
+      if (run.stage === "rules") return { ...r, stage: "quiz" };
+      break;
+    case "quiz":
+      if (run.stage === "quiz")
+        return {
+          ...r,
+          attempts: r.attempts + 1,
+          stage: event.answer === 1 ? "practice" : "quiz",
+        };
+      break;
+    case "practice":
+      if (run.stage === "practice" && KEEPS.includes(event.keep))
+        return openRound({ ...r, practice: event.keep }, now);
+      break;
+    case "choose": {
+      if (
+        run.stage !== "decision" ||
+        (run.L === 0
+          ? event.keep !== null
+          : event.keep === null || !KEEPS.includes(event.keep))
+      )
+        break;
+      const seed = r.seeds[r.round - 1],
+        structure = structureAt(r, r.round);
+      const record = {
+        ...evaluateRound(r.n, structure, seed, event.keep),
+        round: r.round,
+        seed,
+        structure,
+        keep: event.keep,
+        openedAt: r.openedAt,
+        submittedAt: now,
+      };
+      return { ...r, stage: "result", records: [...r.records, record] };
+    }
+    case "advance":
+      if (run.stage === "result")
+        return r.round === r.seeds.length
+          ? { ...r, stage: "risk" }
+          : openRound(r, now);
+      break;
+    case "risk":
+      if (run.stage === "risk")
+        return { ...r, stage: "done", risk: event.choice };
+      break;
+  }
+  throw new ProtocolError("Invalid stage or choice");
+}
+// Keep seeds, unseen blocks, other firms' preferences and off-treatment
+// counterfactuals out of the participant response.
+export function participantState(r: Run) {
+  const rec = r.records.at(-1);
+  return {
+    n: r.n,
+    stage: r.stage,
+    version: r.version,
+    round: r.round,
+    rounds: r.seeds.length,
+    L: r.L,
+    structure: r.round ? structureAt(r, r.round) : null,
+    attempts: r.attempts,
+    completed: r.records.length,
+    total: r.records.reduce((sum, row) => sum + row.points, 0),
+    result:
+      r.stage === "result" && rec
+        ? {
+            rank: rec.rank,
+            points: rec.points,
+            keep: rec.keep,
+            cutoff: rec.cutoff,
+            ...(r.feedback ? { truthRank: rec.truthRank } : {}),
+          }
+        : null,
+  };
+}
+export type ParticipantState = ReturnType<typeof participantState>;
+export type Progress = {
+  nickname: string;
+  n: Size;
+  stage: Stage;
+  round: number;
+  completed: number;
+};
+export type RobotBase = {
+  variant: "robot";
+  code: string;
+  title: string;
+  phase: "waiting" | "running" | "finished";
+  joined: number;
+  capacity: number;
+  config: RobotConfig;
+};
+export type RobotView = RobotBase &
+  (
+    | { role: "student"; participant: ParticipantState }
+    | { role: "teacher"; progress: Progress[]; finished: number }
+  );

@@ -110,4 +110,4 @@ The server-only `PGG_FORMAL_APPROVAL_JSON` must contain `approved: true` and six
 
 ## Matching
 
-Matching rooms store a `formal` or `practice` profile. Migration marks older rooms as `practice` and preserves existing reports and outcomes. Each formal group saves its common lottery in the settlement transaction. Retries and exports use the stored draw. `node --import tsx --test tests/matching.test.ts` [Rules and data](matching.md)
+Matching rooms store a `formal` or `practice` profile. Migration marks older rooms as `practice` and preserves existing reports and outcomes. Each formal group saves its common lottery in the settlement transaction. Retries and exports use the stored draw. `node --import tsx --test tests/matching.test.ts` Experiment 2 stores robot_config per room and robot_state per participant. The server versions decisions and stores replayable round seeds. Tests are in tests/matching-robot.test.ts. [Rules and data](matching.md)

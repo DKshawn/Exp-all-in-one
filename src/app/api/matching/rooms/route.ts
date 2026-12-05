@@ -6,8 +6,9 @@ import { MECHANISMS } from "@/experiments/matching/engine";
 import { maxMarkets } from "@/experiments/matching/model";
 import { matchingService } from "@/experiments/matching/server/service";
 
-const schema = z
+const chen = z
   .object({
+    variant: z.literal("chen").optional(),
     title: z.string().trim().min(1).max(60),
     password: z.string().min(8).max(128),
     groups: z.number().int().min(1).max(maxMarkets("practice")),
@@ -15,18 +16,30 @@ const schema = z
     treatment: z.enum([...MECHANISMS, "balanced"]),
   })
   .strict();
+const robot = z
+  .object({
+    variant: z.literal("robot"),
+    title: z.string().trim().min(1).max(60),
+    password: z.string().min(8).max(128),
+    size: z.union([
+      z.literal("balanced"),
+      z.literal(10),
+      z.literal(50),
+      z.literal(200),
+      z.literal(1000),
+    ]),
+    feedback: z.boolean(),
+  })
+  .strict();
+const schema = z.union([chen, robot]);
 export async function POST(request: NextRequest) {
   try {
     const key = teacherAccessKey(request);
-    const { title, password, groups, treatment, profile } = await body(
-      request,
-      schema,
-    );
+    const settings = await body(request, schema);
+    const service = await matchingService();
     return loginResponse(
       request,
-      await (
-        await matchingService()
-      ).create(title, password, groups, treatment, key, profile),
+      await service.create(settings, key),
       "teacher",
     );
   } catch (e) {
