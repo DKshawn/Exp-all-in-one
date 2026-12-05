@@ -39,3 +39,17 @@ Each company has one job. Applicants 1–3 have true rankings ABC, ACB and BCA. 
 Teachers can compare truth-telling, points, stability and Pareto efficiency. A blocking pair is an applicant and a preferred company where at least one hire has lower priority. A Pareto improvement makes someone better off while making nobody worse off. Results by matching mechanism appear once two groups finish.
 
 The CSV has one row per seat with profile, quotas, payoffs at each company, true and submitted orders, nickname, UTC submission time, hire and points. All-truthful hires give a common benchmark. The individual truthful and best possible payoffs hold other reports and the lottery fixed. In a completed formal group, applicant 1’s row stores the lottery and each full company priority order. Practice retains its existing priority columns. Use the room and group number (the `market` column) to aggregate group-level statistics.
+
+## Experiment 2 · Hiring cutoffs
+
+The professor’s design uses a one-to-one adaptation of Kojima and Pathak to study how the receiver’s cutoff changes with market size and structure. [Kojima and Pathak (2009)](https://doi.org/10.1257/aer.99.3.608)
+
+Each participant runs a single-vacancy firm. Other firms accept their full lists and robot applicants propose in randomly generated preference order using applicant-proposing DA. Set the human participant count (default one), firm count and optional full-acceptance feedback. By default, participants are randomly allocated across N = 10, 50, 200 and 1000 with balanced counts. A teacher can also fix one size. Each participant’s simulated firm count stays fixed throughout.
+
+Start once everyone joins. A five-firm, five-applicant walkthrough leads to a comprehension quiz and unscored practice. Each participant independently completes three randomly ordered blocks of 20 rounds. Conditions are balanced full lists, 10% more applicants with full lists, and balanced sides with five firms per applicant. Preferences are redrawn each round. Participants advance at their own pace.
+
+The firm sees its eligible list size L. Other preferences are private. Choose the top 100%, 75%, 50%, 25%, 10% or 5%. Buttons show the resulting count rounded up. Rank r earns 100 × (L − r + 1) / L points. A vacancy earns zero. An empty list records a vacancy and is excluded from choice analysis. Optional feedback shows the full-acceptance outcome for the same draw after submission.
+
+After round 60, participants choose between a hypothetical sure 40 points and an even chance of 100 or zero. This choice is unscored. The experiment records points. The last completion ends the room automatically. Teachers can end early and retain submitted rounds. The demo defaults to one round per condition and also offers the full flow.
+
+The CSV has one row per participant and submitted round, plus a progress row for participants without decisions. It includes N, block order, quiz and practice, feedback, risk choice, protocol version, seed, L, submitted percentage, cutoff, actual and truthful results, vacancies, counts of firm partners differing from each truthful stable benchmark, realized points for all six cutoffs and UTC timestamps. A blank hire rank denotes a vacancy. Alternative payoffs are realized for that draw.

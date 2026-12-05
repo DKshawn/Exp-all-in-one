@@ -13,6 +13,7 @@ export type Market = {
   result: MarketResult | null;
 };
 type BaseView = {
+  variant?: "chen";
   profile: Profile;
   code: string;
   title: string;
@@ -30,4 +31,5 @@ export type ApplicantView = BaseView & {
   report: Ranking | null;
   result: MarketResult["rows"][number] | null;
 };
-export type View = TeacherView | ApplicantView;
+export type View =
+  TeacherView | ApplicantView | import("./robot/protocol").RobotView;

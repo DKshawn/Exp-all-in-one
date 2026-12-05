@@ -1,0 +1,219 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { PGlite } from "@electric-sql/pglite";
+import { localDatabase, migrate } from "../src/lib/server/database";
+import { MatchingService } from "../src/experiments/matching/server/service";
+import {
+  applicantCount,
+  candidateCount,
+  evaluateRound,
+  makeMarket,
+  SIZES,
+  STRUCTURES,
+  type Structure,
+} from "../src/experiments/matching/robot/market";
+import {
+  newRun,
+  participantState,
+  transition,
+  type RobotEvent,
+} from "../src/experiments/matching/robot/protocol";
+
+test("robot DA replays eligible lists and truthful benchmarks across all twelve cells", () => {
+  for (const n of SIZES)
+    for (const s of STRUCTURES) {
+      const seed = 1234,
+        m = makeMarket(n, s, seed);
+      assert.equal(m.applicants.length, applicantCount(n, s));
+      for (const list of m.applicants) {
+        assert.equal(list.length, s === "short" ? 5 : n);
+        assert.equal(new Set(list).size, list.length);
+      }
+      assert.equal(candidateCount(n, s, seed), m.firms[0].length);
+      const truth = evaluateRound(n, s, seed, m.firms[0].length ? 100 : null),
+        strict = evaluateRound(n, s, seed, m.firms[0].length ? 5 : null);
+      assert.equal(truth.proposerDistance, 0);
+      assert.equal(truth.truthRank, truth.rank);
+      assert.equal(strict.truthRank, truth.rank);
+      assert.equal(strict.alternatives[0], truth.rank);
+      assert.equal(strict.alternatives[5], strict.rank);
+      assert.ok(strict.rank === null || strict.rank <= strict.cutoff);
+      if (s !== "short") assert.equal(truth.vacancies, 0);
+    }
+});
+test("both optimal benchmarks and each realized cutoff agree with round-by-round DA", () => {
+  // This oracle uses simultaneous proposals and explicit preference lists.
+  // The production solver advances rejection chains one at a time.
+  function baseline(
+    proposers: Uint16Array[],
+    receivers: Uint16Array[],
+    cutoff = Infinity,
+  ) {
+    const held = Array<number>(receivers.length).fill(-1);
+    const next = Array<number>(proposers.length).fill(0);
+    let active = proposers.map((_, i) => i);
+    while (active.length) {
+      const offers = held.map((id) => (id === -1 ? [] : [id]));
+      for (const a of active) {
+        const f = proposers[a][next[a]++];
+        if (f !== undefined) offers[f].push(a);
+      }
+      active = [];
+      for (const [f, pool] of offers.entries()) {
+        const order =
+          f === 0
+            ? receivers[f].slice(0, Math.min(cutoff, receivers[f].length))
+            : receivers[f];
+        held[f] = order.find((a) => pool.includes(a)) ?? -1;
+        for (const a of pool)
+          if (a !== held[f] && next[a] < proposers[a].length) active.push(a);
+      }
+    }
+    return held;
+  }
+  for (const structure of STRUCTURES)
+    for (const seed of [1, 13, 128]) {
+      const m = makeMarket(10, structure, seed),
+        L = m.firms[0].length;
+      const truthful = baseline(m.applicants, m.firms),
+        firmsBest = baseline(m.firms, m.applicants);
+      const benchmark = m.firms.map((_, i) => firmsBest.indexOf(i));
+      const percentages = [100, 75, 50, 25, 10, 5] as const;
+      for (const k of percentages) {
+        const result = evaluateRound(10, structure, seed, L ? k : null),
+          actual = baseline(m.applicants, m.firms, Math.ceil((L * k) / 100));
+        assert.equal(
+          result.rank,
+          actual[0] === -1 ? null : m.firmRanks[0][actual[0]],
+        );
+        assert.equal(result.vacancies, actual.filter((id) => id < 0).length);
+        assert.equal(
+          result.proposerDistance,
+          actual.filter((id, i) => id !== truthful[i]).length,
+        );
+        assert.equal(
+          result.receiverDistance,
+          actual.filter((id, i) => id !== benchmark[i]).length,
+        );
+      }
+    }
+});
+
+test("empty receiver list is recorded as no decision and zero points", () => {
+  let seed = 1;
+  while (candidateCount(10, "short", seed) !== 0) seed++;
+  const r = {
+    ...newRun(10, 1, false, 4),
+    order: ["short", "surplus", "balanced"] as Structure[],
+    seeds: [seed, 2, 3],
+  };
+  const quiz = transition(r, 0, { type: "read" }, 1),
+    practice = transition(quiz, 1, { type: "quiz", answer: 1 }, 2),
+    choice = transition(practice, 2, { type: "practice", keep: 5 }, 3);
+  assert.equal(choice.L, 0);
+  assert.throws(() => transition(choice, 3, { type: "choose", keep: 100 }, 4));
+  const result = transition(choice, 3, { type: "choose", keep: null }, 4);
+  assert.equal(result.records[0].rank, null);
+  assert.equal(result.records[0].points, 0);
+  assert.equal(result.records[0].keep, null);
+  assert.ok(!("truthRank" in participantState(result).result!));
+});
+test("formal robot classroom persists independent 60-round runs, retries, re-entry, private views and export", async () => {
+  const pg = new PGlite(),
+    db = localDatabase(pg),
+    svc = new MatchingService(db),
+    key = process.env.TEACHER_ACCESS_KEY ?? "";
+  try {
+    await migrate(db);
+    await migrate(db);
+    const { code, token } = await svc.create(
+      "Robot",
+      "password-one",
+      2,
+      "da",
+      key,
+      "formal",
+      { size: "balanced", feedback: true },
+    );
+    const a = await svc.join(code, "First", "1234"),
+      b = await svc.join(code, "Second", "2345");
+    let active = a.token;
+    const get = async (auth = active) => {
+      const v = await svc.view(code, auth, "student");
+      assert.ok(v.variant === "robot" && v.role === "student");
+      return v.participant;
+    };
+    const send = async (e: RobotEvent) => {
+      const st = await get();
+      await svc.robotAction(code, active, st.version, e);
+      return get();
+    };
+    await assert.rejects(svc.robotAction(code, active, 0, { type: "read" }));
+    await svc.command(code, token, "start");
+    assert.notEqual((await get()).n, (await get(b.token)).n);
+    await assert.rejects(svc.robotAction(code, token, 0, { type: "read" }));
+    await assert.rejects(svc.submit(code, active, ["A", "B", "C"]));
+    await send({ type: "read" });
+    const wrong = await send({ type: "quiz", answer: 0 });
+    assert.equal(wrong.stage, "quiz");
+    assert.equal(wrong.attempts, 1);
+    await send({ type: "quiz", answer: 1 });
+    let st = await send({ type: "practice", keep: 75 });
+    const conditions: string[] = [];
+    for (let i = 1; i <= 60; i++) {
+      assert.equal(st.round, i);
+      assert.equal(st.stage, "decision");
+      conditions.push(st.structure!);
+      const e: RobotEvent = { type: "choose", keep: st.L ? 25 : null };
+      if (i === 1) {
+        await Promise.all([
+          svc.robotAction(code, active, st.version, e),
+          svc.robotAction(code, active, st.version, e),
+        ]);
+        await assert.rejects(
+          svc.robotAction(code, active, st.version, { type: "advance" }),
+        );
+        active = (await svc.join(code, "First", "1234")).token;
+        await assert.rejects(get(a.token));
+      } else await svc.robotAction(code, active, st.version, e);
+      const saved = await get();
+      assert.ok(saved.result && "truthRank" in saved.result);
+      assert.equal(saved.completed, i);
+      assert.ok(!("seeds" in saved) && !("alternatives" in saved.result));
+      st = await send({ type: "advance" });
+    }
+    assert.equal(
+      new Set([conditions[0], conditions[20], conditions[40]]).size,
+      3,
+    );
+    for (const s of STRUCTURES)
+      assert.equal(conditions.filter((x) => x === s).length, 20);
+    const fin = await send({ type: "risk", choice: "certain" });
+    assert.equal(fin.stage, "done");
+    const teacher = await svc.view(code, token, "teacher");
+    assert.ok(teacher.variant === "robot" && teacher.role === "teacher");
+    assert.equal(teacher.finished, 1);
+    assert.equal(teacher.phase, "running");
+    assert.equal((await get(b.token)).stage, "rules");
+    await svc.command(code, token, "finish");
+    await assert.rejects(svc.robotAction(code, b.token, 0, { type: "read" }));
+    const csv = await svc.export(code, token);
+    const lines = csv.trim().split("\r\n");
+    assert.equal(lines.length, 62);
+    assert.match(lines[0], /points_keep_5/);
+    const participantRows = lines
+      .slice(1)
+      .filter((line) => line.includes(',"First",'));
+    assert.equal(participantRows.length, 60);
+    assert.ok(participantRows.every((line) => line.includes(',"certain",')));
+    const incompleteRows = lines
+      .slice(1)
+      .filter((line) => line.includes(',"Second",'));
+    assert.equal(incompleteRows.length, 1);
+    assert.match(incompleteRows[0], /,"rules",/);
+    await assert.rejects(svc.export(code, b.token));
+    await svc.remove(code, key);
+  } finally {
+    await pg.close();
+  }
+});

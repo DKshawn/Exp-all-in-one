@@ -30,7 +30,23 @@ import {
 
 import { designFor, drawLottery, isRanking, type Profile } from "../design";
 
+import {
+  newRun,
+  participantState,
+  ProtocolError,
+  transition,
+  type Run,
+  type Progress,
+  type RobotEvent,
+  type RobotConfig,
+  type ParticipantState,
+} from "../robot/protocol";
+import { SIZES, type Size } from "../robot/market";
+import { robotCsv } from "../robot/export";
+import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
+
 type Room = {
+  robot_config: (RobotConfig & { allocation: Size[] }) | null;
   profile: Profile;
   code: string;
   title: string;
@@ -80,6 +96,13 @@ async function applicant(tx: Sql, code: string, token?: string) {
   if (!rows[0]) throw new AuctionError("もう一度入室してください。", 401);
   return rows[0];
 }
+// Polling reads the small public view. The replayable history stays server-side.
+async function saveRun(tx: Sql, code: string, market: number, run: Run) {
+  await tx.query(
+    "UPDATE matching_applicants SET robot_state=$3::jsonb,robot_view=$4::jsonb WHERE room=$1 AND market=$2",
+    [code, market, JSON.stringify(run), JSON.stringify(participantState(run))],
+  );
+}
 export class MatchingService {
   constructor(private db: Database) {}
   async create(
@@ -89,13 +112,16 @@ export class MatchingService {
     treatment: Treatment,
     key: string,
     profile: Profile = "formal",
+    robot: RobotConfig | null = null,
   ) {
     assertTeacherAccess(key);
-    const size = designFor(profile).truth.length;
+    const size = robot ? 1 : designFor(profile).truth.length;
+    if (robot && robot.size !== "balanced" && !SIZES.includes(robot.size))
+      throw new AuctionError("規模を確認してください。");
     if (
       !Number.isInteger(groups) ||
       groups < 1 ||
-      groups > maxMarkets(profile) ||
+      groups > (robot ? MAX_ROOM_PARTICIPANTS : maxMarkets(profile)) ||
       (treatment !== "balanced" && !MECHANISMS.includes(treatment))
     )
       throw new AuctionError("設定を確認してください。");
@@ -119,8 +145,19 @@ export class MatchingService {
         ).join("");
       } while (!(await claimCode(tx, code, "matching")));
       await tx.query(
-        "INSERT INTO matching_rooms(code,title,password_hash,teacher_hash,created_at,capacity,profile) VALUES ($1,$2,$3,$4,$5,$6,$7)",
-        [code, title, hash, digest(token), Date.now(), groups * size, profile],
+        "INSERT INTO matching_rooms(code,title,password_hash,teacher_hash,created_at,capacity,profile,robot_config) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb)",
+        [
+          code,
+          title,
+          hash,
+          digest(token),
+          Date.now(),
+          groups * size,
+          profile,
+          robot
+            ? JSON.stringify({ ...robot, allocation: shuffle([...SIZES]) })
+            : null,
+        ],
       );
       await tx.query(
         "INSERT INTO matching_markets(room,market,mechanism) SELECT $1,n,mechanism FROM unnest($2::text[]) WITH ORDINALITY AS t(mechanism,n)",
@@ -157,10 +194,25 @@ export class MatchingService {
       } else {
         if (r.phase !== "waiting" || r.joined >= r.capacity)
           throw new AuctionError("このルームの受付は終了しました。", 409);
-        await tx.query(
-          "UPDATE matching_applicants SET nickname=$3,pin_hash=$4,token_hash=$5 WHERE room=$1 AND admission_order=$2",
+        const seat = await tx.query<{ market: number }>(
+          "UPDATE matching_applicants SET nickname=$3,pin_hash=$4,token_hash=$5 WHERE room=$1 AND admission_order=$2 RETURNING market",
           [code, r.joined + 1, nickname, passwordHash(pin), digest(token)],
         );
+        if (r.robot_config) {
+          const n =
+            r.robot_config.size === "balanced"
+              ? r.robot_config.allocation[
+                  (seat.rows[0].market - 1) % SIZES.length
+                ]
+              : r.robot_config.size;
+          const run = newRun(
+            n,
+            20,
+            r.robot_config.feedback,
+            randomInt(2 ** 32),
+          );
+          await saveRun(tx, code, seat.rows[0].market, run);
+        }
         await tx.query(
           "UPDATE matching_rooms SET joined=joined+1 WHERE code=$1",
           [code],
@@ -196,6 +248,36 @@ export class MatchingService {
       capacity: r.capacity,
       joined: r.joined,
     };
+    if (r.robot_config) {
+      const shared = {
+        ...base,
+        variant: "robot" as const,
+        config: {
+          size: r.robot_config.size,
+          feedback: r.robot_config.feedback,
+        },
+      };
+      if (role === "teacher") {
+        requireTeacher(r, token);
+        const { rows } = await this.db.query<Progress>(
+          `SELECT nickname,(robot_view->>'n')::int AS n,robot_view->>'stage' AS stage,
+          (robot_view->>'round')::int AS round,(robot_view->>'completed')::int AS completed
+          FROM matching_applicants WHERE room=$1 AND nickname IS NOT NULL ORDER BY admission_order`,
+          [code],
+        );
+        return { ...shared, role, progress: rows, finished: r.settled };
+      }
+      const { rows } = await this.db.query<{ robot_view: ParticipantState }>(
+        "SELECT robot_view FROM matching_applicants WHERE room=$1 AND token_hash=$2",
+        [code, digest(token ?? "")],
+      );
+      if (!rows[0]) throw new AuctionError("もう一度入室してください。", 401);
+      return {
+        ...shared,
+        role,
+        participant: rows[0].robot_view,
+      };
+    }
     if (role === "teacher") {
       requireTeacher(r, token);
       const { rows } = await this.db.query<Market>(
@@ -242,6 +324,8 @@ export class MatchingService {
     await this.db.transaction(async (tx) => {
       const r = await room(tx, code, true);
       const s = await applicant(tx, code, token);
+      if (r.robot_config)
+        throw new AuctionError("操作を確認してください。", 409);
       const design = designFor(r.profile);
       if (!isRanking(report, design))
         throw new AuctionError("すべての企業を重複なく順位付けしてください。");
@@ -274,9 +358,68 @@ export class MatchingService {
       }
     });
   }
+  async robotAction(
+    code: string,
+    token: string | undefined,
+    version: number,
+    event: RobotEvent,
+  ) {
+    await this.db.transaction(async (tx) => {
+      // Independent participants may decide concurrently. Only completion
+      // needs an exclusive room lock to update the number of finished runs.
+      const { rows: rooms } = await tx.query<Room>(
+        `SELECT * FROM matching_rooms WHERE code=$1 FOR ${event.type === "risk" ? "UPDATE" : "SHARE"}`,
+        [code],
+      );
+      const r = rooms[0];
+      if (!r?.robot_config)
+        throw new AuctionError("実験を確認してください。", 409);
+      const { rows } = await tx.query<{ market: number; robot_state: Run }>(
+        "SELECT market,robot_state FROM matching_applicants WHERE room=$1 AND token_hash=$2 FOR UPDATE",
+        [code, digest(token ?? "")],
+      );
+      if (!rows[0]) throw new AuctionError("もう一度入室してください。", 401);
+      const state = rows[0].robot_state;
+      if (
+        r.phase !== "running" &&
+        !(
+          r.phase === "finished" &&
+          state.stage === "done" &&
+          event.type === "risk"
+        )
+      )
+        throw new AuctionError("現在は提出できません。", 409);
+      let updated: Run;
+      try {
+        updated = transition(state, version, event, Date.now());
+      } catch (error) {
+        if (error instanceof ProtocolError)
+          throw new AuctionError("画面を更新して操作を確認してください。", 409);
+        throw error;
+      }
+      if (updated === state) return;
+      await saveRun(tx, code, rows[0].market, updated);
+      if (updated.stage === "done")
+        await tx.query(
+          "UPDATE matching_rooms SET settled=settled+1,phase=CASE WHEN settled+1=capacity THEN 'finished' ELSE phase END WHERE code=$1",
+          [code],
+        );
+    });
+  }
   async export(code: string, token?: string) {
     const r = await room(this.db, code);
     requireTeacher(r, token);
+    if (r.robot_config) {
+      const { rows } = await this.db.query<{
+        market: number;
+        nickname: string;
+        robot_state: Run;
+      }>(
+        "SELECT market,nickname,robot_state FROM matching_applicants WHERE room=$1 AND robot_state IS NOT NULL ORDER BY market",
+        [code],
+      );
+      return robotCsv(code, rows);
+    }
     // Read the result once per market, not once per applicant.
     const { rows } = await this.db.query<{
       market: number;
@@ -298,20 +441,23 @@ export class MatchingService {
   }
   async list(key: string): Promise<RoomSummary[]> {
     assertTeacherAccess(key);
-    const { rows } = await this.db.query<Room>(
-      "SELECT code,title,profile,phase,created_at,capacity,joined FROM matching_rooms",
+    const { rows } = await this.db.query<Room & { current_round: number }>(
+      `SELECT code,title,profile,robot_config,phase,created_at,capacity,joined,CASE WHEN robot_config IS NOT NULL THEN (SELECT COALESCE(max((robot_view->>'round')::int),0) FROM matching_applicants WHERE room=code) ELSE 0 END AS current_round FROM matching_rooms`,
     );
     return rows.map((r) => ({
       experiment: "matching",
+      variant: r.robot_config ? "robot" : "chen",
       code: r.code,
       title: r.title,
       createdAt: Number(r.created_at),
       phase: r.phase,
-      round: r.phase === "waiting" ? 0 : 1,
-      totalRounds: 1,
+      round: r.robot_config ? r.current_round : r.phase === "waiting" ? 0 : 1,
+      totalRounds: r.robot_config ? 60 : 1,
       participantCount: r.joined,
       capacity: r.capacity,
-      marketCount: r.capacity / designFor(r.profile).truth.length,
+      marketCount: r.robot_config
+        ? r.capacity
+        : r.capacity / designFor(r.profile).truth.length,
       institutions: [],
     }));
   }

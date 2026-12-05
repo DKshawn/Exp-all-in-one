@@ -6,6 +6,9 @@ import { TeacherPasswordHelp } from "@/components/teacher-password-help";
 import { translator } from "@/lib/ui-language";
 import { api, errorMessage } from "@/lib/client";
 import { teacherRoomHref } from "@/lib/room-navigation";
+import { VariantField, RobotFields, type Variant } from "../robot/fields";
+import type { RobotConfig } from "../robot/protocol";
+import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import { ProfileField } from "./profile-field";
 import type { Profile } from "../design";
 import { maxMarkets } from "../model";
@@ -17,6 +20,11 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
   const lang = useExperimentLanguage(),
     t = translator(lang),
     router = useRouter();
+  const [variant, setVariant] = useState<Variant>("chen"),
+    [config, setConfig] = useState<RobotConfig>({
+      size: "balanced",
+      feedback: false,
+    });
   const [profile, setProfile] = useState<Profile>("formal");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -35,13 +43,21 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
           try {
             const { code } = await api<{ code: string }>(
               "/api/matching/rooms",
-              {
-                profile,
-                title: data.get("title"),
-                password: data.get("password"),
-                groups: Number(data.get("groups")),
-                treatment: data.get("treatment"),
-              },
+              variant === "robot"
+                ? {
+                    variant,
+                    title: data.get("title"),
+                    password: data.get("password"),
+                    participants: Number(data.get("participants")),
+                    ...config,
+                  }
+                : {
+                    profile,
+                    title: data.get("title"),
+                    password: data.get("password"),
+                    groups: Number(data.get("groups")),
+                    treatment: data.get("treatment"),
+                  },
             );
             router.push(teacherRoomHref(code));
           } catch (e) {
@@ -50,6 +66,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
           }
         }}
       >
+        <VariantField value={variant} change={setVariant} />
         <label className="field">
           {t("ルーム名", "房间名", "Room name")}
           <input name="title" defaultValue="Matching" maxLength={60} required />
@@ -66,36 +83,62 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
           />
           <TeacherPasswordHelp language={lang} />
         </label>
-        <ProfileField profile={profile} onChange={setProfile} />
-        <label className="field">
-          {t("グループ数", "组数", "Groups")}
-          <input
-            type="number"
-            name="groups"
-            min={1}
-            max={maxMarkets(profile)}
-            step={1}
-            defaultValue={1}
-            required
-          />
-        </label>
-        <label className="field">
-          {t("アルゴリズム", "匹配机制", "Matching mechanism")}
-          <select name="treatment" defaultValue="boston">
-            {[...MECHANISMS, "balanced" as const].map((m) => (
-              <option key={m} value={m}>
-                {mechanismName(m, lang)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="field-help">
-          {t(
-            "無作為割付では、3グループごとに Boston、DA、TTC を1つずつ割り当てます。",
-            "随机分配时，每三组分别采用 Boston、DA 和 TTC。",
-            "With random assignment, each block of three groups uses each mechanism once.",
-          )}
-        </p>
+        {variant === "robot" ? (
+          <>
+            <label className="field">
+              {t("参加者数", "真人参与人数", "Participants")}
+              <input
+                name="participants"
+                type="number"
+                min={1}
+                max={MAX_ROOM_PARTICIPANTS}
+                defaultValue={1}
+                required
+              />
+            </label>
+            <RobotFields config={config} change={setConfig} />
+            <p className="field-help">
+              {t(
+                "各自が1社を担当します。3条件を各20回、計60回実施します。",
+                "每人独自代表一家公司，三种条件各 20 轮，共 60 轮。",
+                "Each person runs one firm independently, playing 20 rounds in each of three conditions.",
+              )}
+            </p>
+          </>
+        ) : (
+          <>
+            <ProfileField profile={profile} onChange={setProfile} />
+            <label className="field">
+              {t("グループ数", "组数", "Groups")}
+              <input
+                type="number"
+                name="groups"
+                min={1}
+                max={maxMarkets(profile)}
+                step={1}
+                defaultValue={1}
+                required
+              />
+            </label>
+            <label className="field">
+              {t("アルゴリズム", "匹配机制", "Matching mechanism")}
+              <select name="treatment" defaultValue="boston">
+                {[...MECHANISMS, "balanced" as const].map((m) => (
+                  <option key={m} value={m}>
+                    {mechanismName(m, lang)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="field-help">
+              {t(
+                "無作為割付では、3グループごとに Boston、DA、TTC を1つずつ割り当てます。",
+                "随机分配时，每三组分别采用 Boston、DA 和 TTC。",
+                "With random assignment, each block of three groups uses each mechanism once.",
+              )}
+            </p>
+          </>
+        )}
         {error && (
           <p role="alert" className="error-message">
             {error}

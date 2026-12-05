@@ -12,7 +12,36 @@ import { AuctionError } from "@/lib/server/errors";
 import { COMPANY_IDS } from "@/experiments/matching/design";
 import { matchingService } from "@/experiments/matching/server/service";
 type Context = { params: Promise<{ code: string }> };
+const keep = z.union([
+  z.literal(100),
+  z.literal(75),
+  z.literal(50),
+  z.literal(25),
+  z.literal(10),
+  z.literal(5),
+]);
+const robotEvent = z.discriminatedUnion("type", [
+  z.object({ type: z.enum(["read", "advance"]) }).strict(),
+  z
+    .object({
+      type: z.literal("quiz"),
+      answer: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+    })
+    .strict(),
+  z.object({ type: z.literal("practice"), keep }).strict(),
+  z.object({ type: z.literal("choose"), keep: keep.nullable() }).strict(),
+  z
+    .object({ type: z.literal("risk"), choice: z.enum(["certain", "lottery"]) })
+    .strict(),
+]);
 const action = z.discriminatedUnion("action", [
+  z
+    .object({
+      action: z.literal("robot"),
+      version: z.number().int().nonnegative(),
+      event: robotEvent,
+    })
+    .strict(),
   z.object({ action: z.enum(["start", "finish"]) }).strict(),
   z
     .object({
@@ -38,12 +67,15 @@ export async function POST(request: NextRequest, ctx: Context) {
   try {
     const code = codeFor((await ctx.params).code),
       d = await body(request, action);
-    const role = d.action === "submit" ? "student" : "teacher";
+    const role =
+      d.action === "submit" || d.action === "robot" ? "student" : "teacher";
     if (sessionFor(request) !== role)
       throw new AuctionError("入室する役割を確認してください。", 403);
     const token = tokenFor(request, code, role),
       service = await matchingService();
     if (d.action === "submit") await service.submit(code, token, d.report);
+    else if (d.action === "robot")
+      await service.robotAction(code, token, d.version, d.event);
     else await service.command(code, token, d.action);
     return json({ ok: true });
   } catch (e) {

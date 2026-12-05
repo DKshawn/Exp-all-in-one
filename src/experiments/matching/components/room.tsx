@@ -13,6 +13,9 @@ import {
 } from "@/lib/room-navigation";
 import { translator } from "@/lib/ui-language";
 import type { View } from "../model";
+import { RobotParticipant } from "../robot/participant";
+import { RobotTeacher } from "../robot/teacher";
+import type { RobotEvent } from "../robot/protocol";
 import type { Ranking } from "../engine";
 import { ApplicantPanel, TeacherPanel } from "./panels";
 import styles from "./room.module.css";
@@ -56,13 +59,13 @@ export function MatchingRoom({
       clearTimeout(timer);
     };
   }, [url, finished]);
-  async function act(action: "start" | "finish" | "submit", report?: Ranking) {
+  async function post(body: object) {
     if (busy) return;
     setBusy(true);
     setError("");
     version.current++;
     try {
-      await api(url, { action, report });
+      await api(url, body);
       const next = await api<View>(url);
       version.current++;
       setView(next);
@@ -72,6 +75,17 @@ export function MatchingRoom({
       setBusy(false);
     }
   }
+  const act = (action: "start" | "finish" | "submit", report?: Ranking) =>
+    post({ action, report });
+  const download = (
+    <a
+      className="button secondary small-button"
+      download
+      href={roomApiHref(code, "teacher", "/matching/export")}
+    >
+      {t("CSVを保存", "下载 CSV", "Download CSV")}
+    </a>
+  );
   return (
     <>
       <Header homeHref={role === "teacher" ? teacherSetupHref(code) : "/"} />
@@ -103,27 +117,42 @@ export function MatchingRoom({
         {!view && !error && (
           <p role="status">{t("読み込み中…", "加载中…", "Loading…")}</p>
         )}
-        {view?.role === "student" && (
+        {view?.variant === "robot" &&
+          (view.role === "teacher" ? (
+            <RobotTeacher
+              v={view}
+              busy={busy}
+              command={act}
+              download={download}
+            />
+          ) : (
+            <RobotParticipant
+              key={view.participant.version}
+              state={view.participant}
+              phase={view.phase}
+              busy={busy}
+              send={(event: RobotEvent) =>
+                void post({
+                  action: "robot",
+                  version: view.participant.version,
+                  event,
+                })
+              }
+            />
+          ))}
+        {view?.variant !== "robot" && view?.role === "student" && (
           <ApplicantPanel
             v={view}
             busy={busy}
             submit={(r) => void act("submit", r)}
           />
         )}
-        {view?.role === "teacher" && (
+        {view?.variant !== "robot" && view?.role === "teacher" && (
           <TeacherPanel
             v={view}
             busy={busy}
             command={act}
-            download={
-              <a
-                className="button secondary small-button"
-                download
-                href={roomApiHref(code, "teacher", "/matching/export")}
-              >
-                {t("CSVを保存", "下载 CSV", "Download CSV")}
-              </a>
-            }
+            download={download}
           />
         )}
       </main>

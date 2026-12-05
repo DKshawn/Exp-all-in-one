@@ -46,6 +46,17 @@ function experimentGroups(
         ),
       },
     },
+    matching: {
+      name: "Matching",
+      variants: {
+        chen: "1 · Chen–Sönmez",
+        robot: t(
+          "2 · 企業の採用範囲",
+          "2 · 公司录用范围",
+          "2 · Hiring cutoffs",
+        ),
+      },
+    },
     pgg: {
       name: EXPERIMENT_CATALOG.pgg.title,
       variants: {},

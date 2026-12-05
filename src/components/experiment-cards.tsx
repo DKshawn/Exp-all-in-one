@@ -19,8 +19,8 @@ const descriptions = {
     "Explore cognitive biases through probability judgments and decisions.",
   ],
   matching: [
-    "提交公司志愿排序，比较三种匹配机制。",
-    "Rank companies and compare three matching mechanisms.",
+    "比较志愿匹配机制，或代表公司决定录用范围。",
+    "Compare matching mechanisms or choose a firm’s hiring cutoff.",
   ],
   pgg: [
     "五人一组决定公共品投入，观察分组与合作行为。",

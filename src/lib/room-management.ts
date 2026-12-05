@@ -7,7 +7,11 @@ import type { Experiment } from "./server/experiment-registry";
 type RoomExperiment =
   | { experiment: "emh"; variant: keyof typeof EMH_EXPERIMENT_LABELS }
   | { experiment: "evolution"; variant: Mode | typeof H5_PROTOCOL }
-  | { experiment: Exclude<Experiment, "emh" | "evolution">; variant?: never };
+  | { experiment: "matching"; variant?: "chen" | "robot" }
+  | {
+      experiment: Exclude<Experiment, "emh" | "evolution" | "matching">;
+      variant?: never;
+    };
 
 export type RoomSummary = RoomExperiment & {
   code: string;

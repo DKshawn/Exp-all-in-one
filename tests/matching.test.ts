@@ -128,7 +128,7 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
     logins[0] = renewed;
     const readTeacher = async () => {
       const v = await svc.view(code, teacher.token, "teacher");
-      assert.ok(v.role === "teacher");
+      assert.ok(v.role === "teacher" && v.variant !== "robot");
       return v;
     };
     assert.deepEqual(
@@ -143,7 +143,7 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
     await Promise.all(
       logins.map(async ({ token }) => {
         const s = await svc.view(code, token, "student");
-        assert.ok(s.role === "student");
+        assert.ok(s.role === "student" && s.variant !== "robot");
         assert.equal("markets" in s, false);
         assert.equal(s.result, null);
         await svc.submit(code, token, s.truth);
@@ -192,7 +192,7 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
     await svc.command(early.code, early.token, "finish");
     await assert.rejects(svc.submit(early.code, seats[1].token, TRUE_RANKS[1]));
     const partial = await svc.view(early.code, seats[0].token, "student");
-    assert.ok(partial.role === "student");
+    assert.ok(partial.role === "student" && partial.variant !== "robot");
     assert.deepEqual(partial.report, TRUE_RANKS[0]);
     assert.equal(partial.result, null);
     const exportRows = (await svc.export(early.code, early.token)).split(
@@ -359,7 +359,7 @@ test("default live market waits for all 150 distinct reports and persists the dr
       seats.push(await svc.join(code, "ID" + i, "4321"));
     const view = async () => {
       const v = await svc.view(code, token, "teacher");
-      assert.ok(v.role === "teacher");
+      assert.ok(v.role === "teacher" && v.variant !== "robot");
       return v;
     };
     assert.equal((await view()).profile, "formal");
@@ -368,7 +368,7 @@ test("default live market waits for all 150 distinct reports and persists the dr
     await assert.rejects(svc.submit(code, seats[0].token, PRACTICE.truth[0]));
     for (const s of seats.slice(0, -1)) {
       const v = await svc.view(code, s.token, "student");
-      assert.ok(v.role === "student");
+      assert.ok(v.role === "student" && v.variant !== "robot");
       await svc.submit(code, s.token, v.truth);
     }
     const pending = await view();
@@ -376,7 +376,7 @@ test("default live market waits for all 150 distinct reports and persists the dr
     assert.equal(pending.markets[0].result, null);
     const last = seats[149],
       personal = await svc.view(code, last.token, "student");
-    assert.ok(personal.role === "student");
+    assert.ok(personal.role === "student" && personal.variant !== "robot");
     await Promise.all([
       svc.submit(code, last.token, personal.truth),
       svc.submit(code, last.token, personal.truth),
@@ -391,7 +391,7 @@ test("default live market waits for all 150 distinct reports and persists the dr
       evaluate("da", FORMAL.truth, FORMAL, result.lottery),
     );
     const saved = await svc.view(code, last.token, "student");
-    assert.ok(saved.role === "student");
+    assert.ok(saved.role === "student" && saved.variant !== "robot");
     assert.deepEqual(saved.result, result.rows[saved.applicant - 1]);
     const csv = await svc.export(code, token);
     const rows = csv

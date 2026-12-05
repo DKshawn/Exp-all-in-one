@@ -8,6 +8,8 @@ import { DEMO_TEACHER_HREFS } from "@/lib/demo-navigation";
 import { MECHANISMS, evaluate, type Mechanism } from "../engine";
 import { randomInt } from "@/experiments/double-auction/lib/random";
 import { designFor, drawLottery, type Profile } from "../design";
+import { VariantField, type Variant } from "../robot/fields";
+import { RobotDemo } from "../robot/demo";
 import { ProfileField } from "./profile-field";
 import { resultsCsv } from "../export";
 import type { Market, Phase } from "../model";
@@ -17,6 +19,7 @@ import styles from "./room.module.css";
 export function MatchingDemo() {
   const lang = useExperimentLanguage(),
     t = translator(lang);
+  const [variant, setVariant] = useState<Variant>("chen");
   const [profile, setProfile] = useState<Profile>("practice");
   const design = designFor(profile),
     size = design.truth.length;
@@ -24,6 +27,7 @@ export function MatchingDemo() {
     [phase, setPhase] = useState<Phase | null>(null),
     [result, setResult] = useState<ReturnType<typeof evaluate> | null>(null),
     [teacher, setTeacher] = useState(true);
+  const variantField = <VariantField value={variant} change={setVariant} />;
   const report = result?.rows[0].report ?? null;
   const reports = [report, ...design.truth.slice(1)];
   const market: Market = {
@@ -55,8 +59,11 @@ export function MatchingDemo() {
       />
       <main className={styles.room} lang={lang}>
         <h1>Matching</h1>
-        {!phase ? (
+        {variant === "robot" ? (
+          <RobotDemo selector={variantField} />
+        ) : !phase ? (
           <section className="panel matching-card">
+            {variantField}
             <ProfileField profile={profile} onChange={setProfile} />
             <p>
               {t(

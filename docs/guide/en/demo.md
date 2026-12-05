@@ -85,4 +85,4 @@ Choose **Public Goods Games** in the teacher’s demo selector. This opens a sep
 
 ## Matching
 
-Matching opens in three-person practice mode. Group size also offers a preview of the 150-person, seven-company design. You control applicant 1 and the others report truthfully. After submission, view the teacher results or return to setup. Demo data stays in the current page. [Rules and data](matching.md)
+Matching opens in three-person practice mode. Group size also offers a preview of the 150-person, seven-company design. You control applicant 1 and the others report truthfully. After submission, view the teacher results or return to setup. Demo data stays in the current page. In Experiment 2, choose three quick rounds or all 60 and switch between the firm and teacher views. [Rules and data](matching.md)
