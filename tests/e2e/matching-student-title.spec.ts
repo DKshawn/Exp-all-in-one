@@ -72,13 +72,7 @@ test("the live student page keeps the study name out of every stage", async ({
         `${points}点`,
       );
     }
-    if (participant.L > count) {
-      const lookup = chart.getByRole("spinbutton", { name: "順位で検索" });
-      await lookup.fill("2");
-      await expect(chart.locator("output")).toHaveText(
-        `${Number(((100 * (participant.L - 1)) / participant.L).toFixed(2))}点`,
-      );
-    }
+    await expect(chart.getByRole("spinbutton")).toHaveCount(0);
     await full.check();
     await page.getByRole("button", { name: "この範囲で提出" }).click();
   } else {
@@ -87,6 +81,13 @@ test("the live student page keeps the study name out of every stage", async ({
   }
   await expect(page.getByRole("heading", { name: "採用結果" })).toBeVisible();
   await expectStudentPage(page);
+  const results = page.getByRole("table", { name: "採用結果" });
+  await expect(
+    results.getByRole("rowheader", { name: /あなたの選択/ }),
+  ).toBeVisible();
+  await expect(
+    results.getByRole("rowheader", { name: /比較用の仮定/ }),
+  ).toHaveCount(0);
   await expect(await command("finish")).toBeOK();
   await expect(page.getByRole("heading", { name: "実験終了" })).toBeVisible();
   await expectStudentPage(page);
@@ -98,6 +99,7 @@ test("switching the demo back to the firm restores the student heading", async (
   await signInTeacher(page.request);
   await page.goto("/matching/demo");
   await page.locator('select[name="variant"]').selectOption("robot");
+  await page.locator('select[name="feedback"]').selectOption("both");
   const rounds = page.getByRole("spinbutton", { name: "総ラウンド数" });
   await expect(rounds).toHaveValue("3");
   await rounds.fill("2.5");
@@ -113,6 +115,30 @@ test("switching the demo back to the firm restores the student heading", async (
   );
   await page.getByRole("button", { name: "企業画面を見る" }).click();
   await expectStudentPage(page);
+  for (const name of ["次へ", "次へ", "理解度を確認"]) {
+    await page.getByRole("button", { name, exact: true }).click();
+  }
+  await page.getByRole("radio", { name: "2 人 · 0 点" }).check();
+  await page.getByRole("button", { name: "回答を確認" }).click();
+  await page.getByRole("radio", { name: /100%/ }).check();
+  await page.getByRole("button", { name: "実験を始める" }).click();
+  const cutoff = page.getByRole("radio", { name: /^25%/ });
+  const canChoose = await cutoff.count();
+  if (canChoose) {
+    await cutoff.check();
+    await page.getByRole("button", { name: "この範囲で提出" }).click();
+  } else {
+    await page.getByRole("button", { name: "結果を見る" }).click();
+  }
+  const results = page.getByRole("table", { name: "採用結果" });
+  const actual = results.getByRole("row", { name: /あなたの選択/ });
+  const comparison = results.getByRole("row", { name: /比較用の仮定/ });
+  await expect(actual.getByRole("rowheader")).toContainText(
+    canChoose ? "25%" : "候補者なし",
+  );
+  await expect(actual.getByRole("cell").last()).toContainText("合計に加算");
+  await expect(comparison.getByRole("rowheader")).toContainText("100%");
+  await expect(comparison.getByRole("cell").last()).toContainText("加算なし");
 });
 
 test("classroom room creation saves a custom total from the number field", async ({
