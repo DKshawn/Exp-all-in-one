@@ -8,8 +8,6 @@ import { api, errorMessage } from "@/lib/client";
 import { teacherRoomHref } from "@/lib/room-navigation";
 import { VariantField, RobotFields, type Variant } from "../robot/fields";
 import type { RobotConfig } from "../robot/protocol";
-import { CompanyField } from "./company-field";
-import { DEFAULT_COMPANY_COUNT, validGroupSize } from "../design";
 import { MECHANISMS } from "../engine";
 import { mechanismName } from "./labels";
 import styles from "./room.module.css";
@@ -23,8 +21,6 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
       size: "balanced",
       feedback: false,
     });
-  const [companies, setCompanies] = useState(String(DEFAULT_COMPANY_COUNT));
-  const companyCount = Number(companies);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   return (
@@ -50,7 +46,6 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
                     ...config,
                   }
                 : {
-                    companyCount,
                     title: data.get("title"),
                     password: data.get("password"),
                     grouping: "attendance",
@@ -94,7 +89,6 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
           </>
         ) : (
           <>
-            <CompanyField value={companies} change={setCompanies} />
             <label className="field">
               {t("アルゴリズム", "匹配机制", "Matching mechanism")}
               <select name="treatment" defaultValue="boston">
@@ -119,14 +113,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
             {error}
           </p>
         )}
-        <button
-          className="button primary"
-          disabled={
-            !ready ||
-            busy ||
-            (variant === "chen" && !validGroupSize(companyCount))
-          }
-        >
+        <button className="button primary" disabled={!ready || busy}>
           {t("ルームを作成", "创建房间", "Create room")}
         </button>
       </form>

@@ -9,7 +9,7 @@ import {
   tokenFor,
 } from "@/lib/server/http";
 import { AuctionError } from "@/lib/server/errors";
-import { COMPANY_IDS } from "@/experiments/matching/design";
+import { COMPANY_IDS, FORMAL_APPLICANTS } from "@/experiments/matching/design";
 import { matchingService } from "@/experiments/matching/server/service";
 type Context = { params: Promise<{ code: string }> };
 const keep = z.union([
@@ -35,7 +35,11 @@ const robotEvent = z.discriminatedUnion("type", [
     .strict(),
 ]);
 const grouping = z
-  .object({ by: z.enum(["size", "count"]), value: z.number().int().positive() })
+  .object({
+    by: z.enum(["size", "count"]),
+    value: z.number().int().positive(),
+    companyCount: z.number().int().min(1).max(FORMAL_APPLICANTS).optional(),
+  })
   .strict();
 const action = z.discriminatedUnion("action", [
   z

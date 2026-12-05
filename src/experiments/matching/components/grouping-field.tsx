@@ -3,24 +3,42 @@ import { useState } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
-import { designFor, FORMAL_APPLICANTS, profileForSize } from "../design";
-import { planGrouping, validGrouping, type Grouping } from "../grouping";
+import {
+  designFor,
+  FORMAL_APPLICANTS,
+  profileForSize,
+  validGroupSize,
+} from "../design";
+import {
+  planGrouping,
+  validGrouping,
+  type GroupingUpdate,
+  type Grouping,
+} from "../grouping";
+import { CompanyField } from "./company-field";
 import styles from "./room.module.css";
 
 export function GroupingField({
   saved,
   joined,
-  companies,
+  fixedCapacity,
+  companies: savedCompanies,
   busy,
   command,
 }: {
   saved: Grouping;
   joined: number;
+  fixedCapacity?: number;
   companies: number;
   busy: boolean;
-  command: (action: "configure" | "start", grouping: Grouping) => Promise<void>;
+  command: (
+    action: "configure" | "start",
+    grouping: GroupingUpdate,
+  ) => Promise<void>;
 }) {
   const t = translator(useExperimentLanguage());
+  const [companyInput, setCompanyInput] = useState(String(savedCompanies));
+  const companies = Number(companyInput);
   const [by, setBy] = useState(saved.by);
   const [size, setSize] = useState(
     String(
@@ -40,66 +58,86 @@ export function GroupingField({
     ),
   );
   const isSize = by === "size";
-  const setting = { by, value: Number(isSize ? size : count) };
+  const setting = {
+    by,
+    value: Number(isSize ? size : count),
+    companyCount: companies,
+  };
+  const maxCompanies =
+    isSize && validGroupSize(Number(size)) ? Number(size) : FORMAL_APPLICANTS;
+  const validCompanies = validGroupSize(companies) && companies <= maxCompanies;
   const valid = validGrouping(setting, companies);
   const plan = valid ? planGrouping(joined, companies, setting) : null;
-  const dirty = saved.by !== by || saved.value !== setting.value;
+  const ready =
+    plan?.ready && (fixedCapacity === undefined || joined === fixedCapacity);
+  const dirty =
+    companies !== savedCompanies ||
+    saved.by !== by ||
+    saved.value !== setting.value;
   const showQuotas =
     plan && plan.size <= FORMAL_APPLICANTS && (isSize || joined > 0);
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (plan?.ready && !busy) void command("start", setting);
+        if (ready && !busy) void command("start", setting);
       }}
     >
       <div className={styles.groupingInputs}>
-        <label className="field">
-          {t("グループ分け", "分组方式", "Grouping")}
-          <select
-            name="grouping"
-            value={by}
-            disabled={busy}
-            onChange={(e) => setBy(e.target.value as Grouping["by"])}
-          >
-            <option value="size">
-              {t("1組の人数を指定", "按每组人数", "By group size")}
-            </option>
-            <option value="count">
-              {t("グループ数を指定", "按组数", "By group count")}
-            </option>
-          </select>
-        </label>
+        {fixedCapacity === undefined && (
+          <label className="field">
+            {t("グループ分け", "分组方式", "Grouping")}
+            <select
+              name="grouping"
+              value={by}
+              disabled={busy}
+              onChange={(e) => setBy(e.target.value as Grouping["by"])}
+            >
+              <option value="size">
+                {t("1組の人数を指定", "按每组人数", "By group size")}
+              </option>
+              <option value="count">
+                {t("グループ数を指定", "按组数", "By group count")}
+              </option>
+            </select>
+          </label>
+        )}
         <label className="field">
           {isSize
             ? t("1グループの応募者数", "每组应聘者数", "Applicants per group")
             : t("グループ数", "组数", "Groups")}
           <input
             name={isSize ? "groupSize" : "groups"}
+            readOnly={fixedCapacity !== undefined}
             type="number"
             required
             step={1}
-            min={isSize ? companies : 1}
+            min={isSize && validGroupSize(companies) ? companies : 1}
             max={
               isSize
                 ? FORMAL_APPLICANTS
-                : Math.floor(MAX_ROOM_PARTICIPANTS / companies)
+                : Math.floor(
+                    MAX_ROOM_PARTICIPANTS /
+                      (validGroupSize(companies) ? companies : 1),
+                  )
             }
             disabled={busy}
             value={isSize ? size : count}
             onChange={(e) => (isSize ? setSize : setCount)(e.target.value)}
           />
         </label>
+        <CompanyField
+          value={companyInput}
+          change={setCompanyInput}
+          max={maxCompanies}
+          disabled={busy}
+        />
       </div>
       <p>
-        {t("入室済み", "已入室", "Joined")} {joined} ·{" "}
-        {t(
-          `${companies}社`,
-          `${companies} 家公司`,
-          `${companies} ${companies === 1 ? "company" : "companies"}`,
-        )}
+        {t("入室済み", "已入室", "Joined")} {joined}
+        {fixedCapacity !== undefined && ` / ${fixedCapacity}`}
       </p>
-      {plan && (isSize || joined > 0) && (
+      {fixedCapacity === undefined && plan && (isSize || joined > 0) && (
         <p aria-live="polite">
           {t(
             `予定 ${plan.groups}組 · 1組${plan.size}人 · ロボット ${plan.robots}体`,
@@ -118,17 +156,23 @@ export function GroupingField({
       )}
       {!valid && (
         <p role="status">
-          {isSize
+          {!validCompanies
             ? t(
-                `1組の人数は${companies}〜${FORMAL_APPLICANTS}人です。`,
-                `每组人数可设为 ${companies} 至 ${FORMAL_APPLICANTS} 人。`,
-                `Enter ${companies}–${FORMAL_APPLICANTS} applicants per group.`,
+                `企業数は1〜${maxCompanies}社です。`,
+                `每组公司数可设为 1 至 ${maxCompanies} 家。`,
+                `Enter 1–${maxCompanies} companies per group.`,
               )
-            : t(
-                "有効なグループ数を入力してください。",
-                "请输入有效的组数。",
-                "Enter a valid group count.",
-              )}
+            : isSize
+              ? t(
+                  `1組の人数は${companies}〜${FORMAL_APPLICANTS}人です。`,
+                  `每组人数可设为 ${companies} 至 ${FORMAL_APPLICANTS} 人。`,
+                  `Enter ${companies}–${FORMAL_APPLICANTS} applicants per group.`,
+                )
+              : t(
+                  "有効なグループ数を入力してください。",
+                  "请输入有效的组数。",
+                  "Enter a valid group count.",
+                )}
         </p>
       )}
       {plan && !isSize && joined > 0 && !plan.ready && (
@@ -151,8 +195,10 @@ export function GroupingField({
             {t("設定を保存", "保存设置", "Save settings")}
           </button>
         )}
-        <button className="button primary" disabled={busy || !plan?.ready}>
-          {t("グループ分けして開始", "分组并开始", "Group and start")}
+        <button className="button primary" disabled={busy || !ready}>
+          {fixedCapacity === undefined
+            ? t("グループ分けして開始", "分组并开始", "Group and start")
+            : t("実験を開始", "开始实验", "Start experiment")}
         </button>
       </div>
     </form>

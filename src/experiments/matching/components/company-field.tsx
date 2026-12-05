@@ -1,13 +1,16 @@
 "use client";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
-import { FORMAL_APPLICANTS } from "../design";
 
 export function CompanyField({
   value,
   change,
+  max,
+  disabled,
 }: {
   value: string;
+  max: number;
+  disabled: boolean;
   change: (value: string) => void;
 }) {
   const t = translator(useExperimentLanguage());
@@ -18,7 +21,8 @@ export function CompanyField({
         name="companyCount"
         type="number"
         min={1}
-        max={FORMAL_APPLICANTS}
+        max={max}
+        disabled={disabled}
         step={1}
         required
         value={value}

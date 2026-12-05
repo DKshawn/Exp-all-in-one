@@ -11,12 +11,10 @@ import {
   designFor,
   drawLottery,
   profileForSize,
-  validGroupSize,
   type Ranking,
 } from "../design";
 import { VariantField, type Variant } from "../robot/fields";
 import { RobotDemo } from "../robot/demo";
-import { CompanyField } from "./company-field";
 import { planGrouping, studentsInGroup, type Grouping } from "../grouping";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import { resultsCsv } from "../export";
@@ -28,13 +26,10 @@ export function MatchingDemo() {
   const lang = useExperimentLanguage(),
     t = translator(lang);
   const [variant, setVariant] = useState<Variant>("chen");
-  const [companies, setCompanies] = useState("3");
+  const [companyCount, setCompanyCount] = useState(3);
   const [setting, setSetting] = useState<Grouping>({ by: "size", value: 3 });
   const [arrivals, setArrivals] = useState("1");
   const [otherMarkets, setOtherMarkets] = useState<Market[]>([]);
-  const companyCount = validGroupSize(Number(companies))
-    ? Number(companies)
-    : 3;
   const joined = Number(arrivals);
   const validJoined =
     Number.isInteger(joined) && joined >= 1 && joined <= MAX_ROOM_PARTICIPANTS;
@@ -103,7 +98,6 @@ export function MatchingDemo() {
         ) : !phase ? (
           <section className="panel matching-card">
             {variantField}
-            <CompanyField value={companies} change={setCompanies} />
             <p>
               {t(
                 "選択した応募者以外は、得点順に申告します。",
@@ -126,9 +120,9 @@ export function MatchingDemo() {
             </label>
             <button
               className="button primary"
-              disabled={!validGroupSize(Number(companies))}
               onClick={() => {
-                setSetting({ by: "size", value: Math.max(3, companyCount) });
+                setCompanyCount(3);
+                setSetting({ by: "size", value: 3 });
                 setArrivals("1");
                 setApplicant(1);
                 setPhase("waiting");
@@ -214,14 +208,17 @@ export function MatchingDemo() {
                     return;
                   }
                   const next = grouping ?? setting;
-                  const preview = planGrouping(joined, companyCount, next);
+                  const nextCompanyCount =
+                    grouping?.companyCount ?? companyCount;
+                  const preview = planGrouping(joined, nextCompanyCount, next);
+                  setCompanyCount(nextCompanyCount);
                   setSetting(next);
                   setApplicant(Math.min(applicant, preview.size));
                   if (action === "configure" || !validJoined || !preview.ready)
                     return;
                   const d = designFor(
-                    profileForSize(preview.size, companyCount),
-                    companyCount,
+                    profileForSize(preview.size, nextCompanyCount),
+                    nextCompanyCount,
                     preview.size,
                   );
                   setOtherMarkets(

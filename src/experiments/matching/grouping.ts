@@ -1,12 +1,15 @@
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
-import { FORMAL_APPLICANTS, validMarketSize } from "./design";
+import { FORMAL_APPLICANTS, validGroupSize, validMarketSize } from "./design";
 
 export type Grouping = { by: "size" | "count"; value: number };
+
+export type GroupingUpdate = Grouping & { companyCount?: number };
 
 export function validGrouping(setting: Grouping, companies: number) {
   return setting.by === "size"
     ? validMarketSize(setting.value, companies)
-    : Number.isInteger(setting.value) &&
+    : validGroupSize(companies) &&
+        Number.isInteger(setting.value) &&
         setting.value >= 1 &&
         setting.value <= Math.floor(MAX_ROOM_PARTICIPANTS / companies);
 }

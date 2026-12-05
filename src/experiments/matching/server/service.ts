@@ -61,6 +61,7 @@ import {
   studentsInGroup,
   validGrouping,
   type Grouping,
+  type GroupingUpdate,
 } from "../grouping";
 
 type RoomSettings = { title: string; password: string } & (
@@ -488,7 +489,7 @@ export class MatchingService {
     code: string,
     token: string | undefined,
     action: "start" | "finish" | "configure",
-    setting?: Grouping,
+    setting?: GroupingUpdate,
   ) {
     await this.db.transaction(async (tx) => {
       const r = await room(tx, code, true);
@@ -496,17 +497,26 @@ export class MatchingService {
       if (action === "start" && r.arrival_treatment && r.phase === "running")
         return;
       if (setting || action === "configure") {
-        if (!setting || !r.arrival_treatment || r.phase !== "waiting")
+        if (!setting || r.robot_config || r.phase !== "waiting")
           throw new AuctionError("グループ分けを変更できません。", 409);
-        const companies = roomDesign(r).companies.length;
+        // Legacy fixed-capacity rooms already have applicant seats assigned.
+        const currentSize = r.group_size ?? defaultGroupSize(r.profile);
+        if (
+          !r.arrival_treatment &&
+          (setting.by !== "size" || setting.value !== currentSize)
+        )
+          throw new AuctionError("グループ分けを変更できません。", 409);
+        const companies =
+          setting.companyCount ?? roomDesign(r).companies.length;
         if (!validGrouping(setting, companies))
           throw new AuctionError("グループ分けの設定を確認してください。");
         r.company_count = companies;
         r.requested_groups = setting.by === "count" ? setting.value : null;
-        if (setting.by === "size") {
-          r.group_size = setting.value;
-          r.profile = profileForSize(setting.value, companies);
-        }
+        r.group_size =
+          setting.by === "size"
+            ? setting.value
+            : Math.max(companies, currentSize);
+        r.profile = profileForSize(r.group_size, companies);
         await tx.query(
           "UPDATE matching_rooms SET group_size=$2,profile=$3,requested_groups=$4,company_count=$5 WHERE code=$1",
           [code, r.group_size, r.profile, r.requested_groups, companies],

@@ -4,9 +4,9 @@
 
 ## Set up a group
 
-Under **Matching**, select **1 · Chen–Sönmez** and choose the company count, matching mechanism and room password to create the room. Set the grouping in the teacher room. The defaults are Boston, seven companies and 150 applicants per group. A has 12 jobs, B has 13 and each company C through G has 25. Each applicant can receive at most one job. Enter three applicants and three companies to run the original three-person group with one job at each of three companies.
+Under **Matching**, select **1 · Chen–Sönmez** and choose the matching mechanism and room password to create the room. In the teacher room, set companies per group and choose how to group students. You can save these settings while admission is open or apply them when starting. The defaults are Boston, seven companies and 150 applicants per group. A has 12 jobs, B has 13 and each company C through G has 25. Each applicant can receive at most one job. Enter three applicants and three companies to run the original three-person group with one job at each of three companies.
 
-Students enter with the six-character code. In both experiments the student heading reads **Matching** from the waiting room through the results. Applicants are randomly assigned to groups and given an applicant number within their group. Each applicant sees their own points, selects the companies they wish to apply to in preference order and submits once. A list can contain one to the room’s configured number of companies in the formal experiment or one to three in practice. Only listed companies can hire the applicant. An unmatched applicant earns zero points. A group completes matching when all its rankings arrive. The room finishes when all groups finish. Ending early preserves submissions and leaves hires and scores blank for incomplete groups. Re-enter with the same nickname and PIN.
+Students enter with the six-character code. In both experiments the student heading reads **Matching** from the waiting room through the results. Applicants are randomly assigned to groups and given an applicant number within their group. Below their applicant number, students see their points and each company’s hiring priorities. The first ten companies fit in the table together. Students can scroll within the table for additional companies. Each applicant selects the companies they wish to apply to in preference order and submits once. A list can contain one to the room’s configured number of companies in the formal experiment or one to three in practice. Only listed companies can hire the applicant. An unmatched applicant earns zero points. A group completes matching when all its rankings arrive. The room finishes when all groups finish. Ending early preserves submissions and leaves hires and scores blank for incomplete groups. Re-enter with the same nickname and PIN.
 
 Each group uses one matching mechanism. Under random assignment, each block of three groups uses Boston, DA and TTC once. A partial block takes the first mechanisms from the next shuffled block. Comparing all three requires three groups. For a group size of N, three full groups require 3N students. When grouping by size, three groups form at 2N + 1 students.
 
@@ -32,7 +32,7 @@ Set 1–150 applicants and at least one company. Total jobs equal group size, an
 
 ## Three-person practice
 
-Choose three companies at creation. In the teacher room, choose **By group size** and enter three. With seven students, the third group has one student and two robots.
+In the teacher room, choose **By group size** and set both applicants and companies per group to three. With seven students, the third group has one student and two robots.
 
 Results identify each robot by applicant number. For rooms grouped in the teacher lobby, the CSV adds `seat_type` (`human` / `robot`) and `group_bots` (robots in the group). Mechanism comparisons use students for truthful reporting and mean points and the whole group for stability.
 

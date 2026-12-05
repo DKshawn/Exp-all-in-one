@@ -970,15 +970,20 @@ test("a teacher can change grouping as students arrive and start a balanced grou
       {
         title: "Open roster",
         password: "teacher-pass",
-        companyCount: 3,
         treatment: "da",
         grouping: "attendance",
       },
       process.env.TEACHER_ACCESS_KEY ?? "",
     );
-    const configure = (by: "size" | "count", value: number) =>
-      service.command(code, token, "configure", { by, value });
-    await configure("size", 3);
+    const configure = (
+      by: "size" | "count",
+      value: number,
+      companyCount?: number,
+    ) => service.command(code, token, "configure", { by, value, companyCount });
+    const initial = await service.view(code, token, "teacher");
+    assert.ok(initial.role === "teacher" && initial.variant !== "robot");
+    assert.equal(initial.companyCount, 7);
+    await configure("size", 3, 3);
     await assert.rejects(configure("size", 2));
     const students = [];
     for (let i = 0; i < 7; i++)
@@ -989,22 +994,34 @@ test("a teacher can change grouping as students arrive and start a balanced grou
         value: 7,
       }),
     );
-    await configure("count", 3);
+    await configure("count", 3, 10);
+    for (const invalid of [0, 1.5, 151])
+      await assert.rejects(configure("count", 3, invalid));
     await assert.rejects(
       service.command(code, token, "start", { by: "count", value: 8 }),
     );
     const pending = await service.view(code, token, "teacher");
     assert.ok(pending.role === "teacher" && pending.variant !== "robot");
     assert.deepEqual(pending.grouping, { by: "count", value: 3 });
+    assert.equal(pending.companyCount, 10);
     assert.equal(pending.joined, 7);
     await Promise.all([
-      service.command(code, token, "start"),
-      service.command(code, token, "start"),
+      service.command(code, token, "start", {
+        by: "count",
+        value: 3,
+        companyCount: 3,
+      }),
+      service.command(code, token, "start", {
+        by: "count",
+        value: 3,
+        companyCount: 3,
+      }),
     ]);
-    await assert.rejects(configure("count", 1));
+    await assert.rejects(configure("count", 3, 10));
     const started = await service.view(code, token, "teacher");
     assert.ok(started.role === "teacher" && started.variant !== "robot");
     assert.equal(started.groupSize, 3);
+    assert.equal(started.companyCount, 3);
     assert.equal(started.profile, "practice");
     assert.equal(started.capacity, 9);
     assert.deepEqual(
@@ -1017,6 +1034,65 @@ test("a teacher can change grouping as students arrive and start a balanced grou
     assert.equal(final.phase, "finished");
     const exported = (await service.export(code, token)).trim().split("\r\n");
     assert.equal(exported.length, 10);
+  } finally {
+    await pg.close();
+  }
+});
+
+test("legacy fixed rooms can change company count without reassigning seats", async () => {
+  const pg = new PGlite();
+  const db = localDatabase(pg);
+  const service = new MatchingService(db);
+  try {
+    await migrate(db);
+    const { code, token } = await service.create(
+      {
+        title: "Practice",
+        password: "teacher-pass",
+        profile: "practice",
+        groups: 1,
+        treatment: "da",
+      },
+      process.env.TEACHER_ACCESS_KEY ?? "",
+    );
+    const students = [];
+    for (let i = 0; i < 3; i++)
+      students.push(await service.join(code, "S" + i, "1234"));
+    const original = await service.view(code, students[0].token, "student");
+    await assert.rejects(
+      service.command(code, token, "configure", {
+        by: "size",
+        value: 4,
+        companyCount: 2,
+      }),
+    );
+    await service.command(code, token, "configure", {
+      by: "size",
+      value: 3,
+      companyCount: 2,
+    });
+    await service.command(code, token, "start");
+    const current = await service.view(code, students[0].token, "student");
+    assert.ok(
+      original.role === "student" &&
+        "applicant" in original &&
+        current.role === "student" &&
+        "applicant" in current,
+    );
+    assert.equal(current.applicant, original.applicant);
+    assert.equal(current.market, original.market);
+    assert.equal(current.companyCount, 2);
+    assert.equal(current.truth.length, 2);
+    assert.equal(current.capacity, 3);
+    for (const s of students) await service.submit(code, s.token, ["B"]);
+    const csv = (await service.export(code, token))
+      .trim()
+      .split("\r\n")
+      .map((line) => line.slice(1, -1).split('","'));
+    assert.equal(csv.length, 4);
+    assert.ok(
+      csv.slice(1).every((row) => row[csv[0].indexOf("company_count")] === "2"),
+    );
   } finally {
     await pg.close();
   }

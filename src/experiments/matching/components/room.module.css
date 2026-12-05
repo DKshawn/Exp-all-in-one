@@ -251,7 +251,17 @@
   overflow-wrap: anywhere;
 }
 .payoffs {
-  max-block-size: clamp(7rem, 30dvh, 17rem);
+  --payoff-row-height: clamp(1.5rem, 3.8dvh, 2.35rem);
+}
+.payoffs th,
+.payoffs td {
+  height: var(--payoff-row-height);
+  padding-block: 0.1rem;
+  line-height: 1.3;
+}
+/* Reserve the header and ten full company rows before scrolling. */
+.payoffs:has(tbody tr:nth-child(11)) {
+  max-block-size: calc(11 * var(--payoff-row-height) + 3px);
 }
 .resultsScroll thead th,
 .payoffs thead th {
@@ -270,6 +280,23 @@
   }
 }
 @media (max-width: 47.99rem) {
+  .applicantWorkspace {
+    grid-auto-rows: max-content;
+  }
+  .payoffs {
+    --payoff-row-height: clamp(1.5rem, 3dvh, 2rem);
+  }
+  .room:has(.applicantWorkspace) .debug :global(.demo-options),
+  .room:has(.applicantWorkspace) .debug :global(.demo-actions) {
+    display: contents;
+  }
+  .room:has(.applicantWorkspace) .debug :global(.field) {
+    flex-direction: row;
+    align-items: center;
+  }
+  .room:has(.applicantWorkspace) .debug :global(.button) {
+    width: auto;
+  }
   .room:has(.teacherWorkspace, .applicantWorkspace) {
     padding-block: 0.6rem;
     gap: 0.5rem;
@@ -278,9 +305,6 @@
   .applicantWorkspace :global(.matching-card) {
     padding: 0.75rem;
     gap: 0.5rem;
-  }
-  .payoffs {
-    max-block-size: 18dvh;
   }
   .room .companyChoices {
     max-block-size: 6.3rem;

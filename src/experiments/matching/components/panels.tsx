@@ -19,8 +19,8 @@ import type {
   Market,
 } from "../model";
 import { GroupingField } from "./grouping-field";
-import type { Grouping } from "../grouping";
-import { mechanismName, rule } from "./labels";
+import type { GroupingUpdate } from "../grouping";
+import { mechanismName } from "./labels";
 
 import styles from "./room.module.css";
 
@@ -73,35 +73,26 @@ export function ApplicantPanel({
             `Applicant ${v.applicant}`,
           )}
         </h2>
-        {v.byAttendance && (
-          <p>
-            {t(
-              `グループ ${v.market}`,
-              `第 ${v.market} 组`,
-              `Group ${v.market}`,
-            )}
-            {(v.result || v.phase === "finished") &&
-              (v.bots?.length ?? 0) > 0 && (
-                <>
-                  {" "}
-                  ·{" "}
-                  {practice
-                    ? t(
-                        "ロボットの応募者番号",
-                        "机器人应聘者编号",
-                        "Robot applicant IDs",
-                      ) +
-                      " " +
-                      v.bots?.join(", ")
-                    : t(
-                        `ロボット ${v.bots?.length}体`,
-                        `${v.bots?.length} 名机器人`,
-                        `Robots: ${v.bots?.length}`,
-                      )}
-                </>
-              )}
-          </p>
-        )}
+        {v.byAttendance &&
+          (v.result || v.phase === "finished") &&
+          v.bots &&
+          v.bots.length > 0 && (
+            <p>
+              {practice
+                ? t(
+                    "ロボットの応募者番号",
+                    "机器人应聘者编号",
+                    "Robot applicant IDs",
+                  ) +
+                  " " +
+                  v.bots.join(", ")
+                : t(
+                    `ロボット ${v.bots.length}体`,
+                    `${v.bots.length} 名机器人`,
+                    `Robots: ${v.bots.length}`,
+                  )}
+            </p>
+          )}
         <p>
           {practice
             ? t(
@@ -156,8 +147,6 @@ export function ApplicantPanel({
             </tbody>
           </table>
         </div>
-        <h3>{mechanismName(v.mechanism, lang)}</h3>
-        <p>{rule(v.mechanism, lang)}</p>
       </section>
       <section className="panel matching-card">
         <h2>{t("志望順位", "申报排序", "Your ranking")}</h2>
@@ -473,7 +462,7 @@ export function TeacherPanel({
   busy: boolean;
   command: (
     action: "start" | "finish" | "configure",
-    grouping?: Grouping,
+    grouping?: GroupingUpdate,
   ) => Promise<void>;
   download?: React.ReactNode;
 }) {
@@ -481,15 +470,19 @@ export function TeacherPanel({
     t = translator(lang),
     [confirm, setConfirm] = useState(false);
   const groupSize = v.groupSize;
+  const grouping = v.grouping ?? { by: "size", value: groupSize };
   return (
     <div className={styles.teacherWorkspace}>
       <div className={styles.teacherControls}>
         <section className="panel matching-card">
           <h2>{t("進行状況", "实验进度", "Session progress")}</h2>
-          {v.phase === "waiting" && v.grouping ? (
+          {v.phase === "waiting" ? (
             <GroupingField
-              key={v.code + v.grouping.by + v.grouping.value}
-              saved={v.grouping}
+              key={[v.code, grouping.by, grouping.value, v.companyCount].join(
+                "/",
+              )}
+              saved={grouping}
+              fixedCapacity={v.byAttendance ? undefined : v.capacity}
               joined={v.joined}
               companies={v.companyCount}
               busy={busy}
@@ -521,26 +514,6 @@ export function TeacherPanel({
                 {v.markets.filter((m) => m.result).length} / {v.markets.length}
               </p>
               <div className="matching-actions">
-                {v.phase === "waiting" && (
-                  <button
-                    className="button primary"
-                    disabled={
-                      busy ||
-                      (v.byAttendance
-                        ? v.joined === 0
-                        : v.joined !== v.capacity)
-                    }
-                    onClick={() => void command("start")}
-                  >
-                    {v.byAttendance
-                      ? t(
-                          "グループ分けして開始",
-                          "分组并开始",
-                          "Group and start",
-                        )
-                      : t("実験を開始", "开始实验", "Start experiment")}
-                  </button>
-                )}
                 {v.phase === "running" && (
                   <EndExperimentButton
                     label={t("実験を終了", "结束实验", "End experiment")}
