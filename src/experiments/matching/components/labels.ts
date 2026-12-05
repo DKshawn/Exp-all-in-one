@@ -2,11 +2,6 @@ import { translator, type UiLanguage } from "@/lib/ui-language";
 import type { Treatment } from "../model";
 import type { Mechanism } from "../engine";
 
-export const MATCHING_VARIANT_LABELS = {
-  chen: "1 · Chen–Sönmez",
-  robot: "2 · Kojima",
-} as const;
-
 export function mechanismName(m: Treatment, lang: UiLanguage) {
   const t = translator(lang);
   return {

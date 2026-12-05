@@ -18,7 +18,6 @@ import { RobotTeacher } from "../robot/teacher";
 import type { RobotEvent } from "../robot/protocol";
 import type { Ranking } from "../engine";
 import { ApplicantPanel, TeacherPanel } from "./panels";
-import { MATCHING_VARIANT_LABELS } from "./labels";
 import styles from "./room.module.css";
 
 export function MatchingRoom({
@@ -92,8 +91,8 @@ export function MatchingRoom({
       <Header homeHref={role === "teacher" ? teacherSetupHref(code) : "/"} />
       <main className={styles.room} lang={lang}>
         <h1>
-          {view?.variant === "robot"
-            ? MATCHING_VARIANT_LABELS.robot
+          {view?.role === "teacher" && view.variant === "robot"
+            ? view.studyLabel
             : "Matching"}
         </h1>
         <div className="matching-actions">

@@ -1,0 +1,84 @@
+import { expect, test, type Page } from "@playwright/test";
+import { signInTeacher } from "./helpers/teacher-login";
+
+async function expectStudentPage(page: Page) {
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Matching");
+  await expect(page.locator("main")).not.toContainText(/Kojima|Chen–Sönmez/);
+}
+
+test("the live student page keeps the study name out of every stage", async ({
+  page,
+  request,
+}) => {
+  await signInTeacher(request);
+  const room = await request.post("/api/matching/rooms", {
+    data: {
+      title: "Kojima seminar",
+      variant: "robot",
+      password: "room-password",
+      size: 10,
+      feedback: false,
+    },
+  });
+  await expect(room).toBeOK();
+  const { code } = await room.json();
+  const api = `/api/rooms/${code}`;
+  await expect(
+    await page.request.post(api + "/join", {
+      data: { nickname: "Student", pin: "4321" },
+    }),
+  ).toBeOK();
+  await page.goto(`/room/${code}`);
+  await expect(page.getByRole("heading", { name: "開始待ち" })).toBeVisible();
+  await expectStudentPage(page);
+  const command = (action: string) =>
+    request.post(api + "/matching?session=teacher", { data: { action } });
+  await expect(await command("start")).toBeOK();
+  await expect(
+    page.getByRole("heading", { name: "企業の採用範囲" }),
+  ).toBeVisible();
+  await expectStudentPage(page);
+  for (const label of ["次へ", "次へ", "理解度を確認"]) {
+    await page.getByRole("button", { name: label, exact: true }).click();
+  }
+  await expect(
+    page.getByRole("heading", { name: "理解度の確認" }),
+  ).toBeVisible();
+  await expectStudentPage(page);
+  await page.getByRole("radio", { name: "2 人 · 0 点" }).check();
+  await page.getByRole("button", { name: "回答を確認" }).click();
+  await expect(page.getByRole("heading", { name: "練習" })).toBeVisible();
+  await expectStudentPage(page);
+  await page.getByRole("radio", { name: /100%/ }).check();
+  await page.getByRole("button", { name: "実験を始める" }).click();
+  await expect(page.getByText(/ラウンド 1 \/ 60/)).toBeVisible();
+  await expectStudentPage(page);
+  const full = page.getByRole("radio", { name: /100%/ });
+  if (await full.count()) {
+    await full.check();
+    await page.getByRole("button", { name: "この範囲で提出" }).click();
+  } else {
+    await page.getByRole("button", { name: "結果を見る" }).click();
+  }
+  await expect(page.getByRole("heading", { name: "採用結果" })).toBeVisible();
+  await expectStudentPage(page);
+  await expect(await command("finish")).toBeOK();
+  await expect(page.getByRole("heading", { name: "実験終了" })).toBeVisible();
+  await expectStudentPage(page);
+});
+
+test("switching the demo back to the firm restores the student heading", async ({
+  page,
+}) => {
+  await signInTeacher(page.request);
+  await page.goto("/matching/demo");
+  await page.locator('select[name="variant"]').selectOption("robot");
+  await page.getByRole("button", { name: "デモを開始" }).click();
+  await expectStudentPage(page);
+  await page.getByRole("button", { name: "教員画面を見る" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "2 · Kojima",
+  );
+  await page.getByRole("button", { name: "企業画面を見る" }).click();
+  await expectStudentPage(page);
+});

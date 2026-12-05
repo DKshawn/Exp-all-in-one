@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { randomInt } from "@/experiments/double-auction/lib/random";
-import { MATCHING_VARIANT_LABELS } from "../components/labels";
+import { MATCHING_VARIANT_LABELS } from "../variant-labels";
 import { RobotFields } from "./fields";
 import {
   newRun,
@@ -67,7 +67,7 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
   const phase = ended || run.stage === "done" ? "finished" : "running";
   return (
     <>
-      <h1>{MATCHING_VARIANT_LABELS.robot}</h1>
+      <h1>{teacher ? MATCHING_VARIANT_LABELS.robot : "Matching"}</h1>
       <div className="matching-actions">
         <button
           className="button secondary small-button"
@@ -90,6 +90,7 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
           v={{
             variant: "robot",
             role: "teacher",
+            studyLabel: MATCHING_VARIANT_LABELS.robot,
             config,
             code: "DEMO",
             title: "Matching",
