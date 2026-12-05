@@ -377,7 +377,7 @@ export class MatchingService {
         throw new AuctionError("操作を確認してください。", 409);
       const design = designFor(r.profile);
       if (!isRanking(report, design))
-        throw new AuctionError("すべての企業を重複なく順位付けしてください。");
+        throw new AuctionError("志望する企業を重複なく選んでください。");
       if (s.report && s.report.join("") === report.join("")) return;
       if (s.report || r.phase !== "running")
         throw new AuctionError("現在は提出できません。", 409);

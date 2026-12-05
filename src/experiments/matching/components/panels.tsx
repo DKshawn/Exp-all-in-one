@@ -38,7 +38,6 @@ export function ApplicantPanel({
         </p>
       </StudentWaitingCard>
     );
-  const rank = v.report ?? draft;
   return (
     <>
       <section className="panel matching-card">
@@ -52,9 +51,9 @@ export function ApplicantPanel({
         <p>
           {practice
             ? t(
-                "各企業は1人を採用します。得点は実際の採用先で決まります。優先順位は左から高い順です。",
-                "每家公司录用一人。你的得分取决于最终录用你的公司。公司优先顺序从左至右递减。",
-                "Each company hires one person. Your points depend on who hires you. Priorities run from highest to lowest.",
+                "各社の採用枠は1人です。得点は採用先で決まります。優先順位は左から高い順です。",
+                "每家公司有一个职位。你的得分取决于录用你的公司。公司优先顺序从左至右递减。",
+                "Each company has one job. Your points depend on who hires you. Priorities run from highest to lowest.",
               )
             : t(
                 "得点は採用先で決まります。各社は表の応募者番号を優先し、同じ優先区分では全員提出後の共通抽選で順位を決めます。",
@@ -104,9 +103,9 @@ export function ApplicantPanel({
           >
             <p>
               {t(
-                `第1志望から順に${design.companies.length}社を選び、提出してください。提出は1回です。`,
-                `从第一志愿开始，依次选择全部 ${design.companies.length} 家公司。只能提交一次。`,
-                `Choose all ${design.companies.length} companies, starting with your first choice. You can submit once.`,
+                "志望する企業を第1志望から順に選んでください。選んだ企業のみが採用先の候補です。未採用の場合は0点です。提出は1回です。",
+                "请从第一志愿开始，依次选择你想申请的公司。只有名单上的公司可以录用你。未获录用得 0 分。名单只能提交一次。",
+                "Choose the companies you wish to apply to, starting with your first choice. Only companies on your list can hire you. If you are unmatched, you earn 0 points. You can submit once.",
               )}
             </p>
             <div className="matching-actions">
@@ -123,7 +122,7 @@ export function ApplicantPanel({
               ))}
             </div>
             <p className="matching-order" aria-live="polite">
-              {design.companies.map((_, i) => rank[i] ?? "＿").join(" › ")}
+              {draft.join(" › ") || "—"}
             </p>
             <div className="matching-actions">
               <button
@@ -136,6 +135,7 @@ export function ApplicantPanel({
               </button>
               <button
                 className="button primary"
+                type="submit"
                 disabled={busy || !isRanking(draft, design)}
               >
                 {t("順位を提出", "提交排序", "Submit ranking")}
@@ -150,11 +150,17 @@ export function ApplicantPanel({
             {v.result ? (
               <>
                 <h3>
-                  {t(
-                    `採用先 ${v.result.company} · ${v.result.points}点`,
-                    `获公司 ${v.result.company} 录用 · ${v.result.points} 分`,
-                    `Hired by ${v.result.company} · ${v.result.points} points`,
-                  )}
+                  {v.result.company === null
+                    ? t(
+                        "未採用 · 0点",
+                        "未获录用 · 0 分",
+                        "Unmatched · 0 points",
+                      )
+                    : t(
+                        `採用先 ${v.result.company} · ${v.result.points}点`,
+                        `获公司 ${v.result.company} 录用 · ${v.result.points} 分`,
+                        `Hired by ${v.result.company} · ${v.result.points} points`,
+                      )}
                 </h3>
                 <p>
                   {t(
@@ -216,7 +222,7 @@ export function MarketPanel({
           <tr key={row.applicant}>
             <th scope="row">{row.applicant}</th>
             <td>{row.report.join(" › ")}</td>
-            <td>{row.company}</td>
+            <td>{row.company ?? t("未採用", "未获录用", "Unmatched")}</td>
             <td>{row.points}</td>
           </tr>
         ))}

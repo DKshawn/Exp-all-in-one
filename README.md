@@ -92,7 +92,7 @@ Judgement の教員画面と Demo は課題カード・選択一覧・操作欄�
 | Public Goods Games            | グループ分け後の10秒カウントダウン、5人の拠出、R9 にメンバーが入れ替わった組への通知、計算式付きの匿名フィードバックと研究用出力。デモは同意書を全文表示し、第8回の終了までA/B/Cを選べます                             | [ルールとデータ](docs/guide/ja/pgg.md)          | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo)       |
 | Matching                      | 本実験は1グループ150人・7社（A 12人、B 13人、C–G 各25人）。3人・3社の練習でも Boston・DA・TTC の3つのアルゴリズムを比較できます。 実験2は参加者が企業1社を担当し、正直なロボットを相手にDAで60回の採用範囲を選びます。 | [ルールとデータ](docs/guide/ja/matching.md)     | [Demo Model](https://exp-all-in-one.vercel.app/matching/demo)  |
 
-Matching の実験2「Kojima」では、参加者数の事前設定は不要です。入室人数を確認し、1人から開始できます。開始時に新規受付を終了します。
+Matching の実験1「Chen–Sönmez」では、応募者が志望する企業を選んで順位を提出します。採用先は提出した企業に限られます。実験2「Kojima」では、参加者数の事前設定は不要です。入室人数を確認し、1人から開始できます。開始時に新規受付を終了します。
 
 ## 開発と資料
 

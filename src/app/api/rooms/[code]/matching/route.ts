@@ -46,7 +46,7 @@ const action = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("submit"),
-      report: z.array(z.enum(COMPANY_IDS)).min(3).max(7),
+      report: z.array(z.enum(COMPANY_IDS)).min(1).max(COMPANY_IDS.length),
     })
     .strict(),
 ]);

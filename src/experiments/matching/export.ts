@@ -44,6 +44,7 @@ export function resultsCsv(
     "priority_company",
     "lottery",
     ...companies.map((c) => "points_" + c.id),
+    "reported_length",
   ];
   return csv([
     headers,
@@ -83,6 +84,7 @@ export function resultsCsv(
           : null,
         s.applicant === 1 ? lottery?.join(">") : null,
         ...d.payoffs[s.applicant - 1],
+        s.report?.length,
       ];
     }),
   ]);
