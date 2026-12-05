@@ -12,7 +12,12 @@ import {
   isRanking,
   type Profile,
 } from "../design";
-import type { ApplicantView, TeacherView, Market } from "../model";
+import type {
+  ApplicantView,
+  AttendanceLobby,
+  TeacherView,
+  Market,
+} from "../model";
 import { mechanismName, rule } from "./labels";
 
 import styles from "./room.module.css";
@@ -24,7 +29,7 @@ export function ApplicantPanel({
   draftRanking,
   onDraftChange,
 }: {
-  v: ApplicantView;
+  v: ApplicantView | AttendanceLobby;
   busy: boolean;
   submit: (report: Ranking) => void;
   draftRanking?: Ranking;
@@ -37,13 +42,23 @@ export function ApplicantPanel({
   const [localDraft, setLocalDraft] = useState<Ranking>([]);
   const draft = draftRanking ?? localDraft,
     setDraft = onDraftChange ?? setLocalDraft;
-  if (v.phase === "waiting")
+  if (v.phase === "waiting" || "waitingForGroup" in v)
     return (
       <StudentWaitingCard>
         <h2>{t("開始待ち", "等待开始", "Waiting for the start")}</h2>
         <p>
-          {t("入室済み", "已入室", "Joined")} {v.joined} / {v.capacity}
+          {t("入室済み", "已入室", "Joined")} {v.joined}
+          {!v.byAttendance && ` / ${v.capacity}`}
         </p>
+        {v.byAttendance && (
+          <p>
+            {t(
+              "教員がグループを分けるまでお待ちください。",
+              "请等待老师分组。",
+              "Your teacher will assign the groups.",
+            )}
+          </p>
+        )}
       </StudentWaitingCard>
     );
   return (
@@ -56,6 +71,28 @@ export function ApplicantPanel({
             `Applicant ${v.applicant}`,
           )}
         </h2>
+        {v.byAttendance && (
+          <p>
+            {t(
+              `グループ ${v.market}`,
+              `第 ${v.market} 组`,
+              `Group ${v.market}`,
+            )}
+            {(v.result || v.phase === "finished") &&
+              (v.bots?.length ?? 0) > 0 && (
+                <>
+                  {" "}
+                  ·{" "}
+                  {t(
+                    "ロボットの応募者番号",
+                    "机器人应聘者编号",
+                    "Robot applicant IDs",
+                  )}{" "}
+                  {v.bots?.join(", ")}
+                </>
+              )}
+          </p>
+        )}
         <p>
           {practice
             ? t(
@@ -241,7 +278,12 @@ export function MarketPanel({
       <tbody>
         {r.rows.map((row) => (
           <tr key={row.applicant}>
-            <th scope="row">{row.applicant}</th>
+            <th scope="row">
+              {row.applicant}
+              {m.bots?.includes(row.applicant) && (
+                <> · {t("ロボット", "机器人", "Robot")}</>
+              )}
+            </th>
             <td>{row.report.join(" › ")}</td>
             <td>{row.company ?? t("未採用", "未获录用", "Unmatched")}</td>
             <td>{row.points}</td>
@@ -256,9 +298,21 @@ export function MarketPanel({
         {t(`グループ ${m.market}`, `第 ${m.market} 组`, `Group ${m.market}`)}
       </h2>
       <h3>{mechanismName(m.mechanism, lang)}</h3>
+      {!!m.bots?.length && (
+        <p>
+          {t(
+            `学生 ${size - m.bots.length}人 · ロボット ${m.bots.length}体`,
+            `${size - m.bots.length} 名学生 · ${m.bots.length} 名机器人`,
+            `Students: ${size - m.bots.length} · Robots: ${m.bots.length}`,
+          )}
+        </p>
+      )}
       {!r ? (
         <p>
-          {t("提出済み", "已提交", "Submitted")} {m.submitted} / {size}
+          {m.bots?.length
+            ? t("学生の提出", "学生已提交", "Student submissions")
+            : t("提出済み", "已提交", "Submitted")}{" "}
+          {m.submitted - (m.bots?.length ?? 0)} / {size - (m.bots?.length ?? 0)}
         </p>
       ) : (
         <>
@@ -266,7 +320,13 @@ export function MarketPanel({
           <dl className="matching-stats">
             {[
               [
-                t("正直な申告", "如实申报", "Truthful reports"),
+                m.bots?.length
+                  ? t(
+                      "正直な申告（ロボット含む）",
+                      "如实申报（含机器人）",
+                      "Truthful reports incl. robots",
+                    )
+                  : t("正直な申告", "如实申报", "Truthful reports"),
                 r.rows.filter((row) => row.truthful).length + " / " + size,
               ],
               [t("合計得点", "总得分", "Total points"), r.total],
@@ -320,7 +380,9 @@ function Comparisons({ markets }: { markets: Market[] }) {
   const lang = useExperimentLanguage(),
     t = translator(lang);
   const completed = markets.flatMap((m) =>
-    m.result ? [{ mechanism: m.mechanism, result: m.result }] : [],
+    m.result
+      ? [{ mechanism: m.mechanism, result: m.result, bots: m.bots }]
+      : [],
   );
   if (completed.length < 2) return null;
   return (
@@ -329,11 +391,17 @@ function Comparisons({ markets }: { markets: Market[] }) {
         {t("アルゴリズム別の結果", "匹配机制比较", "Results by mechanism")}
       </h2>
       <p>
-        {t(
-          "マッチングが完了したグループのみを集計します。得点は応募者1人あたりの平均です。",
-          "仅统计已完成匹配的组。均分按应聘者计算。",
-          "Completed groups only. Mean points are per applicant.",
-        )}
+        {completed.some((g) => g.bots?.length)
+          ? t(
+              "完了したグループについて、正直申告率と平均点は学生のみ、安定性はロボットを含む全員で計算します。",
+              "仅统计已完成的组。如实率和均分按学生计算，稳定性按全组（含机器人）计算。",
+              "Completed groups only. Truthful reporting and mean points use student reports. Stability includes robot assignments.",
+            )
+          : t(
+              "マッチングが完了したグループのみを集計します。得点は応募者1人あたりの平均です。",
+              "仅统计已完成匹配的组。均分按应聘者计算。",
+              "Completed groups only. Mean points are per applicant.",
+            )}
       </p>
       <table>
         <thead>
@@ -353,7 +421,9 @@ function Comparisons({ markets }: { markets: Market[] }) {
           {MECHANISMS.map((m) => {
             const sample = completed.filter((g) => g.mechanism === m);
             if (!sample.length) return null;
-            const rows = sample.flatMap((g) => g.result.rows);
+            const rows = sample.flatMap((g) =>
+              g.result.rows.filter((row) => !g.bots?.includes(row.applicant)),
+            );
             return (
               <tr key={m}>
                 <th scope="row">
@@ -368,7 +438,7 @@ function Comparisons({ markets }: { markets: Market[] }) {
                 </td>
                 <td>
                   {(
-                    sample.reduce((n, g) => n + g.result.total, 0) / rows.length
+                    rows.reduce((n, row) => n + row.points, 0) / rows.length
                   ).toFixed(1)}
                 </td>
                 <td>
@@ -397,6 +467,9 @@ export function TeacherPanel({
   const lang = useExperimentLanguage(),
     t = translator(lang),
     [confirm, setConfirm] = useState(false);
+  const groupSize = designFor(v.profile).truth.length;
+  const plannedGroups = Math.ceil(v.joined / groupSize);
+  const robotsNeeded = plannedGroups * groupSize - v.joined;
   return (
     <div className={styles.teacherWorkspace}>
       <div className={styles.teacherControls}>
@@ -418,18 +491,34 @@ export function TeacherPanel({
               .join(" · ")}
           </p>
           <p>
-            {t("入室済み", "已入室", "Joined")} {v.joined} / {v.capacity} ·{" "}
-            {t("完了したグループ", "已完成匹配的组", "Completed groups")}{" "}
-            {v.markets.filter((m) => m.result).length} / {v.markets.length}
+            {t("入室済み", "已入室", "Joined")} {v.joined}
+            {!v.byAttendance && ` / ${v.capacity}`} ·{" "}
+            {v.byAttendance && v.phase === "waiting" ? (
+              t(
+                `予定 ${plannedGroups}組 · ロボット ${robotsNeeded}体`,
+                `预计 ${plannedGroups} 组 · 需补 ${robotsNeeded} 名机器人`,
+                `Groups planned: ${plannedGroups} · Robots needed: ${robotsNeeded}`,
+              )
+            ) : (
+              <>
+                {t("完了したグループ", "已完成匹配的组", "Completed groups")}{" "}
+                {v.markets.filter((m) => m.result).length} / {v.markets.length}
+              </>
+            )}
           </p>
           <div className="matching-actions">
             {v.phase === "waiting" && (
               <button
                 className="button primary"
-                disabled={busy || v.joined !== v.capacity}
+                disabled={
+                  busy ||
+                  (v.byAttendance ? v.joined === 0 : v.joined !== v.capacity)
+                }
                 onClick={() => void command("start")}
               >
-                {t("実験を開始", "开始实验", "Start experiment")}
+                {v.byAttendance
+                  ? t("グループ分けして開始", "分组并开始", "Group and start")
+                  : t("実験を開始", "开始实验", "Start experiment")}
               </button>
             )}
             {v.phase === "running" && (

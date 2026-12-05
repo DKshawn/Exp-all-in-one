@@ -17,6 +17,7 @@ import {
 } from "../design";
 import { VariantField, type Variant } from "../robot/fields";
 import { RobotDemo } from "../robot/demo";
+import { GroupingField } from "./grouping-field";
 import { ProfileField } from "./profile-field";
 import { resultsCsv } from "../export";
 import type { Market, Phase } from "../model";
@@ -28,11 +29,15 @@ export function MatchingDemo() {
     t = translator(lang);
   const [variant, setVariant] = useState<Variant>("chen");
   const [profile, setProfile] = useState<Profile>("practice");
+  const [attendance, setAttendance] = useState(true);
+  const byAttendance = profile === "practice" && attendance;
   const [companyCount, setCompanyCount] = useState(
     String(DEFAULT_COMPANY_COUNT),
   );
   const [applicant, setApplicant] = useState(1);
-  const [stoppedApplicant, setStoppedApplicant] = useState<number | null>(null);
+  const [finishedApplicant, setFinishedApplicant] = useState<number | null>(
+    null,
+  );
   const [drafts, setDrafts] = useState<Record<number, Ranking>>({});
   const count = Number(companyCount);
   const design = designFor(
@@ -46,13 +51,18 @@ export function MatchingDemo() {
     [teacher, setTeacher] = useState(true);
   const variantField = <VariantField value={variant} change={setVariant} />;
   const report = result?.rows[applicant - 1].report ?? null;
+  const humanApplicant = finishedApplicant ?? applicant;
   const reports = result
     ? result.rows.map((row) => row.report)
-    : design.truth.map((truth, i) =>
-        i + 1 === (stoppedApplicant ?? applicant) ? null : truth,
-      );
+    : design.truth.map((truth, i) => (i + 1 === humanApplicant ? null : truth));
   const market: Market = {
     market: 1,
+    bots:
+      byAttendance && phase !== "waiting"
+        ? design.truth
+            .map((_, i) => i + 1)
+            .filter((id) => id !== humanApplicant)
+        : [],
     mechanism: m,
     result,
     submitted: phase === "waiting" ? 0 : result ? size : size - 1,
@@ -63,12 +73,13 @@ export function MatchingDemo() {
     code: "DEMO",
     title: "Matching",
     phase: phase ?? "waiting",
-    capacity: size,
-    joined: size,
+    byAttendance,
+    capacity: byAttendance && phase === "waiting" ? 0 : size,
+    joined: byAttendance ? 1 : size,
   };
   function reset() {
     setResult(null);
-    setStoppedApplicant(null);
+    setFinishedApplicant(null);
     setDrafts({});
     setPhase(null);
     setTeacher(true);
@@ -99,6 +110,9 @@ export function MatchingDemo() {
               companyCount={companyCount}
               onCompanyCountChange={setCompanyCount}
             />
+            {profile === "practice" && (
+              <GroupingField attendance={attendance} change={setAttendance} />
+            )}
             <p>
               {t(
                 "選択した応募者以外は、得点順に申告します。",
@@ -176,12 +190,16 @@ export function MatchingDemo() {
             </section>
             {teacher ? (
               <TeacherPanel
-                v={{ ...base, role: "teacher", markets: [market] }}
+                v={{
+                  ...base,
+                  role: "teacher",
+                  markets: byAttendance && phase === "waiting" ? [] : [market],
+                }}
                 busy={false}
                 command={async (action) => {
                   setPhase(action === "start" ? "running" : "finished");
                   if (action === "start") setTeacher(false);
-                  else setStoppedApplicant(applicant);
+                  else setFinishedApplicant(applicant);
                 }}
                 download={
                   <a
@@ -192,7 +210,11 @@ export function MatchingDemo() {
                       encodeURIComponent(
                         resultsCsv(
                           "DEMO",
-                          reports.map((r, i) => ({
+                          (byAttendance && phase === "waiting"
+                            ? []
+                            : reports
+                          ).map((r, i) => ({
+                            is_bot: market.bots?.includes(i + 1),
                             market: 1,
                             mechanism: m,
                             applicant: i + 1,
@@ -202,6 +224,7 @@ export function MatchingDemo() {
                             result,
                           })),
                           profile,
+                          byAttendance,
                           design.companies.length,
                         ),
                       )
@@ -218,6 +241,7 @@ export function MatchingDemo() {
                   role: "student",
                   market: 1,
                   applicant,
+                  bots: market.bots,
                   mechanism: m,
                   truth: design.truth[applicant - 1],
                   report:
@@ -230,6 +254,7 @@ export function MatchingDemo() {
                   setDrafts((prev) => ({ ...prev, [applicant]: r }))
                 }
                 submit={(r) => {
+                  setFinishedApplicant(applicant);
                   setResult(
                     evaluate(
                       m,

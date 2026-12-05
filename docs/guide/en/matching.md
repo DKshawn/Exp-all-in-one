@@ -4,11 +4,11 @@
 
 ## Set up a group
 
-Choose **Matching** and set the number of groups, matching mechanism and room password. The default is one group using the Boston mechanism in the formal experiment, with 150 applicants and 150 jobs at seven companies. A has 12 jobs, B has 13 and each company C through G has 25. Each applicant can receive at most one job. Choose Practice to run the original three-person group with one job at each of three companies.
+Choose **Matching** and set the formal group count, matching mechanism and room password. The default is one group using the Boston mechanism in the formal experiment, with 150 applicants and 150 jobs at seven companies. A has 12 jobs, B has 13 and each company C through G has 25. Each applicant can receive at most one job. Choose Practice to run the original three-person group with one job at each of three companies.
 
-Share the six-character code and start when all seats are filled. Applicants are randomly assigned to groups and given an applicant number within their group. Each applicant sees their own points, selects the companies they wish to apply to in preference order and submits once. A list can contain one to the room’s configured number of companies in the formal experiment or one to three in practice. Only listed companies can hire the applicant. An unmatched applicant earns zero points. A group completes matching when all its rankings arrive. The room finishes when all groups finish. Ending early preserves submissions and leaves hires and scores blank for incomplete groups. Re-enter with the same nickname and PIN.
+Share the six-character code. Fixed-size rooms start once all seats are filled. Applicants are randomly assigned to groups and given an applicant number within their group. Each applicant sees their own points, selects the companies they wish to apply to in preference order and submits once. A list can contain one to the room’s configured number of companies in the formal experiment or one to three in practice. Only listed companies can hire the applicant. An unmatched applicant earns zero points. A group completes matching when all its rankings arrive. The room finishes when all groups finish. Ending early preserves submissions and leaves hires and scores blank for incomplete groups. Re-enter with the same nickname and PIN.
 
-Each group uses one matching mechanism. Under random assignment, each block of three groups uses Boston, DA and TTC once. A partial block takes the first mechanisms from the next shuffled block. Comparing all three in class takes 450 formal participants or nine practice participants.
+Each group uses one matching mechanism. Under random assignment, each block of three groups uses Boston, DA and TTC once. A partial block takes the first mechanisms from the next shuffled block. Comparing all three in class takes 450 formal participants or nine students in all-human practice groups. Seven students suffice when grouping practice by attendance.
 
 ## Formal experiment settings
 
@@ -29,6 +29,10 @@ In the seven-company design, points come from the random environment in Table 2 
 For a custom room, choose 1–150 companies at creation. Each group has 150 applicants and 150 jobs. A and B each have weight 1 and subsequent companies have weight 2. Round cumulative proportional quotas down, reserving at least one job per company. Priority IDs follow these quotas in company order. For a given applicant number, common companies keep the same points across rooms. Companies H through P use the remaining distinct integers on the 1–16 scale in a reproducible order. Further companies use distinct tenths on that scale.
 
 ## Three-person practice
+
+With **Group by attendance**, the teacher creates the room without entering a group count. Once the class has joined, check the live count and select **Group and start**. Starting requires at least one student and closes admission. Students are randomly assigned to groups of three. Robots fill the last group's one or two empty seats, ranking every company in descending order of their own points. With seven students, the third group has one student and two robots. **Set group count** is also available.
+
+Results identify each robot by applicant number. In attendance-grouped rooms the CSV adds `seat_type` (`human` / `robot`) and `group_bots` (robots in the group). Mechanism comparisons use students for truthful reporting and mean points and the whole group for stability.
 
 Each company has one job. Applicants 1–3 have true rankings ABC, ACB and BCA. Their first, second and third choices earn 30, 20 and 10 points. Fixed priorities are A (3›2›1), B (1›2›3) and C (2›1›3). If the other two applicants report truthfully, applicant 1 gets 10 points under Boston with ABC and 20 with BAC. Truthful reporting already gives 20 under DA and 30 under TTC. The individual demo opens in practice mode and can also preview a formal group.
 
