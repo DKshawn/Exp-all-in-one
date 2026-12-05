@@ -1,7 +1,9 @@
 import { csv } from "@/experiments/double-auction/lib/csv";
 import { designFor, prioritiesFor, type Profile, type Ranking } from "./design";
 import type { MarketResult, Mechanism } from "./engine";
+import { DEFAULT_INFORMATION, type InformationLevel } from "./information";
 export type ExportSeat = {
+  published_lottery?: number[] | null;
   market: number;
   mechanism: Mechanism;
   applicant: number;
@@ -19,6 +21,7 @@ export function resultsCsv(
   byAttendance = false,
   companyCount?: number,
   groupSize?: number,
+  informationLevel: InformationLevel = DEFAULT_INFORMATION,
 ) {
   const d = designFor(profile, companyCount, groupSize),
     companies = d.companies;
@@ -57,13 +60,14 @@ export function resultsCsv(
     "reported_length",
     "company_count",
     ...(byAttendance ? ["seat_type", "group_bots"] : []),
+    "information_level",
   ];
   return csv([
     headers,
     ...seats.map((s) => {
       const row = s.result?.rows[s.applicant - 1],
         truth = d.truth[s.applicant - 1].join(separator);
-      const lottery = s.result?.lottery;
+      const lottery = s.result?.lottery ?? s.published_lottery;
       const showPriority =
         profile === "practice" || (s.applicant === 1 && !!lottery);
       const orders = showPriority
@@ -101,6 +105,7 @@ export function resultsCsv(
         ...(byAttendance
           ? [s.is_bot ? "robot" : "human", botCounts.get(s.market) ?? 0]
           : []),
+        informationLevel,
       ];
     }),
   ]);

@@ -18,6 +18,11 @@ import { RobotDemo } from "../robot/demo";
 import { planGrouping, studentsInGroup, type Grouping } from "../grouping";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import { resultsCsv } from "../export";
+import {
+  applicantCompanies,
+  DEFAULT_INFORMATION,
+  type InformationLevel,
+} from "../information";
 import type { Market, Phase } from "../model";
 import { ApplicantPanel, TeacherPanel } from "./panels";
 import { mechanismName } from "./labels";
@@ -27,6 +32,9 @@ export function MatchingDemo() {
     t = translator(lang);
   const [variant, setVariant] = useState<Variant>("chen");
   const [companyCount, setCompanyCount] = useState(3);
+  const [informationLevel, setInformationLevel] =
+    useState<InformationLevel>(DEFAULT_INFORMATION);
+  const [publishedLottery, setPublishedLottery] = useState<number[]>();
   const [setting, setSetting] = useState<Grouping>({ by: "size", value: 3 });
   const [arrivals, setArrivals] = useState("1");
   const [otherMarkets, setOtherMarkets] = useState<Market[]>([]);
@@ -66,6 +74,7 @@ export function MatchingDemo() {
   };
   const base = {
     profile,
+    informationLevel,
     companyCount: design.companies.length,
     groupSize: size,
     code: "DEMO",
@@ -122,6 +131,8 @@ export function MatchingDemo() {
               className="button primary"
               onClick={() => {
                 setCompanyCount(3);
+                setInformationLevel(DEFAULT_INFORMATION);
+                setPublishedLottery(undefined);
                 setSetting({ by: "size", value: 3 });
                 setArrivals("1");
                 setApplicant(1);
@@ -210,8 +221,11 @@ export function MatchingDemo() {
                   const next = grouping ?? setting;
                   const nextCompanyCount =
                     grouping?.companyCount ?? companyCount;
+                  const nextInformation =
+                    grouping?.informationLevel ?? informationLevel;
                   const preview = planGrouping(joined, nextCompanyCount, next);
                   setCompanyCount(nextCompanyCount);
+                  setInformationLevel(nextInformation);
                   setSetting(next);
                   setApplicant(Math.min(applicant, preview.size));
                   if (action === "configure" || !validJoined || !preview.ready)
@@ -220,6 +234,11 @@ export function MatchingDemo() {
                     profileForSize(preview.size, nextCompanyCount),
                     nextCompanyCount,
                     preview.size,
+                  );
+                  setPublishedLottery(
+                    nextInformation === "full"
+                      ? drawLottery(d, randomInt)
+                      : undefined,
                   );
                   setOtherMarkets(
                     Array.from({ length: preview.groups - 1 }, (_, i) => {
@@ -268,12 +287,15 @@ export function MatchingDemo() {
                               report: g.market === 1 ? reports[i] : truth,
                               submitted_at: null,
                               result: g.result,
+                              published_lottery:
+                                g.market === 1 ? publishedLottery : undefined,
                             })),
                           ),
                           profile,
                           true,
                           design.companies.length,
                           size,
+                          informationLevel,
                         ),
                       )
                     }
@@ -292,6 +314,12 @@ export function MatchingDemo() {
                   bots: market.bots,
                   mechanism: m,
                   truth: design.truth[Math.min(applicant, size) - 1],
+                  companies: applicantCompanies(
+                    design,
+                    Math.min(applicant, size),
+                    informationLevel,
+                  ),
+                  publishedLottery,
                   report:
                     phase === "finished" ? reports[applicant - 1] : report,
                   result: result?.rows[applicant - 1] ?? null,
@@ -310,7 +338,7 @@ export function MatchingDemo() {
                         i + 1 === applicant ? r : truth,
                       ),
                       design,
-                      drawLottery(design, randomInt),
+                      publishedLottery ?? drawLottery(design, randomInt),
                     ),
                   );
                   setPhase("finished");

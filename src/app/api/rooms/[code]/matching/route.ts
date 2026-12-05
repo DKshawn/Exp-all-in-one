@@ -11,6 +11,7 @@ import {
 import { AuctionError } from "@/lib/server/errors";
 import { COMPANY_IDS, FORMAL_APPLICANTS } from "@/experiments/matching/design";
 import { matchingService } from "@/experiments/matching/server/service";
+import { INFORMATION_LEVELS } from "@/experiments/matching/information";
 type Context = { params: Promise<{ code: string }> };
 const keep = z.union([
   z.literal(100),
@@ -39,6 +40,7 @@ const grouping = z
     by: z.enum(["size", "count"]),
     value: z.number().int().positive(),
     companyCount: z.number().int().min(1).max(FORMAL_APPLICANTS).optional(),
+    informationLevel: z.enum(INFORMATION_LEVELS).optional(),
   })
   .strict();
 const action = z.discriminatedUnion("action", [

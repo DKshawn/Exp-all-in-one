@@ -737,21 +737,26 @@ test("attendance practice locks the roster once and fills only the final group w
       assert.equal(final.phase, "finished");
       for (const group of final.markets)
         assert.deepEqual(group.result, evaluate(group.mechanism, TRUE_RANKS));
-      const [, ...records] = (await svc.export(code, token))
+      const [headers, ...records] = (await svc.export(code, token))
         .trim()
         .split("\r\n")
         .map((row) => row.slice(1, -1).split('","'));
       assert.equal(records.length, groups * 3);
       assert.equal(
-        records.filter((row) => row.at(-2) === "robot").length,
+        records.filter((row) => row[headers.indexOf("seat_type")] === "robot")
+          .length,
         bots,
       );
       assert.equal(
-        records.filter((row) => row.at(-2) === "human").length,
+        records.filter((row) => row[headers.indexOf("seat_type")] === "human")
+          .length,
         count,
       );
       for (const row of records)
-        assert.equal(Number(row.at(-1)), Number(row[1]) === groups ? bots : 0);
+        assert.equal(
+          Number(row[headers.indexOf("group_bots")]),
+          Number(row[1]) === groups ? bots : 0,
+        );
     }
   } finally {
     await pg.close();

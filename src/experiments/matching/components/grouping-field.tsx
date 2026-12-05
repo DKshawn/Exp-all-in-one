@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
@@ -16,6 +16,8 @@ import {
   type Grouping,
 } from "../grouping";
 import { CompanyField } from "./company-field";
+import { INFORMATION_LEVELS, type InformationLevel } from "../information";
+import { informationName, informationScope } from "./labels";
 import styles from "./room.module.css";
 
 export function GroupingField({
@@ -23,6 +25,7 @@ export function GroupingField({
   joined,
   fixedCapacity,
   companies: savedCompanies,
+  informationLevel: savedInformation,
   busy,
   command,
 }: {
@@ -30,13 +33,17 @@ export function GroupingField({
   joined: number;
   fixedCapacity?: number;
   companies: number;
+  informationLevel: InformationLevel;
   busy: boolean;
   command: (
     action: "configure" | "start",
     grouping: GroupingUpdate,
   ) => Promise<void>;
 }) {
-  const t = translator(useExperimentLanguage());
+  const lang = useExperimentLanguage(),
+    t = translator(lang);
+  const [informationLevel, setInformationLevel] = useState(savedInformation);
+  const disclosureId = useId();
   const [companyInput, setCompanyInput] = useState(String(savedCompanies));
   const companies = Number(companyInput);
   const [by, setBy] = useState(saved.by);
@@ -62,6 +69,7 @@ export function GroupingField({
     by,
     value: Number(isSize ? size : count),
     companyCount: companies,
+    informationLevel,
   };
   const maxCompanies =
     isSize && validGroupSize(Number(size)) ? Number(size) : FORMAL_APPLICANTS;
@@ -72,6 +80,7 @@ export function GroupingField({
     plan?.ready && (fixedCapacity === undefined || joined === fixedCapacity);
   const dirty =
     companies !== savedCompanies ||
+    informationLevel !== savedInformation ||
     saved.by !== by ||
     saved.value !== setting.value;
   const showQuotas =
@@ -133,6 +142,66 @@ export function GroupingField({
           disabled={busy}
         />
       </div>
+      <fieldset
+        className={styles.rangeField}
+        disabled={busy}
+        aria-describedby={disclosureId + "-base"}
+      >
+        <legend id={disclosureId}>
+          {t("情報公開の範囲", "信息公开程度", "Information disclosure")}
+        </legend>
+        <p id={disclosureId + "-base"}>
+          {t(
+            "提出前に、どの条件でも自分の得点と各社の採用枠を確認できます。",
+            "提交志愿前，所有档位都显示本人在各公司的得分和各公司的招聘名额。",
+            "Before submitting, all applicants see their own points and the number of jobs at each company.",
+          )}
+        </p>
+        <table
+          className={styles.disclosureTable}
+          aria-labelledby={disclosureId}
+        >
+          <thead>
+            <tr>
+              <th scope="col">{t("条件", "档位", "Level")}</th>
+              <th scope="col">
+                {t("追加の公開情報", "额外公开的信息", "Also visible")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {INFORMATION_LEVELS.map((level) => {
+              const id = disclosureId + "-" + level;
+              return (
+                <tr key={level}>
+                  <th scope="row">
+                    <label htmlFor={id}>
+                      <input
+                        id={id}
+                        type="radio"
+                        name="informationLevel"
+                        value={level}
+                        checked={level === informationLevel}
+                        onChange={() => setInformationLevel(level)}
+                        aria-labelledby={id + "-name"}
+                        aria-describedby={id + "-scope"}
+                      />
+                      <span id={id + "-name"}>
+                        {informationName(level, lang)}
+                      </span>
+                    </label>
+                  </th>
+                  <td>
+                    <label id={id + "-scope"} htmlFor={id}>
+                      {informationScope(level, lang)}
+                    </label>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </fieldset>
       <p>
         {t("入室済み", "已入室", "Joined")} {joined}
         {fixedCapacity !== undefined && ` / ${fixedCapacity}`}
