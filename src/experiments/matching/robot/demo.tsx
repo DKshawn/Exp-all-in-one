@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { randomInt } from "@/experiments/double-auction/lib/random";
+import { MATCHING_VARIANT_LABELS } from "../components/labels";
 import { RobotFields } from "./fields";
 import {
   newRun,
@@ -23,46 +24,50 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
     [ended, setEnded] = useState(false);
   if (!run)
     return (
-      <section className="panel matching-card">
-        {selector}
-        <RobotFields config={config} change={setConfig} demo />
-        <label className="field">
-          {t("ラウンド数", "轮数", "Rounds")}
-          <select
-            name="rounds"
-            value={perBlock}
-            onChange={(e) => setPerBlock(e.target.value === "1" ? 1 : 20)}
+      <>
+        <h1>Matching</h1>
+        <section className="panel matching-card">
+          {selector}
+          <RobotFields config={config} change={setConfig} demo />
+          <label className="field">
+            {t("ラウンド数", "轮数", "Rounds")}
+            <select
+              name="rounds"
+              value={perBlock}
+              onChange={(e) => setPerBlock(e.target.value === "1" ? 1 : 20)}
+            >
+              <option value="1">
+                {t("短縮・3回", "快速体验 · 3 轮", "Quick · 3 rounds")}
+              </option>
+              <option value="20">
+                {t("本実験と同じ60回", "正式流程 · 60 轮", "Full · 60 rounds")}
+              </option>
+            </select>
+          </label>
+          <button
+            className="button primary"
+            onClick={() => {
+              setTeacher(false);
+              setEnded(false);
+              setRun(
+                newRun(
+                  config.size === "balanced" ? 50 : config.size,
+                  perBlock,
+                  config.feedback,
+                  randomInt(2 ** 32),
+                ),
+              );
+            }}
           >
-            <option value="1">
-              {t("短縮・3回", "快速体验 · 3 轮", "Quick · 3 rounds")}
-            </option>
-            <option value="20">
-              {t("本実験と同じ60回", "正式流程 · 60 轮", "Full · 60 rounds")}
-            </option>
-          </select>
-        </label>
-        <button
-          className="button primary"
-          onClick={() => {
-            setTeacher(false);
-            setEnded(false);
-            setRun(
-              newRun(
-                config.size === "balanced" ? 50 : config.size,
-                perBlock,
-                config.feedback,
-                randomInt(2 ** 32),
-              ),
-            );
-          }}
-        >
-          {t("デモを開始", "开始演示", "Start demo")}
-        </button>
-      </section>
+            {t("デモを開始", "开始演示", "Start demo")}
+          </button>
+        </section>
+      </>
     );
   const phase = ended || run.stage === "done" ? "finished" : "running";
   return (
     <>
+      <h1>{MATCHING_VARIANT_LABELS.robot}</h1>
       <div className="matching-actions">
         <button
           className="button secondary small-button"

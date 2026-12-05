@@ -4,7 +4,7 @@
 
 ## Set up a group
 
-Choose **Matching** and set the formal group count, matching mechanism and room password. The default is one group using the Boston mechanism in the formal experiment, with 150 applicants and 150 jobs at seven companies. A has 12 jobs, B has 13 and each company C through G has 25. Each applicant can receive at most one job. Choose Practice to run the original three-person group with one job at each of three companies.
+Under **Matching**, choose **1 · Chen–Sönmez** and set the formal group count, matching mechanism and room password. The default is one group using the Boston mechanism in the formal experiment, with 150 applicants and 150 jobs at seven companies. A has 12 jobs, B has 13 and each company C through G has 25. Each applicant can receive at most one job. Choose Practice to run the original three-person group with one job at each of three companies.
 
 Share the six-character code. Fixed-size rooms start once all seats are filled. Applicants are randomly assigned to groups and given an applicant number within their group. Each applicant sees their own points, selects the companies they wish to apply to in preference order and submits once. A list can contain one to the room’s configured number of companies in the formal experiment or one to three in practice. Only listed companies can hire the applicant. An unmatched applicant earns zero points. A group completes matching when all its rankings arrive. The room finishes when all groups finish. Ending early preserves submissions and leaves hires and scores blank for incomplete groups. Re-enter with the same nickname and PIN.
 
