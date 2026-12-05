@@ -28,7 +28,13 @@ import {
   type View,
 } from "../model";
 
-import { designFor, drawLottery, isRanking, type Profile } from "../design";
+import {
+  PRACTICE,
+  designFor,
+  drawLottery,
+  isRanking,
+  type Profile,
+} from "../design";
 
 import {
   newRun,
@@ -52,10 +58,17 @@ type RoomSettings = { title: string; password: string } & (
       treatment: Treatment;
       profile?: Profile;
     }
+  | {
+      variant?: "chen";
+      profile: "practice";
+      grouping: "attendance";
+      treatment: Treatment;
+    }
   | ({ variant: "robot" } & RobotConfig)
 );
 
 type Room = {
+  arrival_treatment: Treatment | null;
   robot_config: (RobotConfig & { allocation: Size[] }) | null;
   profile: Profile;
   code: string;
@@ -69,6 +82,7 @@ type Room = {
   teacher_hash: string;
 };
 type Seat = {
+  bots: number[];
   market: number;
   applicant: number;
   nickname: string | null;
@@ -85,6 +99,58 @@ function shuffle<T>(items: T[]) {
   }
   return items;
 }
+async function insertMarkets(
+  tx: Sql,
+  code: string,
+  groups: number,
+  treatment: Treatment,
+) {
+  const mechanisms: Mechanism[] = [];
+  while (mechanisms.length < groups)
+    mechanisms.push(
+      ...(treatment === "balanced" ? shuffle([...MECHANISMS]) : [treatment]),
+    );
+  await tx.query(
+    "INSERT INTO matching_markets(room,market,mechanism) SELECT $1,n,mechanism FROM unnest($2::text[]) WITH ORDINALITY AS t(mechanism,n)",
+    [code, mechanisms.slice(0, groups)],
+  );
+}
+
+async function groupArrivals(
+  tx: Sql,
+  code: string,
+  joined: number,
+  treatment: Treatment,
+) {
+  const size = PRACTICE.truth.length,
+    groups = Math.ceil(joined / size),
+    capacity = groups * size;
+  const order = shuffle(Array.from({ length: joined }, (_, i) => i + 1));
+  if (capacity > joined) {
+    const tail = order.splice((groups - 1) * size);
+    for (let bot = joined + 1; bot <= capacity; bot++) tail.push(bot);
+    order.push(...shuffle(tail));
+    await tx.query(
+      "INSERT INTO matching_applicants(room,market,applicant,admission_order,is_bot) SELECT $1,0,n,n,true FROM generate_series($2::int,$3::int) AS n",
+      [code, joined + 1, capacity],
+    );
+  }
+  await insertMarkets(tx, code, groups, treatment);
+  // Market zero is the unassigned waiting room. Move all credentials along
+  // with their owners; only automatic seats receive a report here.
+  await tx.query(
+    `UPDATE matching_applicants AS a SET market=(s.n-1)/$3::int+1,applicant=(s.n-1)%$3::int+1,
+    report=CASE WHEN a.is_bot THEN $4::jsonb -> (((s.n-1)%$3::int)::int) END,
+    submitted_at=CASE WHEN a.is_bot THEN now() END
+    FROM unnest($2::int[]) WITH ORDINALITY AS s(arrival,n)
+    WHERE a.room=$1 AND a.market=0 AND a.admission_order=s.arrival`,
+    [code, order, size, JSON.stringify(PRACTICE.truth)],
+  );
+  await tx.query("DELETE FROM matching_markets WHERE room=$1 AND market=0", [
+    code,
+  ]);
+  return capacity;
+}
 async function room(tx: Sql, code: string, lock = false) {
   const { rows } = await tx.query<Room>(
     `SELECT * FROM matching_rooms WHERE code=$1${lock ? " FOR UPDATE" : ""}`,
@@ -99,7 +165,7 @@ function requireTeacher(r: Room, token?: string) {
 }
 async function applicant(tx: Sql, code: string, token?: string) {
   const { rows } = await tx.query<Seat>(
-    `SELECT a.market,a.applicant,a.report,m.mechanism,m.result->'rows'->(a.applicant-1) AS result
+    `SELECT a.market,a.applicant,a.report,m.mechanism,ARRAY(SELECT b.applicant FROM matching_applicants b WHERE b.room=a.room AND b.market=a.market AND b.is_bot ORDER BY b.applicant) AS bots,m.result->'rows'->(a.applicant-1) AS result
     FROM matching_applicants a JOIN matching_markets m USING(room,market) WHERE a.room=$1 AND a.token_hash=$2`,
     [code, digest(token ?? "")],
   );
@@ -121,6 +187,8 @@ export class MatchingService {
       settings.variant === "robot" ? "formal" : (settings.profile ?? "formal");
     const groupSize = designFor(profile).truth.length;
     let capacity = 0;
+    const byAttendance =
+      "grouping" in settings && settings.grouping === "attendance";
     let robotConfig: Room["robot_config"] = null;
     if (settings.variant === "robot") {
       const { size, feedback } = settings;
@@ -128,11 +196,14 @@ export class MatchingService {
         throw new AuctionError("規模を確認してください。");
       robotConfig = { size, feedback, allocation: shuffle([...SIZES]) };
     } else {
-      const { groups, treatment } = settings;
+      const { treatment } = settings;
+      const groups = "groups" in settings ? settings.groups : 0;
       if (
-        !Number.isInteger(groups) ||
-        groups < 1 ||
-        groups > maxMarkets(profile) ||
+        (byAttendance
+          ? profile !== "practice"
+          : !Number.isInteger(groups) ||
+            groups < 1 ||
+            groups > maxMarkets(profile)) ||
         (treatment !== "balanced" && !MECHANISMS.includes(treatment))
       )
         throw new AuctionError("設定を確認してください。");
@@ -150,7 +221,7 @@ export class MatchingService {
         ).join("");
       } while (!(await claimCode(tx, code, "matching")));
       await tx.query(
-        "INSERT INTO matching_rooms(code,title,password_hash,teacher_hash,created_at,capacity,profile,robot_config) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb)",
+        "INSERT INTO matching_rooms(code,title,password_hash,teacher_hash,created_at,capacity,profile,robot_config,arrival_treatment) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)",
         [
           code,
           settings.title,
@@ -160,25 +231,25 @@ export class MatchingService {
           capacity,
           profile,
           robotConfig ? JSON.stringify(robotConfig) : null,
+          byAttendance ? settings.treatment : null,
         ],
       );
       // Robot seats are created on arrival. Their final count is set at start.
       if (settings.variant === "robot") return { code, token };
-      const { groups, treatment } = settings;
-      const mechanisms: Mechanism[] = [];
-      while (mechanisms.length < groups)
-        mechanisms.push(
-          ...(treatment === "balanced"
-            ? shuffle([...MECHANISMS])
-            : [treatment]),
+      if ("grouping" in settings) {
+        await tx.query(
+          // Unassigned arrivals share a temporary market until the roster closes.
+          "INSERT INTO matching_markets(room,market,mechanism) VALUES ($1,0,'da')",
+          [code],
         );
+        return { code, token };
+      }
+      const { groups, treatment } = settings;
+      await insertMarkets(tx, code, groups, treatment);
       const admission = shuffle(
         Array.from({ length: capacity }, (_, i) => i + 1),
       );
-      await tx.query(
-        "INSERT INTO matching_markets(room,market,mechanism) SELECT $1,n,mechanism FROM unnest($2::text[]) WITH ORDINALITY AS t(mechanism,n)",
-        [code, mechanisms.slice(0, groups)],
-      );
+
       await tx.query(
         `INSERT INTO matching_applicants(room,market,applicant,admission_order)
         SELECT $1,(n-1)/$3::integer+1,(n-1)%$3::integer+1,admission FROM unnest($2::integer[]) WITH ORDINALITY AS t(admission,n)`,
@@ -208,14 +279,16 @@ export class MatchingService {
           [code, nickname, digest(token)],
         );
       } else {
-        const open = r.robot_config !== null && r.capacity === 0;
+        const open =
+          (r.robot_config !== null || r.arrival_treatment !== null) &&
+          r.capacity === 0;
         if (
           r.phase !== "waiting" ||
           r.joined >= (open ? MAX_ROOM_PARTICIPANTS : r.capacity)
         )
           throw new AuctionError("このルームの受付は終了しました。", 409);
         const order = r.joined + 1;
-        if (open) {
+        if (open && r.robot_config) {
           await tx.query(
             "INSERT INTO matching_markets(room,market,mechanism) VALUES ($1,$2,'da')",
             [code, order],
@@ -224,9 +297,11 @@ export class MatchingService {
         const {
           rows: [seat],
         } = await tx.query<{ market: number }>(
-          open
-            ? "INSERT INTO matching_applicants(room,market,applicant,admission_order,nickname,pin_hash,token_hash) VALUES ($1,$2,1,$2,$3,$4,$5) RETURNING market"
-            : "UPDATE matching_applicants SET nickname=$3,pin_hash=$4,token_hash=$5 WHERE room=$1 AND admission_order=$2 RETURNING market",
+          r.arrival_treatment
+            ? "INSERT INTO matching_applicants(room,market,applicant,admission_order,nickname,pin_hash,token_hash) VALUES ($1,0,$2,$2,$3,$4,$5) RETURNING market"
+            : open
+              ? "INSERT INTO matching_applicants(room,market,applicant,admission_order,nickname,pin_hash,token_hash) VALUES ($1,$2,1,$2,$3,$4,$5) RETURNING market"
+              : "UPDATE matching_applicants SET nickname=$3,pin_hash=$4,token_hash=$5 WHERE room=$1 AND admission_order=$2 RETURNING market",
           [code, order, nickname, passwordHash(pin), digest(token)],
         );
         if (r.robot_config) {
@@ -283,6 +358,7 @@ export class MatchingService {
     const r = await room(this.db, code);
     const base = {
       profile: r.profile,
+      byAttendance: r.arrival_treatment !== null,
       code,
       title: r.title,
       phase: r.phase,
@@ -322,14 +398,18 @@ export class MatchingService {
     if (role === "teacher") {
       requireTeacher(r, token);
       const { rows } = await this.db.query<Market>(
-        `SELECT m.market,m.mechanism,m.result,count(a.report)::int AS submitted
-        FROM matching_markets m JOIN matching_applicants a USING(room,market) WHERE m.room=$1 GROUP BY m.room,m.market ORDER BY m.market`,
+        `SELECT m.market,m.mechanism,m.result,count(a.report)::int AS submitted,
+        COALESCE(array_agg(a.applicant ORDER BY a.applicant) FILTER (WHERE a.is_bot), ARRAY[]::int[]) AS bots
+        FROM matching_markets m JOIN matching_applicants a USING(room,market) WHERE m.room=$1 AND m.market>0 GROUP BY m.room,m.market ORDER BY m.market`,
         [code],
       );
       return { ...base, role, markets: rows };
     }
     const s = await applicant(this.db, code, token);
+    if (r.arrival_treatment && r.phase === "waiting")
+      return { ...base, role, waitingForGroup: true };
     return {
+      bots: s.result || r.phase === "finished" ? s.bots : undefined,
       ...base,
       role,
       market: s.market,
@@ -349,15 +429,19 @@ export class MatchingService {
       const r = await room(tx, code, true);
       requireTeacher(r, token);
       if (action === "start") {
+        if (r.arrival_treatment && r.phase === "running") return;
         if (r.phase !== "waiting")
           throw new AuctionError("このルームはすでに開始しています。", 409);
         if (r.joined === 0)
           throw new AuctionError("参加者の入室を待ってください。", 409);
         if (r.capacity > 0 && r.joined !== r.capacity)
           throw new AuctionError("全員の入室を待ってください。", 409);
+        const capacity = r.arrival_treatment
+          ? await groupArrivals(tx, code, r.joined, r.arrival_treatment)
+          : r.joined;
         await tx.query(
-          "UPDATE matching_rooms SET phase='running',capacity=joined WHERE code=$1",
-          [code],
+          "UPDATE matching_rooms SET phase='running',capacity=$2 WHERE code=$1",
+          [code, capacity],
         );
         return;
       }
@@ -476,8 +560,8 @@ export class MatchingService {
       result: MarketResult | null;
       seats: Omit<ExportSeat, "result" | "market" | "mechanism">[];
     }>(
-      `SELECT m.market,m.mechanism,m.result,jsonb_agg(jsonb_build_object('applicant',a.applicant,'nickname',a.nickname,'report',a.report,'submitted_at',a.submitted_at) ORDER BY a.applicant) AS seats
-      FROM matching_markets m JOIN matching_applicants a USING(room,market) WHERE m.room=$1 GROUP BY m.room,m.market ORDER BY m.market`,
+      `SELECT m.market,m.mechanism,m.result,jsonb_agg(jsonb_build_object('applicant',a.applicant,'nickname',a.nickname,'is_bot',a.is_bot,'report',a.report,'submitted_at',a.submitted_at) ORDER BY a.applicant) AS seats
+      FROM matching_markets m JOIN matching_applicants a USING(room,market) WHERE m.room=$1 AND m.market>0 GROUP BY m.room,m.market ORDER BY m.market`,
       [code],
     );
     return resultsCsv(
@@ -486,12 +570,13 @@ export class MatchingService {
         seats.map((s) => ({ ...s, ...market })),
       ),
       r.profile,
+      r.arrival_treatment !== null,
     );
   }
   async list(key: string): Promise<RoomSummary[]> {
     assertTeacherAccess(key);
     const { rows } = await this.db.query<Room & { current_round: number }>(
-      `SELECT code,title,profile,robot_config,phase,created_at,capacity,joined,CASE WHEN robot_config IS NOT NULL THEN (SELECT COALESCE(max((robot_view->>'round')::int),0) FROM matching_applicants WHERE room=code) ELSE 0 END AS current_round FROM matching_rooms`,
+      `SELECT code,title,profile,robot_config,arrival_treatment,phase,created_at,capacity,joined,CASE WHEN robot_config IS NOT NULL THEN (SELECT COALESCE(max((robot_view->>'round')::int),0) FROM matching_applicants WHERE room=code) ELSE 0 END AS current_round FROM matching_rooms`,
     );
     return rows.map((r) => ({
       experiment: "matching",
@@ -503,8 +588,10 @@ export class MatchingService {
       round: r.robot_config ? r.current_round : r.phase === "waiting" ? 0 : 1,
       totalRounds: r.robot_config ? 60 : 1,
       participantCount: r.joined,
-      capacity: r.capacity,
-      flexibleAdmission: r.robot_config !== null && r.capacity === 0,
+      capacity: r.arrival_treatment ? r.joined : r.capacity,
+      flexibleAdmission:
+        (r.robot_config !== null || r.arrival_treatment !== null) &&
+        r.capacity === 0,
       marketCount: r.robot_config
         ? r.capacity || r.joined
         : r.capacity / designFor(r.profile).truth.length,

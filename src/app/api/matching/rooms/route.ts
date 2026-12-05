@@ -31,7 +31,11 @@ const robot = z
     feedback: z.boolean(),
   })
   .strict();
-const schema = z.union([chen, robot]);
+const attendance = chen
+  .omit({ groups: true })
+  .extend({ grouping: z.literal("attendance"), profile: z.literal("practice") })
+  .strict();
+const schema = z.union([chen, attendance, robot]);
 export async function POST(request: NextRequest) {
   try {
     const key = teacherAccessKey(request);

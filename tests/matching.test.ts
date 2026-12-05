@@ -232,7 +232,11 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
     await Promise.all(
       logins.map(async ({ token }) => {
         const s = await svc.view(code, token, "student");
-        assert.ok(s.role === "student" && s.variant !== "robot");
+        assert.ok(
+          s.role === "student" &&
+            s.variant !== "robot" &&
+            !("waitingForGroup" in s),
+        );
         assert.equal("markets" in s, false);
         assert.equal(s.result, null);
         await svc.submit(code, token, s.truth);
@@ -283,7 +287,11 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
     await svc.command(early.code, early.token, "finish");
     await assert.rejects(svc.submit(early.code, seats[1].token, TRUE_RANKS[1]));
     const partial = await svc.view(early.code, seats[0].token, "student");
-    assert.ok(partial.role === "student" && partial.variant !== "robot");
+    assert.ok(
+      partial.role === "student" &&
+        partial.variant !== "robot" &&
+        !("waitingForGroup" in partial),
+    );
     assert.deepEqual(partial.report, ["C"]);
     assert.equal(partial.result, null);
     const exportRows = (await svc.export(early.code, early.token)).split(
@@ -436,6 +444,109 @@ test("legacy classrooms retain three seats per market through migration", async 
   }
 });
 
+test("attendance practice locks the roster once and fills only the final group with truthful robots", async () => {
+  const pg = new PGlite(),
+    db = localDatabase(pg),
+    svc = new MatchingService(db);
+  const key = process.env.TEACHER_ACCESS_KEY ?? "";
+  try {
+    await migrate(db);
+    for (const count of [1, 2, 3, 4, 5, 6, 7]) {
+      const { code, token } = await svc.create(
+        {
+          title: "Practice",
+          password: "teacher-pass",
+          profile: "practice",
+          grouping: "attendance",
+          treatment: "balanced",
+        },
+        key,
+      );
+      await assert.rejects(svc.command(code, token, "start"));
+      const students = await Promise.all(
+        Array.from({ length: count }, (_, i) =>
+          svc.join(code, "Student" + i, "4321"),
+        ),
+      );
+      students[0] = await svc.join(code, "Student0", "4321");
+      const readTeacher = async () => {
+        const view = await svc.view(code, token, "teacher");
+        assert.ok(view.role === "teacher" && view.variant !== "robot");
+        return view;
+      };
+      const waiting = await readTeacher();
+      assert.equal(waiting.joined, count);
+      assert.deepEqual(waiting.markets, []);
+      assert.ok(
+        "waitingForGroup" in
+          (await svc.view(code, students[0].token, "student")),
+      );
+      await assert.rejects(svc.command(code, students[0].token, "start"));
+      await Promise.all([
+        svc.command(code, token, "start"),
+        svc.command(code, token, "start"),
+      ]);
+      await assert.rejects(svc.join(code, "late", "4321"));
+      const assigned = await svc.view(code, students[0].token, "student");
+      students[0] = await svc.join(code, "Student0", "4321");
+      assert.deepEqual(
+        await svc.view(code, students[0].token, "student"),
+        assigned,
+      );
+      const started = await readTeacher(),
+        groups = Math.ceil(count / 3),
+        bots = groups * 3 - count;
+      assert.equal(started.joined, count);
+      assert.equal(started.capacity, groups * 3);
+      assert.equal(started.markets.length, groups);
+      if (groups === 3)
+        assert.deepEqual(
+          new Set(started.markets.map((m) => m.mechanism)),
+          new Set(MECHANISMS),
+        );
+      for (const group of started.markets) {
+        const expected = group.market === groups ? bots : 0;
+        assert.equal(group.bots?.length, expected);
+        assert.equal(group.submitted, expected);
+      }
+      await Promise.all(
+        students.map(async (student) => {
+          const v = await svc.view(code, student.token, "student");
+          assert.ok(
+            v.role === "student" &&
+              v.variant !== "robot" &&
+              !("waitingForGroup" in v),
+          );
+          assert.ok(!started.markets[v.market - 1].bots?.includes(v.applicant));
+          assert.equal(v.bots, undefined);
+          await svc.submit(code, student.token, v.truth);
+        }),
+      );
+      const final = await readTeacher();
+      assert.equal(final.phase, "finished");
+      for (const group of final.markets)
+        assert.deepEqual(group.result, evaluate(group.mechanism, TRUE_RANKS));
+      const [, ...records] = (await svc.export(code, token))
+        .trim()
+        .split("\r\n")
+        .map((row) => row.slice(1, -1).split('","'));
+      assert.equal(records.length, groups * 3);
+      assert.equal(
+        records.filter((row) => row.at(-2) === "robot").length,
+        bots,
+      );
+      assert.equal(
+        records.filter((row) => row.at(-2) === "human").length,
+        count,
+      );
+      for (const row of records)
+        assert.equal(Number(row.at(-1)), Number(row[1]) === groups ? bots : 0);
+    }
+  } finally {
+    await pg.close();
+  }
+});
+
 test("default live market waits for all 150 distinct reports and persists the draw and every hire", async () => {
   const pg = new PGlite(),
     db = localDatabase(pg),
@@ -461,7 +572,11 @@ test("default live market waits for all 150 distinct reports and persists the dr
     await assert.rejects(svc.submit(code, seats[0].token, []));
     for (const s of seats.slice(0, -1)) {
       const v = await svc.view(code, s.token, "student");
-      assert.ok(v.role === "student" && v.variant !== "robot");
+      assert.ok(
+        v.role === "student" &&
+          v.variant !== "robot" &&
+          !("waitingForGroup" in v),
+      );
       await svc.submit(code, s.token, v.truth);
     }
     const pending = await view();
@@ -469,7 +584,11 @@ test("default live market waits for all 150 distinct reports and persists the dr
     assert.equal(pending.markets[0].result, null);
     const last = seats[149],
       personal = await svc.view(code, last.token, "student");
-    assert.ok(personal.role === "student" && personal.variant !== "robot");
+    assert.ok(
+      personal.role === "student" &&
+        personal.variant !== "robot" &&
+        !("waitingForGroup" in personal),
+    );
     await Promise.all([
       svc.submit(code, last.token, personal.truth),
       svc.submit(code, last.token, personal.truth),
@@ -484,7 +603,11 @@ test("default live market waits for all 150 distinct reports and persists the dr
       evaluate("da", FORMAL.truth, FORMAL, result.lottery),
     );
     const saved = await svc.view(code, last.token, "student");
-    assert.ok(saved.role === "student" && saved.variant !== "robot");
+    assert.ok(
+      saved.role === "student" &&
+        saved.variant !== "robot" &&
+        !("waitingForGroup" in saved),
+    );
     assert.deepEqual(saved.result, result.rows[saved.applicant - 1]);
     const csv = await svc.export(code, token);
     const rows = csv

@@ -10,6 +10,7 @@ import { randomInt } from "@/experiments/double-auction/lib/random";
 import { designFor, drawLottery, type Profile } from "../design";
 import { VariantField, type Variant } from "../robot/fields";
 import { RobotDemo } from "../robot/demo";
+import { GroupingField } from "./grouping-field";
 import { ProfileField } from "./profile-field";
 import { resultsCsv } from "../export";
 import type { Market, Phase } from "../model";
@@ -21,6 +22,8 @@ export function MatchingDemo() {
     t = translator(lang);
   const [variant, setVariant] = useState<Variant>("chen");
   const [profile, setProfile] = useState<Profile>("practice");
+  const [attendance, setAttendance] = useState(true);
+  const byAttendance = profile === "practice" && attendance;
   const design = designFor(profile),
     size = design.truth.length;
   const [m, setM] = useState<Mechanism>("boston"),
@@ -32,6 +35,7 @@ export function MatchingDemo() {
   const reports = [report, ...design.truth.slice(1)];
   const market: Market = {
     market: 1,
+    bots: byAttendance && phase !== "waiting" ? [2, 3] : [],
     mechanism: m,
     result,
     submitted: phase === "waiting" ? 0 : report ? size : size - 1,
@@ -41,8 +45,9 @@ export function MatchingDemo() {
     code: "DEMO",
     title: "Matching",
     phase: phase ?? "waiting",
-    capacity: size,
-    joined: size,
+    byAttendance,
+    capacity: byAttendance && phase === "waiting" ? 0 : size,
+    joined: byAttendance ? 1 : size,
   };
   function reset() {
     setResult(null);
@@ -67,6 +72,9 @@ export function MatchingDemo() {
           <section className="panel matching-card">
             {variantField}
             <ProfileField profile={profile} onChange={setProfile} />
+            {profile === "practice" && (
+              <GroupingField attendance={attendance} change={setAttendance} />
+            )}
             <p>
               {t(
                 `応募者1を操作します。他の${size - 1}人は得点順に申告します。`,
@@ -111,7 +119,11 @@ export function MatchingDemo() {
             </div>
             {teacher ? (
               <TeacherPanel
-                v={{ ...base, role: "teacher", markets: [market] }}
+                v={{
+                  ...base,
+                  role: "teacher",
+                  markets: byAttendance && phase === "waiting" ? [] : [market],
+                }}
                 busy={false}
                 command={async (action) => {
                   setPhase(action === "start" ? "running" : "finished");
@@ -126,7 +138,11 @@ export function MatchingDemo() {
                       encodeURIComponent(
                         resultsCsv(
                           "DEMO",
-                          reports.map((r, i) => ({
+                          (byAttendance && phase === "waiting"
+                            ? []
+                            : reports
+                          ).map((r, i) => ({
+                            is_bot: byAttendance && i > 0,
                             market: 1,
                             mechanism: m,
                             applicant: i + 1,
@@ -136,6 +152,7 @@ export function MatchingDemo() {
                             result,
                           })),
                           profile,
+                          byAttendance,
                         ),
                       )
                     }
@@ -151,6 +168,7 @@ export function MatchingDemo() {
                   role: "student",
                   market: 1,
                   applicant: 1,
+                  bots: market.bots,
                   mechanism: m,
                   truth: design.truth[0],
                   report,

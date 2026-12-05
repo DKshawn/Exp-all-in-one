@@ -6,6 +6,7 @@ export type ExportSeat = {
   mechanism: Mechanism;
   applicant: number;
   nickname: string | null;
+  is_bot?: boolean;
   report: Ranking | null;
   submitted_at: string | Date | null;
   result: MarketResult | null;
@@ -15,10 +16,16 @@ export function resultsCsv(
   code: string,
   seats: readonly ExportSeat[],
   profile: Profile,
+  byAttendance = false,
 ) {
   const d = designFor(profile),
     companies = d.companies;
   const quota = companies.map((c) => c.id + "=" + c.capacity).join(" ");
+  const botCounts = new Map<number, number>();
+  if (byAttendance)
+    for (const seat of seats)
+      if (seat.is_bot)
+        botCounts.set(seat.market, (botCounts.get(seat.market) ?? 0) + 1);
   const headers = [
     "room",
     "market",
@@ -45,6 +52,7 @@ export function resultsCsv(
     "lottery",
     ...companies.map((c) => "points_" + c.id),
     "reported_length",
+    ...(byAttendance ? ["seat_type", "group_bots"] : []),
   ];
   return csv([
     headers,
@@ -85,6 +93,9 @@ export function resultsCsv(
         s.applicant === 1 ? lottery?.join(">") : null,
         ...d.payoffs[s.applicant - 1],
         s.report?.length,
+        ...(byAttendance
+          ? [s.is_bot ? "robot" : "human", botCounts.get(s.market) ?? 0]
+          : []),
       ];
     }),
   ]);

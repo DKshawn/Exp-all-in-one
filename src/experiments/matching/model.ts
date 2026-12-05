@@ -10,6 +10,7 @@ export type Market = {
   market: number;
   mechanism: Mechanism;
   submitted: number;
+  bots?: number[];
   result: MarketResult | null;
 };
 type BaseView = {
@@ -20,16 +21,25 @@ type BaseView = {
   phase: Phase;
   capacity: number;
   joined: number;
+  byAttendance?: boolean;
 };
 export type TeacherView = BaseView & { role: "teacher"; markets: Market[] };
 export type ApplicantView = BaseView & {
   role: "student";
   market: number;
+  bots?: number[];
   applicant: number;
   mechanism: Mechanism;
   truth: Ranking;
   report: Ranking | null;
   result: MarketResult["rows"][number] | null;
 };
+export type AttendanceLobby = BaseView & {
+  role: "student";
+  waitingForGroup: true;
+};
 export type View =
-  TeacherView | ApplicantView | import("./robot/protocol").RobotView;
+  | TeacherView
+  | ApplicantView
+  | AttendanceLobby
+  | import("./robot/protocol").RobotView;
