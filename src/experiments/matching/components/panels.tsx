@@ -6,6 +6,7 @@ import { EndExperimentButton } from "@/components/end-experiment-button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { translator } from "@/lib/ui-language";
 import { MECHANISMS, type ParallelResult, type Ranking } from "../engine";
+import { formatApplicantNumbers } from "../information";
 import { designFor, isRanking } from "../design";
 import type { ApplicantView, AttendanceLobby, TeacherView } from "../model";
 import { GroupingField } from "./grouping-field";
@@ -174,10 +175,8 @@ export function ApplicantPanel({
                       </td>
                     )}
                     {c.priorityIds && (
-                      <td>
-                        {c.priorityIds.length === 1
-                          ? c.priorityIds[0]
-                          : c.priorityIds[0] + "–" + c.priorityIds.at(-1)}
+                      <td className={styles.priorityIds}>
+                        {formatApplicantNumbers(c.priorityIds)}
                       </td>
                     )}
                   </tr>
@@ -186,9 +185,10 @@ export function ApplicantPanel({
             </table>
           </div>
         </section>
-        {v.informationLevel === "full" && (
+        {v.fullInformation && (
           <FullInformation
-            design={designFor(v.profile, v.companyCount, v.groupSize)}
+            information={v.fullInformation}
+            companies={v.companies}
             lottery={v.publishedLottery}
           />
         )}

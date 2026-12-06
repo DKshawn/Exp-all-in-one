@@ -32,6 +32,7 @@ export type Design = {
   companies: CompanyTerms[];
   payoffs: readonly (readonly number[])[];
   truth: Ranking[];
+  practicePriority?: number[][];
 };
 export const PRACTICE_PRIORITY = [
   [3, 2, 1],
@@ -89,7 +90,14 @@ function design(
   const companies = capacities.map((capacity, i) => {
     const priorityGroup = Array.from({ length: capacity }, (_, n) => start + n);
     start += capacity;
-    return { id: COMPANY_IDS[i], capacity, priorityGroup };
+    return {
+      id: COMPANY_IDS[i],
+      capacity,
+      priorityGroup:
+        profile === "practice"
+          ? PRACTICE_PRIORITY[i].slice(0, capacity)
+          : priorityGroup,
+    };
   });
   const truth = payoffs.map((row) =>
     companies
@@ -97,7 +105,13 @@ function design(
       .sort((i, j) => row[j] - row[i])
       .map((i) => companies[i].id),
   );
-  return { profile, companies, truth, payoffs };
+  return {
+    profile,
+    companies,
+    truth,
+    payoffs,
+    practicePriority: profile === "practice" ? PRACTICE_PRIORITY : undefined,
+  };
 }
 export const PRACTICE = design(
   "practice",
@@ -212,6 +226,41 @@ export function designFor(
   formalDesigns.set(key, result);
   return result;
 }
+// roleOrder[displayed applicant number - 1] is the underlying one-based role.
+// Older groups have no stored permutation and retain their original numbers.
+export function assignRoles(
+  base: Design,
+  roleOrder?: readonly number[] | null,
+): Design {
+  if (!roleOrder) return base;
+  const displayByRole: number[] = [];
+  if (roleOrder.length !== base.truth.length)
+    throw new Error("Invalid role order");
+  for (const [index, role] of roleOrder.entries()) {
+    if (
+      !Number.isInteger(role) ||
+      role < 1 ||
+      role > roleOrder.length ||
+      displayByRole[role] !== undefined
+    )
+      throw new Error("Invalid role order");
+    displayByRole[role] = index + 1;
+  }
+  const toDisplay = (role: number) => displayByRole[role];
+  return {
+    profile: base.profile,
+    payoffs: roleOrder.map((role) => base.payoffs[role - 1]),
+    truth: roleOrder.map((role) => base.truth[role - 1]),
+    companies: base.companies.map((company) => ({
+      ...company,
+      priorityGroup: company.priorityGroup.map(toDisplay).sort((a, b) => a - b),
+    })),
+    practicePriority: base.practicePriority?.map((order) =>
+      order.map(toDisplay),
+    ),
+  };
+}
+
 export const pointsFor = (
   design: Design,
   applicant: number,
@@ -237,7 +286,7 @@ export function prioritiesFor(
   design: Design,
   lottery: readonly number[],
 ): number[][] {
-  if (design.profile === "practice") return PRACTICE_PRIORITY;
+  if (design.practicePriority) return design.practicePriority;
   if (
     lottery.length !== design.truth.length ||
     new Set(lottery).size !== lottery.length ||
@@ -259,8 +308,16 @@ export function drawLottery(
   design: Design,
   randomInt: (max: number) => number,
 ): number[] {
-  if (design.profile === "practice") return [];
-  const ids = Array.from({ length: design.truth.length }, (_, i) => i + 1);
+  return design.profile === "practice"
+    ? []
+    : drawPermutation(design.truth.length, randomInt);
+}
+
+export function drawPermutation(
+  size: number,
+  randomInt: (max: number) => number,
+) {
+  const ids = Array.from({ length: size }, (_, i) => i + 1);
   for (let i = ids.length - 1; i > 0; i--) {
     const j = randomInt(i + 1);
     [ids[i], ids[j]] = [ids[j], ids[i]];

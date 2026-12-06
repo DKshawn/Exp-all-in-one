@@ -1,4 +1,4 @@
-import { pointsFor, type Design } from "./design";
+import { assignRoles, pointsFor, type Design } from "./design";
 import { comparisonFor, MECHANISMS } from "./engine";
 import type { Market } from "./model";
 
@@ -38,7 +38,8 @@ export function resultsByMechanism(markets: Market[], design: Design) {
     }
     const result = market.result;
     const students = result.rows.filter((row) => !bots.has(row.applicant));
-    const comparison = comparisonFor(market.mechanism, result, design);
+    const groupDesign = assignRoles(design, market.roleOrder);
+    const comparison = comparisonFor(market.mechanism, result, groupDesign);
     for (const { mechanism, actual, replay } of rows) {
       if (mechanism === market.mechanism) {
         actual.groups++;
@@ -53,7 +54,7 @@ export function resultsByMechanism(markets: Market[], design: Design) {
       replay.stable += Number(outcome.stable);
       for (const { applicant } of students)
         replay.points += pointsFor(
-          design,
+          groupDesign,
           applicant,
           outcome.hires[applicant - 1],
         );

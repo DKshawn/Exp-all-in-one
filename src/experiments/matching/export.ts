@@ -1,9 +1,17 @@
 import { csv } from "@/experiments/double-auction/lib/csv";
-import { designFor, prioritiesFor, type Profile, type Ranking } from "./design";
+import {
+  assignRoles,
+  designFor,
+  type Design,
+  prioritiesFor,
+  type Profile,
+  type Ranking,
+} from "./design";
 import { MECHANISMS } from "./engine";
 import type { Market } from "./model";
 import { DEFAULT_INFORMATION, type InformationLevel } from "./information";
 export type ExportSeat = {
+  role_order?: readonly number[] | null;
   published_lottery?: number[] | null;
   market: number;
   mechanism: Market["mechanism"];
@@ -25,8 +33,10 @@ export function resultsCsv(
   informationLevel: InformationLevel = DEFAULT_INFORMATION,
   parallel = seats.some((s) => s.mechanism === "all"),
 ) {
-  const d = designFor(profile, companyCount, groupSize),
-    companies = d.companies;
+  const base = designFor(profile, companyCount, groupSize),
+    companies = base.companies;
+  const groupDesigns = new Map<number, Design>();
+  const hasAssignedRoles = seats.some((seat) => seat.role_order != null);
   const separator = companies.length > 26 ? ">" : "";
   const quota = companies.map((c) => c.id + "=" + c.capacity).join(" ");
   const botCounts = new Map<number, number>();
@@ -68,10 +78,16 @@ export function resultsCsv(
     "company_count",
     ...(byAttendance ? ["seat_type", "group_bots"] : []),
     "information_level",
+    ...(hasAssignedRoles ? ["role_id"] : []),
   ];
   return csv([
     headers,
     ...seats.map((s) => {
+      let d = groupDesigns.get(s.market);
+      if (!d) {
+        d = assignRoles(base, s.role_order);
+        groupDesigns.set(s.market, d);
+      }
       const truth = d.truth[s.applicant - 1].join(separator);
       const saved = s.result;
       const row = saved?.rows[s.applicant - 1];
@@ -125,8 +141,8 @@ export function resultsCsv(
         profile,
         d.truth.length,
         quota,
-        profile === "formal"
-          ? companies.find((c) => c.priorityGroup.includes(s.applicant))?.id
+        profile === "formal" || s.role_order
+          ? d.companies.find((c) => c.priorityGroup.includes(s.applicant))?.id
           : null,
         s.applicant === 1 ? lottery?.join(">") : null,
         ...d.payoffs[s.applicant - 1],
@@ -136,6 +152,9 @@ export function resultsCsv(
           ? [s.is_bot ? "robot" : "human", botCounts.get(s.market) ?? 0]
           : []),
         informationLevel,
+        ...(hasAssignedRoles
+          ? [s.role_order?.[s.applicant - 1] ?? s.applicant]
+          : []),
       ];
     }),
   ]);

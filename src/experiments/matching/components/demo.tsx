@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Header } from "@/components/shell";
 import { DemoSelectionLink } from "@/components/demo-selection-link";
 import { useExperimentLanguage } from "@/components/experiment-language";
@@ -8,7 +8,9 @@ import { DEMO_TEACHER_HREFS } from "@/lib/demo-navigation";
 import { evaluateAll } from "../engine";
 import { randomInt } from "@/experiments/double-auction/lib/random";
 import {
+  assignRoles,
   designFor,
+  drawPermutation,
   drawLottery,
   profileForSize,
   type Ranking,
@@ -24,6 +26,7 @@ import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import { resultsCsv } from "../export";
 import {
   applicantCompanies,
+  fullInformation,
   DEFAULT_INFORMATION,
   type InformationLevel,
 } from "../information";
@@ -38,6 +41,7 @@ export function MatchingDemo() {
   const [companyCount, setCompanyCount] = useState(3);
   const [informationLevel, setInformationLevel] =
     useState<InformationLevel>(DEFAULT_INFORMATION);
+  const [roleOrder, setRoleOrder] = useState<number[]>();
   const [publishedLottery, setPublishedLottery] = useState<number[]>();
   const [setting, setSetting] = useState<Grouping>({ by: "size", value: 3 });
   const [arrivals, setArrivals] = useState("1");
@@ -53,7 +57,19 @@ export function MatchingDemo() {
   const [drafts, setDrafts] = useState<Record<number, Ranking>>({});
   const size = plan.size;
   const profile = profileForSize(size, companyCount);
-  const design = designFor(profile, companyCount, size);
+  const { baseDesign, design } = useMemo(() => {
+    const baseDesign = designFor(profile, companyCount, size);
+    return { baseDesign, design: assignRoles(baseDesign, roleOrder) };
+  }, [profile, companyCount, size, roleOrder]);
+  const selectedApplicant = Math.min(applicant, size);
+  const companies = useMemo(
+    () => applicantCompanies(design, selectedApplicant, informationLevel),
+    [design, selectedApplicant, informationLevel],
+  );
+  const matrix = useMemo(
+    () => fullInformation(design, informationLevel),
+    [design, informationLevel],
+  );
   const [phase, setPhase] = useState<Phase | null>(null),
     [result, setResult] = useState<ReturnType<typeof evaluateAll> | null>(null),
     [teacher, setTeacher] = useState(true);
@@ -70,6 +86,7 @@ export function MatchingDemo() {
     : design.truth.map((truth, i) => (i + 1 === humanApplicant ? null : truth));
   const market: Market = {
     market: 1,
+    roleOrder,
     bots: phase === "waiting" ? [] : bots,
     mechanism: "all",
     result,
@@ -90,6 +107,7 @@ export function MatchingDemo() {
   function reset() {
     setResult(null);
     setOtherMarkets([]);
+    setRoleOrder(undefined);
     setFinishedApplicant(null);
     setDrafts({});
     setPhase(null);
@@ -233,6 +251,7 @@ export function MatchingDemo() {
                     nextCompanyCount,
                     preview.size,
                   );
+                  setRoleOrder(drawPermutation(preview.size, randomInt));
                   setPublishedLottery(
                     nextInformation === "full"
                       ? drawLottery(d, randomInt)
@@ -246,14 +265,17 @@ export function MatchingDemo() {
                         preview.groups,
                         i + 1,
                       );
+                      const order = drawPermutation(preview.size, randomInt);
+                      const groupDesign = assignRoles(d, order);
                       return {
                         market: i + 2,
+                        roleOrder: order,
                         mechanism: "all",
                         submitted: preview.size,
                         bots: d.truth.map((_, j) => j + 1).slice(humans),
                         result: evaluateAll(
-                          d.truth,
-                          d,
+                          groupDesign.truth,
+                          groupDesign,
                           drawLottery(d, randomInt),
                         ),
                       };
@@ -275,18 +297,21 @@ export function MatchingDemo() {
                             ? []
                             : [market, ...otherMarkets]
                           ).flatMap((g) =>
-                            design.truth.map((truth, i) => ({
-                              is_bot: g.bots?.includes(i + 1),
-                              market: g.market,
-                              mechanism: g.mechanism,
-                              applicant: i + 1,
-                              nickname: null,
-                              report: g.market === 1 ? reports[i] : truth,
-                              submitted_at: null,
-                              result: g.result,
-                              published_lottery:
-                                g.market === 1 ? publishedLottery : undefined,
-                            })),
+                            assignRoles(baseDesign, g.roleOrder).truth.map(
+                              (truth, i) => ({
+                                role_order: g.roleOrder,
+                                is_bot: g.bots?.includes(i + 1),
+                                market: g.market,
+                                mechanism: g.mechanism,
+                                applicant: i + 1,
+                                nickname: null,
+                                report: g.market === 1 ? reports[i] : truth,
+                                submitted_at: null,
+                                result: g.result,
+                                published_lottery:
+                                  g.market === 1 ? publishedLottery : undefined,
+                              }),
+                            ),
                           ),
                           profile,
                           true,
@@ -307,15 +332,12 @@ export function MatchingDemo() {
                   ...base,
                   role: "student",
                   market: 1,
-                  applicant: Math.min(applicant, size),
+                  applicant: selectedApplicant,
                   bots: market.bots,
-                  truth: design.truth[Math.min(applicant, size) - 1],
-                  companies: applicantCompanies(
-                    design,
-                    Math.min(applicant, size),
-                    informationLevel,
-                  ),
+                  truth: design.truth[selectedApplicant - 1],
+                  companies,
                   publishedLottery,
+                  fullInformation: matrix,
                   report:
                     phase === "finished" ? reports[applicant - 1] : report,
                   result: result?.rows[applicant - 1] ?? null,

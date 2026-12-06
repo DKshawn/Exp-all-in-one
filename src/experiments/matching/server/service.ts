@@ -1,7 +1,11 @@
 import { randomInt } from "node:crypto";
 import { MATCHING_VARIANT_LABELS } from "../variant-labels";
 import { resultsCsv, type ExportSeat } from "../export";
-import { applicantCompanies, type InformationLevel } from "../information";
+import {
+  applicantCompanies,
+  fullInformation,
+  type InformationLevel,
+} from "../information";
 import { database, type Database, type Sql } from "@/lib/server/database";
 import { claimCode } from "@/lib/server/experiment-registry";
 import {
@@ -27,7 +31,8 @@ import {
 } from "../model";
 
 import {
-  type Design,
+  assignRoles,
+  drawPermutation,
   DEFAULT_COMPANY_COUNT,
   designFor,
   drawLottery,
@@ -97,6 +102,7 @@ type Room = {
   teacher_hash: string;
 };
 type Seat = {
+  role_order: number[] | null;
   published_lottery: number[] | null;
   bots: number[];
   market: number;
@@ -132,12 +138,11 @@ async function groupArrivals(
   code: string,
   joined: number,
   treatment: Treatment,
-  design: Design,
+  size: number,
   setting: Grouping,
   groups: number,
 ) {
-  const size = design.truth.length,
-    capacity = groups * size;
+  const capacity = groups * size;
   const students = shuffle(Array.from({ length: joined }, (_, i) => i + 1));
   const order: number[] = [];
   let offset = 0,
@@ -156,15 +161,12 @@ async function groupArrivals(
     );
   }
   await insertMarkets(tx, code, groups, treatment);
-  // Market zero is the unassigned waiting room. Move all credentials along
-  // with their owners; only automatic seats receive a report here.
+  // Move waiting-room credentials to the shuffled seats.
   await tx.query(
-    `UPDATE matching_applicants AS a SET market=(s.n-1)/$3::int+1,applicant=(s.n-1)%$3::int+1,
-    report=CASE WHEN a.is_bot THEN $4::jsonb -> (((s.n-1)%$3::int)::int) END,
-    submitted_at=CASE WHEN a.is_bot THEN now() END
+    `UPDATE matching_applicants AS a SET market=(s.n-1)/$3::int+1,applicant=(s.n-1)%$3::int+1
     FROM unnest($2::int[]) WITH ORDINALITY AS s(arrival,n)
     WHERE a.room=$1 AND a.market=0 AND a.admission_order=s.arrival`,
-    [code, order, size, JSON.stringify(design.truth)],
+    [code, order, size],
   );
   await tx.query("DELETE FROM matching_markets WHERE room=$1 AND market=0", [
     code,
@@ -197,7 +199,7 @@ function requireTeacher(r: Room, token?: string) {
 }
 async function applicant(tx: Sql, code: string, token?: string) {
   const { rows } = await tx.query<Seat>(
-    `SELECT a.market,a.applicant,a.report,m.mechanism,m.published_lottery,ARRAY(SELECT b.applicant FROM matching_applicants b WHERE b.room=a.room AND b.market=a.market AND b.is_bot ORDER BY b.applicant) AS bots,m.result->'rows'->(a.applicant-1) AS result
+    `SELECT a.market,a.applicant,a.report,m.mechanism,m.role_order,m.published_lottery,ARRAY(SELECT b.applicant FROM matching_applicants b WHERE b.room=a.room AND b.market=a.market AND b.is_bot ORDER BY b.applicant) AS bots,m.result->'rows'->(a.applicant-1) AS result
     FROM matching_applicants a JOIN matching_markets m USING(room,market) WHERE a.room=$1 AND a.token_hash=$2`,
     [code, digest(token ?? "")],
   );
@@ -402,6 +404,7 @@ export class MatchingService {
     code: string,
     token: string | undefined,
     role: RoomSession,
+    knownPayoffTable?: string | null,
   ): Promise<View> {
     const r = await room(this.db, code);
     const base = {
@@ -460,7 +463,7 @@ export class MatchingService {
     if (role === "teacher") {
       requireTeacher(r, token);
       const { rows } = await this.db.query<Market>(
-        `SELECT m.market,m.mechanism,m.result,count(a.report)::int AS submitted,
+        `SELECT m.market,m.mechanism,m.result,m.role_order AS "roleOrder",count(a.report)::int AS submitted,
         COALESCE(array_agg(a.applicant ORDER BY a.applicant) FILTER (WHERE a.is_bot), ARRAY[]::int[]) AS bots
         FROM matching_markets m JOIN matching_applicants a USING(room,market) WHERE m.room=$1 AND m.market>0 GROUP BY m.room,m.market ORDER BY m.market`,
         [code],
@@ -479,14 +482,24 @@ export class MatchingService {
         role,
         waitingForGroup: true,
       };
+    const groupDesign = assignRoles(design, s.role_order);
     return {
       bots: s.result || r.phase === "finished" ? s.bots : undefined,
       ...chenBase,
       role,
       market: s.market,
       applicant: s.applicant,
-      truth: design.truth[s.applicant - 1],
-      companies: applicantCompanies(design, s.applicant, r.information_level),
+      truth: groupDesign.truth[s.applicant - 1],
+      fullInformation:
+        r.phase !== "waiting" &&
+        knownPayoffTable !== `${s.market}-${s.applicant}`
+          ? fullInformation(groupDesign, r.information_level)
+          : undefined,
+      companies: applicantCompanies(
+        groupDesign,
+        s.applicant,
+        r.information_level,
+      ),
       publishedLottery:
         r.information_level === "full" && r.phase !== "waiting"
           ? (s.published_lottery ?? undefined)
@@ -566,7 +579,7 @@ export class MatchingService {
             code,
             r.joined,
             r.arrival_treatment,
-            roomDesign(r),
+            plan.size,
             grouping,
             plan.groups,
           );
@@ -583,20 +596,31 @@ export class MatchingService {
             [code],
           );
         }
-        if (
-          !r.robot_config &&
-          r.information_level === "full" &&
-          r.profile === "formal"
-        ) {
+        if (!r.robot_config) {
           const design = roomDesign(r);
-          const lotteries = Array.from(
+          const roleOrders = Array.from(
             { length: capacity / design.truth.length },
-            () => drawLottery(design, randomInt),
+            () => drawPermutation(design.truth.length, randomInt),
           );
+          const lotteries =
+            r.information_level === "full" && r.profile === "formal"
+              ? roleOrders.map(() => drawLottery(design, randomInt))
+              : null;
           await tx.query(
-            "UPDATE matching_markets SET published_lottery = $2::jsonb -> (market - 1) WHERE room=$1 AND market>0",
-            [code, JSON.stringify(lotteries)],
+            "UPDATE matching_markets SET role_order=$2::jsonb -> (market-1), published_lottery=$3::jsonb -> (market-1) WHERE room=$1 AND market>0",
+            [
+              code,
+              JSON.stringify(roleOrders),
+              lotteries && JSON.stringify(lotteries),
+            ],
           );
+          if (capacity > r.joined) {
+            await tx.query(
+              `UPDATE matching_applicants a SET report=$2::jsonb -> ((m.role_order ->> (a.applicant-1))::int-1), submitted_at=now()
+               FROM matching_markets m WHERE a.room=$1 AND a.is_bot AND m.room=a.room AND m.market=a.market`,
+              [code, JSON.stringify(design.truth)],
+            );
+          }
         }
         await tx.query(
           "UPDATE matching_rooms SET phase='running',capacity=$2 WHERE code=$1",
@@ -618,7 +642,7 @@ export class MatchingService {
       const s = await applicant(tx, code, token);
       if (r.robot_config)
         throw new AuctionError("操作を確認してください。", 409);
-      const design = roomDesign(r);
+      const design = assignRoles(roomDesign(r), s.role_order);
       if (!isRanking(report, design))
         throw new AuctionError("志望する企業を重複なく選んでください。");
       if (s.report && s.report.join(">") === report.join(">")) return;
@@ -718,12 +742,13 @@ export class MatchingService {
       mechanism: Market["mechanism"];
       result: Market["result"];
       published_lottery: number[] | null;
+      role_order: number[] | null;
       seats: Omit<
         ExportSeat,
-        "result" | "market" | "mechanism" | "published_lottery"
+        "result" | "market" | "mechanism" | "published_lottery" | "role_order"
       >[];
     }>(
-      `SELECT m.market,m.mechanism,m.result,m.published_lottery,jsonb_agg(jsonb_build_object('applicant',a.applicant,'nickname',a.nickname,'is_bot',a.is_bot,'report',a.report,'submitted_at',a.submitted_at) ORDER BY a.applicant) AS seats
+      `SELECT m.market,m.mechanism,m.result,m.role_order,m.published_lottery,jsonb_agg(jsonb_build_object('applicant',a.applicant,'nickname',a.nickname,'is_bot',a.is_bot,'report',a.report,'submitted_at',a.submitted_at) ORDER BY a.applicant) AS seats
       FROM matching_markets m JOIN matching_applicants a USING(room,market) WHERE m.room=$1 AND m.market>0 GROUP BY m.room,m.market ORDER BY m.market`,
       [code],
     );

@@ -12,7 +12,7 @@ import {
   teacherSetupHref,
 } from "@/lib/room-navigation";
 import { translator } from "@/lib/ui-language";
-import type { View } from "../model";
+import type { ApplicantView, View } from "../model";
 import { MATCHING_VARIANT_LABELS } from "../variant-labels";
 import { RobotParticipant } from "../robot/participant";
 import { RobotTeacher } from "../robot/teacher";
@@ -40,11 +40,35 @@ export function MatchingRoom({
     if (finished) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    let reference: ApplicantView | undefined;
     async function poll() {
       const start = version.current;
       try {
-        const next = await api<View>(url, undefined, controller.signal);
+        const pollUrl = reference
+          ? url +
+            "&knownPayoffTable=" +
+            reference.market +
+            "-" +
+            reference.applicant
+          : url;
+        const next = await api<View>(pollUrl, undefined, controller.signal);
         if (!controller.signal.aborted && start === version.current) {
+          // Once assigned, a seat keeps the same payoff table and priorities.
+          if (
+            "applicant" in next &&
+            next.informationLevel === "full" &&
+            next.phase !== "waiting"
+          ) {
+            if (next.fullInformation) reference = next;
+            else if (
+              reference?.market === next.market &&
+              reference.applicant === next.applicant
+            ) {
+              next.fullInformation = reference.fullInformation;
+              next.companies = reference.companies;
+              next.publishedLottery = reference.publishedLottery;
+            }
+          }
           setView(next);
           setError("");
         }

@@ -7,7 +7,11 @@ import {
 } from "./engine";
 import { randomInt } from "@/experiments/double-auction/lib/random";
 import type { Profile } from "./design";
-import type { ApplicantCompany, InformationLevel } from "./information";
+import type {
+  ApplicantCompany,
+  InformationLevel,
+  fullInformation,
+} from "./information";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 
 export const maxMarkets = (groupSize: number) =>
@@ -20,6 +24,7 @@ export function resolveRoomMechanism(treatment: Treatment) {
     : treatment;
 }
 export type Market = {
+  roleOrder?: number[] | null;
   market: number;
   submitted: number;
   bots?: number[];
@@ -52,6 +57,7 @@ export type ApplicantView = BaseView & {
   applicant: number;
   truth: Ranking;
   companies: ApplicantCompany[];
+  fullInformation?: ReturnType<typeof fullInformation>;
   publishedLottery?: number[];
   report: Ranking | null;
   result: MarketResult["rows"][number] | ParallelResult["rows"][number] | null;

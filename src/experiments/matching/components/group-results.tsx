@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { StudyDetailDialog } from "@/experiments/double-auction/components/study-detail-dialog";
 import { translator } from "@/lib/ui-language";
-import type { Design } from "../design";
+import { assignRoles, type Design } from "../design";
 import { comparisonFor, MECHANISMS } from "../engine";
 import { shortName } from "./labels";
 import type { Market, Phase } from "../model";
@@ -148,7 +148,11 @@ function IndividualHires({
   const bots = new Set(market.bots);
   const comparisons =
     market.mechanism !== "all" && market.result
-      ? comparisonFor(market.mechanism, market.result, design)
+      ? comparisonFor(
+          market.mechanism,
+          market.result,
+          assignRoles(design, market.roleOrder),
+        )
       : undefined;
   const title = t(
     `グループ ${market.market}`,

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { localDatabase, migrate } from "../src/lib/server/database";
 import { MatchingService } from "../src/experiments/matching/server/service";
+import { formatApplicantNumbers } from "../src/experiments/matching/information";
 import { MAX_ROOM_PARTICIPANTS } from "../src/lib/participant-config";
 import {
   allocate,
@@ -19,6 +20,7 @@ import {
 import {
   COMPANY_IDS,
   FORMAL,
+  assignRoles,
   designFor,
   profileForSize,
   PRACTICE,
@@ -29,6 +31,47 @@ import {
   type Ranking,
 } from "../src/experiments/matching/design";
 const TRUE_RANKS = PRACTICE.truth;
+test("renumbering moves the entire role and preserves all three matching outcomes", () => {
+  assert.equal(formatApplicantNumbers([1, 2, 5, 7, 8, 9]), "1–2, 5, 7–9");
+  for (const [base, roles] of [
+    [PRACTICE, [2, 3, 1]],
+    [designFor("formal", 3, 8), [2, 6, 3, 7, 1, 8, 5, 4]],
+  ] as const) {
+    const design = assignRoles(base, roles);
+    assert.equal(assignRoles(base, null), base);
+    const roleIds: readonly number[] = roles;
+    const display = (role: number) => roleIds.indexOf(role) + 1;
+    const lottery = base.truth.map((_, i) => i + 1);
+    const orders = prioritiesFor(base, lottery);
+    assert.deepEqual(
+      prioritiesFor(design, lottery.map(display)),
+      orders.map((order) => order.map(display)),
+    );
+    for (const [i, role] of roles.entries()) {
+      assert.deepEqual(design.payoffs[i], base.payoffs[role - 1]);
+      assert.deepEqual(design.truth[i], base.truth[role - 1]);
+    }
+    for (const [i, firm] of design.companies.entries()) {
+      assert.deepEqual(
+        firm.priorityGroup,
+        base.companies[i].priorityGroup.map(display).sort((a, b) => a - b),
+      );
+    }
+    const reports = base.truth.map((rank, i) =>
+      i % 2 ? rank.slice(0, 1) : rank,
+    );
+    const actual = evaluateAll(
+      roles.map((role) => reports[role - 1]),
+      design,
+      lottery.map(display),
+    );
+    const original = evaluateAll(reports, base, lottery);
+    assert.deepEqual(
+      actual.rows.map((row) => row.outcomes),
+      roles.map((role) => original.rows[role - 1].outcomes),
+    );
+  }
+});
 test("one submission yields three equally weighted outcomes using the same lottery", () => {
   for (const design of [PRACTICE, designFor("formal", 7, 21)]) {
     const lottery = design.truth.map((_, i) => design.truth.length - i);
@@ -359,7 +402,15 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
     );
     for (const market of final.markets) {
       assert.ok(market.mechanism !== "all");
-      assert.deepEqual(market.result, evaluate(market.mechanism, TRUE_RANKS));
+      assert.deepEqual(
+        market.roleOrder?.toSorted((a, b) => a - b),
+        [1, 2, 3],
+      );
+      const design = assignRoles(PRACTICE, market.roleOrder);
+      assert.deepEqual(
+        market.result,
+        evaluate(market.mechanism, design.truth, design),
+      );
     }
     assert.equal(
       (await svc.export(code, teacher.token)).split("\r\n").length,
@@ -803,6 +854,53 @@ test("legacy classrooms retain three seats per market through migration", async 
   }
 });
 
+test("an in-progress group from before role assignment keeps its original payoffs, priorities and export", async () => {
+  const pg = new PGlite(),
+    db = localDatabase(pg),
+    service = new MatchingService(db);
+  try {
+    await migrate(db);
+    const { code, token } = await service.create(
+      {
+        title: "Older practice",
+        password: "teacher-pass",
+        profile: "practice",
+        groups: 1,
+      },
+      process.env.TEACHER_ACCESS_KEY ?? "",
+    );
+    const seats = await Promise.all(
+      ["a", "b", "c"].map((name) => service.join(code, name, "1234")),
+    );
+    await service.command(code, token, "start");
+    // Recreate the schema and running state of an old, unsubmitted practice room.
+    await db.query("ALTER TABLE matching_markets DROP COLUMN role_order");
+    await migrate(db);
+    for (const seat of seats) {
+      const view = await service.view(code, seat.token, "student");
+      assert.ok("applicant" in view);
+      assert.deepEqual(
+        view.companies.map((firm) => firm.points),
+        PRACTICE.payoffs[view.applicant - 1],
+      );
+      assert.deepEqual(
+        view.companies.map((firm) => firm.priorityIds),
+        [[3], [1], [2]],
+      );
+      await service.submit(code, seat.token, view.truth);
+    }
+    const teacher = await service.view(code, token, "teacher");
+    assert.ok("markets" in teacher);
+    assert.deepEqual(
+      teacher.markets[0].result,
+      evaluateAll(PRACTICE.truth, PRACTICE, []),
+    );
+    assert.ok(!(await service.export(code, token)).includes('"role_id"'));
+  } finally {
+    await pg.close();
+  }
+});
+
 test("attendance practice locks the roster once and fills only the final group with truthful robots", async () => {
   const pg = new PGlite(),
     db = localDatabase(pg),
@@ -882,7 +980,11 @@ test("attendance practice locks the roster once and fills only the final group w
       assert.equal(final.phase, "finished");
       for (const group of final.markets) {
         assert.ok(group.mechanism !== "all");
-        assert.deepEqual(group.result, evaluate(group.mechanism, TRUE_RANKS));
+        const design = assignRoles(PRACTICE, group.roleOrder);
+        assert.deepEqual(
+          group.result,
+          evaluate(group.mechanism, design.truth, design),
+        );
       }
       const [headers, ...records] = (await svc.export(code, token))
         .trim()
@@ -938,7 +1040,6 @@ test("formal attendance fills only the final 150-seat group with truthful robots
         oldView.profile === "practice",
     );
 
-    const design = designFor("formal", 10);
     for (const count of [30, 150, 151]) {
       const { code, token } = await svc.create(
         {
@@ -996,6 +1097,10 @@ test("formal attendance fills only the final 150-seat group with truthful robots
       );
       const result = final.markets[0].result;
       assert.ok(result?.lottery);
+      const design = assignRoles(
+        designFor("formal", 10),
+        final.markets[0].roleOrder,
+      );
       const reports = design.truth.map(
         (truth, i) => humanReports.get(i + 1) ?? truth,
       );
@@ -1016,6 +1121,13 @@ test("formal attendance fills only the final 150-seat group with truthful robots
         assert.equal(
           row[header.indexOf("reported_length")],
           human ? "1" : "10",
+        );
+        const id = Number(row[header.indexOf("applicant")]);
+        const role = Number(row[header.indexOf("role_id")]);
+        assert.equal(role, final.markets[0].roleOrder![id - 1]);
+        assert.equal(
+          Number(row[header.indexOf("points_A")]),
+          design.payoffs[id - 1][0],
         );
         assert.equal(row[header.indexOf("group_bots")], "120");
       }
@@ -1078,9 +1190,10 @@ test("default live market waits for all 150 distinct reports and persists the dr
     assert.ok(result?.lottery);
     assert.ok("blocking" in result);
     assert.equal(result.blocking.length, 0);
+    const design = assignRoles(FORMAL, final.markets[0].roleOrder);
     assert.deepEqual(
       result,
-      evaluate("da", FORMAL.truth, FORMAL, result.lottery),
+      evaluate("da", design.truth, design, result.lottery),
     );
     const saved = await svc.view(code, last.token, "student");
     assert.ok(

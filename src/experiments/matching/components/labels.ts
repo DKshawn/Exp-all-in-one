@@ -38,9 +38,9 @@ export function informationScope(level: InformationLevel, lang: UiLanguage) {
       "The applicant IDs each company gives priority to.",
     ),
     full: t(
-      "各社の全応募者に対する優先順位と、同じグループの各応募者の得点に基づく企業順位。",
-      "每家公司的完整优先顺序，以及同组每位应聘者按得分排出的公司顺序。",
-      "Each company’s complete priority order and each applicant’s ranking of companies by points within the group.",
+      "グループ全員の企業別得点（薄緑の背景と太字は各社の優先対象）と、同じ優先区分内の順位。",
+      "同组每位应聘者在各公司的得分（浅绿底粗体表示该公司优先录用此人），以及同一优先档内的顺序。",
+      "Every applicant’s points at each company, with priority scores in bold on light green, and the order within each priority tier.",
     ),
   }[level];
 }

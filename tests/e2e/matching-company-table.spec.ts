@@ -171,9 +171,12 @@ test("one settled group shows all three comparisons while another group is waiti
     "DA",
     "TTC",
   ]);
-  await expect(
-    algorithms.locator("tbody tr").nth(1).getByRole("cell"),
-  ).toHaveText(["25.0", "1 / 1"]);
+  const daMean = await algorithms
+    .locator("tbody tr")
+    .nth(1)
+    .getByRole("cell")
+    .first()
+    .innerText();
   await page.setViewportSize({ width: 320, height: 740 });
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
@@ -189,8 +192,19 @@ test("one settled group shows all three comparisons while another group is waiti
     "3 · ロボット",
   ]);
   await expect(
-    individual.locator("tbody tr").first().getByRole("cell"),
+    individual
+      .locator("tbody tr")
+      .filter({
+        has: page.getByRole("cell", { name: "A › B › C", exact: true }),
+      })
+      .getByRole("cell"),
   ).toHaveText(["A › B › C", "C", "10", "B", "20", "A", "30"]);
+  const studentPoints = await individual
+    .locator("tbody tr:nth-child(-n+2) td:nth-of-type(5)")
+    .allTextContents();
+  expect(daMean).toBe(
+    ((Number(studentPoints[0]) + Number(studentPoints[1])) / 2).toFixed(1),
+  );
   await dialog.getByRole("button", { name: "閉じる" }).click();
   await expect(dialog).toHaveCount(0);
   await page.getByRole("button", { name: "実験を終了" }).click();

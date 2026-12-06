@@ -1,17 +1,40 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   INFORMATION_LEVELS,
+  formatApplicantNumbers,
   type InformationLevel,
 } from "../../src/experiments/matching/information";
 import {
   designFor,
-  PRACTICE_PRIORITY,
+  assignRoles,
+  type Design,
   prioritiesFor,
 } from "../../src/experiments/matching/design";
 import { signInTeacher } from "./helpers/teacher-login";
 
-const priorityTitle = "企業の優先順位（応募者番号）";
-const preferencesTitle = "応募者の得点順（企業）";
+const matrixTitle = "応募者別の得点表";
+
+async function demoDesign(page: Page, size: number, companies: number) {
+  await page.getByRole("button", { name: "教員画面を見る" }).click();
+  const href = await page
+    .getByRole("link", { name: "CSVを保存" })
+    .getAttribute("href");
+  const [header, ...rows] = decodeURIComponent(href!.split(",")[1])
+    .trim()
+    .split("\r\n")
+    .map((row) => row.slice(1, -1).split('","'));
+  const roles = rows
+    .filter((row) => row[header.indexOf("market")] === "1")
+    .map((row) => Number(row[header.indexOf("role_id")]));
+  expect(roles.toSorted((a, b) => a - b)).toEqual(
+    Array.from({ length: size }, (_, i) => i + 1),
+  );
+  await page.getByRole("button", { name: "応募者画面を見る" }).click();
+  return assignRoles(
+    designFor(size === 3 ? "practice" : "formal", companies, size),
+    roles,
+  );
+}
 
 test("the full-information demo settles with the priorities shown before submission", async ({
   page,
@@ -44,14 +67,29 @@ test("the full-information demo settles with the priorities shown before submiss
   await page.getByRole("radio", { name: "完全情報" }).check();
   await start.click();
   await expect(applicant.getByRole("option")).toHaveCount(200);
-  const priorityTable = page.getByRole("table", { name: priorityTitle });
-  const firstCompany = priorityTable.locator("tbody td:first-of-type");
+  const matrix = page.getByRole("table", { name: matrixTitle });
+  const matrixRegion = page.getByRole("region", { name: matrixTitle });
+  const payoffCard = page
+    .locator("section.matching-card")
+    .filter({ has: matrix });
+  const cardOverflow = () =>
+    payoffCard.evaluate((el) => el.scrollHeight - el.clientHeight);
+  const firstCompany = matrix.locator("tbody td:first-of-type");
   await expect(firstCompany).toHaveCount(200);
-  const order = await firstCompany.allTextContents();
+  const displayed = await firstCompany.allTextContents();
+  const design = await demoDesign(page, 200, 7);
+  expect(displayed).toEqual(design.payoffs.map((row) => String(row[0])));
+  const draw = page.locator("details").filter({ hasText: "共通抽選順" });
+  await draw.locator("summary").click();
+  const lottery = (await draw.locator("p").innerText()).split(", ").map(Number);
+  const [order] = prioritiesFor(design, lottery);
+  await expect(firstCompany.locator("strong")).toHaveCount(
+    design.companies[0].capacity,
+  );
+  await draw.locator("summary").click();
   const references = [
     page.getByRole("region", { name: "企業別得点と採用枠" }),
-    page.getByRole("region", { name: priorityTitle }),
-    page.getByRole("region", { name: preferencesTitle }),
+    matrixRegion,
   ];
   const form = page
     .locator("form")
@@ -65,10 +103,23 @@ test("the full-information demo settles with the priorities shown before submiss
         expect(box.x + box.width).toBeLessThanOrEqual(decision.x);
       else expect(box.y + box.height).toBeLessThanOrEqual(decision.y);
     }
+    const reachedBottom = await matrixRegion.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+      return (
+        el.scrollTop > 0 &&
+        el.scrollHeight - el.clientHeight - el.scrollTop <= 1
+      );
+    });
+    expect(reachedBottom).toBe(true);
+    expect(await cardOverflow()).toBeLessThanOrEqual(1);
+    await draw.locator("summary").click();
+    await expect(draw.locator("p")).toBeVisible();
+    expect(await cardOverflow()).toBeLessThanOrEqual(1);
+    await draw.locator("summary").click();
   }
   await page.setViewportSize({ width: 1280, height: 740 });
   await applicant.selectOption("200");
-  await expect(firstCompany).toHaveText(order);
+  await expect(firstCompany).toHaveText(displayed);
   await page.getByRole("button", { name: "企業 A", exact: true }).click();
   await page.getByRole("button", { name: "順位を提出" }).click();
   await page.getByRole("button", { name: "教員画面を見る" }).click();
@@ -86,10 +137,9 @@ test("the full-information demo settles with the priorities shown before submiss
 async function checkApplicant(
   page: Page,
   level: InformationLevel,
-  size: number,
+  design: Design,
   lottery: number[] = [],
 ) {
-  const design = designFor(size === 3 ? "practice" : "formal", 3, size);
   const table = page.getByRole("region", { name: "企業別得点と採用枠" });
   await expect(table).toBeVisible();
   const id = Number(
@@ -106,46 +156,60 @@ async function checkApplicant(
       String(design.payoffs[id - 1][i]),
       String(company.capacity),
     ];
-    const preferred =
-      size === 3 ? [PRACTICE_PRIORITY[i][0]] : company.priorityGroup;
+    const preferred = company.priorityGroup;
     if (level === "low")
       expected.push(preferred.includes(id) ? "はい" : "いいえ");
     if (level === "partial" || level === "full")
-      expected.push(
-        preferred.length === 1
-          ? String(preferred[0])
-          : preferred[0] + "–" + preferred.at(-1),
-      );
+      expected.push(formatApplicantNumbers(preferred));
     await expect(table.locator("tbody tr").nth(i).locator("th, td")).toHaveText(
       expected,
     );
   }
-  const priorities = page.getByRole("table", { name: priorityTitle });
-  const preferences = page.getByRole("table", { name: preferencesTitle });
+  const matrix = page.getByRole("table", { name: matrixTitle });
   if (level !== "full") {
-    await expect(priorities).toHaveCount(0);
-    await expect(preferences).toHaveCount(0);
+    await expect(matrix).toHaveCount(0);
     return;
   }
-  await expect(priorities).toBeVisible();
-  await expect(preferences).toBeVisible();
-  await expect(priorities.getByRole("columnheader")).toHaveText([
-    "順位",
-    ...design.companies.map((c) => c.id),
-  ]);
-  await expect(preferences.getByRole("columnheader")).toHaveText([
-    "応募者",
-    ...design.companies.map((_, i) => i + 1 + "位"),
-  ]);
-  const orders = prioritiesFor(design, lottery);
-  for (const [i, truth] of design.truth.entries()) {
+  await expect(
+    matrix.getByRole("columnheader", { name: "応募者", exact: true }),
+  ).toHaveCount(1);
+  for (const company of design.companies) {
     await expect(
-      priorities.locator("tbody tr").nth(i).locator("th,td"),
-    ).toHaveText([String(i + 1), ...orders.map((order) => String(order[i]))]);
-    await expect(
-      preferences.locator("tbody tr").nth(i).locator("th,td"),
-    ).toHaveText([String(i + 1), ...truth]);
+      matrix.getByRole("columnheader", { name: company.id, exact: true }),
+    ).toHaveAccessibleDescription("企業");
   }
+  await expect(matrix.getByRole("rowheader")).toHaveText(
+    design.payoffs.map((_, i) => String(i + 1)),
+  );
+  const plainCell = matrix.locator("td:not(:has(strong))").first();
+  const plainBackground = await plainCell.evaluate(
+    (cell) => getComputedStyle(cell).backgroundColor,
+  );
+  await expect(matrix.locator("td:has(strong)").first()).not.toHaveCSS(
+    "background-color",
+    plainBackground,
+  );
+  for (const [row, values] of design.payoffs.entries()) {
+    const cells = matrix.locator("tbody tr").nth(row).getByRole("cell");
+    await expect(cells).toHaveText(values.map(String));
+    for (const [col, company] of design.companies.entries()) {
+      const preferred = company.priorityGroup;
+      const cell = cells.nth(col);
+      const isPriority = preferred.includes(row + 1);
+      await expect(cell.locator("strong")).toHaveCount(isPriority ? 1 : 0);
+      if (isPriority)
+        await expect(cell).toHaveAccessibleName(`${values[col]}点（優先）`);
+    }
+  }
+  const order = matrix.locator("xpath=ancestor::section[1]").locator("details");
+  await order.locator("summary").click();
+  await expect(order.locator("p")).toHaveText(
+    design.practicePriority
+      ? design.companies.map(
+          (c, i) => c.id + "　" + design.practicePriority![i].join(" › "),
+        )
+      : [lottery.join(", ")],
+  );
 }
 
 for (const level of INFORMATION_LEVELS) {
@@ -168,7 +232,7 @@ for (const level of INFORMATION_LEVELS) {
     await page
       .getByRole("combobox", { name: "応募者", exact: true })
       .selectOption("2");
-    await checkApplicant(page, level, 3);
+    await checkApplicant(page, level, await demoDesign(page, 3, 3));
     await page.getByRole("button", { name: "企業 A", exact: true }).click();
     await page.getByRole("button", { name: "順位を提出" }).click();
     await expect(page.locator(".matching-order")).toHaveText("A");
@@ -183,7 +247,7 @@ for (const level of INFORMATION_LEVELS) {
   });
 
   test(`live room applies ${level} information at start`, async ({ page }) => {
-    const size = level === "partial" ? 200 : 6;
+    const size = level === "partial" ? 200 : 8;
     await signInTeacher(page.request);
     const created = await page.request.post("/api/matching/rooms", {
       data: {
@@ -227,7 +291,7 @@ for (const level of INFORMATION_LEVELS) {
     ).json();
     expect(state.informationLevel).toBe(level);
     expect(state).not.toHaveProperty("mechanism");
-    if (level === "full") expect(state.publishedLottery).toHaveLength(6);
+    if (level === "full") expect(state.publishedLottery).toHaveLength(size);
     else expect(state).not.toHaveProperty("publishedLottery");
     for (const c of state.companies) {
       expect(Object.keys(c).sort()).toEqual(
@@ -245,7 +309,23 @@ for (const level of INFORMATION_LEVELS) {
     }
     await page.goto("/room/" + code);
     await page.setViewportSize({ width: 390, height: 844 });
-    await checkApplicant(page, level, size, state.publishedLottery);
+    expect(state).not.toHaveProperty("roleOrder");
+    expect(state).not.toHaveProperty("role_order");
+    if (level !== "full") expect(state).not.toHaveProperty("fullInformation");
+    const allocation = await (
+      await page.request.get(api + "/matching?session=teacher")
+    ).json();
+    const design = assignRoles(
+      designFor("formal", 3, size),
+      allocation.markets[0].roleOrder,
+    );
+    if (level === "full") {
+      const poll = await page.waitForResponse((response) =>
+        response.url().includes("knownPayoffTable="),
+      );
+      expect(await poll.json()).not.toHaveProperty("fullInformation");
+    }
+    await checkApplicant(page, level, design, state.publishedLottery);
     await page.getByRole("button", { name: "企業 A", exact: true }).click();
     await page.getByRole("button", { name: "順位を提出" }).click();
     await expect(page.locator(".matching-order")).toHaveText("A");

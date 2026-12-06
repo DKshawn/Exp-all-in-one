@@ -2,97 +2,113 @@
 import { memo, useId } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
-import { prioritiesFor, type Design } from "../design";
+import type { ApplicantCompany, fullInformation } from "../information";
 import styles from "./room.module.css";
 
-function RankingTable({
-  title,
-  rowHeading,
-  columns,
-  rows,
+export const FullInformation = memo(function FullInformation({
+  information,
+  companies,
+  lottery,
 }: {
-  title: string;
-  rowHeading: string;
-  columns: string[];
-  rows: readonly (readonly (number | string)[])[];
+  information: NonNullable<ReturnType<typeof fullInformation>>;
+  companies: ApplicantCompany[];
+  lottery?: readonly number[];
 }) {
-  const headingId = useId();
+  const t = translator(useExperimentLanguage());
+  const heading = useId();
+  const note = useId();
+  const applicantAxis = useId();
+  const companyAxis = useId();
+  const priority = companies.map((company) => new Set(company.priorityIds));
+  const practice = information.practicePriority;
   return (
     <section className={`panel matching-card ${styles.rankingCard}`}>
-      <h2 id={headingId}>{title}</h2>
-      <div
-        className={styles.rankingScroll}
-        role="region"
-        aria-labelledby={headingId}
-        tabIndex={0}
-      >
-        <table aria-labelledby={headingId}>
-          <thead>
-            <tr>
-              <th scope="col">{rowHeading}</th>
-              {columns.map((column) => (
-                <th key={column} scope="col">
-                  {column}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, i) => (
-              <tr key={i}>
-                <th scope="row">{i + 1}</th>
-                {row.map((value, j) => (
-                  <td key={columns[j]}>{value}</td>
+      <h2 id={heading}>
+        {t("応募者別の得点表", "应聘者得分表", "Applicant payoff table")}
+      </h2>
+      <p className={styles.rankingNote} id={note}>
+        {t(
+          "各企業が優先する応募者の得点は、薄緑の背景に太字で表示します。",
+          "浅绿底的粗体得分表示该公司优先录用这名应聘者。",
+          "Bold scores on light green mark applicants the company gives priority to.",
+        )}
+      </p>
+      <div className={styles.payoffMatrix}>
+        <span className={styles.companyAxis} id={companyAxis}>
+          {t("企業", "企业", "Companies")}
+        </span>
+        <span className={styles.applicantAxis} id={applicantAxis}>
+          {t("応募者", "应聘者", "Applicants")}
+        </span>
+        <div
+          className={styles.rankingScroll}
+          role="region"
+          aria-labelledby={heading}
+          tabIndex={0}
+        >
+          <table aria-labelledby={heading} aria-describedby={note}>
+            <thead>
+              <tr>
+                <th
+                  scope="col"
+                  className={styles.rowHeading}
+                  aria-labelledby={applicantAxis}
+                />
+                {companies.map((c) => (
+                  <th key={c.id} scope="col" aria-describedby={companyAxis}>
+                    {c.id}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {information.payoffs.map((scores, index) => {
+                const applicant = index + 1;
+                return (
+                  <tr key={applicant}>
+                    <th scope="row">{applicant}</th>
+                    {scores.map((score, col) =>
+                      priority[col].has(applicant) ? (
+                        <td
+                          key={companies[col].id}
+                          className={styles.priorityScore}
+                          aria-label={t(
+                            `${score}点（優先）`,
+                            `${score} 分（优先）`,
+                            `${score} points (priority)`,
+                          )}
+                        >
+                          <strong>{score}</strong>
+                        </td>
+                      ) : (
+                        <td key={companies[col].id}>{score}</td>
+                      ),
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
+      {(practice || lottery) && (
+        <details className={styles.lotteryOrder}>
+          <summary className="button secondary small-button">
+            {practice
+              ? t("企業の優先順位", "公司的优先顺序", "Company priority orders")
+              : t("共通抽選順", "共同抽签顺序", "Common lottery order")}
+          </summary>
+          {practice ? (
+            companies.map((company, col) => (
+              <p key={company.id}>
+                {company.id}　{practice[col].join(" › ")}
+              </p>
+            ))
+          ) : (
+            <p>{lottery?.join(", ")}</p>
+          )}
+        </details>
+      )}
     </section>
   );
-}
-
-export const FullInformation = memo(
-  function FullInformation({
-    design,
-    lottery,
-  }: {
-    design: Design;
-    lottery?: readonly number[];
-  }) {
-    const t = translator(useExperimentLanguage());
-    const priorities = prioritiesFor(design, lottery ?? []);
-    return (
-      <>
-        <RankingTable
-          title={t(
-            "企業の優先順位（応募者番号）",
-            "公司的优先顺序（应聘者编号）",
-            "Company priorities by applicant ID",
-          )}
-          rowHeading={t("順位", "顺位", "Rank")}
-          columns={design.companies.map((c) => c.id)}
-          rows={design.truth.map((_, rank) =>
-            priorities.map((order) => order[rank]),
-          )}
-        />
-        <RankingTable
-          title={t(
-            "応募者の得点順（企業）",
-            "应聘者按得分排列的公司",
-            "Applicant preferences by points",
-          )}
-          rowHeading={t("応募者", "应聘者", "Applicant")}
-          columns={design.companies.map((_, i) =>
-            t(`${i + 1}位`, `第 ${i + 1} 位`, `Rank ${i + 1}`),
-          )}
-          rows={design.truth}
-        />
-      </>
-    );
-  },
-  (previous, next) =>
-    previous.design === next.design &&
-    previous.lottery?.join(",") === next.lottery?.join(","),
-);
+});

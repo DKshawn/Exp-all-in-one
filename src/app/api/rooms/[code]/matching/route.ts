@@ -70,7 +70,12 @@ export async function GET(request: NextRequest, ctx: Context) {
     return json(
       await (
         await matchingService()
-      ).view(code, tokenFor(request, code, role), role),
+      ).view(
+        code,
+        tokenFor(request, code, role),
+        role,
+        request.nextUrl.searchParams.get("knownPayoffTable"),
+      ),
     );
   } catch (e) {
     return failure(e);
