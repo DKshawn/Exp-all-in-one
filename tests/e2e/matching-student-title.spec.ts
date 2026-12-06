@@ -205,17 +205,33 @@ test("switching the demo back to the firm restores the student heading", async (
   await signInTeacher(page.request);
   await page.goto("/matching/demo");
   await page.locator('select[name="variant"]').selectOption("robot");
+  const firmCount = page.getByRole("combobox", { name: "企業数 N" });
+  await expect(firmCount).toHaveValue("50");
+  await firmCount.selectOption({ label: "4規模に無作為割付" });
   await page.locator('select[name="feedback"]').selectOption("both");
-  const rounds = page.getByRole("spinbutton", { name: "総ラウンド数" });
-  await expect(rounds).toHaveValue("3");
+  const rounds = page.getByRole("spinbutton", {
+    name: "各市場構造のラウンド数",
+  });
+  await expect(rounds).toHaveValue("1");
+  await expect(page.locator("output")).toHaveText("計3ラウンド");
   await rounds.fill("2.5");
   await page.getByRole("button", { name: "デモを開始" }).click();
   await expect(rounds).toBeFocused();
-  await rounds.fill("5");
+  await rounds.fill("4");
+  await expect(page.locator("output")).toHaveText("計12ラウンド");
   await page.getByRole("button", { name: "デモを開始" }).click();
   await expectStudentPage(page);
   await page.getByRole("button", { name: "教員画面を見る" }).click();
-  await expect(page.getByText(/総ラウンド数 5/)).toBeVisible();
+  await expect(
+    page.getByText(/各市場構造4ラウンド（計12ラウンド）/),
+  ).toBeVisible();
+  await page.getByText("参加者の進捗", { exact: true }).click();
+  const assignedSize = await page
+    .getByRole("row", { name: /Demo/ })
+    .getByRole("cell")
+    .nth(1)
+    .innerText();
+  expect(["10", "50", "200", "1000"]).toContain(assignedSize);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Kojima–Pathak｜大規模マッチング理論",
   );
@@ -229,6 +245,11 @@ test("switching the demo back to the firm restores the student heading", async (
   await page.getByRole("radio", { name: /100%/ }).check();
   await page.getByRole("button", { name: "実験を始める" }).click();
   const cutoff = page.getByRole("radio", { name: /^25%/ });
+  const marketSize = page
+    .getByRole("table", { name: "市場の人数" })
+    .getByRole("cell")
+    .first();
+  await expect(marketSize).toHaveText(assignedSize);
   const canChoose = await cutoff.count();
   if (canChoose) {
     await cutoff.check();
@@ -245,21 +266,27 @@ test("switching the demo back to the firm restores the student heading", async (
   await expect(actual.getByRole("cell").last()).toContainText("合計に加算");
   await expect(comparison.getByRole("rowheader")).toContainText("100%");
   await expect(comparison.getByRole("cell").last()).toContainText("加算なし");
+  await expect(marketSize).toHaveText(assignedSize);
 });
 
-test("classroom room creation saves a custom total from the number field", async ({
+test("classroom room creation applies the same round count to each market structure", async ({
   page,
 }) => {
   await signInTeacher(page.request);
   await page.goto("/teacher?experiment=matching");
   await page.locator('select[name="variant"]').selectOption("robot");
-  const rounds = page.getByRole("spinbutton", { name: "総ラウンド数" });
-  await expect(rounds).toHaveValue("3");
+  const rounds = page.getByRole("spinbutton", {
+    name: "各市場構造のラウンド数",
+  });
+  await expect(rounds).toHaveValue("1");
   await page.locator('input[name="password"]').fill("room-password");
   await rounds.fill("0");
   await page.getByRole("button", { name: "ルームを作成" }).click();
   await expect(rounds).toBeFocused();
-  await rounds.fill("5");
+  await rounds.fill("20");
+  await expect(page.locator("output")).toHaveText("計60ラウンド");
   await page.getByRole("button", { name: "ルームを作成" }).click();
-  await expect(page.getByText(/総ラウンド数 5/)).toBeVisible();
+  await expect(
+    page.getByText(/各市場構造20ラウンド（計60ラウンド）/),
+  ).toBeVisible();
 });

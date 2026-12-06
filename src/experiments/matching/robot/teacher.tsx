@@ -5,6 +5,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EndExperimentButton } from "@/components/end-experiment-button";
 import { translator } from "@/lib/ui-language";
 import { stageLabel } from "./participant";
+import { STRUCTURES } from "./market";
 import type { RobotView } from "./protocol";
 export function RobotTeacher({
   v,
@@ -20,13 +21,26 @@ export function RobotTeacher({
   const t = translator(useExperimentLanguage()),
     [confirm, setConfirm] = useState(false);
   const openAdmission = v.phase === "waiting" && v.capacity === 0;
+  const roundsPerStructure = v.config.rounds / STRUCTURES.length;
   return (
     <section className="panel matching-card">
       <h2>{t("企業の採用範囲", "公司录用范围", "Hiring cutoffs")}</h2>
       <p>
         {t("企業数 N", "公司数 N", "Firms (N)")} ·{" "}
         {v.config.size === "balanced" ? "10 / 50 / 200 / 1000" : v.config.size}{" "}
-        · {t("総ラウンド数", "总轮数", "Total rounds")} {v.config.rounds} ·{" "}
+        ·{" "}
+        {Number.isInteger(roundsPerStructure)
+          ? t(
+              `各市場構造${roundsPerStructure}ラウンド（計${v.config.rounds}ラウンド）`,
+              `每种市场结构 ${roundsPerStructure} 轮（共 ${v.config.rounds} 轮）`,
+              `${roundsPerStructure} ${roundsPerStructure === 1 ? "round" : "rounds"} per structure (${v.config.rounds} total)`,
+            )
+          : t(
+              `総ラウンド数 ${v.config.rounds}`,
+              `总轮数 ${v.config.rounds}`,
+              `Total rounds ${v.config.rounds}`,
+            )}{" "}
+        ·{" "}
         {v.config.feedback
           ? t("比較結果あり", "显示对照结果", "Full-acceptance feedback")
           : t("実際の結果のみ", "仅实际结果", "Actual feedback only")}

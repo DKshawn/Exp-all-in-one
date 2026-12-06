@@ -120,7 +120,7 @@ test("empty receiver list is recorded as no decision and zero points", () => {
   assert.ok(!("truthRank" in participantState(result).result!));
 });
 test("custom totals split consecutive rounds evenly across the shuffled conditions", () => {
-  for (const total of [1, 2, 3, 4, 5, 7, 8, 60]) {
+  for (const total of [1, 2, 3, 4, 5, 7, 8, 12, 60]) {
     let run = newRun(10, total, false, 1234);
     const act = (event: RobotEvent) => {
       run = transition(run, run.version, event, run.version + 1);

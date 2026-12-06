@@ -1,8 +1,9 @@
 "use client";
+import { useId } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
-import { SIZES, type Size } from "./market";
-import { MAX_ROBOT_ROUNDS, type RobotConfig } from "./protocol";
+import { SIZES, STRUCTURES, type Size } from "./market";
+import { MAX_ROBOT_ROUNDS, robotRunConfig, type RobotSetup } from "./protocol";
 import {
   MATCHING_VARIANT_LABELS,
   type MatchingVariant,
@@ -35,13 +36,18 @@ export function VariantField({
 export function RobotFields({
   config,
   change,
-  demo = false,
 }: {
-  config: RobotConfig;
-  change: (c: RobotConfig) => void;
-  demo?: boolean;
+  config: RobotSetup;
+  change: (c: RobotSetup) => void;
 }) {
   const t = translator(useExperimentLanguage());
+  const roundsId = useId();
+  const maxPerStructure = Math.floor(MAX_ROBOT_ROUNDS / STRUCTURES.length);
+  const { rounds } = robotRunConfig(config);
+  const validRounds =
+    Number.isInteger(config.roundsPerStructure) &&
+    config.roundsPerStructure >= 1 &&
+    config.roundsPerStructure <= maxPerStructure;
   return (
     <>
       <label className="field">
@@ -59,15 +65,13 @@ export function RobotFields({
             })
           }
         >
-          {!demo && (
-            <option value="balanced">
-              {t(
-                "4規模に無作為割付",
-                "随机分配至四种规模",
-                "Randomize across four sizes",
-              )}
-            </option>
-          )}
+          <option value="balanced">
+            {t(
+              "4規模に無作為割付",
+              "随机分配至四种规模",
+              "Randomize across four sizes",
+            )}
+          </option>
           {SIZES.map((n) => (
             <option key={n} value={n}>
               {n}
@@ -96,22 +100,43 @@ export function RobotFields({
           </option>
         </select>
       </label>
-      <label className="field">
-        {t("総ラウンド数", "总轮数", "Total rounds")}
-        <input
-          name="rounds"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={MAX_ROBOT_ROUNDS}
-          step={1}
-          required
-          value={Number.isNaN(config.rounds) ? "" : config.rounds}
-          onChange={(e) =>
-            change({ ...config, rounds: e.target.valueAsNumber })
-          }
-        />
-      </label>
+      <div className="field">
+        <label htmlFor={roundsId}>
+          {t(
+            "各市場構造のラウンド数",
+            "每种市场结构的轮数",
+            "Rounds per market structure",
+          )}
+        </label>
+        <div className={styles.roundsInput}>
+          <input
+            id={roundsId}
+            name="roundsPerStructure"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={maxPerStructure}
+            step={1}
+            required
+            value={
+              Number.isNaN(config.roundsPerStructure)
+                ? ""
+                : config.roundsPerStructure
+            }
+            onChange={(e) =>
+              change({ ...config, roundsPerStructure: e.target.valueAsNumber })
+            }
+          />
+          <output htmlFor={roundsId}>
+            {validRounds &&
+              t(
+                `計${rounds}ラウンド`,
+                `共 ${rounds} 轮`,
+                `${rounds} rounds total`,
+              )}
+          </output>
+        </div>
+      </div>
     </>
   );
 }

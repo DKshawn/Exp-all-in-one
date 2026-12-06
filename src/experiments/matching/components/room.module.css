@@ -459,6 +459,15 @@
     grid-template-rows: fit-content(45%) minmax(0, 1fr);
   }
 }
+.roundsInput {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.roundsInput output {
+  color: var(--muted);
+  white-space: nowrap;
+}
 .groupingInputs {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));

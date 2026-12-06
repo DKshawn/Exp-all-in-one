@@ -9,13 +9,26 @@ import {
   type Structure,
 } from "./market";
 
-export const DEFAULT_ROBOT_ROUNDS = 3;
+export const DEFAULT_ROUNDS_PER_STRUCTURE = 1;
+export const DEFAULT_ROBOT_ROUNDS =
+  DEFAULT_ROUNDS_PER_STRUCTURE * STRUCTURES.length;
 export const MAX_ROBOT_ROUNDS = 10_000;
 export type RobotConfig = {
   size: Size | "balanced";
   feedback: boolean;
   rounds: number;
 };
+export type RobotSetup = Omit<RobotConfig, "rounds"> & {
+  roundsPerStructure: number;
+};
+
+export function robotRunConfig({
+  size,
+  feedback,
+  roundsPerStructure,
+}: RobotSetup): RobotConfig {
+  return { size, feedback, rounds: STRUCTURES.length * roundsPerStructure };
+}
 export type Stage =
   "rules" | "quiz" | "practice" | "decision" | "result" | "risk" | "done";
 export type RobotEvent =

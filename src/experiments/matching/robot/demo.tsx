@@ -7,12 +7,14 @@ import { MATCHING_VARIANT_LABELS } from "../variant-labels";
 import { BACK_TO_SELECTION, SELECTION_TITLE } from "../components/labels";
 import styles from "../components/room.module.css";
 import { RobotFields } from "./fields";
+import { SIZES } from "./market";
 import {
-  DEFAULT_ROBOT_ROUNDS,
+  DEFAULT_ROUNDS_PER_STRUCTURE,
   newRun,
   participantState,
+  robotRunConfig,
   transition,
-  type RobotConfig,
+  type RobotSetup,
   type Run,
 } from "./protocol";
 import { RobotParticipant } from "./participant";
@@ -21,14 +23,15 @@ import { robotCsv } from "./export";
 export function RobotDemo({ selector }: { selector: ReactNode }) {
   const lang = useExperimentLanguage(),
     t = translator(lang),
-    [config, setConfig] = useState<RobotConfig>({
+    [settings, setSettings] = useState<RobotSetup>({
       size: 50,
       feedback: false,
-      rounds: DEFAULT_ROBOT_ROUNDS,
+      roundsPerStructure: DEFAULT_ROUNDS_PER_STRUCTURE,
     }),
     [run, setRun] = useState<Run | null>(null),
     [teacher, setTeacher] = useState(false),
     [ended, setEnded] = useState(false);
+  const config = robotRunConfig(settings);
   if (!run)
     return (
       <>
@@ -41,7 +44,9 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
             setEnded(false);
             setRun(
               newRun(
-                config.size === "balanced" ? 50 : config.size,
+                config.size === "balanced"
+                  ? SIZES[randomInt(SIZES.length)]
+                  : config.size,
                 config.rounds,
                 config.feedback,
                 randomInt(2 ** 32),
@@ -50,7 +55,7 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
           }}
         >
           {selector}
-          <RobotFields config={config} change={setConfig} demo />
+          <RobotFields config={settings} change={setSettings} />
           <button type="submit" className="button primary">
             {t("デモを開始", "开始演示", "Start demo")}
           </button>

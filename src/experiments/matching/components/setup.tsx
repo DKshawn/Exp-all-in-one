@@ -8,7 +8,11 @@ import { api, errorMessage } from "@/lib/client";
 import { teacherRoomHref } from "@/lib/room-navigation";
 import { VariantField, RobotFields } from "../robot/fields";
 import type { MatchingVariant } from "../variant-labels";
-import { DEFAULT_ROBOT_ROUNDS, type RobotConfig } from "../robot/protocol";
+import {
+  DEFAULT_ROUNDS_PER_STRUCTURE,
+  robotRunConfig,
+  type RobotSetup,
+} from "../robot/protocol";
 import { MECHANISMS } from "../engine";
 import { mechanismName, SELECTION_TITLE } from "./labels";
 import styles from "./room.module.css";
@@ -18,10 +22,10 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
     t = translator(lang),
     router = useRouter();
   const [variant, setVariant] = useState<MatchingVariant>("chen"),
-    [config, setConfig] = useState<RobotConfig>({
+    [config, setConfig] = useState<RobotSetup>({
       size: "balanced",
       feedback: false,
-      rounds: DEFAULT_ROBOT_ROUNDS,
+      roundsPerStructure: DEFAULT_ROUNDS_PER_STRUCTURE,
     });
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -45,7 +49,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
                     variant,
                     title: data.get("title"),
                     password: data.get("password"),
-                    ...config,
+                    ...robotRunConfig(config),
                   }
                 : {
                     title: data.get("title"),
