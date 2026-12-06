@@ -79,14 +79,13 @@ test("the full-information demo settles with the priorities shown before submiss
   const displayed = await firstCompany.allTextContents();
   const design = await demoDesign(page, 200, 7);
   expect(displayed).toEqual(design.payoffs.map((row) => String(row[0])));
-  const draw = page.locator("details").filter({ hasText: "共通抽選順" });
-  await draw.locator("summary").click();
-  const lottery = (await draw.locator("p").innerText()).split(", ").map(Number);
+  const draw = page.getByRole("region", { name: "共通抽選順" });
+  await expect(draw).toBeVisible();
+  const lottery = (await draw.innerText()).split(" > ").map(Number);
   const [order] = prioritiesFor(design, lottery);
   await expect(firstCompany.locator("strong")).toHaveCount(
     design.companies[0].capacity,
   );
-  await draw.locator("summary").click();
   const references = [
     page.getByRole("region", { name: "企業別得点と採用枠" }),
     matrixRegion,
@@ -111,11 +110,16 @@ test("the full-information demo settles with the priorities shown before submiss
       );
     });
     expect(reachedBottom).toBe(true);
+    await expect(draw).toBeVisible();
+    const fits = await draw.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+      return (
+        el.scrollHeight - el.clientHeight - el.scrollTop <= 1 &&
+        el.scrollWidth <= el.clientWidth
+      );
+    });
+    expect(fits).toBe(true);
     expect(await cardOverflow()).toBeLessThanOrEqual(1);
-    await draw.locator("summary").click();
-    await expect(draw.locator("p")).toBeVisible();
-    expect(await cardOverflow()).toBeLessThanOrEqual(1);
-    await draw.locator("summary").click();
   }
   await page.setViewportSize({ width: 1280, height: 740 });
   await applicant.selectOption("200");
@@ -166,8 +170,10 @@ async function checkApplicant(
     );
   }
   const matrix = page.getByRole("table", { name: matrixTitle });
+  const draw = page.getByRole("region", { name: "共通抽選順" });
   if (level !== "full") {
     await expect(matrix).toHaveCount(0);
+    await expect(draw).toHaveCount(0);
     return;
   }
   await expect(
@@ -201,15 +207,19 @@ async function checkApplicant(
         await expect(cell).toHaveAccessibleName(`${values[col]}点（優先）`);
     }
   }
-  const order = matrix.locator("xpath=ancestor::section[1]").locator("details");
-  await order.locator("summary").click();
-  await expect(order.locator("p")).toHaveText(
-    design.practicePriority
-      ? design.companies.map(
-          (c, i) => c.id + "　" + design.practicePriority![i].join(" › "),
-        )
-      : [lottery.join(", ")],
-  );
+  if (design.practicePriority) {
+    await expect(draw).toHaveCount(0);
+    const order = page.locator("details").filter({ hasText: "企業の優先順位" });
+    await order.locator("summary").click();
+    await expect(order.locator("p")).toHaveText(
+      design.companies.map(
+        (c, i) => c.id + "　" + design.practicePriority![i].join(" › "),
+      ),
+    );
+  } else {
+    await expect(draw).toBeVisible();
+    await expect(draw).toHaveText(lottery.join(" > "));
+  }
 }
 
 for (const level of INFORMATION_LEVELS) {

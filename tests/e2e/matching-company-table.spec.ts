@@ -278,12 +278,9 @@ test("demo group and applicant selectors show each seat's own data for 100 arriv
     await expect(companyInfo.locator("tbody tr td:first-of-type")).toHaveText(
       ["A", "B", "C"].map((c) => seat["points_" + c]),
     );
-    const draw = page.locator("details").filter({ hasText: "共通抽選順" });
-    if (!(await draw.locator("p").isVisible()))
-      await draw.locator("summary").click();
-    await expect(draw.locator("p")).toHaveText(
-      members[0].lottery.split(">").join(", "),
-    );
+    const draw = page.getByRole("region", { name: "共通抽選順" });
+    await expect(draw).toBeVisible();
+    await expect(draw).toHaveText(members[0].lottery.split(">").join(" > "));
     const outcomes = page.getByRole("table", {
       name: "アルゴリズム別の採用結果",
     });

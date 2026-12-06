@@ -19,6 +19,7 @@ export const FullInformation = memo(function FullInformation({
   const note = useId();
   const applicantAxis = useId();
   const companyAxis = useId();
+  const lotteryHeading = useId();
   const priority = companies.map((company) => new Set(company.priorityIds));
   const practice = information.practicePriority;
   return (
@@ -91,24 +92,27 @@ export const FullInformation = memo(function FullInformation({
           </table>
         </div>
       </div>
-      {(practice || lottery) && (
+      {practice ? (
         <details className={styles.lotteryOrder}>
           <summary className="button secondary small-button">
-            {practice
-              ? t("企業の優先順位", "公司的优先顺序", "Company priority orders")
-              : t("共通抽選順", "共同抽签顺序", "Common lottery order")}
+            {t("企業の優先順位", "公司的优先顺序", "Company priority orders")}
           </summary>
-          {practice ? (
-            companies.map((company, col) => (
-              <p key={company.id}>
-                {company.id}　{practice[col].join(" › ")}
-              </p>
-            ))
-          ) : (
-            <p>{lottery?.join(", ")}</p>
-          )}
+          {companies.map((company, col) => (
+            <p key={company.id}>
+              {company.id}　{practice[col].join(" › ")}
+            </p>
+          ))}
         </details>
-      )}
+      ) : lottery?.length ? (
+        <div className={styles.lotteryOrder}>
+          <h3 id={lotteryHeading}>
+            {t("共通抽選順", "共同抽签顺序", "Common lottery order")}
+          </h3>
+          <p role="region" aria-labelledby={lotteryHeading} tabIndex={0}>
+            {lottery.join(" > ")}
+          </p>
+        </div>
+      ) : null}
     </section>
   );
 });
