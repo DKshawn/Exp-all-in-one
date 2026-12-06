@@ -85,6 +85,20 @@
   min-width: 1px;
   background: var(--accent);
 }
+.walkthroughHeader {
+  display: flex;
+  flex-flow: row wrap-reverse;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+}
+.walkthroughStep {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .slots {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -207,6 +221,58 @@
 .room thead {
   background: var(--bg);
   font-size: 0.82rem;
+}
+.roundProgress {
+  display: grid;
+  gap: 0.25rem;
+}
+.roundProgressHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.125rem 0.75rem;
+}
+.roundProgressHeader label {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.roundProgress progress {
+  --half-gap: min(0.1875rem, 12.5%);
+  --min-fill: min(0.25rem, calc(100% / var(--round-segments)));
+  --track: color-mix(in srgb, var(--muted) 24%, var(--paper));
+  --fill: var(--green);
+  appearance: none;
+  inline-size: 100%;
+  block-size: 0.625rem;
+  border: 0;
+  background: var(--track);
+  mask: linear-gradient(
+      to right,
+      transparent var(--half-gap),
+      black var(--half-gap) calc(100% - var(--half-gap)),
+      transparent 0
+    )
+    left / calc(100% / var(--round-segments)) 100% round no-repeat;
+}
+.roundProgress progress::-webkit-progress-bar {
+  background: transparent;
+}
+.roundProgress progress::-webkit-progress-value {
+  min-inline-size: var(--min-fill);
+  background: var(--fill);
+}
+.roundProgress progress::-moz-progress-bar {
+  min-inline-size: var(--min-fill);
+  background: var(--fill);
+}
+@media (forced-colors: active) {
+  .roundProgress progress {
+    forced-color-adjust: none;
+    --track: GrayText;
+    --fill: Highlight;
+  }
 }
 .marketCounts :is(th, td) {
   border: 1px solid var(--line);

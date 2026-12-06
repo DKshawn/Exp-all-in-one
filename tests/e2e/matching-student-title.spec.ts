@@ -112,6 +112,32 @@ async function expectStudentPage(page: Page) {
   await expect(page.locator("main")).not.toContainText(/Kojima|Chen–Sönmez/);
 }
 
+async function expectRoundProgress(page: Page, round: number, total: number) {
+  const bar = page.getByRole("progressbar", {
+    name: `ラウンド ${round} / ${total}`,
+    exact: true,
+  });
+  await expect(bar).toBeVisible();
+  await expect(bar).toHaveJSProperty("position", round / total);
+}
+
+async function finishWalkthrough(page: Page) {
+  const next = page.getByRole("button", { name: "次へ", exact: true });
+  const first = page.getByText("手順1（全3ステップ）", { exact: true });
+  const second = page.getByText("手順2（全3ステップ）", { exact: true });
+  await expect(first).toBeVisible();
+  await next.click();
+  await expect(second).toBeVisible();
+  await page.getByRole("button", { name: "前へ", exact: true }).click();
+  await expect(first).toBeVisible();
+  await next.click();
+  await next.click();
+  const last = page.getByText("手順3（全3ステップ）", { exact: true });
+  await expect(last).toBeVisible();
+  await page.getByRole("button", { name: "理解度を確認" }).click();
+  await expect(last).toHaveCount(0);
+}
+
 test("the live student page keeps the study name out of every stage", async ({
   page,
   request,
@@ -144,9 +170,7 @@ test("the live student page keeps the study name out of every stage", async ({
     page.getByRole("heading", { name: "企業の採用範囲" }),
   ).toBeVisible();
   await expectStudentPage(page);
-  for (const label of ["次へ", "次へ", "理解度を確認"]) {
-    await page.getByRole("button", { name: label, exact: true }).click();
-  }
+  await finishWalkthrough(page);
   await expect(
     page.getByRole("heading", { name: "理解度の確認" }),
   ).toBeVisible();
@@ -157,7 +181,7 @@ test("the live student page keeps the study name out of every stage", async ({
   await expectStudentPage(page);
   await page.getByRole("radio", { name: /100%/ }).check();
   await page.getByRole("button", { name: "実験を始める" }).click();
-  await expect(page.getByText(/ラウンド 1 \/ 3/)).toBeVisible();
+  await expectRoundProgress(page, 1, 3);
   await expectStudentPage(page);
   const full = page.getByRole("radio", { name: /100%/ });
   const chart = page.getByRole("figure", { name: "順位と得点" });
@@ -186,6 +210,7 @@ test("the live student page keeps the study name out of every stage", async ({
     await page.getByRole("button", { name: "結果を見る" }).click();
   }
   await expect(page.getByRole("heading", { name: "採用結果" })).toBeVisible();
+  await expectRoundProgress(page, 1, 3);
   await expectStudentPage(page);
   const results = page.getByRole("table", { name: "採用結果" });
   await expect(
@@ -194,6 +219,20 @@ test("the live student page keeps the study name out of every stage", async ({
   await expect(
     results.getByRole("rowheader", { name: /比較用の仮定/ }),
   ).toHaveCount(0);
+  for (const round of [2, 3]) {
+    await page.getByRole("button", { name: "次のラウンド" }).click();
+    await expectRoundProgress(page, round, 3);
+    if (await full.count()) {
+      await full.check();
+      await page.getByRole("button", { name: "この範囲で提出" }).click();
+    } else {
+      await page.getByRole("button", { name: "結果を見る" }).click();
+    }
+    await expect(page.getByRole("heading", { name: "採用結果" })).toBeVisible();
+    await expectRoundProgress(page, round, 3);
+  }
+  await page.getByRole("button", { name: "終了課題へ" }).click();
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
   await expect(await command("finish")).toBeOK();
   await expect(page.getByRole("heading", { name: "実験終了" })).toBeVisible();
   await expectStudentPage(page);
@@ -237,14 +276,13 @@ test("switching the demo back to the firm restores the student heading", async (
   );
   await page.getByRole("button", { name: "企業画面を見る" }).click();
   await expectStudentPage(page);
-  for (const name of ["次へ", "次へ", "理解度を確認"]) {
-    await page.getByRole("button", { name, exact: true }).click();
-  }
+  await finishWalkthrough(page);
   await page.getByRole("radio", { name: "2 人 · 0 点" }).check();
   await page.getByRole("button", { name: "回答を確認" }).click();
   await page.getByRole("radio", { name: /100%/ }).check();
   await page.getByRole("button", { name: "実験を始める" }).click();
   const cutoff = page.getByRole("radio", { name: /^25%/ });
+  await expectRoundProgress(page, 1, 12);
   const marketSize = page
     .getByRole("table", { name: "市場の人数" })
     .getByRole("cell")
@@ -267,6 +305,9 @@ test("switching the demo back to the firm restores the student heading", async (
   await expect(comparison.getByRole("rowheader")).toContainText("100%");
   await expect(comparison.getByRole("cell").last()).toContainText("加算なし");
   await expect(marketSize).toHaveText(assignedSize);
+  await expectRoundProgress(page, 1, 12);
+  await page.getByRole("button", { name: "次のラウンド" }).click();
+  await expectRoundProgress(page, 2, 12);
 });
 
 test("classroom room creation applies the same round count to each market structure", async ({

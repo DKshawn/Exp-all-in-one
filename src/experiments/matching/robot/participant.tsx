@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState } from "react";
+import { useId, useState, type CSSProperties } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { StudentWaitingCard } from "@/components/student-waiting-card";
@@ -184,11 +184,22 @@ function Rules({
     ["2", "—", "3", "4", "5"],
     ["2", "1", "3", "4", "5"],
   ][step];
+  const totalSteps = description.length;
+  const isLastStep = step + 1 === totalSteps;
   return (
     <>
-      <h2>
-        {t("企業の採用範囲", "公司的录用范围", "Your firm’s hiring cutoff")}
-      </h2>
+      <div className={styles.walkthroughHeader}>
+        <h2>
+          {t("企業の採用範囲", "公司的录用范围", "Your firm’s hiring cutoff")}
+        </h2>
+        <span className={styles.walkthroughStep}>
+          {t(
+            `手順${step + 1}（全${totalSteps}ステップ）`,
+            `流程说明：第 ${step + 1} 步，共 ${totalSteps} 步`,
+            `Walkthrough step ${step + 1} of ${totalSteps}`,
+          )}
+        </span>
+      </div>
       <p>
         {t(
           "あなたは企業1社の採用担当です。採用枠は1人。応募者は志望順に応募し、他社は全候補を受け入れ可能とします。各社はその時点で最も順位の高い人を保留します。あなたが選んだ範囲外の応募者は断ります。",
@@ -218,9 +229,7 @@ function Rules({
           </div>
         ))}
       </div>
-      <p aria-live="polite">
-        {step + 1}/3 · {description[step]}
-      </p>
+      <p aria-live="polite">{description[step]}</p>
       <div className="matching-actions">
         {step > 0 && (
           <button
@@ -233,9 +242,9 @@ function Rules({
         <button
           disabled={busy}
           className="button primary"
-          onClick={() => (step === 2 ? next() : setStep(step + 1))}
+          onClick={() => (isLastStep ? next() : setStep(step + 1))}
         >
-          {step === 2
+          {isLastStep
             ? t("理解度を確認", "进入测验", "Take quiz")
             : t("次へ", "下一步", "Next")}
         </button>
@@ -258,6 +267,7 @@ export function RobotParticipant({
     [keep, setKeep] = useState<Keep | null>(null),
     [quiz, setQuiz] = useState<0 | 1 | 2 | null>(null),
     [risk, setRisk] = useState<"certain" | "lottery" | null>(null);
+  const roundProgressId = useId();
   const action = (caption: string, event: RobotEvent, disabled = false) => (
     <button
       type="button"
@@ -368,10 +378,22 @@ export function RobotParticipant({
       )}
       {(s.stage === "decision" || s.stage === "result") && s.structure && (
         <>
-          <p>
-            {t("ラウンド", "轮次", "Round")} {s.round} / {s.rounds} ·{" "}
-            {condition(s.structure, t)}
-          </p>
+          <div className={styles.roundProgress}>
+            <div className={styles.roundProgressHeader}>
+              <label htmlFor={roundProgressId}>
+                {t("ラウンド", "轮次", "Round")} {s.round} / {s.rounds}
+              </label>
+              <span>{condition(s.structure, t)}</span>
+            </div>
+            <progress
+              id={roundProgressId}
+              value={s.round}
+              max={s.rounds}
+              style={
+                { "--round-segments": Math.min(s.rounds, 60) } as CSSProperties
+              }
+            />
+          </div>
           <table
             className={styles.marketCounts}
             aria-label={t("市場の人数", "本轮市场人数", "Round market counts")}
