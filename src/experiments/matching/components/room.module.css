@@ -478,6 +478,24 @@
     flex: 1;
   }
 }
+.roundsCaption,
+.marketStructures {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.roundsCaption {
+  gap: 0.15rem 0.5rem;
+}
+.marketStructures {
+  column-gap: 0.15em;
+  color: var(--muted);
+  font-weight: 400;
+}
+.roundsCaption label,
+.marketStructures > span {
+  white-space: nowrap;
+}
 .roundsInput {
   display: flex;
   align-items: center;

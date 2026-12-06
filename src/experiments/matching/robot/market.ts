@@ -1,4 +1,5 @@
 import { seededRandom } from "@/lib/seeded-random";
+import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 
 export const SIZES = [10, 50, 200, 1000] as const;
 export type Size = (typeof SIZES)[number];
@@ -6,8 +7,25 @@ export const KEEPS = [100, 75, 50, 25, 10, 5] as const;
 export type Keep = (typeof KEEPS)[number];
 export const STRUCTURES = ["balanced", "surplus", "short"] as const;
 export type Structure = (typeof STRUCTURES)[number];
-export const applicantCount = (n: Size, s: Structure) =>
-  s === "surplus" ? n + n / 10 : n;
+export type MarketParameters = { surplusPercent: number; listLength: number };
+export const DEFAULT_MARKET_PARAMETERS: MarketParameters = {
+  surplusPercent: 10,
+  listLength: 5,
+};
+
+export function marketLimits(size: Size | "balanced") {
+  const largest = size === "balanced" ? SIZES[SIZES.length - 1] : size;
+  return {
+    maxSurplusPercent: ((MAX_ROOM_PARTICIPANTS - largest) * 100) / largest,
+    maxListLength: size === "balanced" ? SIZES[0] : size,
+  };
+}
+
+export const applicantCount = (
+  n: Size,
+  s: Structure,
+  surplusPercent = DEFAULT_MARKET_PARAMETERS.surplusPercent,
+) => (s === "surplus" ? n + Math.round((n * surplusPercent) / 100) : n);
 
 function shuffle(values: Uint16Array, random: () => number) {
   for (let i = 0; i < values.length; i++) {
@@ -16,17 +34,25 @@ function shuffle(values: Uint16Array, random: () => number) {
   }
   return values;
 }
-function shortList(n: Size, random: () => number) {
+function shortList(n: Size, length: number, random: () => number) {
+  if (!Number.isInteger(length) || length < 1 || length > n)
+    throw new RangeError("Invalid application list length");
   const ids = new Set<number>();
-  while (ids.size < 5) ids.add(Math.floor(random() * n));
+  while (ids.size < length) ids.add(Math.floor(random() * n));
   return Uint16Array.from(ids);
 }
 const range = (length: number) => Uint16Array.from({ length }, (_, i) => i);
-export function candidateCount(n: Size, s: Structure, seed: number) {
-  if (s !== "short") return applicantCount(n, s);
+export function candidateCount(
+  n: Size,
+  s: Structure,
+  seed: number,
+  parameters = DEFAULT_MARKET_PARAMETERS,
+) {
+  if (s !== "short") return applicantCount(n, s, parameters.surplusPercent);
   const random = seededRandom(seed);
   let count = 0;
-  for (let a = 0; a < n; a++) if (shortList(n, random).includes(0)) count++;
+  for (let a = 0; a < n; a++)
+    if (shortList(n, parameters.listLength, random).includes(0)) count++;
   return count;
 }
 function rankings(lists: Uint16Array[], otherCount: number) {
@@ -38,11 +64,18 @@ function rankings(lists: Uint16Array[], otherCount: number) {
     return rank;
   });
 }
-export function makeMarket(n: Size, s: Structure, seed: number) {
+export function makeMarket(
+  n: Size,
+  s: Structure,
+  seed: number,
+  parameters = DEFAULT_MARKET_PARAMETERS,
+) {
   const random = seededRandom(seed),
-    count = applicantCount(n, s);
+    count = applicantCount(n, s, parameters.surplusPercent);
   const applicants = Array.from({ length: count }, () =>
-    s === "short" ? shortList(n, random) : shuffle(range(n), random),
+    s === "short"
+      ? shortList(n, parameters.listLength, random)
+      : shuffle(range(n), random),
   );
   // On complete lists every firm finds every applicant eligible. On short
   // lists a firm's ranking contains only the applicants who listed that firm.
@@ -92,8 +125,9 @@ export function evaluateRound(
   s: Structure,
   seed: number,
   keep: Keep | null,
+  parameters = DEFAULT_MARKET_PARAMETERS,
 ) {
-  const m = makeMarket(n, s, seed),
+  const m = makeMarket(n, s, seed, parameters),
     L = m.firms[0].length;
   if ((L === 0) !== (keep === null))
     throw new Error("Invalid choice for eligible list");

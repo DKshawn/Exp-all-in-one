@@ -56,7 +56,13 @@ import {
   type RobotConfig,
   type ParticipantState,
 } from "../robot/protocol";
-import { SIZES, type Size } from "../robot/market";
+import {
+  DEFAULT_MARKET_PARAMETERS,
+  marketLimits,
+  SIZES,
+  type MarketParameters,
+  type Size,
+} from "../robot/market";
 import { robotCsv } from "../robot/export";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 
@@ -68,7 +74,10 @@ import {
   type GroupingUpdate,
 } from "../grouping";
 
-type RobotRoomSettings = Omit<RobotConfig, "rounds"> & { rounds?: number };
+type RobotRoomSettings = Omit<RobotConfig, "rounds" | "marketParameters"> & {
+  rounds?: number;
+  marketParameters?: MarketParameters;
+};
 // Rooms created before the total was configurable always ran 60 rounds.
 const storedRobotRounds = (config: RobotRoomSettings) => config.rounds ?? 60;
 
@@ -234,7 +243,26 @@ export class MatchingService {
         throw new AuctionError("規模を確認してください。");
       if (!Number.isInteger(rounds) || rounds < 1 || rounds > MAX_ROBOT_ROUNDS)
         throw new AuctionError("総ラウンド数を確認してください。");
-      robotConfig = { size, feedback, rounds, allocation: shuffle([...SIZES]) };
+      const marketParameters =
+        settings.marketParameters ?? DEFAULT_MARKET_PARAMETERS;
+      const { surplusPercent, listLength } = marketParameters;
+      const { maxSurplusPercent, maxListLength } = marketLimits(size);
+      if (
+        !Number.isFinite(surplusPercent) ||
+        surplusPercent < 0 ||
+        surplusPercent > maxSurplusPercent ||
+        !Number.isInteger(listLength) ||
+        listLength < 1 ||
+        listLength > maxListLength
+      )
+        throw new AuctionError("市場構造の設定を確認してください。");
+      robotConfig = {
+        size,
+        feedback,
+        rounds,
+        marketParameters,
+        allocation: shuffle([...SIZES]),
+      };
     } else {
       const { treatment = "all" } = settings;
       const groups = "groups" in settings ? settings.groups : 0;
@@ -376,6 +404,7 @@ export class MatchingService {
             storedRobotRounds(r.robot_config),
             r.robot_config.feedback,
             randomInt(2 ** 32),
+            r.robot_config.marketParameters,
           );
           await saveRun(tx, code, seat.market, run);
         }
@@ -438,6 +467,11 @@ export class MatchingService {
           ...shared,
           role,
           studyLabel: MATCHING_VARIANT_LABELS.ja.robot,
+          config: {
+            ...shared.config,
+            marketParameters:
+              r.robot_config.marketParameters ?? DEFAULT_MARKET_PARAMETERS,
+          },
           progress: rows,
           finished: r.settled,
         };

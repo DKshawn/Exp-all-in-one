@@ -1,5 +1,10 @@
 import { csv } from "@/experiments/double-auction/lib/csv";
-import { KEEPS, score } from "./market";
+import {
+  applicantCount,
+  DEFAULT_MARKET_PARAMETERS,
+  KEEPS,
+  score,
+} from "./market";
 import type { Run } from "./protocol";
 export function robotCsv(
   code: string,
@@ -38,9 +43,18 @@ export function robotCsv(
     "submitted_utc",
     ...KEEPS.map((k) => "points_keep_" + k),
     "total_rounds",
+    "surplus_percent",
+    "firms_per_applicant",
+    "applicant_count",
   ];
   const rows: unknown[][] = [headers];
   for (const { market, nickname, robot_state: r } of seats) {
+    const parameters = r.marketParameters ?? DEFAULT_MARKET_PARAMETERS;
+    const settings = [
+      r.seeds.length,
+      parameters.surplusPercent,
+      parameters.listLength,
+    ];
     const prefix = [
       code,
       market,
@@ -60,8 +74,11 @@ export function robotCsv(
     if (!r.records.length)
       rows.push([
         ...prefix,
-        ...Array(headers.length - prefix.length - 1).fill(null),
-        r.seeds.length,
+        ...Array(headers.length - prefix.length - settings.length - 1).fill(
+          null,
+        ),
+        ...settings,
+        null,
       ]);
     for (const row of r.records)
       rows.push([
@@ -85,7 +102,8 @@ export function robotCsv(
         new Date(row.openedAt).toISOString(),
         new Date(row.submittedAt).toISOString(),
         ...row.alternatives.map((rank) => score(row.L, rank)),
-        r.seeds.length,
+        ...settings,
+        applicantCount(r.n, row.structure, parameters.surplusPercent),
       ]);
   }
   return csv(rows);

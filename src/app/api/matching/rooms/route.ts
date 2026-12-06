@@ -37,6 +37,13 @@ const robot = z
       z.literal(1000),
     ]),
     feedback: z.boolean(),
+    marketParameters: z
+      .object({
+        surplusPercent: z.number().nonnegative(),
+        listLength: z.number().int().positive(),
+      })
+      .strict()
+      .optional(),
     rounds: z
       .number()
       .int()

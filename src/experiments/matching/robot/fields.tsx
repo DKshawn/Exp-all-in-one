@@ -2,7 +2,8 @@
 import { useId } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
-import { SIZES, STRUCTURES, type Size } from "./market";
+import { marketStructureName } from "../components/labels";
+import { marketLimits, SIZES, STRUCTURES, type Size } from "./market";
 import { MAX_ROBOT_ROUNDS, robotRunConfig, type RobotSetup } from "./protocol";
 import {
   MATCHING_VARIANT_LABELS,
@@ -42,6 +43,8 @@ export function RobotFields({
 }) {
   const t = translator(useExperimentLanguage());
   const roundsId = useId();
+  const { maxSurplusPercent, maxListLength } = marketLimits(config.size);
+  const { marketParameters } = config;
   const maxPerStructure = Math.floor(MAX_ROBOT_ROUNDS / STRUCTURES.length);
   const { rounds } = robotRunConfig(config);
   const validRounds =
@@ -80,6 +83,62 @@ export function RobotFields({
         </select>
       </label>
       <label className="field">
+        {t(
+          "応募者の増加率（%）",
+          "应聘者增幅（%）",
+          "Additional applicants (%)",
+        )}
+        <input
+          type="number"
+          name="surplusPercent"
+          inputMode="decimal"
+          min={0}
+          max={maxSurplusPercent}
+          step="any"
+          required
+          value={
+            Number.isNaN(marketParameters.surplusPercent)
+              ? ""
+              : marketParameters.surplusPercent
+          }
+          onChange={(e) =>
+            change({
+              ...config,
+              marketParameters: {
+                ...marketParameters,
+                surplusPercent: e.target.valueAsNumber,
+              },
+            })
+          }
+        />
+      </label>
+      <label className="field">
+        {t("1人あたりの応募先企業数", "每人填报公司数", "Firms per applicant")}
+        <input
+          type="number"
+          name="listLength"
+          inputMode="numeric"
+          min={1}
+          max={maxListLength}
+          step={1}
+          required
+          value={
+            Number.isNaN(marketParameters.listLength)
+              ? ""
+              : marketParameters.listLength
+          }
+          onChange={(e) =>
+            change({
+              ...config,
+              marketParameters: {
+                ...marketParameters,
+                listLength: e.target.valueAsNumber,
+              },
+            })
+          }
+        />
+      </label>
+      <label className="field">
         {t("結果の表示", "结果反馈", "Result feedback")}
         <select
           name="feedback"
@@ -101,16 +160,30 @@ export function RobotFields({
         </select>
       </label>
       <div className="field">
-        <label htmlFor={roundsId}>
-          {t(
-            "各市場構造のラウンド数",
-            "每种市场结构的轮数",
-            "Rounds per market structure",
-          )}
-        </label>
+        <div className={styles.roundsCaption}>
+          <label htmlFor={roundsId}>
+            {t(
+              "各市場構造のラウンド数",
+              "每种市场结构的轮数",
+              "Rounds per market structure",
+            )}
+          </label>
+          <span
+            id={`${roundsId}-structures`}
+            className={styles.marketStructures}
+          >
+            {STRUCTURES.map((structure, index) => (
+              <span key={structure}>
+                {marketStructureName(structure, marketParameters, t)}
+                {index < STRUCTURES.length - 1 && t("、", "、", ",")}
+              </span>
+            ))}
+          </span>
+        </div>
         <div className={styles.roundsInput}>
           <input
             id={roundsId}
+            aria-describedby={`${roundsId}-structures`}
             name="roundsPerStructure"
             type="number"
             inputMode="numeric"

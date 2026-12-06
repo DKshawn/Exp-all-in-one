@@ -7,6 +7,7 @@ import { translator } from "@/lib/ui-language";
 import { api, errorMessage } from "@/lib/client";
 import { teacherRoomHref } from "@/lib/room-navigation";
 import { VariantField, RobotFields } from "../robot/fields";
+import { DEFAULT_MARKET_PARAMETERS } from "../robot/market";
 import type { MatchingVariant } from "../variant-labels";
 import {
   DEFAULT_ROUNDS_PER_STRUCTURE,
@@ -25,6 +26,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
       size: "balanced",
       feedback: false,
       roundsPerStructure: DEFAULT_ROUNDS_PER_STRUCTURE,
+      marketParameters: DEFAULT_MARKET_PARAMETERS,
     });
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");

@@ -1,10 +1,12 @@
 import { seededRandom } from "@/lib/seeded-random";
 import {
   candidateCount,
+  DEFAULT_MARKET_PARAMETERS,
   evaluateRound,
   KEEPS,
   STRUCTURES,
   type Keep,
+  type MarketParameters,
   type Size,
   type Structure,
 } from "./market";
@@ -14,6 +16,7 @@ export const DEFAULT_ROBOT_ROUNDS =
   DEFAULT_ROUNDS_PER_STRUCTURE * STRUCTURES.length;
 export const MAX_ROBOT_ROUNDS = 10_000;
 export type RobotConfig = {
+  marketParameters: MarketParameters;
   size: Size | "balanced";
   feedback: boolean;
   rounds: number;
@@ -23,11 +26,10 @@ export type RobotSetup = Omit<RobotConfig, "rounds"> & {
 };
 
 export function robotRunConfig({
-  size,
-  feedback,
   roundsPerStructure,
+  ...config
 }: RobotSetup): RobotConfig {
-  return { size, feedback, rounds: STRUCTURES.length * roundsPerStructure };
+  return { ...config, rounds: STRUCTURES.length * roundsPerStructure };
 }
 export type Stage =
   "rules" | "quiz" | "practice" | "decision" | "result" | "risk" | "done";
@@ -47,6 +49,7 @@ export type RoundRecord = ReturnType<typeof evaluateRound> & {
   submittedAt: number;
 };
 export type Run = {
+  marketParameters?: MarketParameters;
   n: Size;
   feedback: boolean;
   order: Structure[];
@@ -67,6 +70,7 @@ export function newRun(
   rounds: number,
   feedback: boolean,
   seed: number,
+  marketParameters = DEFAULT_MARKET_PARAMETERS,
 ): Run {
   const random = seededRandom(seed),
     order = [...STRUCTURES];
@@ -76,6 +80,7 @@ export function newRun(
   }
   return {
     n,
+    marketParameters,
     feedback,
     order,
     seeds: Array.from({ length: rounds }, () => Math.floor(random() * 2 ** 32)),
@@ -102,7 +107,12 @@ function openRound(r: Run, now: number): Run {
     stage: "decision",
     round,
     openedAt: now,
-    L: candidateCount(r.n, structureAt(r, round), r.seeds[round - 1]),
+    L: candidateCount(
+      r.n,
+      structureAt(r, round),
+      r.seeds[round - 1],
+      r.marketParameters,
+    ),
   };
 }
 // JSONB may reorder object keys. Compare the typed choice, not its serialized text.
@@ -155,7 +165,7 @@ export function transition(
       const seed = r.seeds[r.round - 1],
         structure = structureAt(r, r.round);
       const record = {
-        ...evaluateRound(r.n, structure, seed, event.keep),
+        ...evaluateRound(r.n, structure, seed, event.keep, r.marketParameters),
         round: r.round,
         seed,
         structure,
@@ -182,6 +192,8 @@ export function transition(
 // counterfactuals out of the participant response.
 export function participantState(r: Run) {
   const rec = r.records.at(-1);
+  const structure = r.round ? structureAt(r, r.round) : null;
+  const parameters = r.marketParameters ?? DEFAULT_MARKET_PARAMETERS;
   return {
     n: r.n,
     stage: r.stage,
@@ -189,7 +201,11 @@ export function participantState(r: Run) {
     round: r.round,
     rounds: r.seeds.length,
     L: r.L,
-    structure: r.round ? structureAt(r, r.round) : null,
+    structure,
+    ...(structure === "surplus" && {
+      surplusPercent: parameters.surplusPercent,
+    }),
+    ...(structure === "short" && { listLength: parameters.listLength }),
     attempts: r.attempts,
     completed: r.records.length,
     total: r.records.reduce((sum, row) => sum + row.points, 0),
@@ -220,13 +236,14 @@ export type RobotBase = {
   phase: "waiting" | "running" | "finished";
   joined: number;
   capacity: number;
-  config: RobotConfig;
+  config: Omit<RobotConfig, "marketParameters">;
 };
 export type RobotView = RobotBase &
   (
     | { role: "student"; participant: ParticipantState }
     | {
         role: "teacher";
+        config: RobotConfig;
         studyLabel: string;
         progress: Progress[];
         finished: number;

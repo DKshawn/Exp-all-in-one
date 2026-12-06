@@ -37,9 +37,26 @@ async function checkNames(
     if (select)
       await expect(control.locator("option:checked")).toHaveText(name);
     else await expect(control).toHaveText(name);
+    const roundsSetup =
+      variant === "robot" && (await control.getAttribute("name")) === "variant";
+    if (roundsSetup) {
+      const descriptions = {
+        ja: /^均等、\s*応募者が10%多い.*応募先は5社/,
+        "zh-CN": /^均等、\s*应聘者多 10%.*每人限报 5 家/,
+        en: /^Balanced,\s*10% more applicants.*5 firms per applicant/,
+      };
+      await expect(
+        page.locator('input[name="roundsPerStructure"]'),
+      ).toHaveAccessibleDescription(descriptions[language]);
+    }
     for (const width of [320, 768, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await expectNameToFit(control);
+      if (roundsSetup) {
+        const names = page.locator('[id$="-structures"] > span');
+        await expect(names).toHaveCount(3);
+        for (const market of await names.all()) await expectNameToFit(market);
+      }
     }
   }
 }
@@ -151,6 +168,7 @@ test("the live student page keeps the study name out of every stage", async ({
       password: "room-password",
       size: 10,
       feedback: false,
+      marketParameters: { surplusPercent: 25, listLength: 2 },
     },
   });
   await expect(room).toBeOK();
@@ -214,6 +232,21 @@ test("the live student page keeps the study name out of every stage", async ({
   await expectRoundProgress(page, 1, 3);
   await expectStudentPage(page);
   const results = page.getByRole("table", { name: "採用結果" });
+  const seenMarkets = new Set<string>();
+  async function checkMarket() {
+    const name = await page
+      .locator("label[for] + span")
+      .filter({ hasText: /^(均等|応募者が25%多い|応募先は2社)$/ })
+      .innerText();
+    seenMarkets.add(name);
+    const counts = page
+      .getByRole("table", { name: "市場の人数" })
+      .getByRole("cell");
+    await expect(counts.nth(1)).toHaveText(
+      name === "応募者が25%多い" ? "13" : "10",
+    );
+  }
+  await checkMarket();
   await expect(
     results.getByRole("rowheader", { name: /あなたの選択/ }),
   ).toBeVisible();
@@ -223,6 +256,7 @@ test("the live student page keeps the study name out of every stage", async ({
   for (const round of [2, 3]) {
     await page.getByRole("button", { name: "次のラウンド" }).click();
     await expectRoundProgress(page, round, 3);
+    await checkMarket();
     if (await full.count()) {
       await full.check();
       await page.getByRole("button", { name: "この範囲で提出" }).click();
@@ -232,6 +266,7 @@ test("the live student page keeps the study name out of every stage", async ({
     await expect(page.getByRole("heading", { name: "採用結果" })).toBeVisible();
     await expectRoundProgress(page, round, 3);
   }
+  expect(seenMarkets.size).toBe(3);
   await page.getByRole("button", { name: "終了課題へ" }).click();
   await expect(page.getByRole("progressbar")).toHaveCount(0);
   await expect(await command("finish")).toBeOK();
@@ -248,6 +283,16 @@ test("switching the demo back to the firm restores the student heading", async (
   const firmCount = page.getByRole("combobox", { name: "企業数 N" });
   await expect(firmCount).toHaveValue("50");
   await firmCount.selectOption({ label: "4規模に無作為割付" });
+  await page
+    .getByRole("spinbutton", { name: "応募者の増加率（%）" })
+    .fill("12.5");
+  const listLength = page.getByRole("spinbutton", {
+    name: "1人あたりの応募先企業数",
+  });
+  await listLength.fill("11");
+  await page.getByRole("button", { name: "デモを開始" }).click();
+  await expect(listLength).toBeFocused();
+  await listLength.fill("3");
   await page.locator('select[name="feedback"]').selectOption("both");
   const rounds = page.getByRole("spinbutton", {
     name: "各市場構造のラウンド数",
@@ -263,7 +308,9 @@ test("switching the demo back to the firm restores the student heading", async (
   await expectStudentPage(page);
   await page.getByRole("button", { name: "教員画面を見る" }).click();
   await expect(
-    page.getByText(/各市場構造4ラウンド（計12ラウンド）/),
+    page.getByText(
+      /各市場構造4ラウンド（計12ラウンド）.*応募者が12\.5%多い、応募先は3社/,
+    ),
   ).toBeVisible();
   await page.getByText("参加者の進捗", { exact: true }).click();
   const assignedSize = await page
@@ -322,6 +369,12 @@ test("classroom room creation applies the same round count to each market struct
   });
   await expect(rounds).toHaveValue("1");
   await page.locator('input[name="password"]').fill("room-password");
+  await page
+    .getByRole("spinbutton", { name: "応募者の増加率（%）" })
+    .fill("20");
+  await page
+    .getByRole("spinbutton", { name: "1人あたりの応募先企業数" })
+    .fill("4");
   await rounds.fill("0");
   await page.getByRole("button", { name: "ルームを作成" }).click();
   await expect(rounds).toBeFocused();
@@ -329,6 +382,8 @@ test("classroom room creation applies the same round count to each market struct
   await expect(page.locator("output")).toHaveText("計60ラウンド");
   await page.getByRole("button", { name: "ルームを作成" }).click();
   await expect(
-    page.getByText(/各市場構造20ラウンド（計60ラウンド）/),
+    page.getByText(
+      /各市場構造20ラウンド（計60ラウンド）.*応募者が20%多い、応募先は4社/,
+    ),
   ).toBeVisible();
 });

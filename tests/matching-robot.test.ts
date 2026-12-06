@@ -119,6 +119,34 @@ test("empty receiver list is recorded as no decision and zero points", () => {
   assert.equal(result.records[0].keep, null);
   assert.ok(!("truthRank" in participantState(result).result!));
 });
+
+test("custom market parameters control the simulated population, lists and recorded decisions", () => {
+  const parameters = { surplusPercent: 12.5, listLength: 2 };
+  for (const structure of STRUCTURES) {
+    const market = makeMarket(50, structure, 372, parameters);
+    assert.equal(market.applicants.length, structure === "surplus" ? 56 : 50);
+    for (const list of market.applicants) {
+      assert.equal(list.length, structure === "short" ? 2 : 50);
+      assert.equal(new Set(list).size, list.length);
+    }
+    const L = candidateCount(50, structure, 372, parameters);
+    assert.equal(L, market.firms[0].length);
+    assert.equal(
+      evaluateRound(50, structure, 372, L ? 25 : null, parameters).L,
+      L,
+    );
+  }
+  assert.equal(applicantCount(10, "surplus", 25), 13);
+  assert.equal(applicantCount(10, "surplus", 0), 10);
+  assert.equal(
+    candidateCount(10, "short", 42, { ...parameters, listLength: 10 }),
+    10,
+  );
+  assert.throws(
+    () => makeMarket(10, "short", 42, { ...parameters, listLength: 11 }),
+    RangeError,
+  );
+});
 test("custom totals split consecutive rounds evenly across the shuffled conditions", () => {
   for (const total of [1, 2, 3, 4, 5, 7, 8, 12, 60]) {
     let run = newRun(10, total, false, 1234);
@@ -175,6 +203,7 @@ test("formal robot classroom persists independent 60-round runs, retries, re-ent
         size: "balanced",
         feedback: true,
         rounds: 60,
+        marketParameters: { surplusPercent: 20, listLength: 3 },
       },
       key,
     );
@@ -209,6 +238,10 @@ test("formal robot classroom persists independent 60-round runs, retries, re-ent
       assert.equal(st.round, i);
       assert.equal(st.stage, "decision");
       conditions.push(st.structure!);
+      if (st.structure === "surplus") {
+        assert.equal(st.surplusPercent, 20);
+        assert.equal(st.L, st.n * 1.2);
+      } else if (st.structure === "short") assert.equal(st.listLength, 3);
       const e: RobotEvent = { type: "choose", keep: st.L ? 25 : null };
       if (i === 1) {
         await Promise.all([
@@ -239,6 +272,10 @@ test("formal robot classroom persists independent 60-round runs, retries, re-ent
     assert.ok(teacher.variant === "robot" && teacher.role === "teacher");
     assert.equal(teacher.title, "Kojima seminar");
     assert.equal(teacher.studyLabel, "Kojima–Pathak｜大規模マッチング理論");
+    assert.deepEqual(teacher.config.marketParameters, {
+      surplusPercent: 20,
+      listLength: 3,
+    });
     assert.equal(teacher.finished, 1);
     assert.equal(teacher.phase, "running");
     assert.equal((await get(b.token)).stage, "rules");
@@ -258,6 +295,11 @@ test("formal robot classroom persists independent 60-round runs, retries, re-ent
       .filter((line) => line.includes(',"Second",'));
     assert.equal(incompleteRows.length, 1);
     assert.match(incompleteRows[0], /,"rules",/);
+    assert.ok(incompleteRows[0].endsWith(',"60","20","3",""'));
+    for (const row of participantRows) {
+      const applicants = row.includes(',"surplus",') ? st.n * 1.2 : st.n;
+      assert.ok(row.endsWith(`,"60","20","3","${applicants}"`));
+    }
     await assert.rejects(svc.export(code, b.token));
     await svc.remove(code, key);
   } finally {
@@ -339,7 +381,7 @@ test("rooms saved before round configuration keep 60 rounds for new arrivals and
       key,
     );
     await db.query(
-      "UPDATE matching_rooms SET robot_config = robot_config - 'rounds' WHERE code = $1",
+      "UPDATE matching_rooms SET robot_config = robot_config - 'rounds' - 'marketParameters' WHERE code = $1",
       [code],
     );
     const { token } = await svc.join(code, "Returning class", "4321");

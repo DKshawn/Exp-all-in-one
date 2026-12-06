@@ -3,24 +3,12 @@ import { useId, useState, type CSSProperties } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { StudentWaitingCard } from "@/components/student-waiting-card";
-import {
-  KEEPS,
-  applicantCount,
-  score,
-  type Structure,
-  type Keep,
-} from "./market";
+import { marketStructureName } from "../components/labels";
+import { KEEPS, applicantCount, score, type Keep } from "./market";
 import type { ParticipantState, RobotEvent, Stage } from "./protocol";
 import styles from "../components/room.module.css";
 type Translate = ReturnType<typeof translator>;
 export const points = (p: number) => Number(p.toFixed(2));
-export function condition(s: Structure, t: Translate) {
-  return {
-    balanced: t("均等・全リスト", "等人数 · 完整名单", "Balanced · full lists"),
-    surplus: t("応募者が10%多い", "应聘者多 10%", "10% more applicants"),
-    short: t("応募先は5社", "每人限报 5 家", "Five firms per applicant"),
-  }[s];
-}
 export function stageLabel(s: Stage, t: Translate) {
   return {
     rules: t("ルール", "规则", "Rules"),
@@ -383,7 +371,7 @@ export function RobotParticipant({
               <label htmlFor={roundProgressId}>
                 {t("ラウンド", "轮次", "Round")} {s.round} / {s.rounds}
               </label>
-              <span>{condition(s.structure, t)}</span>
+              <span>{marketStructureName(s.structure, s, t)}</span>
             </div>
             <progress
               id={roundProgressId}
@@ -414,7 +402,7 @@ export function RobotParticipant({
             <tbody>
               <tr>
                 <td>{s.n}</td>
-                <td>{applicantCount(s.n, s.structure)}</td>
+                <td>{applicantCount(s.n, s.structure, s.surplusPercent)}</td>
                 <td>{s.L}</td>
               </tr>
             </tbody>

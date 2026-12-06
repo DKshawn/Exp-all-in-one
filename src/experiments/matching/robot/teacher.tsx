@@ -5,6 +5,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EndExperimentButton } from "@/components/end-experiment-button";
 import { translator } from "@/lib/ui-language";
 import { stageLabel } from "./participant";
+import { marketStructureName } from "../components/labels";
 import { STRUCTURES } from "./market";
 import type { RobotView } from "./protocol";
 export function RobotTeacher({
@@ -40,6 +41,10 @@ export function RobotTeacher({
               `总轮数 ${v.config.rounds}`,
               `Total rounds ${v.config.rounds}`,
             )}{" "}
+        ·{" "}
+        {STRUCTURES.map((structure) =>
+          marketStructureName(structure, v.config.marketParameters, t),
+        ).join(t("、", "、", ", "))}{" "}
         ·{" "}
         {v.config.feedback
           ? t("比較結果あり", "显示对照结果", "Full-acceptance feedback")

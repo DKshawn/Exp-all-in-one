@@ -1,6 +1,41 @@
 import { translator, type UiLanguage } from "@/lib/ui-language";
 import type { Mechanism } from "../engine";
 import type { InformationLevel } from "../information";
+import {
+  DEFAULT_MARKET_PARAMETERS,
+  type MarketParameters,
+  type Structure,
+} from "../robot/market";
+
+export function marketStructureName(
+  structure: Structure,
+  {
+    surplusPercent = DEFAULT_MARKET_PARAMETERS.surplusPercent,
+    listLength = DEFAULT_MARKET_PARAMETERS.listLength,
+  }: Partial<MarketParameters>,
+  t: ReturnType<typeof translator>,
+) {
+  switch (structure) {
+    case "balanced":
+      return t("均等", "均等", "Balanced");
+    case "surplus": {
+      const percent = Number.isFinite(surplusPercent) ? surplusPercent : "…";
+      return t(
+        `応募者が${percent}%多い`,
+        `应聘者多 ${percent}%`,
+        `${percent}% more applicants`,
+      );
+    }
+    case "short": {
+      const count = Number.isFinite(listLength) ? listLength : "…";
+      return t(
+        `応募先は${count}社`,
+        `每人限报 ${count} 家`,
+        `${count} ${count === 1 ? "firm" : "firms"} per applicant`,
+      );
+    }
+  }
+}
 
 export const SELECTION_TITLE = [
   "実験選択",

@@ -7,7 +7,7 @@ import { MATCHING_VARIANT_LABELS } from "../variant-labels";
 import { BACK_TO_SELECTION, SELECTION_TITLE } from "../components/labels";
 import styles from "../components/room.module.css";
 import { RobotFields } from "./fields";
-import { SIZES } from "./market";
+import { DEFAULT_MARKET_PARAMETERS, SIZES } from "./market";
 import {
   DEFAULT_ROUNDS_PER_STRUCTURE,
   newRun,
@@ -27,6 +27,7 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
       size: 50,
       feedback: false,
       roundsPerStructure: DEFAULT_ROUNDS_PER_STRUCTURE,
+      marketParameters: DEFAULT_MARKET_PARAMETERS,
     }),
     [run, setRun] = useState<Run | null>(null),
     [teacher, setTeacher] = useState(false),
@@ -50,6 +51,7 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
                 config.rounds,
                 config.feedback,
                 randomInt(2 ** 32),
+                config.marketParameters,
               ),
             );
           }}
