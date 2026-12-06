@@ -10,7 +10,7 @@ import { VariantField, RobotFields } from "../robot/fields";
 import type { MatchingVariant } from "../variant-labels";
 import { DEFAULT_ROBOT_ROUNDS, type RobotConfig } from "../robot/protocol";
 import { MECHANISMS } from "../engine";
-import { mechanismName } from "./labels";
+import { mechanismName, SELECTION_TITLE } from "./labels";
 import styles from "./room.module.css";
 
 export function MatchingSetup({ ready }: { ready: boolean }) {
@@ -27,7 +27,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
     [error, setError] = useState("");
   return (
     <section className={`panel ${styles.setup}`} lang={lang}>
-      <h1>Matching</h1>
+      <h1>{t(...SELECTION_TITLE)}</h1>
       <form
         className="join-form"
         method="post"

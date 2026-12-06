@@ -52,6 +52,7 @@ for (const variant of ["chen", "robot"] as const) {
     const selector = page.locator('select[name="variant"]');
     const heading = page.getByRole("heading", { level: 1 });
     await page.goto("/teacher?experiment=matching");
+    await expect(heading).toHaveText("実験選択");
     await selector.selectOption(variant);
     await checkNames(page, selector, variant, true);
     await page.locator('input[name="password"]').fill("matching-review");
@@ -59,6 +60,10 @@ for (const variant of ["chen", "robot"] as const) {
       .getByRole("button", { name: "Create room", exact: true })
       .click();
     await page.waitForURL("**/room/*");
+    if (variant === "chen")
+      await expect(
+        page.getByRole("heading", { name: "Experiment settings" }),
+      ).toBeVisible();
     await checkNames(page, heading, variant);
 
     await page.goto("/teacher");
@@ -75,6 +80,7 @@ for (const variant of ["chen", "robot"] as const) {
 
     await page.goto("/matching/demo");
     await selector.selectOption(variant);
+    await expect(heading).toHaveText("Experiment selection");
     await checkNames(page, selector, variant, true);
     if (variant === "robot") {
       await page.getByRole("button", { name: "Start demo" }).click();
@@ -82,6 +88,9 @@ for (const variant of ["chen", "robot"] as const) {
       await page.getByRole("button", { name: "View teacher" }).click();
     } else {
       await page.getByRole("button", { name: "Create demo" }).click();
+      await expect(
+        page.getByRole("heading", { name: "Experiment settings" }),
+      ).toBeVisible();
     }
     await checkNames(page, heading, variant);
     await page
@@ -90,6 +99,11 @@ for (const variant of ["chen", "robot"] as const) {
       })
       .click();
     await expectStudentPage(page);
+    await page
+      .getByRole("button", { name: "Back to experiment selection" })
+      .click();
+    await expect(heading).toHaveText("Experiment selection");
+    await expect(selector).toHaveValue(variant);
   });
 }
 

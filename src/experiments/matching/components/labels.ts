@@ -2,6 +2,17 @@ import { translator, type UiLanguage } from "@/lib/ui-language";
 import type { Treatment } from "../model";
 import type { InformationLevel } from "../information";
 
+export const SELECTION_TITLE = [
+  "実験選択",
+  "实验选择",
+  "Experiment selection",
+] as const;
+export const BACK_TO_SELECTION = [
+  "実験選択に戻る",
+  "返回实验选择",
+  "Back to experiment selection",
+] as const;
+
 export function informationName(level: InformationLevel, lang: UiLanguage) {
   const t = translator(lang);
   return {

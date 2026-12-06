@@ -29,7 +29,7 @@ import {
 } from "../information";
 import type { Market, Phase } from "../model";
 import { ApplicantPanel, TeacherPanel } from "./panels";
-import { mechanismName } from "./labels";
+import { BACK_TO_SELECTION, mechanismName, SELECTION_TITLE } from "./labels";
 import styles from "./room.module.css";
 export function MatchingDemo() {
   const lang = useExperimentLanguage(),
@@ -107,7 +107,11 @@ export function MatchingDemo() {
       <main className={styles.room} lang={lang}>
         {variant === "chen" && (
           <h1 className={phase && teacher ? styles.studyHeading : undefined}>
-            {phase && teacher ? MATCHING_VARIANT_LABELS[lang].chen : "Matching"}
+            {!phase
+              ? t(...SELECTION_TITLE)
+              : teacher
+                ? MATCHING_VARIANT_LABELS[lang].chen
+                : "Matching"}
           </h1>
         )}
         {variant === "robot" ? (
@@ -206,7 +210,7 @@ export function MatchingDemo() {
                     className="button secondary small-button"
                     onClick={reset}
                   >
-                    {t("設定に戻る", "返回设置", "Back to setup")}
+                    {t(...BACK_TO_SELECTION)}
                   </button>
                 </div>
               </div>
@@ -232,12 +236,11 @@ export function MatchingDemo() {
                   const nextInformation =
                     grouping?.informationLevel ?? informationLevel;
                   const preview = planGrouping(joined, nextCompanyCount, next);
+                  if (!validJoined || !preview.ready) return;
                   setCompanyCount(nextCompanyCount);
                   setInformationLevel(nextInformation);
                   setSetting(next);
                   setApplicant(Math.min(applicant, preview.size));
-                  if (action === "configure" || !validJoined || !preview.ready)
-                    return;
                   const d = designFor(
                     profileForSize(preview.size, nextCompanyCount),
                     nextCompanyCount,

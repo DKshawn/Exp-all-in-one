@@ -4,6 +4,7 @@ import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { randomInt } from "@/experiments/double-auction/lib/random";
 import { MATCHING_VARIANT_LABELS } from "../variant-labels";
+import { BACK_TO_SELECTION, SELECTION_TITLE } from "../components/labels";
 import styles from "../components/room.module.css";
 import { RobotFields } from "./fields";
 import {
@@ -31,7 +32,7 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
   if (!run)
     return (
       <>
-        <h1>Matching</h1>
+        <h1>{t(...SELECTION_TITLE)}</h1>
         <form
           className="panel matching-card"
           onSubmit={(event) => {
@@ -75,7 +76,7 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
           className="button secondary small-button"
           onClick={() => setRun(null)}
         >
-          {t("設定に戻る", "返回设置", "Back to setup")}
+          {t(...BACK_TO_SELECTION)}
         </button>
       </div>
       {teacher ? (

@@ -27,7 +27,7 @@ export function GroupingField({
   companies: savedCompanies,
   informationLevel: savedInformation,
   busy,
-  command,
+  onStart,
 }: {
   saved: Grouping;
   joined: number;
@@ -35,10 +35,7 @@ export function GroupingField({
   companies: number;
   informationLevel: InformationLevel;
   busy: boolean;
-  command: (
-    action: "configure" | "start",
-    grouping: GroupingUpdate,
-  ) => Promise<void>;
+  onStart: (grouping: GroupingUpdate) => Promise<void>;
 }) {
   const lang = useExperimentLanguage(),
     t = translator(lang);
@@ -78,18 +75,13 @@ export function GroupingField({
   const plan = valid ? planGrouping(joined, companies, setting) : null;
   const ready =
     plan?.ready && (fixedCapacity === undefined || joined === fixedCapacity);
-  const dirty =
-    companies !== savedCompanies ||
-    informationLevel !== savedInformation ||
-    saved.by !== by ||
-    saved.value !== setting.value;
   const showQuotas =
     plan && plan.size <= FORMAL_APPLICANTS && (isSize || joined > 0);
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (ready && !busy) void command("start", setting);
+        if (ready && !busy) void onStart(setting);
       }}
     >
       <div className={styles.groupingInputs}>
@@ -254,17 +246,11 @@ export function GroupingField({
         </p>
       )}
       <div className="matching-actions">
-        {dirty && (
-          <button
-            className="button secondary"
-            type="button"
-            disabled={busy || !valid}
-            onClick={() => void command("configure", setting)}
-          >
-            {t("設定を保存", "保存设置", "Save settings")}
-          </button>
-        )}
-        <button className="button primary" disabled={busy || !ready}>
+        <button
+          type="submit"
+          className="button primary"
+          disabled={busy || !ready}
+        >
           {fixedCapacity === undefined
             ? t("グループ分けして開始", "分组并开始", "Group and start")
             : t("実験を開始", "开始实验", "Start experiment")}

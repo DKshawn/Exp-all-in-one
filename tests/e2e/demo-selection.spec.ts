@@ -24,7 +24,7 @@ const demos = [
     heading: "確率的進化ゲーム",
   },
   { title: "Public Goods Games", url: /\/pgg\/demo$/, heading: "公共財ゲーム" },
-  { title: "Matching", url: /\/matching\/demo$/, heading: "Matching" },
+  { title: "Matching", url: /\/matching\/demo$/, heading: "実験選択" },
 ];
 
 test("demo brands return to the experiment selection from every view", async ({

@@ -155,9 +155,7 @@ for (const level of INFORMATION_LEVELS) {
     await expect(page.locator(".matching-order")).toHaveText("A");
   });
 
-  test(`live room saves and enforces ${level} information`, async ({
-    page,
-  }) => {
+  test(`live room applies ${level} information at start`, async ({ page }) => {
     await signInTeacher(page.request);
     const created = await page.request.post("/api/matching/rooms", {
       data: {
@@ -184,14 +182,16 @@ for (const level of INFORMATION_LEVELS) {
     await page.getByLabel("1グループの応募者数").fill("6");
     const choice = setting.locator(`input[value="${level}"]`);
     await choice.check();
-    await page.getByRole("button", { name: "設定を保存" }).click();
-    await expect(page.getByRole("button", { name: "設定を保存" })).toHaveCount(
-      0,
+    const settingsCard = page
+      .locator("section.matching-card")
+      .filter({ has: setting });
+    await expect(settingsCard.getByRole("button")).toHaveText(
+      "グループ分けして開始",
     );
-    await page.reload();
-    await expect(choice).toBeChecked();
+    await expect(settingsCard.getByRole("link")).toHaveCount(0);
     await page.getByRole("button", { name: "グループ分けして開始" }).click();
     await expect(setting).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "進行状況" })).toBeVisible();
     const state = await (
       await page.request.get(api + "/matching?session=student")
     ).json();

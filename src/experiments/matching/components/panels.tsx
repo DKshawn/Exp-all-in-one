@@ -473,7 +473,7 @@ export function TeacherPanel({
   v: TeacherView;
   busy: boolean;
   command: (
-    action: "start" | "finish" | "configure",
+    action: "start" | "finish",
     grouping?: GroupingUpdate,
   ) => Promise<void>;
   download?: React.ReactNode;
@@ -487,7 +487,11 @@ export function TeacherPanel({
     <div className={styles.teacherWorkspace}>
       <div className={styles.teacherControls}>
         <section className="panel matching-card">
-          <h2>{t("進行状況", "实验进度", "Session progress")}</h2>
+          <h2>
+            {v.phase === "waiting"
+              ? t("実験設定", "实验设置", "Experiment settings")
+              : t("進行状況", "实验进度", "Session progress")}
+          </h2>
           {v.phase === "waiting" ? (
             <GroupingField
               key={[
@@ -503,7 +507,7 @@ export function TeacherPanel({
               companies={v.companyCount}
               informationLevel={v.informationLevel}
               busy={busy}
-              command={command}
+              onStart={(setting) => command("start", setting)}
             />
           ) : (
             <>
@@ -550,7 +554,9 @@ export function TeacherPanel({
               </div>
             </>
           )}
-          {download && <div className="matching-actions">{download}</div>}
+          {v.phase !== "waiting" && download && (
+            <div className="matching-actions">{download}</div>
+          )}
         </section>
         <Comparisons markets={v.markets} />
       </div>
