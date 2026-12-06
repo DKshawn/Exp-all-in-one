@@ -172,6 +172,14 @@ for (const level of INFORMATION_LEVELS) {
     await page.getByRole("button", { name: "企業 A", exact: true }).click();
     await page.getByRole("button", { name: "順位を提出" }).click();
     await expect(page.locator(".matching-order")).toHaveText("A");
+    const outcomes = page.getByRole("table", {
+      name: "アルゴリズム別の採用結果",
+    });
+    await expect(outcomes.getByRole("rowheader")).toHaveText([
+      "Boston",
+      "DA",
+      "TTC",
+    ]);
   });
 
   test(`live room applies ${level} information at start`, async ({ page }) => {
@@ -218,6 +226,7 @@ for (const level of INFORMATION_LEVELS) {
       await page.request.get(api + "/matching?session=student")
     ).json();
     expect(state.informationLevel).toBe(level);
+    expect(state).not.toHaveProperty("mechanism");
     if (level === "full") expect(state.publishedLottery).toHaveLength(6);
     else expect(state).not.toHaveProperty("publishedLottery");
     for (const c of state.companies) {
@@ -240,6 +249,24 @@ for (const level of INFORMATION_LEVELS) {
     await page.getByRole("button", { name: "企業 A", exact: true }).click();
     await page.getByRole("button", { name: "順位を提出" }).click();
     await expect(page.locator(".matching-order")).toHaveText("A");
+    const outcomes = page.getByRole("table", {
+      name: "アルゴリズム別の採用結果",
+    });
+    await expect(outcomes.getByRole("rowheader")).toHaveText([
+      "Boston",
+      "DA",
+      "TTC",
+    ]);
+    const result = (
+      await (await page.request.get(api + "/matching?session=student")).json()
+    ).result;
+    expect(result).not.toHaveProperty("points");
+    for (const [i, m] of ["boston", "da", "ttc"].entries()) {
+      const { company, points } = result.outcomes[m];
+      await expect(
+        outcomes.locator("tbody tr").nth(i).getByRole("cell"),
+      ).toHaveText([company ?? "未採用", String(points)]);
+    }
     const teacher = await (
       await page.request.get(api + "/matching?session=teacher")
     ).json();
@@ -252,6 +279,18 @@ for (const level of INFORMATION_LEVELS) {
       .trim()
       .split("\r\n")
       .map((row) => row.slice(1, -1).split('","'));
+    expect(header).not.toContain("points");
+    const own = rows.find(
+      (row) => row[header.indexOf("applicant")] === String(state.applicant),
+    )!;
+    for (const m of ["boston", "da", "ttc"]) {
+      expect(own[header.indexOf(m + "_company")]).toBe(
+        result.outcomes[m].company ?? "",
+      );
+      expect(own[header.indexOf(m + "_points")]).toBe(
+        String(result.outcomes[m].points),
+      );
+    }
     expect(rows.map((r) => r[header.indexOf("information_level")])).toEqual(
       Array(size).fill(level),
     );

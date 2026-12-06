@@ -1,4 +1,11 @@
-import type { MarketResult, Mechanism, Ranking } from "./engine";
+import {
+  MECHANISMS,
+  type MarketResult,
+  type ParallelResult,
+  type Mechanism,
+  type Ranking,
+} from "./engine";
+import { randomInt } from "@/experiments/double-auction/lib/random";
 import type { Profile } from "./design";
 import type { ApplicantCompany, InformationLevel } from "./information";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
@@ -6,14 +13,20 @@ import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 export const maxMarkets = (groupSize: number) =>
   Math.floor(MAX_ROOM_PARTICIPANTS / groupSize);
 export type Phase = "waiting" | "running" | "finished";
-export type Treatment = Mechanism | "balanced";
+export type Treatment = Mechanism | "all" | "balanced";
+export function resolveRoomMechanism(treatment: Treatment) {
+  return treatment === "balanced"
+    ? MECHANISMS[randomInt(MECHANISMS.length)]
+    : treatment;
+}
 export type Market = {
   market: number;
-  mechanism: Mechanism;
   submitted: number;
   bots?: number[];
-  result: MarketResult | null;
-};
+} & (
+  | { mechanism: Mechanism; result: MarketResult | null }
+  | { mechanism: "all"; result: ParallelResult | null }
+);
 type BaseView = {
   informationLevel: InformationLevel;
   groupSize: number;
@@ -37,12 +50,11 @@ export type ApplicantView = BaseView & {
   market: number;
   bots?: number[];
   applicant: number;
-  mechanism: Mechanism;
   truth: Ranking;
   companies: ApplicantCompany[];
   publishedLottery?: number[];
   report: Ranking | null;
-  result: MarketResult["rows"][number] | null;
+  result: MarketResult["rows"][number] | ParallelResult["rows"][number] | null;
 };
 export type AttendanceLobby = BaseView & {
   role: "student";

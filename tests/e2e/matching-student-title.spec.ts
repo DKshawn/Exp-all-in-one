@@ -54,6 +54,7 @@ for (const variant of ["chen", "robot"] as const) {
     await page.goto("/teacher?experiment=matching");
     await expect(heading).toHaveText("実験選択");
     await selector.selectOption(variant);
+    await expect(page.locator('select[name="treatment"]')).toHaveCount(0);
     await checkNames(page, selector, variant, true);
     await page.locator('input[name="password"]').fill("matching-review");
     await page

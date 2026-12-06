@@ -1,17 +1,18 @@
 import { csv } from "@/experiments/double-auction/lib/csv";
 import { designFor, prioritiesFor, type Profile, type Ranking } from "./design";
-import type { MarketResult, Mechanism } from "./engine";
+import { MECHANISMS } from "./engine";
+import type { Market } from "./model";
 import { DEFAULT_INFORMATION, type InformationLevel } from "./information";
 export type ExportSeat = {
   published_lottery?: number[] | null;
   market: number;
-  mechanism: Mechanism;
+  mechanism: Market["mechanism"];
   applicant: number;
   nickname: string | null;
   is_bot?: boolean;
   report: Ranking | null;
   submitted_at: string | Date | null;
-  result: MarketResult | null;
+  result: Market["result"];
 };
 
 export function resultsCsv(
@@ -22,6 +23,7 @@ export function resultsCsv(
   companyCount?: number,
   groupSize?: number,
   informationLevel: InformationLevel = DEFAULT_INFORMATION,
+  parallel = seats.some((s) => s.mechanism === "all"),
 ) {
   const d = designFor(profile, companyCount, groupSize),
     companies = d.companies;
@@ -32,16 +34,7 @@ export function resultsCsv(
     for (const seat of seats)
       if (seat.is_bot)
         botCounts.set(seat.market, (botCounts.get(seat.market) ?? 0) + 1);
-  const headers = [
-    "room",
-    "market",
-    "mechanism",
-    "applicant",
-    "nickname",
-    "true_order",
-    "reported_order",
-    "truthful",
-    "submitted_utc",
+  const resultFields = [
     "company",
     "points",
     "all_truthful_company",
@@ -50,6 +43,20 @@ export function resultsCsv(
     "market_total",
     "blocking_pairs",
     "pareto_efficient",
+  ];
+  const headers = [
+    "room",
+    "market",
+    ...(parallel ? [] : ["mechanism"]),
+    "applicant",
+    "nickname",
+    "true_order",
+    "reported_order",
+    "truthful",
+    "submitted_utc",
+    ...(parallel
+      ? MECHANISMS.flatMap((m) => resultFields.map((field) => m + "_" + field))
+      : resultFields),
     ...companies.map((c) => "priority_" + c.id),
     "profile",
     "market_size",
@@ -65,8 +72,38 @@ export function resultsCsv(
   return csv([
     headers,
     ...seats.map((s) => {
-      const row = s.result?.rows[s.applicant - 1],
-        truth = d.truth[s.applicant - 1].join(separator);
+      const truth = d.truth[s.applicant - 1].join(separator);
+      const saved = s.result;
+      const row = saved?.rows[s.applicant - 1];
+      const single = row && "company" in row ? row : undefined;
+      const singleGroup = saved && "blocking" in saved ? saved : undefined;
+      const fields = parallel
+        ? MECHANISMS.flatMap((m) => {
+            const outcome =
+              row && "outcomes" in row ? row.outcomes[m] : undefined;
+            const group =
+              saved && "summaries" in saved ? saved.summaries[m] : undefined;
+            return [
+              outcome?.company,
+              outcome?.points,
+              outcome?.honestCompany,
+              outcome?.truthfulPoints,
+              outcome?.bestPoints,
+              group?.total,
+              group?.blockingCount,
+              group?.efficient,
+            ];
+          })
+        : [
+            single?.company,
+            single?.points,
+            single?.honestCompany,
+            single?.truthfulPoints,
+            single?.bestPoints,
+            singleGroup?.total,
+            singleGroup?.blocking.length,
+            singleGroup?.efficient,
+          ];
       const lottery = s.result?.lottery ?? s.published_lottery;
       const showPriority =
         profile === "practice" || (s.applicant === 1 && !!lottery);
@@ -76,21 +113,14 @@ export function resultsCsv(
       return [
         code,
         s.market,
-        s.mechanism,
+        ...(parallel ? [] : [s.mechanism]),
         s.applicant,
         s.nickname,
         truth,
         s.report?.join(separator),
         s.report ? s.report.join(separator) === truth : null,
         s.submitted_at ? new Date(s.submitted_at).toISOString() : null,
-        row?.company,
-        row?.points,
-        row?.honestCompany,
-        row?.truthfulPoints,
-        row?.bestPoints,
-        s.result?.total,
-        s.result?.blocking.length,
-        s.result?.efficient,
+        ...fields,
         ...orders,
         profile,
         d.truth.length,

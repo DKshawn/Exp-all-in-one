@@ -318,15 +318,6 @@
   font-size: 1.15rem;
   font-weight: 700;
 }
-.room :global(.matching-stats) {
-  display: grid;
-  gap: 0.3rem;
-}
-.room :global(.matching-stats) > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
 .room dd {
   font-weight: 700;
 }
@@ -359,9 +350,7 @@
 .applicantWorkspace {
   align-items: start;
 }
-.groups,
 .companyChoices,
-.resultsScroll,
 .payoffs,
 .applicantWorkspace :global(.matching-order) {
   min-width: 0;
@@ -390,22 +379,9 @@
 .applicantWorkspace :global(.matching-order) {
   max-block-size: 4.5rem;
 }
-.resultsScroll,
 .payoffs {
   border: 1px solid var(--line);
   border-radius: 0.45rem;
-}
-.resultsScroll {
-  block-size: clamp(7rem, 27dvh, 15rem);
-  margin-top: 0.6rem;
-  overscroll-behavior: contain;
-}
-.resultsScroll th:nth-child(2) {
-  width: 50%;
-}
-.resultsScroll td:nth-child(2) {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 .payoffs {
   --payoff-row-height: clamp(1.5rem, 3.8dvh, 2.35rem);
@@ -420,7 +396,6 @@
 .payoffs:has(tbody tr:nth-child(11)) {
   max-block-size: calc(11 * var(--payoff-row-height) + 3px);
 }
-.resultsScroll thead th,
 .payoffs thead th {
   position: sticky;
   top: 0;
@@ -428,12 +403,8 @@
   background: var(--bg);
 }
 @media (min-width: 48rem) {
-  .teacherWorkspace,
   .applicantWorkspace {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .groups {
-    max-block-size: 100%;
   }
   .applicantWorkspace:has(.rankingCard) {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
@@ -485,9 +456,6 @@
   .debug :global(.demo-options) {
     gap: 0.4rem;
   }
-  .room .groups :global(.matching-stats) {
-    font-size: 0.88rem;
-  }
 }
 @media (min-height: 34rem) {
   .frame:has(.teacherWorkspace, .applicantWorkspace) {
@@ -511,18 +479,6 @@
   }
   .teacherWorkspace {
     flex: 1;
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .teacherControls,
-  .groups {
-    max-height: 100%;
-    overflow: auto;
-  }
-}
-@media (max-width: 47.99rem) and (min-height: 34rem) {
-  .teacherWorkspace {
-    align-content: stretch;
-    grid-template-rows: fit-content(45%) minmax(0, 1fr);
   }
 }
 .roundsInput {
@@ -636,8 +592,62 @@
 .teacherWorkspace:has(.groups:empty) {
   width: min(100%, 42rem);
   margin-inline: auto;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
 .groups:empty {
   display: none;
+}
+.room:has(.teacherWorkspace) {
+  width: min(100%, 76rem);
+}
+.teacherWorkspace,
+.teacherControls,
+.groups,
+.teacherWorkspace :global(.matching-card) {
+  grid-template-columns: minmax(0, 1fr);
+}
+@container (min-width: 58rem) {
+  .teacherControls:has(> :nth-child(2)) {
+    grid-template-columns: minmax(19rem, 2fr) minmax(0, 3fr);
+    align-items: start;
+  }
+}
+.dashboardScroll {
+  min-inline-size: 0;
+  max-block-size: min(42dvh, 26rem);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+}
+.dashboardScroll table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.dashboardScroll :is(td, th) {
+  padding: 0.4rem 0.55rem;
+}
+.dashboardScroll thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+}
+.dashboardScroll th[scope="row"],
+.dashboardScroll thead tr:first-child > th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  background: var(--bg);
+}
+.dashboardScroll th[scope="colgroup"] {
+  border-inline-start: 1px solid var(--line);
+}
+.comparisonNote {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.hiresDialog:global(.study-detail-dialog) {
+  width: min(56rem, calc(100% - 1.5rem));
+}
+.hiresDialog .reportCell {
+  max-inline-size: 18rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

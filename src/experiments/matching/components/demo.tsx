@@ -5,7 +5,7 @@ import { DemoSelectionLink } from "@/components/demo-selection-link";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { DEMO_TEACHER_HREFS } from "@/lib/demo-navigation";
-import { MECHANISMS, evaluate, type Mechanism } from "../engine";
+import { evaluateAll } from "../engine";
 import { randomInt } from "@/experiments/double-auction/lib/random";
 import {
   designFor,
@@ -29,7 +29,7 @@ import {
 } from "../information";
 import type { Market, Phase } from "../model";
 import { ApplicantPanel, TeacherPanel } from "./panels";
-import { BACK_TO_SELECTION, mechanismName, SELECTION_TITLE } from "./labels";
+import { BACK_TO_SELECTION, SELECTION_TITLE } from "./labels";
 import styles from "./room.module.css";
 export function MatchingDemo() {
   const lang = useExperimentLanguage(),
@@ -54,9 +54,8 @@ export function MatchingDemo() {
   const size = plan.size;
   const profile = profileForSize(size, companyCount);
   const design = designFor(profile, companyCount, size);
-  const [m, setM] = useState<Mechanism>("boston"),
-    [phase, setPhase] = useState<Phase | null>(null),
-    [result, setResult] = useState<ReturnType<typeof evaluate> | null>(null),
+  const [phase, setPhase] = useState<Phase | null>(null),
+    [result, setResult] = useState<ReturnType<typeof evaluateAll> | null>(null),
     [teacher, setTeacher] = useState(true);
   const variantField = <VariantField value={variant} change={setVariant} />;
   const report = result?.rows[applicant - 1]?.report ?? null;
@@ -72,7 +71,7 @@ export function MatchingDemo() {
   const market: Market = {
     market: 1,
     bots: phase === "waiting" ? [] : bots,
-    mechanism: m,
+    mechanism: "all",
     result,
     submitted: phase === "waiting" ? 0 : result ? size : size - 1,
   };
@@ -126,19 +125,6 @@ export function MatchingDemo() {
                 "The other applicants rank companies by their own points.",
               )}
             </p>
-            <label className="field">
-              {t("アルゴリズム", "匹配机制", "Matching mechanism")}
-              <select
-                value={m}
-                onChange={(e) => setM(e.target.value as Mechanism)}
-              >
-                {MECHANISMS.map((v) => (
-                  <option key={v} value={v}>
-                    {mechanismName(v, lang)}
-                  </option>
-                ))}
-              </select>
-            </label>
             <button
               className="button primary"
               onClick={() => {
@@ -262,11 +248,10 @@ export function MatchingDemo() {
                       );
                       return {
                         market: i + 2,
-                        mechanism: m,
+                        mechanism: "all",
                         submitted: preview.size,
                         bots: d.truth.map((_, j) => j + 1).slice(humans),
-                        result: evaluate(
-                          m,
+                        result: evaluateAll(
                           d.truth,
                           d,
                           drawLottery(d, randomInt),
@@ -324,7 +309,6 @@ export function MatchingDemo() {
                   market: 1,
                   applicant: Math.min(applicant, size),
                   bots: market.bots,
-                  mechanism: m,
                   truth: design.truth[Math.min(applicant, size) - 1],
                   companies: applicantCompanies(
                     design,
@@ -344,8 +328,7 @@ export function MatchingDemo() {
                 submit={(r) => {
                   setFinishedApplicant(applicant);
                   setResult(
-                    evaluate(
-                      m,
+                    evaluateAll(
                       design.truth.map((truth, i) =>
                         i + 1 === applicant ? r : truth,
                       ),

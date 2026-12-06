@@ -1,5 +1,5 @@
 import { translator, type UiLanguage } from "@/lib/ui-language";
-import type { Treatment } from "../model";
+import type { Mechanism } from "../engine";
 import type { InformationLevel } from "../information";
 
 export const SELECTION_TITLE = [
@@ -45,7 +45,7 @@ export function informationScope(level: InformationLevel, lang: UiLanguage) {
   }[level];
 }
 
-export function mechanismName(m: Treatment, lang: UiLanguage) {
+export function mechanismName(m: Mechanism, lang: UiLanguage) {
   const t = translator(lang);
   return {
     boston: t(
@@ -59,10 +59,8 @@ export function mechanismName(m: Treatment, lang: UiLanguage) {
       "顶级交易循环（TTC）",
       "Top trading cycles (TTC)",
     ),
-    balanced: t(
-      "グループごとに無作為割付",
-      "随机分配三种机制",
-      "Random assignment",
-    ),
   }[m];
 }
+
+export const shortName = (m: Mechanism) =>
+  m === "boston" ? "Boston" : m.toUpperCase();

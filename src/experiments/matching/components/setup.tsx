@@ -13,8 +13,7 @@ import {
   robotRunConfig,
   type RobotSetup,
 } from "../robot/protocol";
-import { MECHANISMS } from "../engine";
-import { mechanismName, SELECTION_TITLE } from "./labels";
+import { SELECTION_TITLE } from "./labels";
 import styles from "./room.module.css";
 
 export function MatchingSetup({ ready }: { ready: boolean }) {
@@ -55,7 +54,6 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
                     title: data.get("title"),
                     password: data.get("password"),
                     grouping: "attendance",
-                    treatment: data.get("treatment"),
                   },
             );
             router.push(teacherRoomHref(code));
@@ -82,7 +80,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
           />
           <TeacherPasswordHelp language={lang} />
         </label>
-        {variant === "robot" ? (
+        {variant === "robot" && (
           <>
             <RobotFields config={config} change={setConfig} />
             <p className="field-help">
@@ -90,26 +88,6 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
                 "各自が1社を担当します。教授の実験計画は60ラウンド（各条件20回）です。",
                 "每人代表一家公司。教授的原方案为 60 轮，每种条件 20 轮。",
                 "Each person runs one firm. The original design uses 60 rounds, 20 per condition.",
-              )}
-            </p>
-          </>
-        ) : (
-          <>
-            <label className="field">
-              {t("アルゴリズム", "匹配机制", "Matching mechanism")}
-              <select name="treatment" defaultValue="boston">
-                {[...MECHANISMS, "balanced" as const].map((m) => (
-                  <option key={m} value={m}>
-                    {mechanismName(m, lang)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p className="field-help">
-              {t(
-                "無作為割付では、3グループごとに Boston、DA、TTC を1つずつ割り当てます。",
-                "随机分配时，每三组分别采用 Boston、DA 和 TTC。",
-                "With random assignment, each block of three groups uses each mechanism once.",
               )}
             </p>
           </>

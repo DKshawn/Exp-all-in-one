@@ -15,15 +15,11 @@ import {
 import { AuctionError } from "@/lib/server/errors";
 import type { RoomSession } from "@/lib/room-session";
 import type { RoomSummary } from "@/lib/room-management";
+import { evaluate, evaluateAll, MECHANISMS, type Ranking } from "../engine";
 import {
-  evaluate,
-  MECHANISMS,
-  type Ranking,
-  type Mechanism,
-  type MarketResult,
-} from "../engine";
-import {
+  type ApplicantView,
   maxMarkets,
+  resolveRoomMechanism,
   type Treatment,
   type Phase,
   type Market,
@@ -77,7 +73,7 @@ type RoomSettings = { title: string; password: string } & (
       profile?: Profile;
       groupSize?: number;
       companyCount?: number;
-      treatment: Treatment;
+      treatment?: Treatment;
     } & ({ groups: number } | { grouping: "attendance" }))
   | ({ variant: "robot" } & RobotRoomSettings)
 );
@@ -108,8 +104,8 @@ type Seat = {
   nickname: string | null;
   pin_hash: string | null;
   report: Ranking | null;
-  mechanism: Mechanism;
-  result: MarketResult["rows"][number] | null;
+  mechanism: Market["mechanism"];
+  result: ApplicantView["result"];
 };
 
 function shuffle<T>(items: T[]) {
@@ -125,14 +121,9 @@ async function insertMarkets(
   groups: number,
   treatment: Treatment,
 ) {
-  const mechanisms: Mechanism[] = [];
-  while (mechanisms.length < groups)
-    mechanisms.push(
-      ...(treatment === "balanced" ? shuffle([...MECHANISMS]) : [treatment]),
-    );
   await tx.query(
-    "INSERT INTO matching_markets(room,market,mechanism) SELECT $1,n,mechanism FROM unnest($2::text[]) WITH ORDINALITY AS t(mechanism,n)",
-    [code, mechanisms.slice(0, groups)],
+    "INSERT INTO matching_markets(room,market,mechanism) SELECT $1,n,$3 FROM generate_series(1,$2::int) AS g(n)",
+    [code, groups, resolveRoomMechanism(treatment)],
   );
 }
 
@@ -243,7 +234,7 @@ export class MatchingService {
         throw new AuctionError("総ラウンド数を確認してください。");
       robotConfig = { size, feedback, rounds, allocation: shuffle([...SIZES]) };
     } else {
-      const { treatment } = settings;
+      const { treatment = "all" } = settings;
       const groups = "groups" in settings ? settings.groups : 0;
       companyCount =
         settings.companyCount ??
@@ -257,7 +248,9 @@ export class MatchingService {
           (!Number.isInteger(groups) ||
             groups < 1 ||
             groups > maxMarkets(groupSize))) ||
-        (treatment !== "balanced" && !MECHANISMS.includes(treatment))
+        (treatment !== "all" &&
+          treatment !== "balanced" &&
+          !MECHANISMS.includes(treatment))
       )
         throw new AuctionError("設定を確認してください。");
       capacity = groups * groupSize;
@@ -285,7 +278,7 @@ export class MatchingService {
           profile,
           robotConfig ? JSON.stringify(robotConfig) : null,
           companyCount,
-          byAttendance ? settings.treatment : null,
+          byAttendance ? (settings.treatment ?? "all") : null,
           groupSize,
         ],
       );
@@ -299,7 +292,7 @@ export class MatchingService {
         );
         return { code, token };
       }
-      const { groups, treatment } = settings;
+      const { groups, treatment = "all" } = settings;
       await insertMarkets(tx, code, groups, treatment);
       const admission = shuffle(
         Array.from({ length: capacity }, (_, i) => i + 1),
@@ -498,7 +491,6 @@ export class MatchingService {
         r.information_level === "full" && r.phase !== "waiting"
           ? (s.published_lottery ?? undefined)
           : undefined,
-      mechanism: s.mechanism,
       report: s.report,
       result: s.result,
     };
@@ -582,6 +574,14 @@ export class MatchingService {
             "UPDATE matching_rooms SET group_size=$2,profile=$3,company_count=$4 WHERE code=$1",
             [code, plan.size, r.profile, companies],
           );
+        } else if (!r.robot_config) {
+          // Older fixed-capacity rooms could already have different assignments while waiting.
+          await tx.query(
+            `UPDATE matching_markets m SET mechanism=first_group.mechanism
+             FROM matching_markets first_group WHERE first_group.room=$1 AND first_group.market=1
+             AND m.room=first_group.room AND m.market>0 AND m.mechanism<>first_group.mechanism`,
+            [code],
+          );
         }
         if (
           !r.robot_config &&
@@ -633,12 +633,12 @@ export class MatchingService {
         [code, s.market],
       );
       if (rows.length === design.truth.length) {
-        const result = evaluate(
-          s.mechanism,
-          rows.map((row) => row.report),
-          design,
-          s.published_lottery ?? drawLottery(design, randomInt),
-        );
+        const reports = rows.map((row) => row.report);
+        const lottery = s.published_lottery ?? drawLottery(design, randomInt);
+        const result =
+          s.mechanism === "all"
+            ? evaluateAll(reports, design, lottery)
+            : evaluate(s.mechanism, reports, design, lottery);
         await tx.query(
           "UPDATE matching_markets SET result=$3::jsonb WHERE room=$1 AND market=$2",
           [code, s.market, JSON.stringify(result)],
@@ -715,8 +715,8 @@ export class MatchingService {
     // Read the result once per market, not once per applicant.
     const { rows } = await this.db.query<{
       market: number;
-      mechanism: Mechanism;
-      result: MarketResult | null;
+      mechanism: Market["mechanism"];
+      result: Market["result"];
       published_lottery: number[] | null;
       seats: Omit<
         ExportSeat,
@@ -737,6 +737,7 @@ export class MatchingService {
       r.company_count ?? undefined,
       r.group_size ?? undefined,
       r.information_level,
+      r.arrival_treatment === "all" || rows.some((m) => m.mechanism === "all"),
     );
   }
   async list(key: string): Promise<RoomSummary[]> {

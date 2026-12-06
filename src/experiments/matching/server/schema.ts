@@ -21,11 +21,12 @@ export const MATCHING_SCHEMA = [
   END $$`,
   `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS arrival_treatment text`,
   `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS requested_groups integer CHECK (requested_groups > 0)`,
-  // The original cross-column check allowed only practice rooms to group on arrival.
+  // Replace both older attendance constraints without changing existing room settings.
   `DO $$ BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='matching_rooms'::regclass AND conname='matching_rooms_attendance_check') THEN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='matching_rooms'::regclass AND conname='matching_rooms_attendance_modes_check') THEN
       ALTER TABLE matching_rooms DROP CONSTRAINT IF EXISTS matching_rooms_check,
-        ADD CONSTRAINT matching_rooms_attendance_check CHECK (arrival_treatment IS NULL OR (arrival_treatment IN ('boston','da','ttc','balanced') AND robot_config IS NULL));
+        DROP CONSTRAINT IF EXISTS matching_rooms_attendance_check,
+        ADD CONSTRAINT matching_rooms_attendance_modes_check CHECK (arrival_treatment IS NULL OR (arrival_treatment IN ('boston','da','ttc','balanced','all') AND robot_config IS NULL));
     END IF;
   END $$`,
   `CREATE TABLE IF NOT EXISTS matching_markets (

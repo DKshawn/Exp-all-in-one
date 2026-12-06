@@ -55,14 +55,17 @@ function topTradingCycles(
   priority: number[][],
 ): (Company | null)[] {
   const left = design.companies.map((c) => c.capacity);
+  const ownerIndex = left.map(() => 0);
   const remaining = new Set(
     Array.from({ length: reports.length }, (_, i) => i + 1),
   );
   const outcome = Array<Company | null>(reports.length).fill(null);
   while (remaining.size) {
-    const owners = left.map((n, i) =>
-      n ? priority[i].find((id) => remaining.has(id)) : undefined,
-    );
+    const owners = left.map((n, i) => {
+      if (!n) return undefined;
+      while (!remaining.has(priority[i][ownerIndex[i]])) ownerIndex[i]++;
+      return priority[i][ownerIndex[i]];
+    });
     // Clear a single cycle. Other disjoint cycles survive unchanged. A company
     // contributes one job to this cycle and stays active until its quota is used.
     let id = remaining.values().next().value!;
@@ -142,17 +145,11 @@ function paretoEfficient(design: Design, allocation: (Company | null)[]) {
   }
   return !design.companies.some((c) => cyclic(c.id));
 }
-export function evaluate(
-  mechanism: Mechanism,
-  reports: readonly Ranking[],
-  design = PRACTICE,
-  lottery: readonly number[] = [],
+function* blockingPairs(
+  design: Design,
+  outcome: (Company | null)[],
+  order: Map<number, number>[],
 ) {
-  validate(design, reports);
-  const priority = prioritiesFor(design, lottery);
-  const outcome = match(mechanism, reports, design, priority);
-  const honest = match(mechanism, design.truth, design, priority);
-  const order = priority.map((list) => new Map(list.map((id, i) => [id, i])));
   const worst = design.companies.map(() => -1);
   const vacancies = design.companies.map((c) => c.capacity);
   outcome.forEach((c, i) => {
@@ -161,9 +158,52 @@ export function evaluate(
     vacancies[col]--;
     worst[col] = Math.max(worst[col], order[col].get(i + 1)!);
   });
-  const firstChoices = design.companies.map((c) =>
-    priority[companyIndex(c.id)].filter((id) => reports[id - 1][0] === c.id),
-  );
+  for (const [i, current] of outcome.entries()) {
+    for (const company of design.truth[i]) {
+      if (company === current) break;
+      const col = companyIndex(company);
+      if (vacancies[col] > 0 || order[col].get(i + 1)! < worst[col])
+        yield { applicant: i + 1, company };
+    }
+  }
+}
+
+type AllocationResult = { hires: (Company | null)[]; stable: boolean };
+type Comparison = Record<Mechanism, AllocationResult>;
+
+function compareAllocations(
+  actualMechanism: Mechanism,
+  actual: AllocationResult,
+  reports: readonly Ranking[],
+  design: Design,
+  priority: number[][],
+  order: Map<number, number>[],
+): Comparison {
+  function run(mechanism: Mechanism) {
+    if (mechanism === actualMechanism) return actual;
+    const hires = match(mechanism, reports, design, priority);
+    return { hires, stable: !!blockingPairs(design, hires, order).next().done };
+  }
+  return { boston: run("boston"), da: run("da"), ttc: run("ttc") };
+}
+
+function evaluateMechanism(
+  mechanism: Mechanism,
+  reports: readonly Ranking[],
+  design: Design,
+  priority: number[][],
+  order: Map<number, number>[],
+) {
+  const outcome = match(mechanism, reports, design, priority);
+  const honest = match(mechanism, design.truth, design, priority);
+  const firstChoices =
+    mechanism === "boston"
+      ? design.companies.map((c) =>
+          priority[companyIndex(c.id)].filter(
+            (id) => reports[id - 1][0] === c.id,
+          ),
+        )
+      : [];
   const rows = reports.map((report, i) => {
     const applicant = i + 1,
       truth = design.truth[i],
@@ -202,26 +242,118 @@ export function evaluate(
       bestPoints: pointsFor(design, applicant, best),
     };
   });
-  const blocking = rows.flatMap((row) => {
-    const preferred =
-      row.company === null
-        ? row.truth
-        : row.truth.slice(0, row.truth.indexOf(row.company));
-    return preferred
-      .filter((c) => {
-        const col = companyIndex(c);
-        return (
-          vacancies[col] > 0 || order[col].get(row.applicant)! < worst[col]
-        );
-      })
-      .map((company) => ({ applicant: row.applicant, company }));
-  });
   return {
     rows,
-    blocking,
+    hires: outcome,
     efficient: paretoEfficient(design, outcome),
     total: rows.reduce((n, row) => n + Math.round(row.points * 10), 0) / 10,
+  };
+}
+
+export function evaluate(
+  mechanism: Mechanism,
+  reports: readonly Ranking[],
+  design = PRACTICE,
+  lottery: readonly number[] = [],
+) {
+  validate(design, reports);
+  const priority = prioritiesFor(design, lottery);
+  const order = priority.map((list) => new Map(list.map((id, i) => [id, i])));
+  const { hires, ...result } = evaluateMechanism(
+    mechanism,
+    reports,
+    design,
+    priority,
+    order,
+  );
+  const blocking = [...blockingPairs(design, hires, order)];
+  return {
+    ...result,
+    blocking,
+    comparison: compareAllocations(
+      mechanism,
+      { hires, stable: !blocking.length },
+      reports,
+      design,
+      priority,
+      order,
+    ),
     ...(design.profile === "formal" ? { lottery: [...lottery] } : {}),
   };
 }
-export type MarketResult = ReturnType<typeof evaluate>;
+export function evaluateAll(
+  reports: readonly Ranking[],
+  design = PRACTICE,
+  lottery: readonly number[] = [],
+) {
+  validate(design, reports);
+  const priority = prioritiesFor(design, lottery);
+  const order = priority.map((list) => new Map(list.map((id, i) => [id, i])));
+  const run = (m: Mechanism) =>
+    evaluateMechanism(m, reports, design, priority, order);
+  const results = { boston: run("boston"), da: run("da"), ttc: run("ttc") };
+  const summary = (m: Mechanism) => {
+    const { total, efficient, hires } = results[m];
+    const pairs = blockingPairs(design, hires, order);
+    let blockingCount = 0;
+    while (!pairs.next().done) blockingCount++;
+    return { total, efficient, blockingCount };
+  };
+  return {
+    summaries: {
+      boston: summary("boston"),
+      da: summary("da"),
+      ttc: summary("ttc"),
+    },
+    rows: reports.map((report, i) => {
+      const outcome = (m: Mechanism) => {
+        const { company, points, honestCompany, truthfulPoints, bestPoints } =
+          results[m].rows[i];
+        return { company, points, honestCompany, truthfulPoints, bestPoints };
+      };
+      const truth = design.truth[i];
+      return {
+        applicant: i + 1,
+        truth,
+        report,
+        truthful: truth.every((c, j) => c === report[j]),
+        outcomes: {
+          boston: outcome("boston"),
+          da: outcome("da"),
+          ttc: outcome("ttc"),
+        },
+      };
+    }),
+    ...(design.profile === "formal" ? { lottery: [...lottery] } : {}),
+  };
+}
+export type ParallelResult = ReturnType<typeof evaluateAll>;
+export type MarketResult = Omit<ReturnType<typeof evaluate>, "comparison"> & {
+  comparison?: Comparison;
+};
+
+// Earlier rooms saved the actual outcome and the draw, before comparisons were recorded.
+export function comparisonFor(
+  mechanism: Mechanism,
+  result: MarketResult,
+  design: Design,
+) {
+  if (result.comparison) return result.comparison;
+  if (
+    design.profile === "formal" &&
+    result.lottery?.length !== design.truth.length
+  )
+    return undefined;
+  const priority = prioritiesFor(design, result.lottery ?? []);
+  return compareAllocations(
+    mechanism,
+    {
+      hires: result.rows.map((row) => row.company),
+      stable: !result.blocking.length,
+    },
+    result.rows.map((row) => row.report),
+    design,
+    priority,
+    priority.map((list) => new Map(list.map((id, i) => [id, i]))),
+  );
+}

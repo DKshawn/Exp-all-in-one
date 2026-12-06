@@ -5,21 +5,53 @@ import { StudentWaitingCard } from "@/components/student-waiting-card";
 import { EndExperimentButton } from "@/components/end-experiment-button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { translator } from "@/lib/ui-language";
-import { MECHANISMS, type Ranking } from "../engine";
-import { designFor, isRanking, type Profile } from "../design";
-import type {
-  ApplicantView,
-  AttendanceLobby,
-  TeacherView,
-  Market,
-} from "../model";
+import { MECHANISMS, type ParallelResult, type Ranking } from "../engine";
+import { designFor, isRanking } from "../design";
+import type { ApplicantView, AttendanceLobby, TeacherView } from "../model";
 import { GroupingField } from "./grouping-field";
 import { CompanyHiringLimits } from "./company-hiring-limits";
 import type { GroupingUpdate } from "../grouping";
-import { informationName, mechanismName } from "./labels";
+import { informationName, mechanismName, shortName } from "./labels";
+import { GroupResults, MechanismResults } from "./group-results";
 import { FullInformation } from "./full-information";
 
 import styles from "./room.module.css";
+
+function ApplicantOutcomes({
+  outcomes,
+}: {
+  outcomes: ParallelResult["rows"][number]["outcomes"];
+}) {
+  const t = translator(useExperimentLanguage());
+  return (
+    <table
+      aria-label={t(
+        "アルゴリズム別の採用結果",
+        "各算法录用结果",
+        "Hiring outcomes by algorithm",
+      )}
+    >
+      <thead>
+        <tr>
+          <th scope="col">{t("アルゴリズム", "算法", "Algorithm")}</th>
+          <th scope="col">{t("採用先", "录用公司", "Hire")}</th>
+          <th scope="col">{t("得点", "得分", "Points")}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {MECHANISMS.map((m) => (
+          <tr key={m}>
+            <th scope="row">{shortName(m)}</th>
+            <td>
+              {outcomes[m].company ?? t("未採用", "未获录用", "Unmatched")}
+            </td>
+            <td>{outcomes[m].points}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
 
 export function ApplicantPanel({
   v,
@@ -216,7 +248,9 @@ export function ApplicantPanel({
             {v.report && (
               <p className="matching-order">{v.report.join(" › ")}</p>
             )}
-            {v.result ? (
+            {v.result && "outcomes" in v.result ? (
+              <ApplicantOutcomes outcomes={v.result.outcomes} />
+            ) : v.result ? (
               <>
                 <h3>
                   {v.result.company === null
@@ -261,210 +295,6 @@ export function ApplicantPanel({
   );
 }
 
-export function MarketPanel({
-  market: m,
-  profile,
-  size,
-}: {
-  market: Market;
-  profile: Profile;
-  size: number;
-}) {
-  const lang = useExperimentLanguage(),
-    t = translator(lang),
-    r = m.result;
-  const rows = r && (
-    <table>
-      <thead>
-        <tr>
-          {[
-            t("応募者", "应聘者", "Applicant"),
-            t("申告", "申报", "Report"),
-            t("採用先", "录用", "Hire"),
-            t("得点", "得分", "Points"),
-          ].map((h) => (
-            <th key={h}>{h}</th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {r.rows.map((row) => (
-          <tr key={row.applicant}>
-            <th scope="row">
-              {row.applicant}
-              {m.bots?.includes(row.applicant) && (
-                <> · {t("ロボット", "机器人", "Robot")}</>
-              )}
-            </th>
-            <td>{row.report.join(" › ")}</td>
-            <td>{row.company ?? t("未採用", "未获录用", "Unmatched")}</td>
-            <td>{row.points}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-  return (
-    <section className="panel matching-card">
-      <h2>
-        {t(`グループ ${m.market}`, `第 ${m.market} 组`, `Group ${m.market}`)}
-      </h2>
-      <h3>{mechanismName(m.mechanism, lang)}</h3>
-      {!!m.bots?.length && (
-        <p>
-          {t(
-            `学生 ${size - m.bots.length}人 · ロボット ${m.bots.length}体`,
-            `${size - m.bots.length} 名学生 · ${m.bots.length} 名机器人`,
-            `Students: ${size - m.bots.length} · Robots: ${m.bots.length}`,
-          )}
-        </p>
-      )}
-      {!r ? (
-        <p>
-          {m.bots?.length
-            ? t("学生の提出", "学生已提交", "Student submissions")
-            : t("提出済み", "已提交", "Submitted")}{" "}
-          {m.submitted - (m.bots?.length ?? 0)} / {size - (m.bots?.length ?? 0)}
-        </p>
-      ) : (
-        <>
-          {profile === "practice" && rows}
-          <dl className="matching-stats">
-            {[
-              [
-                m.bots?.length
-                  ? t(
-                      "正直な申告（ロボット含む）",
-                      "如实申报（含机器人）",
-                      "Truthful reports incl. robots",
-                    )
-                  : t("正直な申告", "如实申报", "Truthful reports"),
-                r.rows.filter((row) => row.truthful).length + " / " + size,
-              ],
-              [t("合計得点", "总得分", "Total points"), r.total],
-              [
-                t("ブロッキングペア", "阻挡对", "Blocking pairs"),
-                r.blocking.length +
-                  (profile === "practice" && r.blocking.length
-                    ? " (" +
-                      r.blocking
-                        .map((b) => b.applicant + "–" + b.company)
-                        .join(", ") +
-                      ")"
-                    : ""),
-              ],
-              [
-                t("パレート効率的", "帕累托有效", "Pareto efficient"),
-                r.efficient ? t("はい", "是", "Yes") : t("いいえ", "否", "No"),
-              ],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          {profile === "formal" && (
-            <details>
-              <summary className="button secondary small-button disclosure-button">
-                {t("個別の採用結果", "逐人录用结果", "Individual hires")}
-              </summary>
-              <div
-                className={styles.resultsScroll}
-                role="region"
-                aria-label={t(
-                  "個別の採用結果",
-                  "逐人录用结果",
-                  "Individual hires",
-                )}
-                tabIndex={0}
-              >
-                {rows}
-              </div>
-            </details>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-function Comparisons({ markets }: { markets: Market[] }) {
-  const lang = useExperimentLanguage(),
-    t = translator(lang);
-  const completed = markets.flatMap((m) =>
-    m.result
-      ? [{ mechanism: m.mechanism, result: m.result, bots: m.bots }]
-      : [],
-  );
-  if (completed.length < 2) return null;
-  return (
-    <section className="panel matching-card">
-      <h2>
-        {t("アルゴリズム別の結果", "匹配机制比较", "Results by mechanism")}
-      </h2>
-      <p>
-        {completed.some((g) => g.bots?.length)
-          ? t(
-              "完了したグループについて、正直申告率と平均点は学生のみ、安定性はロボットを含む全員で計算します。",
-              "仅统计已完成的组。如实率和均分按学生计算，稳定性按全组（含机器人）计算。",
-              "Completed groups only. Truthful reporting and mean points use student reports. Stability includes robot assignments.",
-            )
-          : t(
-              "マッチングが完了したグループのみを集計します。得点は応募者1人あたりの平均です。",
-              "仅统计已完成匹配的组。均分按应聘者计算。",
-              "Completed groups only. Mean points are per applicant.",
-            )}
-      </p>
-      <table>
-        <thead>
-          <tr>
-            {[
-              t("アルゴリズム", "机制", "Mechanism"),
-              t("グループ数", "组数", "Groups"),
-              t("正直申告", "如实率", "Truthful"),
-              t("平均点", "均分", "Mean"),
-              t("安定", "稳定", "Stable"),
-            ].map((h) => (
-              <th key={h}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {MECHANISMS.map((m) => {
-            const sample = completed.filter((g) => g.mechanism === m);
-            if (!sample.length) return null;
-            const rows = sample.flatMap((g) =>
-              g.result.rows.filter((row) => !g.bots?.includes(row.applicant)),
-            );
-            return (
-              <tr key={m}>
-                <th scope="row">
-                  {m === "boston" ? "Boston" : m.toUpperCase()}
-                </th>
-                <td>{sample.length}</td>
-                <td>
-                  {Math.round(
-                    (100 * rows.filter((r) => r.truthful).length) / rows.length,
-                  )}
-                  %
-                </td>
-                <td>
-                  {(
-                    rows.reduce((n, row) => n + row.points, 0) / rows.length
-                  ).toFixed(1)}
-                </td>
-                <td>
-                  {sample.filter((g) => !g.result.blocking.length).length}/
-                  {sample.length}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </section>
-  );
-}
 export function TeacherPanel({
   v,
   busy,
@@ -483,7 +313,12 @@ export function TeacherPanel({
     t = translator(lang),
     [confirm, setConfirm] = useState(false);
   const groupSize = v.groupSize;
+  const design = designFor(v.profile, v.companyCount, groupSize);
   const grouping = v.grouping ?? { by: "size", value: groupSize };
+  const firstMechanism = v.markets[0]?.mechanism;
+  const commonMechanism = v.markets.every((m) => m.mechanism === firstMechanism)
+    ? firstMechanism
+    : undefined;
   return (
     <div className={styles.teacherWorkspace}>
       <div className={styles.teacherControls}>
@@ -512,6 +347,16 @@ export function TeacherPanel({
             />
           ) : (
             <>
+              {commonMechanism && commonMechanism !== "all" && (
+                <p>
+                  {t(
+                    "全グループ共通のアルゴリズム",
+                    "全房间共用的匹配机制",
+                    "Mechanism for all groups",
+                  )}{" "}
+                  · {mechanismName(commonMechanism, lang)}
+                </p>
+              )}
               <p>
                 {t("情報公開の範囲", "信息公开程度", "Information disclosure")}{" "}
                 · {informationName(v.informationLevel, lang)}
@@ -523,11 +368,7 @@ export function TeacherPanel({
                   `Each group has ${groupSize} ${groupSize === 1 ? "applicant" : "applicants"} and ${v.companyCount} ${v.companyCount === 1 ? "company" : "companies"}.`,
                 )}
               </p>
-              <CompanyHiringLimits
-                companies={
-                  designFor(v.profile, v.companyCount, groupSize).companies
-                }
-              />
+              <CompanyHiringLimits companies={design.companies} />
               <p>
                 {t("入室済み", "已入室", "Joined")} {v.joined}
                 {!v.byAttendance && ` / ${v.capacity}`} ·{" "}
@@ -554,17 +395,19 @@ export function TeacherPanel({
             <div className="matching-actions">{download}</div>
           )}
         </section>
-        <Comparisons markets={v.markets} />
+        {v.phase !== "waiting" && (
+          <MechanismResults markets={v.markets} design={design} />
+        )}
       </div>
       <div className={styles.groups}>
-        {v.markets.map((m) => (
-          <MarketPanel
-            key={m.market}
-            market={m}
-            profile={v.profile}
-            size={groupSize}
+        {v.markets.length > 0 && (
+          <GroupResults
+            markets={v.markets}
+            design={design}
+            phase={v.phase}
+            showMechanism={!commonMechanism}
           />
-        ))}
+        )}
       </div>
       {confirm && (
         <ConfirmDialog

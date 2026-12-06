@@ -21,7 +21,7 @@ const chen = z
     profile: z.enum(["formal", "practice"]).optional(),
     groupSize: z.number().int().min(1).max(MAX_ROOM_PARTICIPANTS).optional(),
     companyCount: z.number().int().min(1).max(MAX_COMPANY_COUNT).optional(),
-    treatment: z.enum([...MECHANISMS, "balanced"]),
+    treatment: z.enum([...MECHANISMS, "balanced", "all"]).optional(),
   })
   .strict();
 const robot = z
@@ -57,7 +57,12 @@ export async function POST(request: NextRequest) {
     const service = await matchingService();
     return loginResponse(
       request,
-      await service.create(settings, key),
+      await service.create(
+        settings.variant === "robot"
+          ? settings
+          : { ...settings, treatment: "all" },
+        key,
+      ),
       "teacher",
     );
   } catch (e) {

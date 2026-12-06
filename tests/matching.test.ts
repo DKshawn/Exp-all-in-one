@@ -6,9 +6,15 @@ import { MatchingService } from "../src/experiments/matching/server/service";
 import { MAX_ROOM_PARTICIPANTS } from "../src/lib/participant-config";
 import {
   allocate,
+  comparisonFor,
   evaluate,
+  evaluateAll,
   MECHANISMS,
 } from "../src/experiments/matching/engine";
+import {
+  resultsByMechanism,
+  studentReporting,
+} from "../src/experiments/matching/mechanism-results";
 
 import {
   COMPANY_IDS,
@@ -23,6 +29,85 @@ import {
   type Ranking,
 } from "../src/experiments/matching/design";
 const TRUE_RANKS = PRACTICE.truth;
+test("one submission yields three equally weighted outcomes using the same lottery", () => {
+  for (const design of [PRACTICE, designFor("formal", 7, 21)]) {
+    const lottery = design.truth.map((_, i) => design.truth.length - i);
+    for (const reports of [design.truth, design.truth.map(() => ["A"])]) {
+      const parallel = evaluateAll(reports, design, lottery);
+      for (const m of MECHANISMS) {
+        const single = evaluate(m, reports, design, lottery);
+        assert.deepEqual(parallel.summaries[m], {
+          total: single.total,
+          blockingCount: single.blocking.length,
+          efficient: single.efficient,
+        });
+        for (const [
+          i,
+          { company, points, honestCompany, truthfulPoints, bestPoints },
+        ] of single.rows.entries()) {
+          assert.deepEqual(parallel.rows[i].outcomes[m], {
+            company,
+            points,
+            honestCompany,
+            truthfulPoints,
+            bestPoints,
+          });
+          assert.equal("points" in parallel.rows[i], false);
+        }
+      }
+    }
+  }
+});
+test("all three comparisons use the submitted lists and original priorities, including in older rooms", () => {
+  for (const d of [PRACTICE, designFor("formal", 4, 9)]) {
+    const lottery = d.truth.map((_, i) => d.truth.length - i);
+    const reports = d.truth.map((truth, i) =>
+      i % 2 ? truth : truth.slice(0, 1),
+    );
+    const { comparison, ...saved } = evaluate("boston", reports, d, lottery);
+    assert.deepEqual(comparisonFor("boston", saved, d), comparison);
+    if (d.profile === "formal") {
+      assert.equal(
+        comparisonFor("boston", { ...saved, lottery: [] }, d),
+        undefined,
+      );
+    }
+    const actual = {
+      market: 1,
+      mechanism: "boston" as const,
+      submitted: reports.length,
+      result: saved,
+      bots: [2],
+    };
+    const summary = resultsByMechanism(
+      [actual, { ...actual, market: 2, result: null }],
+      d,
+    );
+    for (const { mechanism, actual: observed, replay } of summary) {
+      const checked = evaluate(mechanism, reports, d, lottery);
+      assert.deepEqual(
+        comparison[mechanism].hires,
+        checked.rows.map((row) => row.company),
+      );
+      assert.equal(comparison[mechanism].stable, !checked.blocking.length);
+      const students = checked.rows.filter((row) => row.applicant !== 2);
+      assert.deepEqual(
+        studentReporting({ ...actual, mechanism, result: checked }),
+        {
+          truthful: Math.floor(reports.length / 2) - 1,
+          students: reports.length - 1,
+        },
+      );
+      assert.equal(observed.groups, Number(mechanism === "boston"));
+      assert.deepEqual(replay, {
+        groups: 1,
+        students: students.length,
+        points: students.reduce((sum, row) => sum + row.points, 0),
+        stable: Number(!checked.blocking.length),
+      });
+    }
+  }
+});
 function requireHire(job: Company | null): Company {
   assert.ok(job !== null);
   return job;
@@ -227,9 +312,12 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
       assert.ok(v.role === "teacher" && v.variant !== "robot");
       return v;
     };
-    assert.deepEqual(
-      new Set((await readTeacher()).markets.map((m) => m.mechanism)),
-      new Set(MECHANISMS),
+    const initial = (await readTeacher()).markets;
+    assert.equal(new Set(initial.map((m) => m.mechanism)).size, 1);
+    // Older fixed-capacity rooms could have picked a different algorithm for group 2.
+    await db.query(
+      "UPDATE matching_markets SET mechanism=$2 WHERE room=$1 AND market=2",
+      [code, initial[0].mechanism === "da" ? "boston" : "da"],
     );
     await assert.rejects(svc.view(code, renewed.token, "teacher"));
     await assert.rejects(svc.command(code, renewed.token, "start"));
@@ -245,6 +333,7 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
             !("waitingForGroup" in s),
         );
         assert.equal("markets" in s, false);
+        assert.equal("mechanism" in s, false);
         assert.equal(s.result, null);
         await svc.submit(code, token, s.truth);
         await svc.submit(code, token, s.truth);
@@ -259,8 +348,19 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
     );
     const final = await readTeacher();
     assert.equal(final.phase, "finished");
-    for (const market of final.markets)
+    assert.ok(
+      final.markets.every(
+        (market) => market.mechanism === initial[0].mechanism,
+      ),
+    );
+    assert.equal(
+      "mechanism" in (await svc.view(code, renewed.token, "student")),
+      false,
+    );
+    for (const market of final.markets) {
+      assert.ok(market.mechanism !== "all");
       assert.deepEqual(market.result, evaluate(market.mechanism, TRUE_RANKS));
+    }
     assert.equal(
       (await svc.export(code, teacher.token)).split("\r\n").length,
       10,
@@ -758,11 +858,8 @@ test("attendance practice locks the roster once and fills only the final group w
       assert.equal(started.joined, count);
       assert.equal(started.capacity, groups * 3);
       assert.equal(started.markets.length, groups);
-      if (groups === 3)
-        assert.deepEqual(
-          new Set(started.markets.map((m) => m.mechanism)),
-          new Set(MECHANISMS),
-        );
+      assert.equal(new Set(started.markets.map((m) => m.mechanism)).size, 1);
+      assert.equal("mechanism" in assigned, false);
       for (const group of started.markets) {
         const expected = group.market === groups ? bots : 0;
         assert.equal(group.bots?.length, expected);
@@ -783,8 +880,10 @@ test("attendance practice locks the roster once and fills only the final group w
       );
       const final = await readTeacher();
       assert.equal(final.phase, "finished");
-      for (const group of final.markets)
+      for (const group of final.markets) {
+        assert.ok(group.mechanism !== "all");
         assert.deepEqual(group.result, evaluate(group.mechanism, TRUE_RANKS));
+      }
       const [headers, ...records] = (await svc.export(code, token))
         .trim()
         .split("\r\n")
@@ -828,7 +927,7 @@ test("formal attendance fills only the final 150-seat group with truthful robots
       },
       key,
     );
-    await db.query(`ALTER TABLE matching_rooms DROP CONSTRAINT matching_rooms_attendance_check,
+    await db.query(`ALTER TABLE matching_rooms DROP CONSTRAINT matching_rooms_attendance_modes_check,
       ADD CHECK (arrival_treatment IS NULL OR (arrival_treatment IN ('boston','da','ttc','balanced') AND profile='practice' AND robot_config IS NULL))`);
     await migrate(db);
     await migrate(db);
@@ -977,6 +1076,7 @@ test("default live market waits for all 150 distinct reports and persists the dr
       result = final.markets[0].result;
     assert.equal(final.phase, "finished");
     assert.ok(result?.lottery);
+    assert.ok("blocking" in result);
     assert.equal(result.blocking.length, 0);
     assert.deepEqual(
       result,
