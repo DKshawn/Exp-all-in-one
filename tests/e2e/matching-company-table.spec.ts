@@ -1,6 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signInTeacher } from "./helpers/teacher-login";
 
+async function expectHiringLimits(page: Page, capacities: number[]) {
+  const limits = page.getByRole("table", {
+    name: "1グループあたりの企業別定員",
+  });
+  await expect(limits.getByRole("columnheader")).toHaveText([
+    "企業",
+    ...capacities.map((_, i) => String.fromCharCode(65 + i)),
+  ]);
+  await expect(limits.getByRole("rowheader")).toHaveText("定員（人）");
+  await expect(limits.getByRole("cell")).toHaveText(capacities.map(String));
+}
+
 async function checkCompanyTable(page: Page, count: number) {
   const table = page.getByRole("region", { name: "企業別得点と採用枠" });
   const panel = page.locator("section").filter({ has: table });
@@ -55,6 +67,41 @@ async function checkCompanyTable(page: Page, count: number) {
   }
 }
 
+test("company capacities scroll across within the teacher panel", async ({
+  page,
+}) => {
+  await signInTeacher(page.request);
+  await page.goto("/matching/demo");
+  await page.getByRole("button", { name: "デモを作成" }).click();
+  await page.getByLabel("1グループの応募者数").fill("150");
+  await page
+    .getByRole("spinbutton", { name: "企業数", exact: true })
+    .fill("150");
+  const region = page.getByRole("region", {
+    name: "1グループあたりの企業別定員",
+  });
+  await expect(region.getByRole("cell")).toHaveCount(150);
+  for (const width of [1280, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    const layout = await region.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+      const bounds = el.getBoundingClientRect();
+      const label = el.querySelector("tbody th")!.getBoundingClientRect();
+      const last = el.querySelector("td:last-child")!.getBoundingClientRect();
+      return {
+        scroll: el.scrollLeft,
+        firstLeft: label.left - bounds.left,
+        lastRight: bounds.right - last.right,
+        panelRight: bounds.right,
+      };
+    });
+    expect(layout.scroll).toBeGreaterThan(0);
+    expect(Math.abs(layout.firstLeft)).toBeLessThanOrEqual(1);
+    expect(Math.abs(layout.lastRight)).toBeLessThanOrEqual(1);
+    expect(layout.panelRight).toBeLessThanOrEqual(width);
+  }
+});
+
 test("the DA demo shows companies A through J without scrolling the table", async ({
   page,
 }) => {
@@ -62,22 +109,44 @@ test("the DA demo shows companies A through J without scrolling the table", asyn
   await page.goto("/matching/demo");
   await page.getByLabel("アルゴリズム").selectOption("da");
   await page.getByRole("button", { name: "デモを作成" }).click();
+  await expectHiringLimits(page, [1, 1, 1]);
+  const preview = page.getByRole("table", { name: "グループ分けの予定" });
+  await page.getByLabel("デモ入室人数").fill("50");
+  await expect(preview.getByRole("columnheader")).toHaveText([
+    "グループ数",
+    "1グループの応募者数",
+    "ロボット総数",
+  ]);
+  await expect(preview.getByRole("cell")).toHaveText(["17", "3", "1"]);
+  const grouping = page.getByRole("combobox", { name: "グループ分け" });
+  await grouping.selectOption({ label: "グループ数を指定" });
+  await expect(preview.getByRole("cell")).toHaveText(["1", "50", "0"]);
+  await page.getByLabel("デモ入室人数").fill("1");
+  await expect(
+    page.getByRole("spinbutton", { name: "グループ数" }),
+  ).toBeVisible();
+  await grouping.selectOption({ label: "1グループの人数を指定" });
   await page.getByLabel("1グループの応募者数").fill("15");
-  await page.getByLabel("1グループの企業数").fill("10");
+  await page
+    .getByRole("spinbutton", { name: "企業数", exact: true })
+    .fill("10");
+  const capacities = [1, 1, 1, 2, 1, 2, 2, 1, 2, 2];
+  await expectHiringLimits(page, capacities);
   await page.getByRole("button", { name: "グループ分けして開始" }).click();
   await checkCompanyTable(page, 10);
   await page.getByRole("button", { name: "企業 J", exact: true }).click();
   await page.getByRole("button", { name: "順位を提出" }).click();
   await expect(page.getByRole("button", { name: "順位を提出" })).toHaveCount(0);
   await expect(page.locator(".matching-order")).toHaveText("J");
+  await page.getByRole("button", { name: "教員画面を見る" }).click();
+  await expectHiringLimits(page, capacities);
 });
 
 test("a live applicant can see ten companies and scroll to later rows", async ({
   page,
-  request,
 }) => {
-  await signInTeacher(request);
-  const created = await request.post("/api/matching/rooms", {
+  await signInTeacher(page.request);
+  const created = await page.request.post("/api/matching/rooms", {
     data: {
       title: "Company table",
       password: "room-password",
@@ -93,14 +162,20 @@ test("a live applicant can see ten companies and scroll to later rows", async ({
       data: { nickname: "Student", pin: "4321" },
     }),
   ).toBeOK();
+  await page.goto("/room/" + code + "?entry=teacher");
   await expect(
-    await request.post(api + "/matching?session=teacher", {
+    page.getByRole("table", { name: "グループ分けの予定" }).getByRole("cell"),
+  ).toHaveText(["1", "150", "149"]);
+  await expectHiringLimits(page, [12, 13, 25, 25, 25, 25, 25]);
+  await expect(
+    await page.request.post(api + "/matching?session=teacher", {
       data: {
         action: "start",
         grouping: { by: "size", value: 15, companyCount: 15 },
       },
     }),
   ).toBeOK();
+  await expectHiringLimits(page, Array(15).fill(1));
   await page.goto("/room/" + code);
   await checkCompanyTable(page, 15);
   const region = page.getByRole("region", { name: "企業別得点と採用枠" });

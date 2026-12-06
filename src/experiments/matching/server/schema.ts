@@ -1,3 +1,5 @@
+import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
+
 export const MATCHING_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS matching_rooms (
     code text PRIMARY KEY, title text NOT NULL, password_hash text NOT NULL,
@@ -10,7 +12,13 @@ export const MATCHING_SCHEMA = [
   `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS robot_config jsonb`,
   `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS information_level text NOT NULL DEFAULT 'partial' CHECK (information_level IN ('zero','low','partial','full'))`,
   `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS company_count integer CHECK (company_count BETWEEN 1 AND 150)`,
-  `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS group_size integer CONSTRAINT matching_rooms_group_size_check CHECK (group_size BETWEEN 1 AND 150 AND company_count <= group_size)`,
+  `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS group_size integer`,
+  `DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='matching_rooms'::regclass AND conname='matching_rooms_group_dimensions_check') THEN
+      ALTER TABLE matching_rooms DROP CONSTRAINT IF EXISTS matching_rooms_group_size_check,
+        ADD CONSTRAINT matching_rooms_group_dimensions_check CHECK (group_size BETWEEN 1 AND ${MAX_ROOM_PARTICIPANTS} AND company_count <= group_size);
+    END IF;
+  END $$`,
   `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS arrival_treatment text`,
   `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS requested_groups integer CHECK (requested_groups > 0)`,
   // The original cross-column check allowed only practice rooms to group on arrival.

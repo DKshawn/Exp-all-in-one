@@ -294,7 +294,6 @@
   align-items: start;
 }
 .groups,
-.quotas,
 .companyChoices,
 .resultsScroll,
 .payoffs,
@@ -302,8 +301,21 @@
   min-width: 0;
   overflow: auto;
 }
-.quotas {
-  max-block-size: 3.8em;
+.hiringLimits {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+.hiringLimits :is(th, td) {
+  min-inline-size: 2rem;
+  padding: 0.25rem 0.45rem;
+}
+.hiringLimits tr > :first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  width: 1%;
+  background: var(--bg);
+  text-align: start;
 }
 .room .companyChoices {
   max-block-size: clamp(6.5rem, 19dvh, 11rem);

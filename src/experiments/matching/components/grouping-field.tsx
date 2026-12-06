@@ -5,8 +5,9 @@ import { translator } from "@/lib/ui-language";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import {
   designFor,
-  FORMAL_APPLICANTS,
+  MAX_COMPANY_COUNT,
   profileForSize,
+  validCompanyCount,
   validGroupSize,
 } from "../design";
 import {
@@ -16,6 +17,7 @@ import {
   type Grouping,
 } from "../grouping";
 import { CompanyField } from "./company-field";
+import { CompanyHiringLimits } from "./company-hiring-limits";
 import { INFORMATION_LEVELS, type InformationLevel } from "../information";
 import { informationName, informationScope } from "./labels";
 import styles from "./room.module.css";
@@ -48,10 +50,7 @@ export function GroupingField({
     String(
       saved.by === "size"
         ? saved.value
-        : Math.max(
-            companies,
-            Math.min(FORMAL_APPLICANTS, Math.ceil(joined / saved.value)),
-          ),
+        : Math.max(companies, Math.ceil(joined / saved.value)),
     ),
   );
   const [count, setCount] = useState(
@@ -69,14 +68,16 @@ export function GroupingField({
     informationLevel,
   };
   const maxCompanies =
-    isSize && validGroupSize(Number(size)) ? Number(size) : FORMAL_APPLICANTS;
-  const validCompanies = validGroupSize(companies) && companies <= maxCompanies;
+    isSize && validGroupSize(Number(size))
+      ? Math.min(Number(size), MAX_COMPANY_COUNT)
+      : MAX_COMPANY_COUNT;
+  const validCompanies =
+    validCompanyCount(companies) && companies <= maxCompanies;
   const valid = validGrouping(setting, companies);
   const plan = valid ? planGrouping(joined, companies, setting) : null;
   const ready =
     plan?.ready && (fixedCapacity === undefined || joined === fixedCapacity);
-  const showQuotas =
-    plan && plan.size <= FORMAL_APPLICANTS && (isSize || joined > 0);
+  const showQuotas = plan && (isSize || plan.ready);
   return (
     <form
       onSubmit={(e) => {
@@ -95,7 +96,7 @@ export function GroupingField({
               onChange={(e) => setBy(e.target.value as Grouping["by"])}
             >
               <option value="size">
-                {t("1組の人数を指定", "按每组人数", "By group size")}
+                {t("1グループの人数を指定", "按每组人数", "By group size")}
               </option>
               <option value="count">
                 {t("グループ数を指定", "按组数", "By group count")}
@@ -113,13 +114,13 @@ export function GroupingField({
             type="number"
             required
             step={1}
-            min={isSize && validGroupSize(companies) ? companies : 1}
+            min={isSize && validCompanyCount(companies) ? companies : 1}
             max={
               isSize
-                ? FORMAL_APPLICANTS
+                ? MAX_ROOM_PARTICIPANTS
                 : Math.floor(
                     MAX_ROOM_PARTICIPANTS /
-                      (validGroupSize(companies) ? companies : 1),
+                      (validCompanyCount(companies) ? companies : 1),
                   )
             }
             disabled={busy}
@@ -134,6 +135,52 @@ export function GroupingField({
           disabled={busy}
         />
       </div>
+      <p>
+        {t("入室済み", "已入室", "Joined")} {joined}
+        {fixedCapacity !== undefined && ` / ${fixedCapacity}`}
+      </p>
+      {fixedCapacity === undefined && plan?.ready && (
+        <table
+          className={styles.marketCounts}
+          aria-label={t("グループ分けの予定", "预计分组", "Grouping preview")}
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          <thead>
+            <tr>
+              <th scope="col">{t("グループ数", "组数", "Groups")}</th>
+              <th scope="col">
+                {t(
+                  "1グループの応募者数",
+                  "每组应聘者数",
+                  "Applicants per group",
+                )}
+              </th>
+              <th scope="col">
+                {t("ロボット総数", "机器人总数", "Total robots")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{plan.groups}</td>
+              <td>{plan.size}</td>
+              <td>{plan.robots}</td>
+            </tr>
+          </tbody>
+        </table>
+      )}
+      {showQuotas && (
+        <CompanyHiringLimits
+          companies={
+            designFor(
+              profileForSize(plan.size, companies),
+              companies,
+              plan.size,
+            ).companies
+          }
+        />
+      )}
       <fieldset
         className={styles.rangeField}
         disabled={busy}
@@ -144,9 +191,9 @@ export function GroupingField({
         </legend>
         <p id={disclosureId + "-base"}>
           {t(
-            "提出前に、どの条件でも自分の得点と各社の採用枠を確認できます。",
-            "提交志愿前，所有档位都显示本人在各公司的得分和各公司的招聘名额。",
-            "Before submitting, all applicants see their own points and the number of jobs at each company.",
+            "どの条件でも、応募者は提出前に自分の得点と各社が採用できる人数を確認できます。",
+            "提交志愿前，所有档位都显示本人在各公司的得分，以及各公司最多可录用的人数。",
+            "At every level, applicants see their own points and how many people each company can hire before they submit.",
           )}
         </p>
         <table
@@ -194,27 +241,6 @@ export function GroupingField({
           </tbody>
         </table>
       </fieldset>
-      <p>
-        {t("入室済み", "已入室", "Joined")} {joined}
-        {fixedCapacity !== undefined && ` / ${fixedCapacity}`}
-      </p>
-      {fixedCapacity === undefined && plan && (isSize || joined > 0) && (
-        <p aria-live="polite">
-          {t(
-            `予定 ${plan.groups}組 · 1組${plan.size}人 · ロボット ${plan.robots}体`,
-            `预计 ${plan.groups} 组 · 每组 ${plan.size} 人 · 需补 ${plan.robots} 名机器人`,
-            `Groups planned: ${plan.groups} · ${plan.size} per group · Robots needed: ${plan.robots}`,
-          )}
-        </p>
-      )}
-      {showQuotas && (
-        <p className={styles.quotas}>
-          {t("採用枠", "各公司名额", "Jobs per company")} ·{" "}
-          {designFor(profileForSize(plan.size, companies), companies, plan.size)
-            .companies.map((c) => c.id + " " + c.capacity)
-            .join(" · ")}
-        </p>
-      )}
       {!valid && (
         <p role="status">
           {!validCompanies
@@ -225,9 +251,9 @@ export function GroupingField({
               )
             : isSize
               ? t(
-                  `1組の人数は${companies}〜${FORMAL_APPLICANTS}人です。`,
-                  `每组人数可设为 ${companies} 至 ${FORMAL_APPLICANTS} 人。`,
-                  `Enter ${companies}–${FORMAL_APPLICANTS} applicants per group.`,
+                  `1グループの人数は${companies}〜${MAX_ROOM_PARTICIPANTS}人です。`,
+                  `每组人数可设为 ${companies} 至 ${MAX_ROOM_PARTICIPANTS} 人。`,
+                  `Enter ${companies}–${MAX_ROOM_PARTICIPANTS} applicants per group.`,
                 )
               : t(
                   "有効なグループ数を入力してください。",
@@ -236,12 +262,12 @@ export function GroupingField({
                 )}
         </p>
       )}
-      {plan && !isSize && joined > 0 && !plan.ready && (
+      {plan && !isSize && joined > 0 && plan.groups > joined && (
         <p role="status">
           {t(
-            "各組に学生1人以上、応募者150人以下となるように設定してください。",
-            "每组至少需要 1 名学生，最多容纳 150 名应聘者。",
-            "Each group needs at least one student and can have up to 150 applicants.",
+            `入室者は${joined}人です。各グループに学生が1人以上入るよう、グループ数を${joined}以下にしてください。`,
+            `已入室 ${joined} 人。每组至少需要 1 名学生，最多可分 ${joined} 组。`,
+            `Each group needs at least one student. With ${joined} joined, choose at most ${joined} ${joined === 1 ? "group" : "groups"}.`,
           )}
         </p>
       )}

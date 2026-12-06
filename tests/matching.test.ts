@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { localDatabase, migrate } from "../src/lib/server/database";
 import { MatchingService } from "../src/experiments/matching/server/service";
+import { MAX_ROOM_PARTICIPANTS } from "../src/lib/participant-config";
 import {
   allocate,
   evaluate,
@@ -497,6 +498,8 @@ test("both dimensions determine the design and group quotas", () => {
     [30, 10],
     [36, 7],
     [100, 100],
+    [200, 7],
+    [MAX_ROOM_PARTICIPANTS, 7],
   ]) {
     const design = designFor("formal", c, n);
     assert.equal(design.truth.length, n);
@@ -518,7 +521,8 @@ test("both dimensions determine the design and group quotas", () => {
   }
   for (const [n, c] of [
     [0, 1],
-    [151, 1],
+    [MAX_ROOM_PARTICIPANTS + 1, 1],
+    [200, 151],
     [3, 4],
     [10, 0],
     [10, 2.5],
@@ -547,6 +551,7 @@ test("rooms created with dimensions alone use them for admission, bots, results 
     for (const [n, c] of [
       [3, 3],
       [150, 7],
+      [200, 7],
       [30, 10],
     ]) {
       const teacher = await svc.create(
@@ -571,7 +576,7 @@ test("rooms created with dimensions alone use them for admission, bots, results 
     );
     await assert.rejects(
       db.query("UPDATE matching_rooms SET group_size=2 WHERE code=$1", [code]),
-      /matching_rooms_group_size_check/,
+      /matching_rooms_group_dimensions_check/,
     );
     const students = [];
     for (let i = 0; i < 9; i++)
@@ -625,6 +630,49 @@ test("rooms created with dimensions alone use them for admission, bots, results 
     );
     const legacy = (await svc.list(key)).find((room) => room.capacity === 6);
     assert.equal(legacy?.marketCount, 2);
+  } finally {
+    await pg.close();
+  }
+});
+
+test("an existing attendance room can keep 151 students in one group after migration", async () => {
+  const pg = new PGlite();
+  const db = localDatabase(pg);
+  const service = new MatchingService(db);
+  try {
+    await migrate(db);
+    const { code, token } = await service.create(
+      {
+        title: "Attendance",
+        password: "teacher-pass",
+        grouping: "attendance",
+        treatment: "da",
+      },
+      process.env.TEACHER_ACCESS_KEY ?? "",
+    );
+    await db.query(`ALTER TABLE matching_rooms DROP CONSTRAINT matching_rooms_group_dimensions_check,
+      ADD CONSTRAINT matching_rooms_group_size_check CHECK (group_size BETWEEN 1 AND 150 AND company_count <= group_size)`);
+    await migrate(db);
+    await migrate(db);
+
+    const students = [];
+    for (let i = 1; i <= 151; i++)
+      students.push(await service.join(code, "s" + i, "1234"));
+    await assert.rejects(
+      service.command(code, token, "start", { by: "count", value: 152 }),
+    );
+    await service.command(code, token, "start", { by: "count", value: 1 });
+    const group = await service.view(code, token, "teacher");
+    assert.ok(group.role === "teacher" && group.variant !== "robot");
+    assert.equal(group.groupSize, 151);
+    assert.equal(group.markets.length, 1);
+    assert.deepEqual(group.markets[0].bots, []);
+    for (const student of students)
+      await service.submit(code, student.token, ["A"]);
+    const final = await service.view(code, token, "teacher");
+    assert.ok(final.role === "teacher" && final.variant !== "robot");
+    assert.equal(final.phase, "finished");
+    assert.equal(final.markets[0].result?.rows.length, 151);
   } finally {
     await pg.close();
   }

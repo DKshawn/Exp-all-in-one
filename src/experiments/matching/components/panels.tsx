@@ -14,6 +14,7 @@ import type {
   Market,
 } from "../model";
 import { GroupingField } from "./grouping-field";
+import { CompanyHiringLimits } from "./company-hiring-limits";
 import type { GroupingUpdate } from "../grouping";
 import { informationName, mechanismName } from "./labels";
 import { FullInformation } from "./full-information";
@@ -419,7 +420,7 @@ function Comparisons({ markets }: { markets: Market[] }) {
           <tr>
             {[
               t("アルゴリズム", "机制", "Mechanism"),
-              t("組数", "组数", "Groups"),
+              t("グループ数", "组数", "Groups"),
               t("正直申告", "如实率", "Truthful"),
               t("平均点", "均分", "Mean"),
               t("安定", "稳定", "Stable"),
@@ -515,23 +516,18 @@ export function TeacherPanel({
                 {t("情報公開の範囲", "信息公开程度", "Information disclosure")}{" "}
                 · {informationName(v.informationLevel, lang)}
               </p>
-              <p className={styles.quotas}>
+              <p>
                 {t(
-                  `1組${groupSize}人`,
-                  `每组 ${groupSize} 人`,
-                  `${groupSize} per group`,
-                )}{" "}
-                ·{" "}
-                {t(
-                  `${v.companyCount}社`,
-                  `${v.companyCount} 家公司`,
-                  `${v.companyCount} ${v.companyCount === 1 ? "company" : "companies"}`,
-                )}{" "}
-                ·{" "}
-                {designFor(v.profile, v.companyCount, groupSize)
-                  .companies.map((c) => c.id + " " + c.capacity)
-                  .join(" · ")}
+                  `1グループにつき応募者${groupSize}人、企業${v.companyCount}社です。`,
+                  `每组有 ${groupSize} 名应聘者、${v.companyCount} 家公司。`,
+                  `Each group has ${groupSize} ${groupSize === 1 ? "applicant" : "applicants"} and ${v.companyCount} ${v.companyCount === 1 ? "company" : "companies"}.`,
+                )}
               </p>
+              <CompanyHiringLimits
+                companies={
+                  designFor(v.profile, v.companyCount, groupSize).companies
+                }
+              />
               <p>
                 {t("入室済み", "已入室", "Joined")} {v.joined}
                 {!v.byAttendance && ` / ${v.capacity}`} ·{" "}

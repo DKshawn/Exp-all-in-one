@@ -1,8 +1,10 @@
+import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import { seededRandom } from "@/lib/seeded-random";
 
 export const FORMAL_APPLICANTS = 150;
 export const DEFAULT_COMPANY_COUNT = 7;
-export const COMPANY_IDS = Array.from({ length: FORMAL_APPLICANTS }, (_, i) => {
+export const MAX_COMPANY_COUNT = 150;
+export const COMPANY_IDS = Array.from({ length: MAX_COMPANY_COUNT }, (_, i) => {
   const letter = String.fromCharCode(65 + (i % 26));
   return i < 26
     ? letter
@@ -138,14 +140,19 @@ function expandedScores(row: readonly number[], applicant: number) {
   return [...row, ...extra.map(({ score }) => score)];
 }
 export function validGroupSize(count: number) {
-  return Number.isInteger(count) && count >= 1 && count <= FORMAL_APPLICANTS;
+  return (
+    Number.isInteger(count) && count >= 1 && count <= MAX_ROOM_PARTICIPANTS
+  );
+}
+
+export function validCompanyCount(count: number) {
+  return Number.isInteger(count) && count >= 1 && count <= MAX_COMPANY_COUNT;
 }
 
 export function validMarketSize(groupSize: number, companyCount: number) {
   return (
     validGroupSize(groupSize) &&
-    Number.isInteger(companyCount) &&
-    companyCount >= 1 &&
+    validCompanyCount(companyCount) &&
     companyCount <= groupSize
   );
 }

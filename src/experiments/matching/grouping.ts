@@ -1,5 +1,5 @@
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
-import { FORMAL_APPLICANTS, validGroupSize, validMarketSize } from "./design";
+import { validCompanyCount, validMarketSize } from "./design";
 import type { InformationLevel } from "./information";
 
 export type Grouping = { by: "size" | "count"; value: number };
@@ -12,7 +12,7 @@ export type GroupingUpdate = Grouping & {
 export function validGrouping(setting: Grouping, companies: number) {
   return setting.by === "size"
     ? validMarketSize(setting.value, companies)
-    : validGroupSize(companies) &&
+    : validCompanyCount(companies) &&
         Number.isInteger(setting.value) &&
         setting.value >= 1 &&
         setting.value <= Math.floor(MAX_ROOM_PARTICIPANTS / companies);
@@ -32,8 +32,8 @@ export function planGrouping(
   const ready =
     validGrouping(setting, companies) &&
     joined > 0 &&
-    groups <= joined &&
-    size <= FORMAL_APPLICANTS;
+    joined <= MAX_ROOM_PARTICIPANTS &&
+    groups <= joined;
   return { groups, size, robots: size * groups - joined, ready };
 }
 

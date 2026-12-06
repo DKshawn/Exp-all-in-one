@@ -51,7 +51,7 @@ export function MatchingDemo() {
     null,
   );
   const [drafts, setDrafts] = useState<Record<number, Ranking>>({});
-  const size = Math.max(companyCount, Math.min(150, plan.size));
+  const size = plan.size;
   const profile = profileForSize(size, companyCount);
   const design = designFor(profile, companyCount, size);
   const [m, setM] = useState<Mechanism>("boston"),
@@ -162,7 +162,7 @@ export function MatchingDemo() {
             >
               <div className="demo-controls">
                 <div className="demo-options">
-                  {phase === "waiting" && (
+                  {phase === "waiting" ? (
                     <label className="field">
                       {t("デモ入室人数", "模拟到场人数", "Demo attendance")}
                       <input
@@ -175,23 +175,24 @@ export function MatchingDemo() {
                         onChange={(e) => setArrivals(e.target.value)}
                       />
                     </label>
+                  ) : (
+                    <label className="field">
+                      {t("応募者", "应聘者", "Applicant")}
+                      <select
+                        value={Math.min(applicant, size)}
+                        onChange={(e) => {
+                          setApplicant(Number(e.target.value));
+                          setTeacher(false);
+                        }}
+                      >
+                        {design.truth.map((_, i) => (
+                          <option key={i} value={i + 1}>
+                            {i + 1}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                   )}
-                  <label className="field">
-                    {t("応募者", "应聘者", "Applicant")}
-                    <select
-                      value={Math.min(applicant, size)}
-                      onChange={(e) => {
-                        setApplicant(Number(e.target.value));
-                        if (phase !== "waiting") setTeacher(false);
-                      }}
-                    >
-                      {design.truth.map((_, i) => (
-                        <option key={i} value={i + 1}>
-                          {i + 1}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
                   <button
                     className="button secondary small-button"
                     onClick={() => setTeacher(!teacher)}

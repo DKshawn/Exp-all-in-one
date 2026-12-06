@@ -3,7 +3,8 @@ import { z } from "zod";
 import { body, failure, loginResponse } from "@/lib/server/http";
 import { teacherAccessKey } from "@/lib/server/teacher-session";
 import { MECHANISMS } from "@/experiments/matching/engine";
-import { FORMAL_APPLICANTS } from "@/experiments/matching/design";
+import { MAX_COMPANY_COUNT } from "@/experiments/matching/design";
+import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import { maxMarkets } from "@/experiments/matching/model";
 import {
   DEFAULT_ROBOT_ROUNDS,
@@ -18,8 +19,8 @@ const chen = z
     password: z.string().min(8).max(128),
     groups: z.number().int().min(1).max(maxMarkets(1)),
     profile: z.enum(["formal", "practice"]).optional(),
-    groupSize: z.number().int().min(1).max(FORMAL_APPLICANTS).optional(),
-    companyCount: z.number().int().min(1).max(FORMAL_APPLICANTS).optional(),
+    groupSize: z.number().int().min(1).max(MAX_ROOM_PARTICIPANTS).optional(),
+    companyCount: z.number().int().min(1).max(MAX_COMPANY_COUNT).optional(),
     treatment: z.enum([...MECHANISMS, "balanced"]),
   })
   .strict();

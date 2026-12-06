@@ -19,13 +19,34 @@ test("the full-information demo settles with the priorities shown before submiss
   await signInTeacher(page.request);
   await page.goto("/matching/demo");
   await page.getByRole("button", { name: "デモを作成" }).click();
-  await page.getByLabel("1グループの応募者数").fill("150");
-  await page.getByLabel("1グループの企業数").fill("7");
+  const applicant = page.getByRole("combobox", { name: "応募者", exact: true });
+  await expect(page.getByLabel("デモ入室人数")).toBeVisible();
+  await expect(applicant).toHaveCount(0);
+  await page.getByRole("button", { name: "応募者画面を見る" }).click();
+  await expect(applicant).toHaveCount(0);
+  await page.getByRole("button", { name: "教員画面を見る" }).click();
+  await page
+    .getByRole("combobox", { name: "グループ分け" })
+    .selectOption("count");
+  await page
+    .getByRole("spinbutton", { name: "グループ数", exact: true })
+    .fill("2");
+  const start = page.getByRole("button", { name: "グループ分けして開始" });
+  await expect(start).toBeDisabled();
+  await expect(page.getByRole("status")).toContainText(
+    "各グループに学生が1人以上",
+  );
+  await page.getByLabel("デモ入室人数").fill("200");
+  await page
+    .getByRole("spinbutton", { name: "グループ数", exact: true })
+    .fill("1");
+  await page.getByRole("spinbutton", { name: "企業数", exact: true }).fill("7");
   await page.getByRole("radio", { name: "完全情報" }).check();
-  await page.getByRole("button", { name: "グループ分けして開始" }).click();
+  await start.click();
+  await expect(applicant.getByRole("option")).toHaveCount(200);
   const priorityTable = page.getByRole("table", { name: priorityTitle });
   const firstCompany = priorityTable.locator("tbody td:first-of-type");
-  await expect(firstCompany).toHaveCount(150);
+  await expect(firstCompany).toHaveCount(200);
   const order = await firstCompany.allTextContents();
   const references = [
     page.getByRole("region", { name: "企業別得点と採用枠" }),
@@ -46,9 +67,7 @@ test("the full-information demo settles with the priorities shown before submiss
     }
   }
   await page.setViewportSize({ width: 1280, height: 740 });
-  await page
-    .getByRole("combobox", { name: "応募者", exact: true })
-    .selectOption("150");
+  await applicant.selectOption("200");
   await expect(firstCompany).toHaveText(order);
   await page.getByRole("button", { name: "企業 A", exact: true }).click();
   await page.getByRole("button", { name: "順位を提出" }).click();
@@ -156,6 +175,7 @@ for (const level of INFORMATION_LEVELS) {
   });
 
   test(`live room applies ${level} information at start`, async ({ page }) => {
+    const size = level === "partial" ? 200 : 6;
     await signInTeacher(page.request);
     const created = await page.request.post("/api/matching/rooms", {
       data: {
@@ -178,8 +198,10 @@ for (const level of INFORMATION_LEVELS) {
     await expect(
       setting.getByRole("radio", { name: "部分情報" }),
     ).toBeChecked();
-    await page.getByLabel("1グループの企業数").fill("3");
-    await page.getByLabel("1グループの応募者数").fill("6");
+    await page
+      .getByRole("spinbutton", { name: "企業数", exact: true })
+      .fill("3");
+    await page.getByLabel("1グループの応募者数").fill(String(size));
     const choice = setting.locator(`input[value="${level}"]`);
     await choice.check();
     const settingsCard = page
@@ -214,7 +236,7 @@ for (const level of INFORMATION_LEVELS) {
     }
     await page.goto("/room/" + code);
     await page.setViewportSize({ width: 390, height: 844 });
-    await checkApplicant(page, level, 6, state.publishedLottery);
+    await checkApplicant(page, level, size, state.publishedLottery);
     await page.getByRole("button", { name: "企業 A", exact: true }).click();
     await page.getByRole("button", { name: "順位を提出" }).click();
     await expect(page.locator(".matching-order")).toHaveText("A");
@@ -231,7 +253,7 @@ for (const level of INFORMATION_LEVELS) {
       .split("\r\n")
       .map((row) => row.slice(1, -1).split('","'));
     expect(rows.map((r) => r[header.indexOf("information_level")])).toEqual(
-      Array(6).fill(level),
+      Array(size).fill(level),
     );
   });
 }

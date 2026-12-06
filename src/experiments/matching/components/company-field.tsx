@@ -16,7 +16,7 @@ export function CompanyField({
   const t = translator(useExperimentLanguage());
   return (
     <label className="field">
-      {t("1グループの企業数", "每组公司数", "Companies per group")}
+      {t("企業数", "公司数", "Companies")}
       <input
         name="companyCount"
         type="number"

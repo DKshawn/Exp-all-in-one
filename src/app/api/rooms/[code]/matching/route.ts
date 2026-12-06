@@ -9,7 +9,7 @@ import {
   tokenFor,
 } from "@/lib/server/http";
 import { AuctionError } from "@/lib/server/errors";
-import { COMPANY_IDS, FORMAL_APPLICANTS } from "@/experiments/matching/design";
+import { COMPANY_IDS, MAX_COMPANY_COUNT } from "@/experiments/matching/design";
 import { matchingService } from "@/experiments/matching/server/service";
 import { INFORMATION_LEVELS } from "@/experiments/matching/information";
 type Context = { params: Promise<{ code: string }> };
@@ -39,7 +39,7 @@ const grouping = z
   .object({
     by: z.enum(["size", "count"]),
     value: z.number().int().positive(),
-    companyCount: z.number().int().min(1).max(FORMAL_APPLICANTS).optional(),
+    companyCount: z.number().int().min(1).max(MAX_COMPANY_COUNT).optional(),
     informationLevel: z.enum(INFORMATION_LEVELS).optional(),
   })
   .strict();
