@@ -219,6 +219,110 @@ test("one settled group shows all three comparisons while another group is waiti
   ).toHaveText("1 / 1");
 });
 
+test("demo group and applicant selectors show each seat's own data for 100 arrivals in three groups", async ({
+  page,
+}) => {
+  await signInTeacher(page.request);
+  await page.goto("/matching/demo");
+  await page.getByRole("button", { name: "デモを作成" }).click();
+  const controls = page.getByRole("region", { name: "デモ操作" });
+  const group = controls.getByRole("combobox", {
+    name: "グループ",
+    exact: true,
+  });
+  const applicant = controls.getByRole("combobox", {
+    name: "応募者",
+    exact: true,
+  });
+  await expect(controls.getByRole("combobox")).toHaveCount(0);
+  await page.getByLabel("デモ入室人数").fill("100");
+  await page
+    .getByRole("combobox", { name: "グループ分け" })
+    .selectOption("count");
+  await page
+    .getByRole("spinbutton", { name: "グループ数", exact: true })
+    .fill("3");
+  await page.getByRole("radio", { name: "完全情報" }).check();
+  await page.getByRole("button", { name: "グループ分けして開始" }).click();
+  await expect(group.getByRole("option")).toHaveText(["1", "2", "3"]);
+  await expect(controls.getByRole("combobox").first()).toHaveAccessibleName(
+    "グループ",
+  );
+  await applicant.selectOption("34");
+  await page.getByRole("button", { name: "企業 A", exact: true }).click();
+  await page.getByRole("button", { name: "教員画面を見る" }).click();
+  const csv = await page
+    .getByRole("link", { name: "CSVを保存" })
+    .getAttribute("href");
+  const [header, ...rows] = decodeURIComponent(csv!.split(",")[1])
+    .trim()
+    .split("\r\n")
+    .map((line) => line.slice(1, -1).split('","'));
+  const seats = rows.map((row) =>
+    Object.fromEntries(header.map((key, i) => [key, row[i]])),
+  );
+  const matrix = page.getByRole("table", { name: "応募者別の得点表" });
+  for (const number of ["2", "3"]) {
+    await group.selectOption(number);
+    await expect(applicant.getByRole("option")).toHaveCount(34);
+    await expect(applicant).toHaveValue("1");
+    await applicant.selectOption("34");
+    const members = seats.filter((seat) => seat.market === number);
+    const seat = members[33];
+    await expect(matrix.locator("tbody td:first-of-type")).toHaveText(
+      members.map((s) => s.points_A),
+    );
+    const companyInfo = page.getByRole("region", {
+      name: "企業別得点と採用枠",
+    });
+    await expect(companyInfo.locator("tbody tr td:first-of-type")).toHaveText(
+      ["A", "B", "C"].map((c) => seat["points_" + c]),
+    );
+    const draw = page.locator("details").filter({ hasText: "共通抽選順" });
+    if (!(await draw.locator("p").isVisible()))
+      await draw.locator("summary").click();
+    await expect(draw.locator("p")).toHaveText(
+      members[0].lottery.split(">").join(", "),
+    );
+    const outcomes = page.getByRole("table", {
+      name: "アルゴリズム別の採用結果",
+    });
+    for (const [i, m] of ["boston", "da", "ttc"].entries()) {
+      await expect(
+        outcomes.locator("tbody tr").nth(i).getByRole("cell"),
+      ).toHaveText([seat[m + "_company"] || "未採用", seat[m + "_points"]]);
+    }
+  }
+  await page.setViewportSize({ width: 320, height: 740 });
+  for (const [language, groupLabel, applicantLabel] of [
+    ["en", "Group", "Applicant"],
+    ["zh-CN", "组别", "应聘者"],
+    ["ja", "グループ", "応募者"],
+  ]) {
+    await page.locator('select[name="language"]').selectOption(language);
+    const selectors = page.locator(".demo-options select");
+    await expect(selectors.first()).toHaveAccessibleName(groupLabel);
+    await expect(selectors.last()).toHaveAccessibleName(applicantLabel);
+    await expect(selectors.first()).toBeInViewport();
+    await expect(selectors.last()).toBeInViewport();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(320);
+  }
+  await group.selectOption("1");
+  await expect(applicant).toHaveValue("34");
+  await expect(page.locator(".matching-order")).toHaveText("A");
+  await page.getByRole("button", { name: "順位を提出" }).click();
+  await group.selectOption("2");
+  await expect(applicant).toHaveValue("34");
+  await expect(
+    page.getByRole("table", { name: "アルゴリズム別の採用結果" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "実験選択に戻る" }).click();
+  await page.getByRole("button", { name: "デモを作成" }).click();
+  await expect(controls.getByRole("combobox")).toHaveCount(0);
+});
+
 test("a live applicant can see ten companies and scroll to later rows", async ({
   page,
 }) => {
