@@ -14,13 +14,10 @@ export type Company = string;
 const columns = new Map(COMPANY_IDS.map((id, i) => [id, i]));
 export const companyIndex = (id: Company) => columns.get(id) ?? -1;
 export type Ranking = readonly Company[];
+// Only rooms started under the original three-person rules use "practice".
 export type Profile = "formal" | "practice";
 export const defaultGroupSize = (profile: Profile) =>
   profile === "practice" ? 3 : FORMAL_APPLICANTS;
-export const profileForSize = (
-  groupSize: number,
-  companyCount: number,
-): Profile => (groupSize === 3 && companyCount === 3 ? "practice" : "formal");
 
 export type CompanyTerms = {
   id: Company;
@@ -178,7 +175,7 @@ export function designFor(
 ): Design {
   if (
     !validMarketSize(groupSize, companyCount) ||
-    profile !== profileForSize(groupSize, companyCount)
+    (profile === "practice" && (groupSize !== 3 || companyCount !== 3))
   )
     throw new Error("Invalid matching group dimensions");
   if (profile === "practice") return PRACTICE;

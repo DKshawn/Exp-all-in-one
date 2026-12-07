@@ -30,10 +30,11 @@ async function demoDesign(page: Page, size: number, companies: number) {
     Array.from({ length: size }, (_, i) => i + 1),
   );
   await page.getByRole("button", { name: "応募者画面を見る" }).click();
-  return assignRoles(
-    designFor(size === 3 ? "practice" : "formal", companies, size),
-    roles,
-  );
+  const lottery = rows[0][header.indexOf("lottery")];
+  return {
+    design: assignRoles(designFor("formal", companies, size), roles),
+    lottery: lottery ? lottery.split(">").map(Number) : [],
+  };
 }
 
 test("the full-information demo settles with the priorities shown before submission", async ({
@@ -77,7 +78,7 @@ test("the full-information demo settles with the priorities shown before submiss
   const firstCompany = matrix.locator("tbody td:first-of-type");
   await expect(firstCompany).toHaveCount(200);
   const displayed = await firstCompany.allTextContents();
-  const design = await demoDesign(page, 200, 7);
+  const { design } = await demoDesign(page, 200, 7);
   expect(displayed).toEqual(design.payoffs.map((row) => String(row[0])));
   const draw = page.getByRole("region", { name: "共通抽選順" });
   await expect(draw).toBeVisible();
@@ -207,23 +208,18 @@ async function checkApplicant(
         await expect(cell).toHaveAccessibleName(`${values[col]}点（優先）`);
     }
   }
-  if (design.practicePriority) {
-    await expect(draw).toHaveCount(0);
-    const order = page.locator("details").filter({ hasText: "企業の優先順位" });
-    await order.locator("summary").click();
-    await expect(order.locator("p")).toHaveText(
-      design.companies.map(
-        (c, i) => c.id + "　" + design.practicePriority![i].join(" › "),
-      ),
-    );
-  } else {
-    await expect(draw).toBeVisible();
-    await expect(draw).toHaveText(lottery.join(" > "));
-  }
+  expect(lottery.toSorted((a, b) => a - b)).toEqual(
+    design.payoffs.map((_, i) => i + 1),
+  );
+  await expect(draw).toBeVisible();
+  await expect(draw).toHaveText(lottery.join(" > "));
+  await expect(page.getByText("企業の優先順位", { exact: true })).toHaveCount(
+    0,
+  );
 }
 
 for (const level of INFORMATION_LEVELS) {
-  test(`demo practice discloses ${level} information`, async ({ page }) => {
+  test(`three-seat demo discloses ${level} information`, async ({ page }) => {
     await signInTeacher(page.request);
     await page.goto("/matching/demo");
     await page.getByRole("button", { name: "デモを作成" }).click();
@@ -242,7 +238,8 @@ for (const level of INFORMATION_LEVELS) {
     await page
       .getByRole("combobox", { name: "応募者", exact: true })
       .selectOption("2");
-    await checkApplicant(page, level, await demoDesign(page, 3, 3));
+    const { design, lottery } = await demoDesign(page, 3, 3);
+    await checkApplicant(page, level, design, lottery);
     await page.getByRole("button", { name: "企業 A", exact: true }).click();
     await page.getByRole("button", { name: "順位を提出" }).click();
     await expect(page.locator(".matching-order")).toHaveText("A");
@@ -257,7 +254,7 @@ for (const level of INFORMATION_LEVELS) {
   });
 
   test(`live room applies ${level} information at start`, async ({ page }) => {
-    const size = level === "partial" ? 200 : 8;
+    const size = level === "partial" ? 200 : 3;
     await signInTeacher(page.request);
     const created = await page.request.post("/api/matching/rooms", {
       data: {

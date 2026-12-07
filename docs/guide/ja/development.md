@@ -112,4 +112,4 @@ npm run docs:check -- --base origin/main --head HEAD
 
 ## Matching
 
-Matching のルームは `formal` または `practice` を保持します。既存ルームは移行時に `practice` となり、申告と結果を引き継ぎます。本実験の共通抽選順はグループの採用確定と同じトランザクションで保存し、再送と CSV 出力でも同じ順を使います。 `node --import tsx --test tests/matching.test.ts` 実験2ではルームの robot_config と個人の robot_state を保存します。サーバーは回答の版と各回の乱数シードを管理します。テストは tests/matching-robot.test.ts です。 [ルールとデータ](matching.md)
+Chen–Sönmez の新規グループは全規模で `formal` を使います。旧 `practice` で開始済みのグループは当時のルールを引き継ぎます。共通抽選順は完全情報では開始時、他の条件では採用確定時に保存し、再送と CSV 出力でも同じ順を使います。 `node --import tsx --test tests/matching.test.ts` 実験2ではルームの robot_config と個人の robot_state を保存します。サーバーは回答の版と各回の乱数シードを管理します。テストは tests/matching-robot.test.ts です。 [ルールとデータ](matching.md)

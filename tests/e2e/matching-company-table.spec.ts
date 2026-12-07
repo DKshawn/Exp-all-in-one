@@ -198,7 +198,7 @@ test("one settled group shows all three comparisons while another group is waiti
         has: page.getByRole("cell", { name: "A › B › C", exact: true }),
       })
       .getByRole("cell"),
-  ).toHaveText(["A › B › C", "C", "10", "B", "20", "A", "30"]);
+  ).toHaveText(["A › B › C", "A", "14", "A", "14", "A", "14"]);
   const studentPoints = await individual
     .locator("tbody tr:nth-child(-n+2) td:nth-of-type(5)")
     .allTextContents();

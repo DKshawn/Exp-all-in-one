@@ -22,7 +22,6 @@ import {
   FORMAL,
   assignRoles,
   designFor,
-  profileForSize,
   PRACTICE,
   PRACTICE_PRIORITY,
   isRanking,
@@ -406,10 +405,11 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
         market.roleOrder?.toSorted((a, b) => a - b),
         [1, 2, 3],
       );
-      const design = assignRoles(PRACTICE, market.roleOrder);
+      const design = assignRoles(designFor("formal", 3, 3), market.roleOrder);
+      assert.ok(market.result?.lottery);
       assert.deepEqual(
         market.result,
-        evaluate(market.mechanism, design.truth, design),
+        evaluate(market.mechanism, design.truth, design, market.result.lottery),
       );
     }
     assert.equal(
@@ -440,6 +440,11 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
     const seats = await Promise.all(
       ["one", "two", "three"].map((name) => svc.join(early.code, name, "4321")),
     );
+    // Old unstarted rooms used the profile to supply both dimensions.
+    await db.query(
+      "UPDATE matching_rooms SET profile='practice',group_size=NULL,company_count=NULL,information_level='full' WHERE code=$1",
+      [early.code],
+    );
     await svc.command(early.code, early.token, "start");
     await svc.submit(early.code, seats[0].token, ["C"]);
     await svc.command(early.code, early.token, "finish");
@@ -451,6 +456,8 @@ test("classroom assignment, recovery, private views, concurrent settlement and e
         !("waitingForGroup" in partial),
     );
     assert.deepEqual(partial.report, ["C"]);
+    assert.equal(partial.profile, "formal");
+    assert.deepEqual(partial.publishedLottery?.toSorted(), [1, 2, 3]);
     assert.equal(partial.result, null);
     const exportRows = (await svc.export(early.code, early.token)).split(
       "\r\n",
@@ -634,8 +641,8 @@ test("custom formal company counts preserve shared points and fill 150 positions
 });
 
 test("both dimensions determine the design and group quotas", () => {
-  assert.equal(designFor(profileForSize(3, 3), 3, 3), PRACTICE);
-  assert.equal(designFor(profileForSize(150, 7), 7, 150), FORMAL);
+  assert.equal(designFor("practice", 3, 3), PRACTICE);
+  assert.equal(designFor("formal", 7, 150), FORMAL);
   const original = designFor("formal", 7, 36);
   assert.deepEqual(
     original.companies.map((c) => c.capacity),
@@ -645,6 +652,7 @@ test("both dimensions determine the design and group quotas", () => {
   for (const [n, c] of [
     [1, 1],
     [3, 2],
+    [3, 3],
     [4, 3],
     [30, 10],
     [36, 7],
@@ -713,7 +721,7 @@ test("rooms created with dimensions alone use them for admission, bots, results 
       assert.ok(v.role === "teacher" && v.variant !== "robot");
       assert.equal(v.groupSize, n);
       assert.equal(v.companyCount, c);
-      assert.equal(v.profile, profileForSize(n, c));
+      assert.equal(v.profile, "formal");
       assert.equal(v.capacity, 2 * n);
       assert.equal(
         (await svc.list(key)).find((room) => room.code === teacher.code)
@@ -874,6 +882,10 @@ test("an in-progress group from before role assignment keeps its original payoff
     );
     await service.command(code, token, "start");
     // Recreate the schema and running state of an old, unsubmitted practice room.
+    await db.query(
+      "UPDATE matching_rooms SET profile='practice' WHERE code=$1",
+      [code],
+    );
     await db.query("ALTER TABLE matching_markets DROP COLUMN role_order");
     await migrate(db);
     for (const seat of seats) {
@@ -901,7 +913,7 @@ test("an in-progress group from before role assignment keeps its original payoff
   }
 });
 
-test("attendance practice locks the roster once and fills only the final group with truthful robots", async () => {
+test("three-seat attendance groups use a common draw and fill only the final group with truthful robots", async () => {
   const pg = new PGlite(),
     db = localDatabase(pg),
     svc = new MatchingService(db);
@@ -980,10 +992,11 @@ test("attendance practice locks the roster once and fills only the final group w
       assert.equal(final.phase, "finished");
       for (const group of final.markets) {
         assert.ok(group.mechanism !== "all");
-        const design = assignRoles(PRACTICE, group.roleOrder);
+        const design = assignRoles(designFor("formal", 3, 3), group.roleOrder);
+        assert.ok(group.result?.lottery);
         assert.deepEqual(
           group.result,
-          evaluate(group.mechanism, design.truth, design),
+          evaluate(group.mechanism, design.truth, design, group.result.lottery),
         );
       }
       const [headers, ...records] = (await svc.export(code, token))
@@ -1028,6 +1041,10 @@ test("formal attendance fills only the final 150-seat group with truthful robots
         treatment: "da",
       },
       key,
+    );
+    await db.query(
+      "UPDATE matching_rooms SET profile='practice' WHERE code=$1",
+      [legacy.code],
     );
     await db.query(`ALTER TABLE matching_rooms DROP CONSTRAINT matching_rooms_attendance_modes_check,
       ADD CHECK (arrival_treatment IS NULL OR (arrival_treatment IN ('boston','da','ttc','balanced') AND profile='practice' AND robot_config IS NULL))`);
@@ -1288,7 +1305,7 @@ test("a teacher can change grouping as students arrive and start a balanced grou
     assert.ok(started.role === "teacher" && started.variant !== "robot");
     assert.equal(started.groupSize, 3);
     assert.equal(started.companyCount, 3);
-    assert.equal(started.profile, "practice");
+    assert.equal(started.profile, "formal");
     assert.equal(started.capacity, 9);
     assert.deepEqual(
       started.markets.map((m) => m.bots?.length),

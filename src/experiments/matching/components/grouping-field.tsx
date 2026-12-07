@@ -6,7 +6,6 @@ import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import {
   designFor,
   MAX_COMPANY_COUNT,
-  profileForSize,
   validCompanyCount,
   validGroupSize,
 } from "../design";
@@ -172,13 +171,7 @@ export function GroupingField({
       )}
       {showQuotas && (
         <CompanyHiringLimits
-          companies={
-            designFor(
-              profileForSize(plan.size, companies),
-              companies,
-              plan.size,
-            ).companies
-          }
+          companies={designFor("formal", companies, plan.size).companies}
         />
       )}
       <fieldset

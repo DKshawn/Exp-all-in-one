@@ -12,7 +12,6 @@ import {
   designFor,
   drawPermutation,
   drawLottery,
-  profileForSize,
   type Ranking,
 } from "../design";
 import { VariantField } from "../robot/fields";
@@ -64,13 +63,12 @@ export function MatchingDemo() {
   const [applicants, setApplicants] = useState<Record<number, number>>({});
   const [drafts, setDrafts] = useState<Record<string, Ranking>>({});
   const size = plan.size;
-  const profile = profileForSize(size, companyCount);
   const market = markets[group - 1];
   const roleOrder = market?.roleOrder;
   const { baseDesign, design } = useMemo(() => {
-    const baseDesign = designFor(profile, companyCount, size);
+    const baseDesign = designFor("formal", companyCount, size);
     return { baseDesign, design: assignRoles(baseDesign, roleOrder) };
-  }, [profile, companyCount, size, roleOrder]);
+  }, [companyCount, size, roleOrder]);
   const selectedApplicant = applicants[group] ?? 1;
   const seatKey = group + "/" + selectedApplicant;
   const companies = useMemo(
@@ -86,7 +84,7 @@ export function MatchingDemo() {
   const variantField = <VariantField value={variant} change={setVariant} />;
   const row = market?.result?.rows[selectedApplicant - 1];
   const base = {
-    profile,
+    profile: design.profile,
     informationLevel,
     companyCount: design.companies.length,
     groupSize: size,
@@ -289,11 +287,7 @@ export function MatchingDemo() {
                   setCompanyCount(nextCompanyCount);
                   setInformationLevel(nextInformation);
                   setSetting(next);
-                  const d = designFor(
-                    profileForSize(preview.size, nextCompanyCount),
-                    nextCompanyCount,
-                    preview.size,
-                  );
+                  const d = designFor("formal", nextCompanyCount, preview.size);
                   setMarkets(
                     Array.from({ length: preview.groups }, (_, i) => {
                       const humans = studentsInGroup(
@@ -359,7 +353,7 @@ export function MatchingDemo() {
                               }),
                             ),
                           ),
-                          profile,
+                          design.profile,
                           true,
                           design.companies.length,
                           size,

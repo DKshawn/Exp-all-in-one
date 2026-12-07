@@ -39,7 +39,6 @@ import {
   isRanking,
   validMarketSize,
   defaultGroupSize,
-  profileForSize,
   type Profile,
 } from "../design";
 
@@ -190,11 +189,11 @@ async function room(tx: Sql, code: string, lock = false) {
   if (!rows[0]) throw new AuctionError("ルームが見つかりません。", 404);
   return rows[0];
 }
-function roomDesign(r: Room) {
+function roomDesign(r: Room, profile = r.profile) {
   return designFor(
-    r.profile,
-    r.company_count ?? undefined,
-    r.group_size ?? undefined,
+    profile,
+    r.company_count ?? (r.profile === "practice" ? 3 : DEFAULT_COMPANY_COUNT),
+    r.group_size ?? defaultGroupSize(r.profile),
   );
 }
 function roomGrouping(r: Room): Grouping {
@@ -226,7 +225,6 @@ export class MatchingService {
   constructor(private db: Database) {}
   async create(settings: RoomSettings, key: string) {
     assertTeacherAccess(key);
-    let profile: Profile = "formal";
     const groupSize =
       settings.variant === "robot"
         ? null
@@ -271,9 +269,10 @@ export class MatchingService {
         (settings.profile === "practice" ? 3 : DEFAULT_COMPANY_COUNT);
       if (groupSize === null || !validMarketSize(groupSize, companyCount))
         throw new AuctionError("応募者数と企業数を確認してください。");
-      profile = profileForSize(groupSize, companyCount);
+      // Older clients can still request the three-seat defaults by name.
       if (
-        (settings.profile !== undefined && settings.profile !== profile) ||
+        (settings.profile === "practice" &&
+          (groupSize !== 3 || companyCount !== 3)) ||
         (!byAttendance &&
           (!Number.isInteger(groups) ||
             groups < 1 ||
@@ -305,7 +304,7 @@ export class MatchingService {
           digest(token),
           Date.now(),
           capacity,
-          profile,
+          "formal",
           robotConfig ? JSON.stringify(robotConfig) : null,
           companyCount,
           byAttendance ? (settings.treatment ?? "all") : null,
@@ -574,7 +573,7 @@ export class MatchingService {
           setting.by === "size"
             ? setting.value
             : Math.max(companies, currentSize);
-        r.profile = profileForSize(r.group_size, companies);
+        r.profile = "formal";
         await tx.query(
           "UPDATE matching_rooms SET group_size=$2,profile=$3,requested_groups=$4,company_count=$5,information_level=$6 WHERE code=$1",
           [
@@ -607,7 +606,6 @@ export class MatchingService {
             );
           r.company_count = companies;
           r.group_size = plan.size;
-          r.profile = profileForSize(plan.size, companies);
           capacity = await groupArrivals(
             tx,
             code,
@@ -616,10 +614,6 @@ export class MatchingService {
             plan.size,
             grouping,
             plan.groups,
-          );
-          await tx.query(
-            "UPDATE matching_rooms SET group_size=$2,profile=$3,company_count=$4 WHERE code=$1",
-            [code, plan.size, r.profile, companies],
           );
         } else if (!r.robot_config) {
           // Older fixed-capacity rooms could already have different assignments while waiting.
@@ -631,13 +625,19 @@ export class MatchingService {
           );
         }
         if (!r.robot_config) {
-          const design = roomDesign(r);
+          // Old waiting rooms adopt the current rules at start. Running rooms
+          // continue to use the profile under which their decisions were made.
+          const design = roomDesign(r, "formal");
+          await tx.query(
+            "UPDATE matching_rooms SET group_size=$2,company_count=$3,profile='formal' WHERE code=$1",
+            [code, design.truth.length, design.companies.length],
+          );
           const roleOrders = Array.from(
             { length: capacity / design.truth.length },
             () => drawPermutation(design.truth.length, randomInt),
           );
           const lotteries =
-            r.information_level === "full" && r.profile === "formal"
+            r.information_level === "full"
               ? roleOrders.map(() => drawLottery(design, randomInt))
               : null;
           await tx.query(
