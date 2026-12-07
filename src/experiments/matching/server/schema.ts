@@ -41,6 +41,9 @@ export const MATCHING_SCHEMA = [
     PRIMARY KEY(room, market, applicant), UNIQUE(room, admission_order), UNIQUE(room, nickname), UNIQUE(room, token_hash),
     FOREIGN KEY(room, market) REFERENCES matching_markets(room, market) ON DELETE CASCADE
   )`,
+  `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS chen_study jsonb`,
+  `ALTER TABLE matching_markets ADD COLUMN IF NOT EXISTS chen_grades jsonb NOT NULL DEFAULT '{}'`,
+  `ALTER TABLE matching_applicants ADD COLUMN IF NOT EXISTS chen_history jsonb NOT NULL DEFAULT '{}'`,
   `ALTER TABLE matching_applicants ADD COLUMN IF NOT EXISTS is_bot boolean NOT NULL DEFAULT false`,
   `ALTER TABLE matching_applicants ADD COLUMN IF NOT EXISTS robot_state jsonb, ADD COLUMN IF NOT EXISTS robot_view jsonb`,
 ];

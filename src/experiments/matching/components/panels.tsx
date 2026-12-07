@@ -16,6 +16,14 @@ import { informationName, mechanismName, shortName } from "./labels";
 import { GroupResults, MechanismResults } from "./group-results";
 import { FullInformation } from "./full-information";
 
+import { excellent, methodFor, ORDERS, tieredDesign } from "../study";
+import {
+  conditionName,
+  mechanismRule,
+  tierName,
+  tierRule,
+} from "./study-labels";
+import { StudyDashboard, StudentRoundResults } from "./study-dashboard";
 import styles from "./room.module.css";
 
 function ApplicantOutcomes({
@@ -124,17 +132,19 @@ export function ApplicantPanel({
               </p>
             )}
           <p>
-            {v.informationLevel === "partial" && !practice
-              ? t(
-                  "得点は採用先で決まります。各社は表の応募者番号を優先し、同じ優先区分では全員提出後の共通抽選で順位を決めます。",
-                  "你的得分取决于录用公司。各公司优先考虑表内编号的应聘者，同一优先级内的顺序由全员提交后的一次共同抽签决定。",
-                  "Your hire determines your points. Each company gives priority to the listed applicant numbers. A common lottery breaks ties after all rankings are submitted.",
-                )
-              : t(
-                  "得点は採用先で決まります。",
-                  "你的得分取决于录用你的公司。",
-                  "Your points depend on which company hires you.",
-                )}
+            {v.study
+              ? tierRule(t)
+              : v.informationLevel === "partial" && !practice
+                ? t(
+                    "得点は採用先で決まります。各社は表の応募者番号を優先し、同じ優先区分では全員提出後の共通抽選で順位を決めます。",
+                    "你的得分取决于录用公司。各公司优先考虑表内编号的应聘者，同一优先级内的顺序由全员提交后的一次共同抽签决定。",
+                    "Your hire determines your points. Each company gives priority to the listed applicant numbers. A common lottery breaks ties after all rankings are submitted.",
+                  )
+                : t(
+                    "得点は採用先で決まります。",
+                    "你的得分取决于录用你的公司。",
+                    "Your points depend on which company hires you.",
+                  )}
           </p>
           <div
             className={styles.payoffs}
@@ -150,6 +160,9 @@ export function ApplicantPanel({
               <thead>
                 <tr>
                   <th>{t("企業", "公司", "Company")}</th>
+                  {v.study && (
+                    <th scope="col">{t("企業区分", "企业类型", "Type")}</th>
+                  )}
                   <th>{t("自分の得点", "你的得分", "Your points")}</th>
                   <th scope="col">{t("採用枠", "名额", "Jobs")}</th>
                   {v.informationLevel !== "zero" && (
@@ -162,9 +175,12 @@ export function ApplicantPanel({
                 </tr>
               </thead>
               <tbody>
-                {v.companies.map((c) => (
+                {v.companies.map((c, col) => (
                   <tr key={c.id}>
                     <th scope="row">{c.id}</th>
+                    {v.study && (
+                      <td>{tierName(excellent(col, v.companyCount), t)}</td>
+                    )}
                     <td>{c.points}</td>
                     <td>{c.capacity}</td>
                     {v.informationLevel === "low" && (
@@ -185,16 +201,37 @@ export function ApplicantPanel({
             </table>
           </div>
         </section>
+        {v.matrix && v.study && v.study.condition !== "own" && (
+          <FullInformation
+            values={v.matrix}
+            condition={v.study.condition}
+            companies={v.companies}
+          />
+        )}
         {v.fullInformation && (
           <FullInformation
-            information={v.fullInformation}
+            values={v.fullInformation.payoffs}
+            practice={v.fullInformation.practicePriority}
             companies={v.companies}
             lottery={v.publishedLottery}
           />
         )}
       </div>
       <section className="panel matching-card">
-        <h2>{t("志望順位", "申报排序", "Your ranking")}</h2>
+        {v.study && v.phase === "running" && (
+          <>
+            <h2>
+              {t("ラウンド", "轮次", "Round")} {v.study.round} / 3 ·{" "}
+              {shortName(methodFor(v.study))}
+            </h2>
+            <p>{mechanismRule(methodFor(v.study), t)}</p>
+          </>
+        )}
+        <h2>
+          {v.study && v.phase === "finished"
+            ? t("ラウンド別の結果", "各轮结果", "Round results")
+            : t("志望順位", "申报排序", "Your ranking")}
+        </h2>
         {v.phase === "running" && !v.report ? (
           <form
             onSubmit={(e) => {
@@ -203,11 +240,17 @@ export function ApplicantPanel({
             }}
           >
             <p>
-              {t(
-                "志望する企業を第1志望から順に選んでください。選んだ企業のみが採用先の候補です。未採用の場合は0点です。提出は1回です。",
-                "请从第一志愿开始，依次选择你想申请的公司。只有名单上的公司可以录用你。未获录用得 0 分。名单只能提交一次。",
-                "Choose the companies you wish to apply to, starting with your first choice. Only companies on your list can hire you. If you are unmatched, you earn 0 points. You can submit once.",
-              )}
+              {v.study
+                ? t(
+                    "志望する企業を第1志望から順に選んでください。記入した企業のみが採用先の候補です。未採用は0点です。各回1回提出し、3回分の結果は最後に表示します。",
+                    "从第一志愿起依次选择想申请的企业。只有填报的企业可以录用你，未获录用得 0 分。每轮提交一次，三轮结果在最后公布。",
+                    "Select the companies you wish to apply to, in order. Only listed companies can hire you. Being unmatched pays 0. Submit once per round. You receive all three results at the end.",
+                  )
+                : t(
+                    "志望する企業を第1志望から順に選んでください。選んだ企業のみが採用先の候補です。未採用の場合は0点です。提出は1回です。",
+                    "请从第一志愿开始，依次选择你想申请的公司。只有名单上的公司可以录用你。未获录用得 0 分。名单只能提交一次。",
+                    "Choose the companies you wish to apply to, starting with your first choice. Only companies on your list can hire you. If you are unmatched, you earn 0 points. You can submit once.",
+                  )}
             </p>
             <div className={`matching-actions ${styles.companyChoices}`}>
               {v.companies.map(({ id: c }) => (
@@ -245,10 +288,12 @@ export function ApplicantPanel({
           </form>
         ) : (
           <>
-            {v.report && (
+            {v.report && !v.roundOutcomes && (
               <p className="matching-order">{v.report.join(" › ")}</p>
             )}
-            {v.result && "outcomes" in v.result ? (
+            {v.study && v.roundOutcomes ? (
+              <StudentRoundResults study={v.study} outcomes={v.roundOutcomes} />
+            ) : v.result && "outcomes" in v.result ? (
               <ApplicantOutcomes outcomes={v.result.outcomes} />
             ) : v.result ? (
               <>
@@ -281,11 +326,17 @@ export function ApplicantPanel({
                       "实验已结束，本组未完成匹配。",
                       "The session ended before your group finished matching.",
                     )
-                  : t(
-                      "提出済みです。同じグループの他の応募者を待っています。",
-                      "已提交，正在等待同组的其他应聘者。",
-                      "Submitted. Waiting for the other applicants in your group.",
-                    )}
+                  : v.study
+                    ? t(
+                        "提出済みです。全グループの提出を待っています。結果は3ラウンド終了後に表示されます。",
+                        "已提交，正在等待全班提交。三轮结束后显示结果。",
+                        "Submitted. Waiting for all groups. Results appear after the three rounds.",
+                      )
+                    : t(
+                        "提出済みです。同じグループの他の応募者を待っています。",
+                        "已提交，正在等待同组的其他应聘者。",
+                        "Submitted. Waiting for the other applicants in your group.",
+                      )}
               </p>
             )}
           </>
@@ -313,7 +364,8 @@ export function TeacherPanel({
     t = translator(lang),
     [confirm, setConfirm] = useState(false);
   const groupSize = v.groupSize;
-  const design = designFor(v.profile, v.companyCount, groupSize);
+  const base = designFor(v.profile, v.companyCount, groupSize);
+  const design = v.study ? tieredDesign(base) : base;
   const grouping = v.grouping ?? { by: "size", value: groupSize };
   const firstMechanism = v.markets[0]?.mechanism;
   const commonMechanism = v.markets.every((m) => m.mechanism === firstMechanism)
@@ -337,6 +389,7 @@ export function TeacherPanel({
                 v.companyCount,
                 v.informationLevel,
               ].join("/")}
+              study={v.study}
               saved={grouping}
               fixedCapacity={v.byAttendance ? undefined : v.capacity}
               joined={v.joined}
@@ -347,7 +400,13 @@ export function TeacherPanel({
             />
           ) : (
             <>
-              {commonMechanism && commonMechanism !== "all" && (
+              {v.study && (
+                <p>
+                  {t("ラウンド", "轮次", "Round")} {v.study.round} / 3 ·{" "}
+                  {shortName(methodFor(v.study))}
+                </p>
+              )}
+              {!v.study && commonMechanism && commonMechanism !== "all" && (
                 <p>
                   {t(
                     "全グループ共通のアルゴリズム",
@@ -359,7 +418,10 @@ export function TeacherPanel({
               )}
               <p>
                 {t("情報公開の範囲", "信息公开程度", "Information disclosure")}{" "}
-                · {informationName(v.informationLevel, lang)}
+                ·{" "}
+                {v.study
+                  ? conditionName(v.study.condition, t)
+                  : informationName(v.informationLevel, lang)}
               </p>
               <p>
                 {t(
@@ -368,12 +430,20 @@ export function TeacherPanel({
                   `Each group has ${groupSize} ${groupSize === 1 ? "applicant" : "applicants"} and ${v.companyCount} ${v.companyCount === 1 ? "company" : "companies"}.`,
                 )}
               </p>
-              <CompanyHiringLimits companies={design.companies} />
+              <CompanyHiringLimits
+                showTiers={!!v.study}
+                companies={design.companies}
+              />
               <p>
                 {t("入室済み", "已入室", "Joined")} {v.joined}
                 {!v.byAttendance && ` / ${v.capacity}`} ·{" "}
                 {t("完了したグループ", "已完成匹配的组", "Completed groups")}{" "}
-                {v.markets.filter((m) => m.result).length} / {v.markets.length}
+                {
+                  v.markets.filter((m) =>
+                    v.study ? m.grades?.[ORDERS[v.study.order][2]] : m.result,
+                  ).length
+                }{" "}
+                / {v.markets.length}
               </p>
               <div className="matching-actions">
                 {v.phase === "running" && (
@@ -395,12 +465,15 @@ export function TeacherPanel({
             <div className="matching-actions">{download}</div>
           )}
         </section>
-        {v.phase !== "waiting" && (
+        {!v.study && v.phase !== "waiting" && (
           <MechanismResults markets={v.markets} design={design} />
         )}
       </div>
       <div className={styles.groups}>
-        {v.markets.length > 0 && (
+        {v.study && v.phase !== "waiting" && (
+          <StudyDashboard view={v} study={v.study} design={design} />
+        )}
+        {!v.study && v.markets.length > 0 && (
           <GroupResults
             markets={v.markets}
             design={design}

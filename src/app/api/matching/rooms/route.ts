@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
       await service.create(
         settings.variant === "robot"
           ? settings
-          : { ...settings, treatment: "all" },
+          : { ...settings, treatment: "all", protocol: "three-round" },
         key,
       ),
       "teacher",

@@ -5,7 +5,7 @@ import { DemoSelectionLink } from "@/components/demo-selection-link";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { DEMO_TEACHER_HREFS } from "@/lib/demo-navigation";
-import { evaluateAll } from "../engine";
+import { gradeStudyRound } from "../engine";
 import { randomInt } from "@/experiments/double-auction/lib/random";
 import {
   assignRoles,
@@ -22,13 +22,17 @@ import {
 import { RobotDemo } from "../robot/demo";
 import { planGrouping, studentsInGroup, type Grouping } from "../grouping";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
-import { resultsCsv } from "../export";
 import {
-  applicantCompanies,
-  fullInformation,
-  DEFAULT_INFORMATION,
-  type InformationLevel,
-} from "../information";
+  defaultStudy,
+  methodFor,
+  ORDERS,
+  studyCsv,
+  studyMatrix,
+  tieredDesign,
+  type Study,
+  type History,
+} from "../study";
+import { applicantCompanies } from "../information";
 import type { Market, Phase } from "../model";
 import { ApplicantPanel, TeacherPanel } from "./panels";
 import { MatchingDemoControls } from "./demo-controls";
@@ -37,7 +41,8 @@ import styles from "./room.module.css";
 
 type DemoMarket = Extract<Market, { mechanism: "all" }> & {
   pendingApplicant?: number;
-  publishedLottery?: number[];
+  publishedLottery: number[];
+  history: History[];
 };
 
 function botSeats(size: number, students: number, player: number) {
@@ -46,13 +51,43 @@ function botSeats(size: number, students: number, player: number) {
     .slice(students - 1);
 }
 
+function prepareDemoRound(
+  market: DemoMarket,
+  base: ReturnType<typeof designFor>,
+  study: Study,
+  player?: number,
+): DemoMarket {
+  const design = assignRoles(base, market.roleOrder),
+    method = methodFor(study);
+  const history = design.truth.map((truth, i) => {
+    const seat = { ...market.history[i] };
+    if (i + 1 === player) delete seat[method];
+    else seat[method] = { report: truth, submittedAt: null };
+    return seat;
+  });
+  const grades = { ...market.grades };
+  if (!player)
+    grades[method] = gradeStudyRound(
+      method,
+      design.truth,
+      design,
+      market.publishedLottery,
+    );
+  return {
+    ...market,
+    history,
+    grades,
+    submitted: design.truth.length - (player ? 1 : 0),
+    pendingApplicant: player,
+  };
+}
+
 export function MatchingDemo() {
   const lang = useExperimentLanguage(),
     t = translator(lang);
   const [variant, setVariant] = useState<MatchingVariant>("chen");
   const [companyCount, setCompanyCount] = useState(3);
-  const [informationLevel, setInformationLevel] =
-    useState<InformationLevel>(DEFAULT_INFORMATION);
+  const [study, setStudy] = useState<Study>(defaultStudy);
   const [setting, setSetting] = useState<Grouping>({ by: "size", value: 3 });
   const [arrivals, setArrivals] = useState("1");
   const [markets, setMarkets] = useState<DemoMarket[]>([]);
@@ -67,26 +102,28 @@ export function MatchingDemo() {
   const market = markets[group - 1];
   const roleOrder = market?.roleOrder;
   const { baseDesign, design } = useMemo(() => {
-    const baseDesign = designFor("formal", companyCount, size);
+    const baseDesign = tieredDesign(designFor("formal", companyCount, size));
     return { baseDesign, design: assignRoles(baseDesign, roleOrder) };
   }, [companyCount, size, roleOrder]);
   const selectedApplicant = applicants[group] ?? 1;
-  const seatKey = group + "/" + selectedApplicant;
+  const seatKey = group + "/" + selectedApplicant + "/" + study.round;
   const companies = useMemo(
-    () => applicantCompanies(design, selectedApplicant, informationLevel),
-    [design, selectedApplicant, informationLevel],
+    () => applicantCompanies(design, selectedApplicant, "zero"),
+    [design, selectedApplicant],
   );
   const matrix = useMemo(
-    () => fullInformation(design, informationLevel),
-    [design, informationLevel],
+    () =>
+      market && studyMatrix(design, study.condition, market.publishedLottery),
+    [design, study.condition, market],
   );
   const [phase, setPhase] = useState<Phase | null>(null),
     [teacher, setTeacher] = useState(true);
   const variantField = <VariantField value={variant} change={setVariant} />;
-  const row = market?.result?.rows[selectedApplicant - 1];
+  const method = methodFor(study);
   const base = {
     profile: design.profile,
-    informationLevel,
+    study,
+    informationLevel: "zero" as const,
     companyCount: design.companies.length,
     groupSize: size,
     code: "DEMO",
@@ -104,7 +141,11 @@ export function MatchingDemo() {
 
   function chooseApplicant(id: number) {
     setApplicants((previous) => ({ ...previous, [group]: id }));
-    if (phase === "running" && market.pendingApplicant !== undefined) {
+    if (
+      phase === "running" &&
+      study.round === 1 &&
+      market.pendingApplicant !== undefined
+    ) {
       const students = studentsInGroup(
         joined,
         setting,
@@ -112,7 +153,7 @@ export function MatchingDemo() {
         group - 1,
       );
       updateMarket({
-        pendingApplicant: id,
+        ...prepareDemoRound(market, baseDesign, study, id),
         bots: botSeats(size, students, id),
       });
     }
@@ -122,16 +163,54 @@ export function MatchingDemo() {
   function submitRanking(ranking: Ranking) {
     if (phase !== "running" || market.pendingApplicant !== selectedApplicant)
       return;
-    const reports = design.truth.map((truth, i) =>
-      i + 1 === selectedApplicant ? ranking : truth,
+    const history = market.history.map((seat, i) =>
+      i + 1 === selectedApplicant
+        ? {
+            ...seat,
+            [method]: {
+              report: ranking,
+              submittedAt: new Date().toISOString(),
+            },
+          }
+        : seat,
     );
-    const result = evaluateAll(
-      reports,
-      design,
-      market.publishedLottery ?? drawLottery(design, randomInt),
+    const grades = {
+      ...market.grades,
+      [method]: gradeStudyRound(
+        method,
+        history.map((seat) => seat[method]!.report),
+        design,
+        market.publishedLottery,
+      ),
+    };
+    const updated = markets.map((g) =>
+      g === market
+        ? {
+            ...g,
+            history,
+            grades,
+            submitted: size,
+            pendingApplicant: undefined,
+          }
+        : g,
     );
-    updateMarket({ pendingApplicant: undefined, result, submitted: size });
-    setPhase("finished");
+    if (study.round === 3) {
+      setMarkets(updated);
+      setPhase("finished");
+    } else {
+      const next = { ...study, round: study.round + 1 };
+      setMarkets(
+        updated.map((g) =>
+          prepareDemoRound(
+            g,
+            baseDesign,
+            next,
+            g.market === group ? selectedApplicant : undefined,
+          ),
+        ),
+      );
+      setStudy(next);
+    }
   }
 
   function reset() {
@@ -176,7 +255,7 @@ export function MatchingDemo() {
               className="button primary"
               onClick={() => {
                 setCompanyCount(3);
-                setInformationLevel(DEFAULT_INFORMATION);
+                setStudy(defaultStudy());
                 setSetting({ by: "size", value: 3 });
                 setArrivals("1");
                 setPhase("waiting");
@@ -245,7 +324,10 @@ export function MatchingDemo() {
                   ...base,
                   role: "teacher",
                   grouping: setting,
-                  markets,
+                  markets:
+                    phase === "finished"
+                      ? markets
+                      : markets.map((g) => ({ ...g, grades: undefined })),
                 }}
                 busy={false}
                 command={async (action, grouping) => {
@@ -256,14 +338,19 @@ export function MatchingDemo() {
                   const next = grouping ?? setting;
                   const nextCompanyCount =
                     grouping?.companyCount ?? companyCount;
-                  const nextInformation =
-                    grouping?.informationLevel ?? informationLevel;
+                  const nextStudy = {
+                    ...defaultStudy(),
+                    condition: grouping?.condition ?? study.condition,
+                    order: grouping?.order ?? study.order,
+                  };
                   const preview = planGrouping(joined, nextCompanyCount, next);
                   if (!validJoined || !preview.ready) return;
                   setCompanyCount(nextCompanyCount);
-                  setInformationLevel(nextInformation);
+                  setStudy(nextStudy);
                   setSetting(next);
-                  const d = designFor("formal", nextCompanyCount, preview.size);
+                  const d = tieredDesign(
+                    designFor("formal", nextCompanyCount, preview.size),
+                  );
                   setMarkets(
                     Array.from({ length: preview.groups }, (_, i) => {
                       const humans = studentsInGroup(
@@ -273,73 +360,59 @@ export function MatchingDemo() {
                         i,
                       );
                       const order = drawPermutation(preview.size, randomInt);
-                      const groupDesign = assignRoles(d, order);
-                      const publishedLottery =
-                        nextInformation === "full"
-                          ? drawLottery(d, randomInt)
-                          : undefined;
-                      // The other groups submit their point-based rankings at the start.
-                      const result =
-                        i === 0
-                          ? null
-                          : evaluateAll(
-                              groupDesign.truth,
-                              groupDesign,
-                              publishedLottery ?? drawLottery(d, randomInt),
-                            );
-                      return {
-                        market: i + 1,
-                        roleOrder: order,
-                        mechanism: "all",
-                        pendingApplicant: i === 0 ? 1 : undefined,
-                        publishedLottery,
-                        submitted: result ? preview.size : preview.size - 1,
-                        bots: botSeats(preview.size, humans, 1),
-                        result,
-                      };
+                      return prepareDemoRound(
+                        {
+                          market: i + 1,
+                          roleOrder: order,
+                          mechanism: "all",
+                          result: null,
+                          submitted: 0,
+                          history: [],
+                          bots: botSeats(preview.size, humans, 1),
+                          publishedLottery: drawLottery(d, randomInt),
+                        },
+                        d,
+                        nextStudy,
+                        i === 0 ? 1 : undefined,
+                      );
                     }),
                   );
                   setPhase("running");
                   setTeacher(false);
                 }}
                 download={
-                  <a
+                  <button
                     className="button secondary small-button"
-                    download="matching-demo.csv"
-                    href={
-                      "data:text/csv;charset=utf-8," +
-                      encodeURIComponent(
-                        resultsCsv(
-                          "DEMO",
-                          markets.flatMap((g) =>
-                            assignRoles(baseDesign, g.roleOrder).truth.map(
-                              (truth, i) => ({
-                                role_order: g.roleOrder,
-                                is_bot: g.bots?.includes(i + 1),
-                                market: g.market,
-                                mechanism: g.mechanism,
-                                applicant: i + 1,
-                                nickname: null,
-                                report:
-                                  g.result?.rows[i].report ??
-                                  (g.pendingApplicant === i + 1 ? null : truth),
-                                submitted_at: null,
-                                result: g.result,
-                                published_lottery: g.publishedLottery,
-                              }),
-                            ),
-                          ),
-                          design.profile,
-                          true,
-                          design.companies.length,
-                          size,
-                          informationLevel,
-                        ),
-                      )
-                    }
+                    onClick={() => {
+                      const data = studyCsv(
+                        "DEMO",
+                        study,
+                        baseDesign,
+                        markets.map((g) => ({
+                          market: g.market,
+                          role_order: g.roleOrder!,
+                          published_lottery: g.publishedLottery,
+                          grades: phase === "finished" ? (g.grades ?? {}) : {},
+                          seats: g.history.map((history, i) => ({
+                            applicant: i + 1,
+                            nickname: null,
+                            is_bot: g.bots?.includes(i + 1) ?? false,
+                            history,
+                          })),
+                        })),
+                      );
+                      const url = URL.createObjectURL(
+                        new Blob([data], { type: "text/csv;charset=utf-8" }),
+                      );
+                      const link = document.createElement("a");
+                      link.href = url;
+                      link.download = "matching-demo.csv";
+                      link.click();
+                      setTimeout(() => URL.revokeObjectURL(url), 1000);
+                    }}
                   >
                     {t("CSVを保存", "下载 CSV", "Download CSV")}
-                  </a>
+                  </button>
                 }
               />
             ) : (
@@ -352,14 +425,28 @@ export function MatchingDemo() {
                   bots: market?.bots,
                   truth: design.truth[selectedApplicant - 1],
                   companies,
-                  publishedLottery: market?.publishedLottery,
-                  fullInformation: matrix,
+                  matrix,
                   report:
-                    row?.report ??
-                    (market && market.pendingApplicant !== selectedApplicant
-                      ? design.truth[selectedApplicant - 1]
-                      : null),
-                  result: row ?? null,
+                    market?.history[selectedApplicant - 1]?.[method]?.report ??
+                    null,
+                  roundOutcomes:
+                    phase === "finished" && market?.grades
+                      ? Object.fromEntries(
+                          ORDERS[study.order].flatMap((m) =>
+                            market.grades?.[m]
+                              ? [
+                                  [
+                                    m,
+                                    market.grades[m].rows[
+                                      selectedApplicant - 1
+                                    ],
+                                  ],
+                                ]
+                              : [],
+                          ),
+                        )
+                      : undefined,
+                  result: null,
                 }}
                 busy={false}
                 draftRanking={drafts[seatKey] ?? []}

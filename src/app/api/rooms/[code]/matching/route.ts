@@ -12,6 +12,7 @@ import { AuctionError } from "@/lib/server/errors";
 import { COMPANY_IDS, MAX_COMPANY_COUNT } from "@/experiments/matching/design";
 import { matchingService } from "@/experiments/matching/server/service";
 import { INFORMATION_LEVELS } from "@/experiments/matching/information";
+import { CONDITIONS, ORDERS } from "@/experiments/matching/study";
 type Context = { params: Promise<{ code: string }> };
 const keep = z.union([
   z.literal(100),
@@ -41,6 +42,13 @@ const grouping = z
     value: z.number().int().positive(),
     companyCount: z.number().int().min(1).max(MAX_COMPANY_COUNT).optional(),
     informationLevel: z.enum(INFORMATION_LEVELS).optional(),
+    condition: z.enum(CONDITIONS).optional(),
+    order: z
+      .number()
+      .int()
+      .min(0)
+      .max(ORDERS.length - 1)
+      .optional(),
   })
   .strict();
 const action = z.discriminatedUnion("action", [
@@ -59,6 +67,7 @@ const action = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("submit"),
+      round: z.number().int().min(1).max(3).optional(),
       report: z.array(z.enum(COMPANY_IDS)).min(1).max(COMPANY_IDS.length),
     })
     .strict(),
@@ -91,7 +100,8 @@ export async function POST(request: NextRequest, ctx: Context) {
       throw new AuctionError("入室する役割を確認してください。", 403);
     const token = tokenFor(request, code, role),
       service = await matchingService();
-    if (d.action === "submit") await service.submit(code, token, d.report);
+    if (d.action === "submit")
+      await service.submit(code, token, d.report, d.round);
     else if (d.action === "robot")
       await service.robotAction(code, token, d.version, d.event);
     else

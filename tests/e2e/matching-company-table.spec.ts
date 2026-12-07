@@ -9,8 +9,13 @@ async function expectHiringLimits(page: Page, capacities: number[]) {
     "企業",
     ...capacities.map((_, i) => String.fromCharCode(65 + i)),
   ]);
-  await expect(limits.getByRole("rowheader")).toHaveText("定員（人）");
-  await expect(limits.getByRole("cell")).toHaveText(capacities.map(String));
+  await expect(limits.getByRole("rowheader")).toHaveText([
+    "企業区分",
+    "定員（人）",
+  ]);
+  await expect(limits.locator("tbody tr").last().getByRole("cell")).toHaveText(
+    capacities.map(String),
+  );
 }
 
 async function checkCompanyTable(page: Page, count: number) {
@@ -80,7 +85,7 @@ test("company capacities scroll across within the teacher panel", async ({
   const region = page.getByRole("region", {
     name: "1グループあたりの企業別定員",
   });
-  await expect(region.getByRole("cell")).toHaveCount(150);
+  await expect(region.getByRole("cell")).toHaveCount(300);
   for (const width of [1280, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 800 });
     const layout = await region.evaluate((el) => {
@@ -136,13 +141,15 @@ test("the demo shows companies A through J without scrolling the table", async (
   await checkCompanyTable(page, 10);
   await page.getByRole("button", { name: "企業 J", exact: true }).click();
   await page.getByRole("button", { name: "順位を提出" }).click();
-  await expect(page.getByRole("button", { name: "順位を提出" })).toHaveCount(0);
-  await expect(page.locator(".matching-order")).toHaveText("J");
+  await expect(
+    page.getByRole("heading", { name: "ラウンド 2 / 3 · DA" }),
+  ).toBeVisible();
+  await expect(page.locator(".matching-order")).toHaveText("—");
   await page.getByRole("button", { name: "教員画面を見る" }).click();
   await expectHiringLimits(page, capacities);
 });
 
-test("one settled group shows all three comparisons while another group is waiting", async ({
+test("group progress and early completion distinguish finished group-rounds", async ({
   page,
 }) => {
   await signInTeacher(page.request);
@@ -151,74 +158,26 @@ test("one settled group shows all three comparisons while another group is waiti
   await page.getByLabel("デモ入室人数").fill("5");
   await page.getByRole("button", { name: "グループ分けして開始" }).click();
   await page.getByRole("button", { name: "教員画面を見る" }).click();
-  const groups = page.getByRole("table", { name: "グループ別の進捗と結果" });
+  const groups = page.getByRole("table", { name: "グループ別の進行状況" });
   await expect(groups.getByRole("rowheader")).toHaveText(["1", "2"]);
-  await expect(
-    groups.getByRole("columnheader", { name: "アルゴリズム" }),
-  ).toHaveCount(0);
-  await expect(page.getByText(/全グループ共通のアルゴリズム/)).toHaveCount(0);
-  await expect(
-    page.getByText("完了グループ全体の学生の正直申告率 · 100% (2 / 2)"),
-  ).toBeVisible();
-  await expect(groups.locator("tbody tr").last()).toContainText("100% (2 / 2)");
-  await expect(groups.locator("tbody tr").first()).toContainText("提出待ち");
-  const algorithms = page.getByRole("table", { name: "アルゴリズム別の結果" });
-  await expect(
-    algorithms.getByRole("columnheader", { name: /正直/ }),
-  ).toHaveCount(0);
-  await expect(algorithms.getByRole("rowheader")).toHaveText([
-    "Boston",
-    "DA",
-    "TTC",
-  ]);
-  const daMean = await algorithms
-    .locator("tbody tr")
-    .nth(1)
-    .getByRole("cell")
-    .first()
-    .innerText();
-  await page.setViewportSize({ width: 320, height: 740 });
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth),
-  ).toBeLessThanOrEqual(320);
-  await groups
-    .getByRole("button", { name: "グループ 2 の個別の採用結果を表示" })
-    .click();
-  const dialog = page.getByRole("dialog", { name: "グループ 2" });
-  const individual = dialog.getByRole("table", { name: "個別の採用結果" });
-  await expect(individual.getByRole("rowheader")).toHaveText([
+  await expect(groups.locator("tbody tr").last().getByRole("cell")).toHaveText([
+    "2 / 2",
     "1",
-    "2",
-    "3 · ロボット",
   ]);
   await expect(
-    individual
-      .locator("tbody tr")
-      .filter({
-        has: page.getByRole("cell", { name: "A › B › C", exact: true }),
-      })
-      .getByRole("cell"),
-  ).toHaveText(["A › B › C", "A", "14", "A", "14", "A", "14"]);
-  const studentPoints = await individual
-    .locator("tbody tr:nth-child(-n+2) td:nth-of-type(5)")
-    .allTextContents();
-  expect(daMean).toBe(
-    ((Number(studentPoints[0]) + Number(studentPoints[1])) / 2).toFixed(1),
-  );
-  await dialog.getByRole("button", { name: "閉じる" }).click();
-  await expect(dialog).toHaveCount(0);
+    page.getByRole("heading", { name: "アルゴリズム別の結果" }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "実験を終了" }).click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "終了する" })
     .click();
-  await expect(groups.locator("tbody tr").first()).toContainText("未確定");
-  await expect(groups.getByRole("button")).toHaveCount(1);
   await expect(
-    algorithms.locator("tbody tr").nth(1).getByRole("cell").last(),
-  ).toHaveText("1 / 1");
+    page.getByRole("heading", { name: "アルゴリズム別の結果" }),
+  ).toBeVisible();
+  await page.getByText("個別の採用結果", { exact: true }).click();
+  await expect(page.locator("details tbody tr")).toHaveCount(3);
 });
-
 test("demo group and applicant selectors show each seat's own data for 100 arrivals in three groups", async ({
   page,
 }) => {
@@ -242,7 +201,7 @@ test("demo group and applicant selectors show each seat's own data for 100 arriv
   await page
     .getByRole("spinbutton", { name: "グループ数", exact: true })
     .fill("3");
-  await page.getByRole("radio", { name: "完全情報" }).check();
+  await page.getByRole("radio", { name: "他の応募者の得点を追加" }).check();
   await page.getByRole("button", { name: "グループ分けして開始" }).click();
   await expect(group.getByRole("option")).toHaveText(["1", "2", "3"]);
   await expect(controls.getByRole("combobox").first()).toHaveAccessibleName(
@@ -251,44 +210,25 @@ test("demo group and applicant selectors show each seat's own data for 100 arriv
   await applicant.selectOption("34");
   await page.getByRole("button", { name: "企業 A", exact: true }).click();
   await page.getByRole("button", { name: "教員画面を見る" }).click();
-  const csv = await page
-    .getByRole("link", { name: "CSVを保存" })
-    .getAttribute("href");
-  const [header, ...rows] = decodeURIComponent(csv!.split(",")[1])
-    .trim()
-    .split("\r\n")
-    .map((line) => line.slice(1, -1).split('","'));
-  const seats = rows.map((row) =>
-    Object.fromEntries(header.map((key, i) => [key, row[i]])),
-  );
-  const matrix = page.getByRole("table", { name: "応募者別の得点表" });
   for (const number of ["2", "3"]) {
     await group.selectOption(number);
     await expect(applicant.getByRole("option")).toHaveCount(34);
     await expect(applicant).toHaveValue("1");
     await applicant.selectOption("34");
-    const members = seats.filter((seat) => seat.market === number);
-    const seat = members[33];
-    await expect(matrix.locator("tbody td:first-of-type")).toHaveText(
-      members.map((s) => s.points_A),
-    );
-    const companyInfo = page.getByRole("region", {
-      name: "企業別得点と採用枠",
-    });
-    await expect(companyInfo.locator("tbody tr td:first-of-type")).toHaveText(
-      ["A", "B", "C"].map((c) => seat["points_" + c]),
-    );
-    const draw = page.getByRole("region", { name: "共通抽選順" });
-    await expect(draw).toBeVisible();
-    await expect(draw).toHaveText(members[0].lottery.split(">").join(" > "));
-    const outcomes = page.getByRole("table", {
-      name: "アルゴリズム別の採用結果",
-    });
-    for (const [i, m] of ["boston", "da", "ttc"].entries()) {
-      await expect(
-        outcomes.locator("tbody tr").nth(i).getByRole("cell"),
-      ).toHaveText([seat[m + "_company"] || "未採用", seat[m + "_points"]]);
-    }
+    const matrix = page.getByRole("table", { name: "応募者別の得点表" });
+    const own = await matrix
+      .locator("tbody tr")
+      .last()
+      .getByRole("cell")
+      .allTextContents();
+    await expect(
+      page
+        .getByRole("region", { name: "企業別得点と採用枠" })
+        .locator("tbody tr td:nth-of-type(2)"),
+    ).toHaveText(own);
+    await expect(
+      page.getByRole("heading", { name: "ラウンド 1 / 3 · Boston" }),
+    ).toBeVisible();
   }
   await page.setViewportSize({ width: 320, height: 740 });
   for (const [language, groupLabel, applicantLabel] of [
@@ -313,7 +253,7 @@ test("demo group and applicant selectors show each seat's own data for 100 arriv
   await group.selectOption("2");
   await expect(applicant).toHaveValue("34");
   await expect(
-    page.getByRole("table", { name: "アルゴリズム別の採用結果" }),
+    page.getByRole("heading", { name: "ラウンド 2 / 3 · DA" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "実験選択に戻る" }).click();
   await page.getByRole("button", { name: "デモを作成" }).click();

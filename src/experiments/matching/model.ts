@@ -24,6 +24,7 @@ export function resolveRoomMechanism(treatment: Treatment) {
     : treatment;
 }
 export type Market = {
+  grades?: import("./study").Grades;
   roleOrder?: number[] | null;
   market: number;
   submitted: number;
@@ -33,6 +34,7 @@ export type Market = {
   | { mechanism: "all"; result: ParallelResult | null }
 );
 type BaseView = {
+  study?: import("./study").Study;
   informationLevel: InformationLevel;
   groupSize: number;
   companyCount: number;
@@ -57,6 +59,13 @@ export type ApplicantView = BaseView & {
   applicant: number;
   truth: Ranking;
   companies: ApplicantCompany[];
+  matrix?: readonly (readonly number[])[];
+  roundOutcomes?: Partial<
+    Record<
+      Mechanism,
+      { report: Ranking; company: string | null; points: number }
+    >
+  >;
   fullInformation?: ReturnType<typeof fullInformation>;
   publishedLottery?: number[];
   report: Ranking | null;

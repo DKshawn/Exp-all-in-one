@@ -56,15 +56,17 @@ export function MatchingRoom({
           // Once assigned, a seat keeps the same payoff table and priorities.
           if (
             "applicant" in next &&
-            next.informationLevel === "full" &&
+            (next.informationLevel === "full" ||
+              (next.study && next.study.condition !== "own")) &&
             next.phase !== "waiting"
           ) {
-            if (next.fullInformation) reference = next;
+            if (next.fullInformation || next.matrix) reference = next;
             else if (
               reference?.market === next.market &&
               reference.applicant === next.applicant
             ) {
               next.fullInformation = reference.fullInformation;
+              next.matrix = reference.matrix;
               next.companies = reference.companies;
               next.publishedLottery = reference.publishedLottery;
             }
@@ -101,7 +103,11 @@ export function MatchingRoom({
     }
   }
   const act = (action: "start" | "finish" | "submit", report?: Ranking) =>
-    post({ action, report });
+    post({
+      action,
+      report,
+      round: view && view.variant !== "robot" ? view.study?.round : undefined,
+    });
   const download = (
     <a
       className="button secondary small-button"
@@ -173,6 +179,7 @@ export function MatchingRoom({
           ))}
         {view?.variant !== "robot" && view?.role === "student" && (
           <ApplicantPanel
+            key={view.study?.round}
             v={view}
             busy={busy}
             submit={(r) => void act("submit", r)}
