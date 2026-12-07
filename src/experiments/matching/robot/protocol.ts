@@ -3,6 +3,7 @@ import {
   candidateCount,
   DEFAULT_MARKET_PARAMETERS,
   evaluateRound,
+  evaluateCompanies,
   KEEPS,
   STRUCTURES,
   type Keep,
@@ -16,6 +17,7 @@ export const DEFAULT_ROBOT_ROUNDS =
   DEFAULT_ROUNDS_PER_STRUCTURE * STRUCTURES.length;
 export const MAX_ROBOT_ROUNDS = 10_000;
 export type RobotConfig = {
+  humanGroupSize?: number;
   marketParameters: MarketParameters;
   size: Size | "balanced";
   feedback: boolean;
@@ -32,7 +34,14 @@ export function robotRunConfig({
   return { ...config, rounds: STRUCTURES.length * roundsPerStructure };
 }
 export type Stage =
-  "rules" | "quiz" | "practice" | "decision" | "result" | "risk" | "done";
+  | "rules"
+  | "quiz"
+  | "practice"
+  | "decision"
+  | "submitted"
+  | "result"
+  | "risk"
+  | "done";
 export type RobotEvent =
   | { type: "read" }
   | { type: "quiz"; answer: 0 | 1 | 2 }
@@ -50,7 +59,9 @@ export type RoundRecord = ReturnType<typeof evaluateRound> & {
 };
 export type Run = {
   marketParameters?: MarketParameters;
-  n: Size;
+  n: number;
+  company?: { group: number; firm: number; target: number };
+  pending?: { keep: Keep | null; submittedAt: number };
   feedback: boolean;
   order: Structure[];
   seeds: number[];
@@ -66,7 +77,7 @@ export type Run = {
   records: RoundRecord[];
 };
 export function newRun(
-  n: Size,
+  n: number,
   rounds: number,
   feedback: boolean,
   seed: number,
@@ -98,7 +109,7 @@ export function newRun(
 }
 // Split the total evenly across the shuffled blocks, giving earlier blocks
 // the spare rounds. Existing 60-round runs keep their original boundaries.
-const structureAt = (r: Run, round: number) =>
+export const structureAt = (r: Run, round: number) =>
   r.order[Math.floor(((round - 1) * r.order.length) / r.seeds.length)];
 function openRound(r: Run, now: number): Run {
   const round = r.round + 1;
@@ -112,6 +123,7 @@ function openRound(r: Run, now: number): Run {
       structureAt(r, round),
       r.seeds[round - 1],
       r.marketParameters,
+      (r.company?.firm ?? 1) - 1,
     ),
   };
 }
@@ -164,6 +176,12 @@ export function transition(
         break;
       const seed = r.seeds[r.round - 1],
         structure = structureAt(r, r.round);
+      if (r.company)
+        return {
+          ...r,
+          stage: "submitted",
+          pending: { keep: event.keep, submittedAt: now },
+        };
       const record = {
         ...evaluateRound(r.n, structure, seed, event.keep, r.marketParameters),
         round: r.round,
@@ -188,6 +206,67 @@ export function transition(
   }
   throw new ProtocolError("Invalid stage or choice");
 }
+
+export type CompanyDecision = {
+  keep: Keep | null;
+  submittedAt: number;
+  openedAt: number;
+};
+
+// Decisions are ordered by firm ID in both the database and the local demo.
+export function companyRoundRecords(
+  market: Run,
+  decisions: CompanyDecision[],
+): RoundRecord[] {
+  if (decisions.length !== market.n)
+    throw new ProtocolError("Incomplete market");
+  const { n, round, marketParameters } = market;
+  const seed = market.seeds[round - 1],
+    structure = structureAt(market, round);
+  const outcomes = evaluateCompanies(
+    n,
+    structure,
+    seed,
+    decisions.map((d) => d.keep),
+    marketParameters,
+  );
+  return outcomes.map((outcome, i) => ({
+    ...outcome,
+    round,
+    seed,
+    structure,
+    ...decisions[i],
+  }));
+}
+export function settleCompanies(runs: Run[]): Run[] {
+  const records = companyRoundRecords(
+    runs[0],
+    runs.map((run) => {
+      if (
+        !run.pending ||
+        run.stage !== "submitted" ||
+        run.round !== runs[0].round
+      )
+        throw new ProtocolError("Companies are not ready");
+      return { ...run.pending, openedAt: run.openedAt };
+    }),
+  );
+  return runs.map((run, i) => ({
+    ...run,
+    pending: undefined,
+    stage: "result",
+    records: [...run.records, records[i]],
+  }));
+}
+export function participantOutcome(rec: RoundRecord, feedback: boolean) {
+  return {
+    rank: rec.rank,
+    points: rec.points,
+    keep: rec.keep,
+    cutoff: rec.cutoff,
+    ...(feedback ? { truthRank: rec.truthRank } : {}),
+  };
+}
 // Keep seeds, unseen blocks, other firms' preferences and off-treatment
 // counterfactuals out of the participant response.
 export function participantState(r: Run) {
@@ -196,6 +275,7 @@ export function participantState(r: Run) {
   const parameters = r.marketParameters ?? DEFAULT_MARKET_PARAMETERS;
   return {
     n: r.n,
+    ...(r.company && { company: r.company }),
     stage: r.stage,
     version: r.version,
     round: r.round,
@@ -210,21 +290,15 @@ export function participantState(r: Run) {
     completed: r.records.length,
     total: r.records.reduce((sum, row) => sum + row.points, 0),
     result:
-      r.stage === "result" && rec
-        ? {
-            rank: rec.rank,
-            points: rec.points,
-            keep: rec.keep,
-            cutoff: rec.cutoff,
-            ...(r.feedback ? { truthRank: rec.truthRank } : {}),
-          }
-        : null,
+      r.stage === "result" && rec ? participantOutcome(rec, r.feedback) : null,
   };
 }
 export type ParticipantState = ReturnType<typeof participantState>;
 export type Progress = {
   nickname: string;
-  n: Size;
+  n: number;
+  group?: number;
+  firm?: number;
   stage: Stage;
   round: number;
   completed: number;

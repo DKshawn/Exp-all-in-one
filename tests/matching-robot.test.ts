@@ -8,7 +8,10 @@ import {
   applicantCount,
   candidateCount,
   evaluateRound,
+  evaluateCompanies,
+  KEEPS,
   makeMarket,
+  shortCandidateCounts,
   SIZES,
   STRUCTURES,
   type Structure,
@@ -31,6 +34,11 @@ test("robot DA replays eligible lists and truthful benchmarks across all twelve 
         assert.equal(new Set(list).size, list.length);
       }
       assert.equal(candidateCount(n, s, seed), m.firms[0].length);
+      if (s === "short")
+        assert.deepEqual(
+          Array.from(shortCandidateCounts(n, 5, seed)),
+          m.firms.map((list) => list.length),
+        );
       const truth = evaluateRound(n, s, seed, m.firms[0].length ? 100 : null),
         strict = evaluateRound(n, s, seed, m.firms[0].length ? 5 : null);
       assert.equal(truth.proposerDistance, 0);
@@ -48,7 +56,7 @@ test("both optimal benchmarks and each realized cutoff agree with round-by-round
   function baseline(
     proposers: Uint16Array[],
     receivers: Uint16Array[],
-    cutoff = Infinity,
+    cutoff: number | number[] = Infinity,
   ) {
     const held = Array<number>(receivers.length).fill(-1);
     const next = Array<number>(proposers.length).fill(0);
@@ -61,10 +69,10 @@ test("both optimal benchmarks and each realized cutoff agree with round-by-round
       }
       active = [];
       for (const [f, pool] of offers.entries()) {
-        const order =
-          f === 0
-            ? receivers[f].slice(0, Math.min(cutoff, receivers[f].length))
-            : receivers[f];
+        const order = receivers[f].slice(
+          0,
+          Array.isArray(cutoff) ? cutoff[f] : f === 0 ? cutoff : Infinity,
+        );
         held[f] = order.find((a) => pool.includes(a)) ?? -1;
         for (const a of pool)
           if (a !== held[f] && next[a] < proposers[a].length) active.push(a);
@@ -72,6 +80,30 @@ test("both optimal benchmarks and each realized cutoff agree with round-by-round
     }
     return held;
   }
+  for (const structure of STRUCTURES)
+    for (let seed = 1; seed <= 35; seed++) {
+      const m = makeMarket(10, structure, seed);
+      const keeps = m.firms.map((list, i) =>
+        list.length ? KEEPS[(seed + 3 * i) % KEEPS.length] : null,
+      );
+      const cutoffs = keeps.map((k, i) =>
+        Math.ceil((m.firms[i].length * (k ?? 100)) / 100),
+      );
+      const actual = baseline(m.applicants, m.firms, cutoffs);
+      const results = evaluateCompanies(10, structure, seed, keeps);
+      for (const [i, result] of results.entries()) {
+        assert.equal(result.applicantId, actual[i] < 0 ? null : actual[i] + 1);
+        for (const [j, k] of KEEPS.entries()) {
+          const hypothetical = cutoffs.slice();
+          hypothetical[i] = Math.ceil((m.firms[i].length * k) / 100);
+          const hired = baseline(m.applicants, m.firms, hypothetical)[i];
+          assert.equal(
+            result.alternatives[j],
+            hired === -1 ? null : m.firmRanks[i][hired],
+          );
+        }
+      }
+    }
   for (const structure of STRUCTURES)
     for (const seed of [1, 13, 128]) {
       const m = makeMarket(10, structure, seed),
@@ -302,6 +334,148 @@ test("formal robot classroom persists independent 60-round runs, retries, re-ent
     }
     await assert.rejects(svc.export(code, b.token));
     await svc.remove(code, key);
+  } finally {
+    await pg.close();
+  }
+});
+
+test("human companies settle by group, retain pending choices, and use the last group's actual size", async () => {
+  const pg = new PGlite(),
+    db = localDatabase(pg),
+    svc = new MatchingService(db);
+  try {
+    await migrate(db);
+    const { code, token } = await svc.create(
+      {
+        variant: "robot",
+        title: "Shared",
+        password: "shared-room",
+        size: 10,
+        humanGroupSize: 4,
+        rounds: 3,
+        feedback: true,
+        marketParameters: { surplusPercent: 50, listLength: 3 },
+      },
+      process.env.TEACHER_ACCESS_KEY ?? "",
+    );
+    const seats: string[] = [];
+    for (let i = 0; i < 5; i++)
+      seats.push((await svc.join(code, `Firm ${i}`, "1234")).token);
+    const view = async (i: number) => {
+      const v = await svc.view(code, seats[i], "student");
+      assert.ok(v.variant === "robot" && v.role === "student");
+      return v.participant;
+    };
+    const send = async (i: number, event: RobotEvent) =>
+      svc.robotAction(code, seats[i], (await view(i)).version, event);
+    await assert.rejects(
+      svc.command(code, token, "start", { by: "count", value: 6 }),
+    );
+    await svc.command(code, token, "start", { by: "count", value: 2 });
+    for (let i = 0; i < 5; i++) {
+      const s = await view(i);
+      assert.deepEqual(s.company, {
+        group: Math.floor(i / 3) + 1,
+        firm: (i % 3) + 1,
+        target: 3,
+      });
+      assert.equal(s.n, i < 3 ? 3 : 2);
+      for (const event of [
+        { type: "read" },
+        { type: "quiz", answer: 1 },
+        { type: "practice", keep: 100 },
+      ] as const)
+        await send(i, event);
+    }
+    const first = await view(0),
+      event = { type: "choose", keep: first.L ? 25 : null } as const;
+    await svc.robotAction(code, seats[0], first.version, event);
+    seats[0] = (await svc.join(code, "Firm 0", "1234")).token;
+    assert.equal((await view(0)).stage, "submitted");
+    assert.equal((await view(0)).result, null);
+    await assert.rejects(send(0, { type: "advance" }));
+    await svc.robotAction(code, seats[0], first.version, event);
+    const partial = await svc.export(code, token);
+    assert.match(partial, /"human-firms-da-v1"/);
+    const readCsv = (csv: string) => {
+      const [header, ...rows] = csv
+        .trim()
+        .split("\r\n")
+        .map((line) => line.slice(1, -1).split('","'));
+      return rows.map((values) =>
+        Object.fromEntries(header.map((name, i) => [name, values[i]])),
+      );
+    };
+    const pending = readCsv(partial).find((row) => row.nickname === "Firm 0")!;
+    assert.equal(pending.round, "1");
+    assert.equal(pending.points, "");
+    assert.ok(pending.submitted_utc);
+    const structures = new Set<string>();
+    for (let round = 1; round <= 3; round++) {
+      for (const i of [3, 4]) {
+        const s = await view(i);
+        structures.add(s.structure!);
+        if (s.structure === "short") assert.equal(s.listLength, 2);
+        await send(i, { type: "choose", keep: s.L ? 100 : null });
+      }
+      assert.equal((await view(3)).stage, "result");
+      assert.equal((await view(0)).stage, "submitted");
+      for (const i of [3, 4]) await send(i, { type: "advance" });
+    }
+    assert.equal(structures.size, 3);
+    await Promise.all(
+      [1, 2].map(async (i) =>
+        send(i, { type: "choose", keep: (await view(i)).L ? 75 : null }),
+      ),
+    );
+    await svc.robotAction(code, seats[0], first.version, event);
+    for (const i of [0, 1, 2]) {
+      const s = await view(i);
+      assert.equal(s.completed, 1);
+      assert.ok(s.result && "truthRank" in s.result);
+    }
+    const settled = readCsv(await svc.export(code, token));
+    for (const [group, size] of [
+      [1, 3],
+      [2, 2],
+    ]) {
+      const rows = settled.filter(
+        (row) => row.market_group === String(group) && row.round === "1",
+      );
+      assert.equal(rows.length, size);
+      assert.equal(new Set(rows.map((row) => row.seed)).size, 1);
+      assert.ok(
+        rows.every(
+          (row) => row.N === String(size) && row.company_mode === "human",
+        ),
+      );
+      const ids = rows.map((row) => row.matched_applicant_id).filter(Boolean);
+      assert.equal(ids.length, new Set(ids).size);
+      const expected = evaluateCompanies(
+        size,
+        rows[0].structure as Structure,
+        Number(rows[0].seed),
+        rows.map((row) =>
+          row.keep_pct
+            ? (Number(row.keep_pct) as (typeof KEEPS)[number])
+            : null,
+        ),
+        { surplusPercent: 50, listLength: size },
+      );
+      assert.deepEqual(
+        rows.map((row) => row.matched_applicant_id),
+        expected.map((outcome) => String(outcome.applicantId ?? "")),
+      );
+    }
+    for (let round = 2; round <= 3; round++) {
+      for (const i of [0, 1, 2]) await send(i, { type: "advance" });
+      for (const i of [0, 1, 2])
+        await send(i, { type: "choose", keep: (await view(i)).L ? 50 : null });
+    }
+    for (const i of [0, 1, 2]) await send(i, { type: "advance" });
+    for (const i of [0, 1, 2, 3, 4])
+      await send(i, { type: "risk", choice: "certain" });
+    assert.equal((await svc.view(code, token, "teacher")).phase, "finished");
   } finally {
     await pg.close();
   }

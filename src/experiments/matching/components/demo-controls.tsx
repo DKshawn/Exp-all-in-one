@@ -1,8 +1,35 @@
 import type { ReactNode } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
+import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import { BACK_TO_SELECTION, VIEW_STUDENT_SCREEN } from "./labels";
 import styles from "./room.module.css";
+
+export function DemoAttendanceField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const t = translator(useExperimentLanguage());
+  return (
+    <label className="field">
+      {t("デモ入室人数", "模拟到场人数", "Demo attendance")}
+      <input
+        name="demoAttendance"
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={MAX_ROOM_PARTICIPANTS}
+        step={1}
+        required
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </label>
+  );
+}
 
 export function MatchingDemoControls({
   teacher,

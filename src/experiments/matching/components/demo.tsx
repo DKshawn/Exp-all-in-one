@@ -35,7 +35,7 @@ import {
 import { applicantCompanies } from "../information";
 import type { Market, Phase } from "../model";
 import { ApplicantPanel, TeacherPanel } from "./panels";
-import { MatchingDemoControls } from "./demo-controls";
+import { DemoAttendanceField, MatchingDemoControls } from "./demo-controls";
 import { SELECTION_TITLE } from "./labels";
 import styles from "./room.module.css";
 
@@ -284,18 +284,7 @@ export function MatchingDemo() {
               onBack={reset}
             >
               {phase === "waiting" ? (
-                <label className="field">
-                  {t("デモ入室人数", "模拟到场人数", "Demo attendance")}
-                  <input
-                    type="number"
-                    name="demoAttendance"
-                    min={1}
-                    max={MAX_ROOM_PARTICIPANTS}
-                    step={1}
-                    value={arrivals}
-                    onChange={(e) => setArrivals(e.target.value)}
-                  />
-                </label>
+                <DemoAttendanceField value={arrivals} onChange={setArrivals} />
               ) : (
                 <>
                   <label className="field">

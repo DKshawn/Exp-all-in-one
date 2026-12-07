@@ -13,7 +13,7 @@ export const DEFAULT_MARKET_PARAMETERS: MarketParameters = {
   listLength: 5,
 };
 
-export function marketLimits(size: Size | "balanced") {
+export function marketLimits(size: number | "balanced") {
   const largest = size === "balanced" ? SIZES[SIZES.length - 1] : size;
   return {
     maxSurplusPercent: ((MAX_ROOM_PARTICIPANTS - largest) * 100) / largest,
@@ -22,7 +22,7 @@ export function marketLimits(size: Size | "balanced") {
 }
 
 export const applicantCount = (
-  n: Size,
+  n: number,
   s: Structure,
   surplusPercent = DEFAULT_MARKET_PARAMETERS.surplusPercent,
 ) => (s === "surplus" ? n + Math.round((n * surplusPercent) / 100) : n);
@@ -34,7 +34,7 @@ function shuffle(values: Uint16Array, random: () => number) {
   }
   return values;
 }
-function shortList(n: Size, length: number, random: () => number) {
+function shortList(n: number, length: number, random: () => number) {
   if (!Number.isInteger(length) || length < 1 || length > n)
     throw new RangeError("Invalid application list length");
   const ids = new Set<number>();
@@ -43,17 +43,25 @@ function shortList(n: Size, length: number, random: () => number) {
 }
 const range = (length: number) => Uint16Array.from({ length }, (_, i) => i);
 export function candidateCount(
-  n: Size,
+  n: number,
   s: Structure,
   seed: number,
   parameters = DEFAULT_MARKET_PARAMETERS,
+  firm = 0,
 ) {
   if (s !== "short") return applicantCount(n, s, parameters.surplusPercent);
+  return shortCandidateCounts(n, parameters.listLength, seed)[firm];
+}
+export function shortCandidateCounts(
+  n: number,
+  listLength: number,
+  seed: number,
+) {
   const random = seededRandom(seed);
-  let count = 0;
+  const counts = new Uint16Array(n);
   for (let a = 0; a < n; a++)
-    if (shortList(n, parameters.listLength, random).includes(0)) count++;
-  return count;
+    for (const firm of shortList(n, listLength, random)) counts[firm]++;
+  return counts;
 }
 function rankings(lists: Uint16Array[], otherCount: number) {
   return lists.map((list) => {
@@ -65,7 +73,7 @@ function rankings(lists: Uint16Array[], otherCount: number) {
   });
 }
 export function makeMarket(
-  n: Size,
+  n: number,
   s: Structure,
   seed: number,
   parameters = DEFAULT_MARKET_PARAMETERS,
@@ -87,77 +95,127 @@ export function makeMarket(
   );
   return { applicants, firms, firmRanks: rankings(firms, count) };
 }
-type Market = ReturnType<typeof makeMarket>;
 
-// A displaced proposer continues at the next position in its own list.
-// -1 is an empty seat. Each receiver holds at most one proposer.
-function deferred(
+// Each applicant resumes immediately after their last proposal when displaced.
+function propose(
   lists: Uint16Array[],
-  rank: Uint16Array[],
-  firstCutoff = Infinity,
+  ranks: Uint16Array[],
+  next: Uint16Array,
+  held: Int16Array,
+  applicant: number,
+  cutoffs?: number[],
 ) {
-  const next = new Uint16Array(lists.length),
-    held = new Int16Array(rank.length).fill(-1);
-  for (let initial = 0; initial < lists.length; initial++) {
-    let a = initial;
-    while (a >= 0 && next[a] < lists[a].length) {
-      const f = lists[a][next[a]++],
-        r = rank[f][a],
-        old = held[f];
-      if (!r || (f === 0 && r > firstCutoff) || (old >= 0 && rank[f][old] < r))
-        continue;
-      held[f] = a;
-      a = old;
-    }
+  while (applicant >= 0 && next[applicant] < lists[applicant].length) {
+    const firm = lists[applicant][next[applicant]++],
+      rank = ranks[firm][applicant],
+      old = held[firm];
+    if (
+      !rank ||
+      (cutoffs && rank > cutoffs[firm]) ||
+      (old >= 0 && ranks[firm][old] < rank)
+    )
+      continue;
+    held[firm] = applicant;
+    applicant = old;
   }
-  return held;
+}
+function deferred(lists: Uint16Array[], ranks: Uint16Array[]) {
+  const next = new Uint16Array(lists.length),
+    held = new Int16Array(ranks.length).fill(-1);
+  for (let i = 0; i < lists.length; i++) propose(lists, ranks, next, held, i);
+  return { next, held };
+}
+type Market = ReturnType<typeof makeMarket>;
+type Allocation = ReturnType<typeof deferred>;
+
+// Tightening a suffix preserves previous rejections. Only an applicant whose
+// held offer is now unacceptable has to resume proposing.
+function tighten(
+  m: Market,
+  state: Allocation,
+  cutoffs: number[],
+  firm: number,
+) {
+  const old = state.held[firm];
+  if (old < 0 || m.firmRanks[firm][old] <= cutoffs[firm]) return;
+  state.held[firm] = -1;
+  propose(m.applicants, m.firmRanks, state.next, state.held, old, cutoffs);
+}
+function withCutoffs(m: Market, full: Allocation, cutoffs: number[]) {
+  const state = { next: full.next.slice(), held: full.held.slice() };
+  for (let firm = 0; firm < cutoffs.length; firm++)
+    tighten(m, state, cutoffs, firm);
+  return state;
 }
 export const score = (L: number, rank: number | null) =>
   rank === null ? 0 : (100 * (L - rank + 1)) / L;
-function assignedRank(m: Market, held: Int16Array) {
-  return held[0] < 0 ? null : m.firmRanks[0][held[0]];
-}
 function distance(a: Int16Array, b: Int16Array) {
   return a.reduce((sum, id, i) => sum + Number(id !== b[i]), 0);
 }
+const vacancies = (held: Int16Array) =>
+  held.reduce((sum, id) => sum + Number(id < 0), 0);
 export function evaluateRound(
-  n: Size,
+  n: number,
   s: Structure,
   seed: number,
   keep: Keep | null,
   parameters = DEFAULT_MARKET_PARAMETERS,
 ) {
-  const m = makeMarket(n, s, seed, parameters),
-    L = m.firms[0].length;
-  if ((L === 0) !== (keep === null))
-    throw new Error("Invalid choice for eligible list");
-  const all = deferred(m.applicants, m.firmRanks);
+  return evaluateCompanies(n, s, seed, [keep], parameters)[0];
+}
+
+// Entries are participating firms. Other firms accept their entire list.
+export function evaluateCompanies(
+  n: number,
+  s: Structure,
+  seed: number,
+  choices: (Keep | null)[],
+  parameters = DEFAULT_MARKET_PARAMETERS,
+) {
+  const m = makeMarket(n, s, seed, parameters);
+  const cutoffs = m.firms.map((list, i) =>
+    Math.ceil((list.length * (choices[i] ?? 100)) / 100),
+  );
+  const full = deferred(m.applicants, m.firmRanks);
+  const actual = withCutoffs(m, full, cutoffs).held;
   const receiverOptimal = new Int16Array(n).fill(-1);
-  deferred(m.firms, rankings(m.applicants, n)).forEach((firm, applicant) => {
-    if (firm >= 0) receiverOptimal[firm] = applicant;
-  });
-  const cutoff = Math.ceil(((keep ?? 100) * L) / 100);
-  const byCutoff = new Map<number, Int16Array>([[L, all]]);
-  // Multiple percentage buttons can represent the same integer cutoff.
-  const alternatives = KEEPS.map((k) => {
-    const threshold = Math.ceil((k * L) / 100);
-    const held =
-      byCutoff.get(threshold) ?? deferred(m.applicants, m.firmRanks, threshold);
-    byCutoff.set(threshold, held);
-    return assignedRank(m, held);
-  });
-  const actual = byCutoff.get(cutoff)!;
-  const rank = assignedRank(m, actual);
-  return {
-    L,
-    cutoff,
-    rank,
-    points: score(L, rank),
-    truthRank: assignedRank(m, all),
-    alternatives,
-    vacancies: actual.reduce((sum, id) => sum + Number(id < 0), 0),
-    truthVacancies: all.reduce((sum, id) => sum + Number(id < 0), 0),
-    proposerDistance: distance(actual, all),
+  deferred(m.firms, rankings(m.applicants, n)).held.forEach(
+    (firm, applicant) => {
+      if (firm >= 0) receiverOptimal[firm] = applicant;
+    },
+  );
+  const marketResults = {
+    vacancies: vacancies(actual),
+    proposerDistance: distance(actual, full.held),
     receiverDistance: distance(actual, receiverOptimal),
   };
+  return choices.map((keep, firm) => {
+    const L = m.firms[firm].length,
+      cutoff = cutoffs[firm];
+    if ((L === 0) !== (keep === null))
+      throw new Error("Invalid choice for eligible list");
+    const rankOf = (held: Int16Array) =>
+      held[firm] < 0 ? null : m.firmRanks[firm][held[firm]];
+    const rank = rankOf(actual);
+    const counterfactual = cutoffs.slice();
+    counterfactual[firm] = L;
+    const state = withCutoffs(m, full, counterfactual);
+    const truthVacancies = vacancies(state.held);
+    const alternatives = KEEPS.map((k) => {
+      counterfactual[firm] = Math.ceil((k * L) / 100);
+      tighten(m, state, counterfactual, firm);
+      return rankOf(state.held);
+    });
+    return {
+      L,
+      cutoff,
+      rank,
+      applicantId: actual[firm] < 0 ? null : actual[firm] + 1,
+      points: score(L, rank),
+      truthRank: alternatives[0],
+      alternatives,
+      truthVacancies,
+      ...marketResults,
+    };
+  });
 }

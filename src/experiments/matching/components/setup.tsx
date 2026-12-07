@@ -86,11 +86,17 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
           <>
             <RobotFields config={config} change={setConfig} />
             <p className="field-help">
-              {t(
-                "各自が1社を担当します。教授の実験計画は60ラウンド（各条件20回）です。",
-                "每人代表一家公司。教授的原方案为 60 轮，每种条件 20 轮。",
-                "Each person runs one firm. The original design uses 60 rounds, 20 per condition.",
-              )}
+              {config.humanGroupSize !== undefined
+                ? t(
+                    "同じグループの各社が提出すると採用が決まります。最後のグループは入室した人数で実施します。",
+                    "同组公司全部提交后统一匹配。末组按实际人数运行。",
+                    "Each group matches once every firm submits. The last group uses its actual attendance.",
+                  )
+                : t(
+                    "各自が1社を担当します。教授の実験計画は60ラウンド（各条件20回）です。",
+                    "每人代表一家公司。教授的原方案为 60 轮，每种条件 20 轮。",
+                    "Each person runs one firm. The original design uses 60 rounds, 20 per condition.",
+                  )}
             </p>
           </>
         )}

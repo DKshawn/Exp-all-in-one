@@ -2,25 +2,29 @@
 import { useState, type ReactNode } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
-import { randomInt } from "@/experiments/double-auction/lib/random";
+import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
+import { companyGroupSizes } from "../grouping";
+import { advanceDemo, createDemoMarkets } from "./demo-markets";
 import { MATCHING_VARIANT_LABELS } from "../variant-labels";
-import { MatchingDemoControls } from "../components/demo-controls";
+import {
+  DemoAttendanceField,
+  MatchingDemoControls,
+} from "../components/demo-controls";
 import { SELECTION_TITLE } from "../components/labels";
 import styles from "../components/room.module.css";
 import { RobotFields } from "./fields";
-import { DEFAULT_MARKET_PARAMETERS, SIZES } from "./market";
+import { DEFAULT_MARKET_PARAMETERS } from "./market";
 import {
   DEFAULT_ROUNDS_PER_STRUCTURE,
-  newRun,
   participantState,
   robotRunConfig,
-  transition,
   type RobotSetup,
   type Run,
 } from "./protocol";
-import { RobotParticipant } from "./participant";
+import { RobotParticipant, RobotWaiting } from "./participant";
 import { RobotTeacher } from "./teacher";
 import { robotCsv } from "./export";
+
 export function RobotDemo({ selector }: { selector: ReactNode }) {
   const lang = useExperimentLanguage(),
     t = translator(lang),
@@ -30,11 +34,18 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
       roundsPerStructure: DEFAULT_ROUNDS_PER_STRUCTURE,
       marketParameters: DEFAULT_MARKET_PARAMETERS,
     }),
-    [run, setRun] = useState<Run | null>(null),
+    [markets, setMarkets] = useState<Run[][]>([]),
+    [created, setCreated] = useState(false),
+    [arrivals, setArrivals] = useState("1"),
     [teacher, setTeacher] = useState(false),
     [ended, setEnded] = useState(false);
   const config = robotRunConfig(settings);
-  if (!run)
+  const runs = markets.flat();
+  const run = runs[0];
+  const joined = Number(arrivals);
+  const validJoined =
+    Number.isInteger(joined) && joined > 0 && joined <= MAX_ROOM_PARTICIPANTS;
+  if (!created)
     return (
       <>
         <h1>{t(...SELECTION_TITLE)}</h1>
@@ -42,30 +53,28 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
           className="panel matching-card"
           onSubmit={(event) => {
             event.preventDefault();
-            setTeacher(false);
+            setTeacher(true);
+            setCreated(true);
             setEnded(false);
-            setRun(
-              newRun(
-                config.size === "balanced"
-                  ? SIZES[randomInt(SIZES.length)]
-                  : config.size,
-                config.rounds,
-                config.feedback,
-                randomInt(2 ** 32),
-                config.marketParameters,
-              ),
-            );
+            setArrivals("1");
           }}
         >
           {selector}
           <RobotFields config={settings} change={setSettings} />
           <button type="submit" className="button primary">
-            {t("デモを開始", "开始演示", "Start demo")}
+            {t("デモを作成", "创建演示", "Create demo")}
           </button>
         </form>
       </>
     );
-  const phase = ended || run.stage === "done" ? "finished" : "running";
+  const finished = runs.filter((r) => r.stage === "done").length;
+  const seatName = (i: number) =>
+    i === 0 ? "Demo" : t(`自動 ${i + 1}`, `自动 ${i + 1}`, `Auto ${i + 1}`);
+  const phase = !run
+    ? "waiting"
+    : ended || finished === runs.length
+      ? "finished"
+      : "running";
   return (
     <>
       <h1 className={teacher ? styles.studyHeading : undefined}>
@@ -74,8 +83,15 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
       <MatchingDemoControls
         teacher={teacher}
         onSwitchView={() => setTeacher(!teacher)}
-        onBack={() => setRun(null)}
-      />
+        onBack={() => {
+          setMarkets([]);
+          setCreated(false);
+        }}
+      >
+        {!run && (
+          <DemoAttendanceField value={arrivals} onChange={setArrivals} />
+        )}
+      </MatchingDemoControls>
       {teacher ? (
         <RobotTeacher
           busy={false}
@@ -83,48 +99,74 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
             variant: "robot",
             role: "teacher",
             studyLabel: MATCHING_VARIANT_LABELS[lang].robot,
-            config,
+            config: run?.company
+              ? { ...config, humanGroupSize: run.company.target }
+              : config,
             code: "DEMO",
             title: "Matching",
             phase,
-            joined: 1,
-            capacity: 1,
-            finished: Number(run.stage === "done"),
-            progress: [
-              {
-                nickname: "Demo",
-                n: run.n,
-                stage: run.stage,
-                round: run.round,
-                completed: run.records.length,
-              },
-            ],
+            joined: run ? runs.length : validJoined ? joined : 0,
+            capacity: runs.length,
+            finished,
+            progress: runs.map((r, i) => ({
+              nickname: seatName(i),
+              n: r.n,
+              group: r.company?.group,
+              firm: r.company?.firm,
+              stage: r.stage,
+              round: r.round,
+              completed: r.records.length,
+            })),
           }}
-          command={async () => setEnded(true)}
+          command={async (action, setting) => {
+            if (action === "finish") return setEnded(true);
+            if (!validJoined) return;
+            const sizes = setting && companyGroupSizes(joined, setting);
+            if (sizes && !sizes.length) return;
+            const target = setting?.by === "size" ? setting.value : sizes?.[0];
+            setMarkets(
+              createDemoMarkets(
+                { ...config, humanGroupSize: target },
+                joined,
+                sizes,
+              ),
+            );
+            setTeacher(false);
+          }}
           download={
-            <a
-              className="button secondary small-button"
-              download="matching-robot-demo.csv"
-              href={
-                "data:text/csv;charset=utf-8," +
-                encodeURIComponent(
-                  robotCsv("DEMO", [
-                    { nickname: "Demo", market: 1, robot_state: run },
-                  ]),
-                )
-              }
-            >
-              {t("CSVを保存", "下载 CSV", "Download CSV")}
-            </a>
+            run && (
+              <a
+                className="button secondary small-button"
+                download="matching-robot-demo.csv"
+                href={
+                  "data:text/csv;charset=utf-8," +
+                  encodeURIComponent(
+                    robotCsv(
+                      "DEMO",
+                      runs.map((r, i) => ({
+                        nickname: seatName(i),
+                        market: i + 1,
+                        robot_state: r,
+                      })),
+                    ),
+                  )
+                }
+              >
+                {t("CSVを保存", "下载 CSV", "Download CSV")}
+              </a>
+            )
           }
         />
+      ) : !run ? (
+        <RobotWaiting />
       ) : (
         <RobotParticipant
           key={run.version}
+          simulatedPeers={!!run.company}
           state={participantState(run)}
           phase={phase}
           busy={false}
-          send={(e) => setRun(transition(run, run.version, e, Date.now()))}
+          send={(e) => setMarkets(advanceDemo(markets, e))}
         />
       )}
     </>

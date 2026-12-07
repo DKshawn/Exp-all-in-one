@@ -15,6 +15,7 @@ export function stageLabel(s: Stage, t: Translate) {
     quiz: t("理解度の確認", "理解测验", "Quiz"),
     practice: t("練習", "练习", "Practice"),
     decision: t("採用範囲", "录用范围", "Decision"),
+    submitted: t("他社の提出待ち", "等待同组提交", "Waiting for other firms"),
     result: t("採用結果", "录用结果", "Result"),
     risk: t("くじの選択", "彩票选择", "Lottery choice"),
     done: t("完了", "已完成", "Done"),
@@ -142,10 +143,12 @@ function RangeField({
 }
 function Rules({
   t,
+  opponents,
   next,
   busy,
 }: {
   t: Translate;
+  opponents: "students" | "robots" | "simulated";
   next: () => void;
   busy: boolean;
 }) {
@@ -189,11 +192,23 @@ function Rules({
         </span>
       </div>
       <p>
-        {t(
-          "あなたは企業1社の採用担当です。採用枠は1人。応募者は志望順に応募し、他社は全候補を受け入れ可能とします。各社はその時点で最も順位の高い人を保留します。あなたが選んだ範囲外の応募者は断ります。",
-          "你代表一家只招 1 人的公司。应聘者按真实志愿申请，其他公司接受自己名单上的所有人。每家公司暂留目前排名最高的可接受者。你选定范围以外的人一律被拒绝。",
-          "Your firm has one job. Applicants propose in preference order. Other firms accept their full lists. Each firm holds its highest-ranked acceptable applicant so far. Your firm rejects applicants outside your cutoff.",
-        )}
+        {opponents === "simulated"
+          ? t(
+              "あなたは企業1の採用担当です。他社は各ラウンドの採用範囲を自動で選びます。各社の採用枠は1人です。応募者はロボットで、志望順に応募します。あなたが提出すると採用結果が表示されます。",
+              "你负责公司 1，每家公司只招一人。其他公司每轮自动选择接受范围。机器人应聘者按志愿顺序申请，你提交后即可查看录用结果。",
+              "You run Firm 1. Each firm has one opening. Other firms automatically choose their cutoffs each round. Robot applicants apply in preference order. Submit your cutoff to see the result.",
+            )
+          : opponents === "students"
+            ? t(
+                "あなたも同じグループの参加者も1人1社を担当します。各社の採用枠は1人です。応募者はロボットで、志望順に応募します。各社は自分が決めた範囲内で最上位の応募者を保留します。全社の提出後に採用が決まります。",
+                "你和同组同学各经营一家只招一人的公司。应聘者是机器人，按志愿顺序申请。每家公司暂留其接受范围内排名最高的应聘者。全组提交后统一匹配。",
+                "You and each student in your group run one firm with one opening. Robot applicants apply in preference order. Each firm holds its highest-ranked applicant within its own cutoff. Matching begins once all firms submit.",
+              )
+            : t(
+                "あなたは企業1社の採用担当です。採用枠は1人。応募者は志望順に応募し、他社は全候補を受け入れ可能とします。各社はその時点で最も順位の高い人を保留します。あなたが選んだ範囲外の応募者は断ります。",
+                "你代表一家只招 1 人的公司。应聘者按真实志愿申请，其他公司接受自己名单上的所有人。每家公司暂留目前排名最高的可接受者。你选定范围以外的人一律被拒绝。",
+                "Your firm has one job. Applicants propose in preference order. Other firms accept their full lists. Each firm holds its highest-ranked acceptable applicant so far. Your firm rejects applicants outside your cutoff.",
+              )}
       </p>
       <p>
         {t(
@@ -240,13 +255,30 @@ function Rules({
     </>
   );
 }
+export function RobotWaiting() {
+  const t = translator(useExperimentLanguage());
+  return (
+    <StudentWaitingCard>
+      <h2>{t("開始待ち", "等待开始", "Waiting for the start")}</h2>
+      <p>
+        {t(
+          "入室済みです。教員が開始するまでお待ちください。",
+          "已入室，请等候教师开始。",
+          "You have joined. Wait for the teacher to start.",
+        )}
+      </p>
+    </StudentWaitingCard>
+  );
+}
 export function RobotParticipant({
   state: s,
+  simulatedPeers = false,
   phase,
   busy,
   send,
 }: {
   state: ParticipantState;
+  simulatedPeers?: boolean;
   phase: "waiting" | "running" | "finished";
   busy: boolean;
   send: (event: RobotEvent) => void;
@@ -266,19 +298,7 @@ export function RobotParticipant({
       {caption}
     </button>
   );
-  if (phase === "waiting")
-    return (
-      <StudentWaitingCard>
-        <h2>{t("開始待ち", "等待开始", "Waiting for the start")}</h2>
-        <p>
-          {t(
-            "入室済みです。教員が開始するまでお待ちください。",
-            "已入室，请等候教师开始。",
-            "You have joined. Wait for the teacher to start.",
-          )}
-        </p>
-      </StudentWaitingCard>
-    );
+  if (phase === "waiting") return <RobotWaiting />;
   if (phase === "finished" || s.stage === "done")
     return (
       <section className="panel matching-card">
@@ -292,8 +312,24 @@ export function RobotParticipant({
   const result = s.result;
   return (
     <section className="panel matching-card">
+      {s.company && (
+        <strong>
+          {t(
+            `グループ ${s.company.group} · 企業 ${s.company.firm}`,
+            `第 ${s.company.group} 组 · 公司 ${s.company.firm}`,
+            `Group ${s.company.group} · Firm ${s.company.firm}`,
+          )}
+        </strong>
+      )}
       {s.stage === "rules" && (
-        <Rules t={t} busy={busy} next={() => send({ type: "read" })} />
+        <Rules
+          t={t}
+          opponents={
+            simulatedPeers ? "simulated" : s.company ? "students" : "robots"
+          }
+          busy={busy}
+          next={() => send({ type: "read" })}
+        />
       )}
       {s.stage === "quiz" && (
         <>
@@ -364,51 +400,69 @@ export function RobotParticipant({
           )}
         </>
       )}
-      {(s.stage === "decision" || s.stage === "result") && s.structure && (
-        <>
-          <div className={styles.roundProgress}>
-            <div className={styles.roundProgressHeader}>
-              <label htmlFor={roundProgressId}>
-                {t("ラウンド", "轮次", "Round")} {s.round} / {s.rounds}
-              </label>
-              <span>{marketStructureName(s.structure, s, t)}</span>
-            </div>
-            <progress
-              id={roundProgressId}
-              value={s.round}
-              max={s.rounds}
-              style={
-                { "--round-segments": Math.min(s.rounds, 60) } as CSSProperties
-              }
-            />
-          </div>
-          <table
-            className={styles.marketCounts}
-            aria-label={t("市場の人数", "本轮市场人数", "Round market counts")}
-          >
-            <thead>
-              <tr>
-                <th scope="col">{t("企業数", "公司数", "Firms")}</th>
-                <th scope="col">{t("応募者数", "应聘者数", "Applicants")}</th>
-                <th scope="col">
-                  {t(
-                    "自社の候補者数 L",
-                    "本公司候选人数 L",
-                    "Your candidates (L)",
-                  )}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>{s.n}</td>
-                <td>{applicantCount(s.n, s.structure, s.surplusPercent)}</td>
-                <td>{s.L}</td>
-              </tr>
-            </tbody>
-          </table>
-        </>
+      {s.stage === "submitted" && (
+        <p role="status">
+          {t(
+            "提出済みです。同じグループの全社が提出すると結果が表示されます。",
+            "已提交。同组公司全部提交后将显示结果。",
+            "Submitted. Results will appear when all firms in your group have submitted.",
+          )}
+        </p>
       )}
+      {(s.stage === "decision" ||
+        s.stage === "result" ||
+        s.stage === "submitted") &&
+        s.structure && (
+          <>
+            <div className={styles.roundProgress}>
+              <div className={styles.roundProgressHeader}>
+                <label htmlFor={roundProgressId}>
+                  {t("ラウンド", "轮次", "Round")} {s.round} / {s.rounds}
+                </label>
+                <span>{marketStructureName(s.structure, s, t)}</span>
+              </div>
+              <progress
+                id={roundProgressId}
+                value={s.round}
+                max={s.rounds}
+                style={
+                  {
+                    "--round-segments": Math.min(s.rounds, 60),
+                  } as CSSProperties
+                }
+              />
+            </div>
+            <table
+              className={styles.marketCounts}
+              aria-label={t(
+                "市場の人数",
+                "本轮市场人数",
+                "Round market counts",
+              )}
+            >
+              <thead>
+                <tr>
+                  <th scope="col">{t("企業数", "公司数", "Firms")}</th>
+                  <th scope="col">{t("応募者数", "应聘者数", "Applicants")}</th>
+                  <th scope="col">
+                    {t(
+                      "自社の候補者数 L",
+                      "本公司候选人数 L",
+                      "Your candidates (L)",
+                    )}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>{s.n}</td>
+                  <td>{applicantCount(s.n, s.structure, s.surplusPercent)}</td>
+                  <td>{s.L}</td>
+                </tr>
+              </tbody>
+            </table>
+          </>
+        )}
       {s.stage === "decision" &&
         (s.L > 0 ? (
           <>
@@ -455,6 +509,15 @@ export function RobotParticipant({
             className={styles.roundOutcomes}
             aria-label={stageLabel("result", t)}
           >
+            {s.company && result.truthRank !== undefined && (
+              <caption>
+                {t(
+                  "比較結果では、自社だけが全員を受け入れ、他社の選択は同じです。",
+                  "对照结果按本公司接受全部候选人计算，其他公司沿用实际选择。",
+                  "The comparison uses full acceptance at your firm and the submitted cutoffs at all other firms.",
+                )}
+              </caption>
+            )}
             <thead>
               <tr>
                 <th scope="col">

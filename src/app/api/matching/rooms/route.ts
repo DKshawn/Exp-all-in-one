@@ -27,6 +27,7 @@ const chen = z
 const robot = z
   .object({
     variant: z.literal("robot"),
+    humanGroupSize: z.number().int().min(2).max(1000).optional(),
     title: z.string().trim().min(1).max(60),
     password: z.string().min(8).max(128),
     size: z.union([
