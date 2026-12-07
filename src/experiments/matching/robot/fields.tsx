@@ -43,7 +43,10 @@ export function RobotFields({
 }) {
   const t = translator(useExperimentLanguage());
   const roundsId = useId();
-  const { maxSurplusPercent, maxListLength } = marketLimits(config.size);
+  const human = config.humanGroupSize !== undefined;
+  const { maxSurplusPercent, maxListLength } = marketLimits(
+    config.humanGroupSize || config.size,
+  );
   const { marketParameters } = config;
   const maxPerStructure = Math.floor(MAX_ROBOT_ROUNDS / STRUCTURES.length);
   const { rounds } = robotRunConfig(config);
@@ -54,34 +57,96 @@ export function RobotFields({
   return (
     <>
       <label className="field">
-        {t("企業数 N", "公司数 N", "Number of firms (N)")}
+        {t("他社の担当者", "其他公司由谁经营", "Other firms")}
         <select
-          name="robotSize"
-          value={config.size}
+          name="companyMode"
+          value={human ? "human" : "robot"}
           onChange={(e) =>
             change({
               ...config,
-              size:
-                e.target.value === "balanced"
-                  ? "balanced"
-                  : (Number(e.target.value) as Size),
+              humanGroupSize: e.target.value === "human" ? 10 : undefined,
+              marketParameters: {
+                ...marketParameters,
+                listLength: Math.min(
+                  marketParameters.listLength,
+                  e.target.value === "human"
+                    ? 10
+                    : marketLimits(config.size).maxListLength,
+                ),
+              },
             })
           }
         >
-          <option value="balanced">
+          <option value="robot">{t("ロボット", "机器人", "Robots")}</option>
+          <option value="human">
             {t(
-              "4規模に無作為割付",
-              "随机分配至四种规模",
-              "Randomize across four sizes",
+              "同じグループの参加者",
+              "同组学生",
+              "Students in the same group",
             )}
           </option>
-          {SIZES.map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
         </select>
       </label>
+      {human ? (
+        <label className="field">
+          {t("グループあたりの企業数", "每组公司数", "Firms per group")}
+          <input
+            name="humanGroupSize"
+            type="number"
+            min={2}
+            max={1000}
+            step={1}
+            required
+            value={
+              Number.isNaN(config.humanGroupSize) ? "" : config.humanGroupSize
+            }
+            onChange={(e) =>
+              change({ ...config, humanGroupSize: e.target.valueAsNumber })
+            }
+            onBlur={(e) => {
+              const size = e.target.valueAsNumber;
+              if (size < 2 || !(marketParameters.listLength > size)) return;
+              change({
+                ...config,
+                marketParameters: {
+                  ...marketParameters,
+                  listLength: size,
+                },
+              });
+            }}
+          />
+        </label>
+      ) : (
+        <label className="field">
+          {t("企業数 N", "公司数 N", "Number of firms (N)")}
+          <select
+            name="robotSize"
+            value={config.size}
+            onChange={(e) =>
+              change({
+                ...config,
+                size:
+                  e.target.value === "balanced"
+                    ? "balanced"
+                    : (Number(e.target.value) as Size),
+              })
+            }
+          >
+            <option value="balanced">
+              {t(
+                "4規模に無作為割付",
+                "随机分配至四种规模",
+                "Randomize across four sizes",
+              )}
+            </option>
+            {SIZES.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="field">
         {t(
           "応募者の増加率（%）",

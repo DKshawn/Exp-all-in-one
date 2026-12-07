@@ -51,3 +51,22 @@ export function studentsInGroup(
     return Math.min(setting.value, joined - index * setting.value);
   return Math.floor(joined / groups) + (index < joined % groups ? 1 : 0);
 }
+
+// Each student operates one firm. Shared markets use only occupied seats.
+export function companyGroupSizes(joined: number, setting: Grouping): number[] {
+  if (
+    !Number.isInteger(joined) ||
+    joined < 1 ||
+    joined > MAX_ROOM_PARTICIPANTS ||
+    !Number.isInteger(setting.value) ||
+    setting.value < 1 ||
+    (setting.by === "size" && (setting.value < 2 || setting.value > 1000))
+  )
+    return [];
+  const groups =
+    setting.by === "count" ? setting.value : Math.ceil(joined / setting.value);
+  if (groups > joined || Math.ceil(joined / groups) > 1000) return [];
+  return Array.from({ length: groups }, (_, i) =>
+    studentsInGroup(joined, setting, groups, i),
+  );
+}

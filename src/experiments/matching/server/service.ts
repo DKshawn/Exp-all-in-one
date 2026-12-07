@@ -62,6 +62,9 @@ import {
   newRun,
   participantState,
   ProtocolError,
+  companyRoundRecords,
+  participantOutcome,
+  type CompanyDecision,
   transition,
   type Run,
   type Progress,
@@ -80,6 +83,7 @@ import { robotCsv } from "../robot/export";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 
 import {
+  companyGroupSizes,
   planGrouping,
   studentsInGroup,
   validGrouping,
@@ -214,6 +218,70 @@ async function room(tx: Sql, code: string, lock = false) {
   if (!rows[0]) throw new AuctionError("ルームが見つかりません。", 404);
   return rows[0];
 }
+async function regroupCompanies(tx: Sql, r: Room, setting: Grouping) {
+  const config = r.robot_config!;
+  const sizes = companyGroupSizes(r.joined, setting);
+  const parameters = config.marketParameters ?? DEFAULT_MARKET_PARAMETERS;
+  if (
+    !sizes.length ||
+    parameters.surplusPercent > marketLimits(sizes[0]).maxSurplusPercent
+  )
+    throw new AuctionError(
+      "入室人数に合わせてグループ分けを確認してください。",
+      409,
+    );
+  const target = setting.by === "size" ? setting.value : sizes[0];
+  // Keep every student's credentials while moving the occupied seats. The
+  // room lock prevents admissions and concurrent starts during this transaction.
+  await tx.query(
+    "INSERT INTO matching_markets(room,market,mechanism) VALUES ($1,0,'da') ON CONFLICT DO NOTHING",
+    [r.code],
+  );
+  await tx.query(
+    "UPDATE matching_applicants SET market=0, applicant=admission_order WHERE room=$1 AND market<>0",
+    [r.code],
+  );
+  await tx.query("DELETE FROM matching_markets WHERE room=$1 AND market<>0", [
+    r.code,
+  ]);
+  await insertMarkets(tx, r.code, sizes.length, "da");
+  let offset = 0;
+  for (let start = 0; start < sizes.length; start += 32) {
+    const groups = sizes.slice(start, start + 32).map((n, i) => {
+      const state = newRun(
+        n,
+        storedRobotRounds(config),
+        config.feedback,
+        randomInt(2 ** 32),
+        { ...parameters, listLength: Math.min(parameters.listLength, n) },
+      );
+      const group = {
+        id: start + i + 1,
+        first: offset + 1,
+        last: offset + n,
+        state,
+        view: participantState(state),
+      };
+      offset += n;
+      return group;
+    });
+    await tx.query(
+      `UPDATE matching_applicants a SET market=g.id, applicant=a.admission_order-g.first+1,
+        robot_state=g.state || jsonb_build_object('company', jsonb_build_object('group',g.id,'firm',a.admission_order-g.first+1,'target',$3::int)),
+        robot_view=g.view || jsonb_build_object('company', jsonb_build_object('group',g.id,'firm',a.admission_order-g.first+1,'target',$3::int))
+      FROM jsonb_to_recordset($2::jsonb) AS g(id int, first int, last int, state jsonb, view jsonb)
+      WHERE a.room=$1 AND a.market=0 AND a.admission_order BETWEEN g.first AND g.last`,
+      [r.code, JSON.stringify(groups), target],
+    );
+  }
+  await tx.query("DELETE FROM matching_markets WHERE room=$1 AND market=0", [
+    r.code,
+  ]);
+  await tx.query(
+    "UPDATE matching_rooms SET robot_config=jsonb_set(robot_config,'{humanGroupSize}',to_jsonb($2::int)), requested_groups=$3 WHERE code=$1",
+    [r.code, target, setting.by === "count" ? setting.value : null],
+  );
+}
 function roomDesign(r: Room, profile = r.profile) {
   return designFor(
     profile,
@@ -247,10 +315,59 @@ async function applicant(
   return rows[0];
 }
 // Polling reads the small public view. The replayable history stays server-side.
-async function saveRun(tx: Sql, code: string, market: number, run: Run) {
+async function saveRun(
+  tx: Sql,
+  code: string,
+  market: number,
+  run: Run,
+  firm = 1,
+) {
   await tx.query(
-    "UPDATE matching_applicants SET robot_state=$3::jsonb,robot_view=$4::jsonb WHERE room=$1 AND market=$2",
-    [code, market, JSON.stringify(run), JSON.stringify(participantState(run))],
+    "UPDATE matching_applicants SET robot_state=$3::jsonb,robot_view=$4::jsonb WHERE room=$1 AND market=$2 AND applicant=$5",
+    [
+      code,
+      market,
+      JSON.stringify(run),
+      JSON.stringify(participantState(run)),
+      firm,
+    ],
+  );
+}
+async function settleCompanyMarket(
+  tx: Sql,
+  code: string,
+  group: number,
+  run: Run,
+) {
+  // Fetch only this round's choices. Keep previous rounds and future seeds in the database.
+  const { rows } = await tx.query<{ decision: CompanyDecision }>(
+    `SELECT (robot_state->'pending') || jsonb_build_object('openedAt',robot_state->'openedAt') AS decision
+     FROM matching_applicants WHERE room=$1 AND market=$2 ORDER BY applicant`,
+    [code, group],
+  );
+  const records = companyRoundRecords(
+    run,
+    rows.map((row) => row.decision),
+  );
+  await tx.query(
+    `UPDATE matching_applicants a SET
+      robot_state=(a.robot_state - 'pending') || jsonb_build_object('stage','result',
+        'records',(a.robot_state->'records') || jsonb_build_array(s.value->'record')),
+      robot_view=a.robot_view || jsonb_build_object('stage','result','completed',$4::int,
+        'total',(a.robot_view->>'total')::float8+(s.value->'record'->>'points')::float8,'result',s.value->'result')
+     FROM jsonb_array_elements($3::jsonb) WITH ORDINALITY s(value,firm)
+     WHERE a.room=$1 AND a.market=$2 AND a.applicant=s.firm`,
+    [
+      code,
+      group,
+      JSON.stringify(
+        records.map((record) => ({
+          record,
+          result: participantOutcome(record, run.feedback),
+        })),
+      ),
+      run.round,
+    ],
   );
 }
 export class MatchingService {
@@ -269,6 +386,12 @@ export class MatchingService {
     let robotConfig: Room["robot_config"] = null;
     if (settings.variant === "robot") {
       const { size, feedback, rounds = DEFAULT_ROBOT_ROUNDS } = settings;
+      const target = settings.humanGroupSize;
+      if (
+        target !== undefined &&
+        (!Number.isInteger(target) || target < 2 || target > 1000)
+      )
+        throw new AuctionError("グループの企業数を確認してください。");
       if (size !== "balanced" && !SIZES.includes(size))
         throw new AuctionError("規模を確認してください。");
       if (!Number.isInteger(rounds) || rounds < 1 || rounds > MAX_ROBOT_ROUNDS)
@@ -276,7 +399,7 @@ export class MatchingService {
       const marketParameters =
         settings.marketParameters ?? DEFAULT_MARKET_PARAMETERS;
       const { surplusPercent, listLength } = marketParameters;
-      const { maxSurplusPercent, maxListLength } = marketLimits(size);
+      const { maxSurplusPercent, maxListLength } = marketLimits(target ?? size);
       if (
         !Number.isFinite(surplusPercent) ||
         surplusPercent < 0 ||
@@ -287,6 +410,7 @@ export class MatchingService {
       )
         throw new AuctionError("市場構造の設定を確認してください。");
       robotConfig = {
+        ...(target && { humanGroupSize: target }),
         size,
         feedback,
         rounds,
@@ -405,10 +529,13 @@ export class MatchingService {
         )
           throw new AuctionError("このルームの受付は終了しました。", 409);
         const order = r.joined + 1;
-        if (open && r.robot_config) {
+        const target = r.robot_config?.humanGroupSize;
+        const group = target ? Math.ceil(order / target) : order;
+        const firm = target ? ((order - 1) % target) + 1 : 1;
+        if (open && r.robot_config && firm === 1) {
           await tx.query(
             "INSERT INTO matching_markets(room,market,mechanism) VALUES ($1,$2,'da')",
-            [code, order],
+            [code, group],
           );
         }
         const {
@@ -417,13 +544,21 @@ export class MatchingService {
           r.arrival_treatment
             ? "INSERT INTO matching_applicants(room,market,applicant,admission_order,nickname,pin_hash,token_hash) VALUES ($1,0,$2,$2,$3,$4,$5) RETURNING market"
             : open
-              ? "INSERT INTO matching_applicants(room,market,applicant,admission_order,nickname,pin_hash,token_hash) VALUES ($1,$2,1,$2,$3,$4,$5) RETURNING market"
+              ? "INSERT INTO matching_applicants(room,market,applicant,admission_order,nickname,pin_hash,token_hash) VALUES ($1,$6,$7,$2,$3,$4,$5) RETURNING market"
               : "UPDATE matching_applicants SET nickname=$3,pin_hash=$4,token_hash=$5 WHERE room=$1 AND admission_order=$2 RETURNING market",
-          [code, order, nickname, passwordHash(pin), digest(token)],
+          [
+            code,
+            order,
+            nickname,
+            passwordHash(pin),
+            digest(token),
+            ...(open && r.robot_config ? [group, firm] : []),
+          ],
         );
         if (r.robot_config) {
           if (
             open &&
+            !target &&
             r.robot_config.size === "balanced" &&
             r.joined > 0 &&
             r.joined % SIZES.length === 0
@@ -438,14 +573,23 @@ export class MatchingService {
             r.robot_config.size === "balanced"
               ? r.robot_config.allocation[(seat.market - 1) % SIZES.length]
               : r.robot_config.size;
-          const run = newRun(
-            n,
-            storedRobotRounds(r.robot_config),
-            r.robot_config.feedback,
-            randomInt(2 ** 32),
-            r.robot_config.marketParameters,
-          );
-          await saveRun(tx, code, seat.market, run);
+          const run =
+            target && firm > 1
+              ? (
+                  await tx.query<{ robot_state: Run }>(
+                    "SELECT robot_state FROM matching_applicants WHERE room=$1 AND market=$2 AND applicant=1",
+                    [code, group],
+                  )
+                ).rows[0].robot_state
+              : newRun(
+                  target ?? n,
+                  storedRobotRounds(r.robot_config),
+                  r.robot_config.feedback,
+                  randomInt(2 ** 32),
+                  r.robot_config.marketParameters,
+                );
+          if (target) run.company = { group, firm, target };
+          await saveRun(tx, code, seat.market, run, firm);
         }
         await tx.query(
           "UPDATE matching_rooms SET joined=joined+1 WHERE code=$1",
@@ -489,6 +633,9 @@ export class MatchingService {
         ...base,
         variant: "robot" as const,
         config: {
+          ...(r.robot_config.humanGroupSize && {
+            humanGroupSize: r.robot_config.humanGroupSize,
+          }),
           size: r.robot_config.size,
           feedback: r.robot_config.feedback,
           rounds: storedRobotRounds(r.robot_config),
@@ -498,7 +645,8 @@ export class MatchingService {
         requireTeacher(r, token);
         const { rows } = await this.db.query<Progress>(
           `SELECT nickname,(robot_view->>'n')::int AS n,robot_view->>'stage' AS stage,
-          (robot_view->>'round')::int AS round,(robot_view->>'completed')::int AS completed
+          (robot_view->>'round')::int AS round,(robot_view->>'completed')::int AS completed,
+          (robot_view->'company'->>'group')::int AS "group", (robot_view->'company'->>'firm')::int AS firm
           FROM matching_applicants WHERE room=$1 AND nickname IS NOT NULL ORDER BY admission_order`,
           [code],
         );
@@ -617,9 +765,23 @@ export class MatchingService {
     await this.db.transaction(async (tx) => {
       const r = await room(tx, code, true);
       requireTeacher(r, token);
-      if (action === "start" && r.arrival_treatment && r.phase === "running")
+      if (
+        action === "start" &&
+        (r.arrival_treatment || r.robot_config?.humanGroupSize) &&
+        r.phase === "running"
+      )
         return;
-      if (setting || action === "configure") {
+      const sharedStart =
+        action === "start" && !!r.robot_config?.humanGroupSize;
+      if (
+        sharedStart &&
+        (setting?.companyCount !== undefined ||
+          setting?.informationLevel !== undefined ||
+          setting?.condition !== undefined ||
+          setting?.order !== undefined)
+      )
+        throw new AuctionError("グループ分けの設定を確認してください。");
+      if ((setting && !sharedStart) || action === "configure") {
         if (!setting || r.robot_config || r.phase !== "waiting")
           throw new AuctionError("グループ分けを変更できません。", 409);
         // Legacy fixed-capacity rooms already have applicant seats assigned.
@@ -704,6 +866,30 @@ export class MatchingService {
             grouping,
             plan.groups,
           );
+        } else if (
+          sharedStart &&
+          setting &&
+          (setting.by === "count" ||
+            setting.value !== r.robot_config!.humanGroupSize)
+        ) {
+          await regroupCompanies(tx, r, setting);
+        } else if (r.robot_config?.humanGroupSize) {
+          const target = r.robot_config.humanGroupSize,
+            remainder = r.joined % target;
+          if (remainder) {
+            const group = Math.ceil(r.joined / target);
+            const listLength = Math.min(
+              remainder,
+              r.robot_config.marketParameters!.listLength,
+            );
+            await tx.query(
+              `UPDATE matching_applicants SET robot_state=jsonb_set(
+                 jsonb_set(robot_state,'{n}',to_jsonb($3::int)),'{marketParameters,listLength}',to_jsonb($4::int)),
+                 robot_view=jsonb_set(robot_view,'{n}',to_jsonb($3::int))
+               WHERE room=$1 AND market=$2`,
+              [code, group, remainder, listLength],
+            );
+          }
         } else if (!r.robot_config) {
           // Older fixed-capacity rooms could already have different assignments while waiting.
           await tx.query(
@@ -897,8 +1083,20 @@ export class MatchingService {
       const r = rooms[0];
       if (!r?.robot_config)
         throw new AuctionError("実験を確認してください。", 409);
-      const { rows } = await tx.query<{ market: number; robot_state: Run }>(
-        "SELECT market,robot_state FROM matching_applicants WHERE room=$1 AND token_hash=$2 FOR UPDATE",
+      if (r.robot_config.humanGroupSize && event.type === "choose") {
+        // Take the market lock before any seat lock. Simultaneous final submissions settle once.
+        await tx.query(
+          `SELECT m.market FROM matching_markets m JOIN matching_applicants a USING(room,market)
+          WHERE m.room=$1 AND a.token_hash=$2 FOR UPDATE OF m`,
+          [code, digest(token ?? "")],
+        );
+      }
+      const { rows } = await tx.query<{
+        market: number;
+        applicant: number;
+        robot_state: Run;
+      }>(
+        "SELECT market,applicant,robot_state FROM matching_applicants WHERE room=$1 AND token_hash=$2 FOR UPDATE",
         [code, digest(token ?? "")],
       );
       if (!rows[0]) throw new AuctionError("もう一度入室してください。", 401);
@@ -921,7 +1119,17 @@ export class MatchingService {
         throw error;
       }
       if (updated === state) return;
-      await saveRun(tx, code, rows[0].market, updated);
+      const group = rows[0].market;
+      await saveRun(tx, code, group, updated, rows[0].applicant);
+      if (updated.stage === "submitted") {
+        const outstanding = await tx.query(
+          `SELECT 1 FROM matching_applicants WHERE room=$1 AND market=$2 AND
+            (robot_view->>'stage' <> 'submitted' OR (robot_view->>'round')::int <> $3) LIMIT 1`,
+          [code, group, updated.round],
+        );
+        if (!outstanding.rows.length)
+          await settleCompanyMarket(tx, code, group, updated);
+      }
       if (updated.stage === "done")
         await tx.query(
           "UPDATE matching_rooms SET settled=settled+1,phase=CASE WHEN settled+1=capacity THEN 'finished' ELSE phase END WHERE code=$1",
@@ -938,10 +1146,10 @@ export class MatchingService {
         nickname: string;
         robot_state: Run;
       }>(
-        "SELECT market,nickname,robot_state FROM matching_applicants WHERE room=$1 AND robot_state IS NOT NULL ORDER BY market",
-        [code],
+        "SELECT CASE WHEN $2::boolean THEN admission_order ELSE market END AS market,nickname,robot_state FROM matching_applicants WHERE room=$1 AND robot_state IS NOT NULL ORDER BY 1",
+        [code, !!r.robot_config.humanGroupSize],
       );
-      return robotCsv(code, rows);
+      return robotCsv(code, rows, !!r.robot_config.humanGroupSize);
     }
     if (r.chen_study) {
       const { rows } = await this.db.query<StudyExportGroup>(
@@ -985,7 +1193,7 @@ export class MatchingService {
   async list(key: string): Promise<RoomSummary[]> {
     assertTeacherAccess(key);
     const { rows } = await this.db.query<Room & { current_round: number }>(
-      `SELECT code,title,profile,group_size,robot_config,chen_study,arrival_treatment,phase,created_at,capacity,joined,CASE WHEN robot_config IS NOT NULL THEN (SELECT COALESCE(max((robot_view->>'round')::int),0) FROM matching_applicants WHERE room=code) ELSE 0 END AS current_round FROM matching_rooms`,
+      `SELECT code,title,profile,group_size,requested_groups,robot_config,chen_study,arrival_treatment,phase,created_at,capacity,joined,CASE WHEN robot_config IS NOT NULL THEN (SELECT COALESCE(max((robot_view->>'round')::int),0) FROM matching_applicants WHERE room=code) ELSE 0 END AS current_round FROM matching_rooms`,
     );
     return rows.map((r) => ({
       experiment: "matching",
@@ -1010,7 +1218,10 @@ export class MatchingService {
         (r.robot_config !== null || r.arrival_treatment !== null) &&
         r.capacity === 0,
       marketCount: r.robot_config
-        ? r.capacity || r.joined
+        ? (r.requested_groups ??
+          Math.ceil(
+            (r.capacity || r.joined) / (r.robot_config.humanGroupSize ?? 1),
+          ))
         : r.capacity / (r.group_size ?? defaultGroupSize(r.profile)),
       institutions: [],
     }));

@@ -159,7 +159,7 @@ export function MatchingRoom({
             <RobotTeacher
               v={view}
               busy={busy}
-              command={act}
+              command={(action, grouping) => post({ action, grouping })}
               download={download}
             />
           ) : (
