@@ -78,6 +78,7 @@ for (const variant of ["chen", "robot"] as const) {
       .getByRole("button", { name: "Create room", exact: true })
       .click();
     await page.waitForURL("**/room/*");
+    await expect(page.locator(".demo-panel")).toHaveCount(0);
     if (variant === "chen")
       await expect(
         page.getByRole("heading", { name: "Experiment settings" }),
@@ -99,11 +100,14 @@ for (const variant of ["chen", "robot"] as const) {
     await page.goto("/matching/demo");
     await selector.selectOption(variant);
     await expect(heading).toHaveText("Experiment selection");
+    await expect(page.locator(".demo-panel")).toHaveCount(0);
     await checkNames(page, selector, variant, true);
+    const panel = page.getByRole("region", { name: "Demo controls" });
     if (variant === "robot") {
       await page.getByRole("button", { name: "Start demo" }).click();
       await expectStudentPage(page);
-      await page.getByRole("button", { name: "View teacher" }).click();
+      await expect(panel).toBeVisible();
+      await panel.getByRole("button", { name: "View teacher" }).click();
     } else {
       await page.getByRole("button", { name: "Create demo" }).click();
       await expect(
@@ -111,17 +115,37 @@ for (const variant of ["chen", "robot"] as const) {
       ).toBeVisible();
     }
     await checkNames(page, heading, variant);
-    await page
-      .getByRole("button", {
-        name: variant === "robot" ? "View firm" : "View applicant",
-      })
-      .click();
+    await page.setViewportSize({ width: 320, height: 900 });
+    for (const [language, panelName, name, back] of [
+      ["ja", "デモ操作", "学生画面を見る", "実験選択に戻る"],
+      ["zh-CN", "演示调试面板", "查看学生页面", "返回实验选择"],
+      [
+        "en",
+        "Demo controls",
+        "View student screen",
+        "Back to experiment selection",
+      ],
+    ]) {
+      await page.locator('select[name="language"]').selectOption(language);
+      const localPanel = page.getByRole("region", { name: panelName });
+      await expect(localPanel).toHaveCSS("border-top-style", "solid");
+      for (const label of [name, back]) {
+        const button = localPanel.getByRole("button", {
+          name: label,
+          exact: true,
+        });
+        await expect(button).toBeVisible();
+        await expectNameToFit(button);
+      }
+    }
+    await panel.getByRole("button", { name: "View student screen" }).click();
     await expectStudentPage(page);
-    await page
+    await panel
       .getByRole("button", { name: "Back to experiment selection" })
       .click();
     await expect(heading).toHaveText("Experiment selection");
     await expect(selector).toHaveValue(variant);
+    await expect(panel).toHaveCount(0);
   });
 }
 
@@ -322,7 +346,7 @@ test("switching the demo back to the firm restores the student heading", async (
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Kojima–Pathak｜大規模マッチング理論",
   );
-  await page.getByRole("button", { name: "企業画面を見る" }).click();
+  await page.getByRole("button", { name: "学生画面を見る" }).click();
   await expectStudentPage(page);
   await finishWalkthrough(page);
   await page.getByRole("radio", { name: "2 人 · 0 点" }).check();

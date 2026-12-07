@@ -31,7 +31,8 @@ import {
 } from "../information";
 import type { Market, Phase } from "../model";
 import { ApplicantPanel, TeacherPanel } from "./panels";
-import { BACK_TO_SELECTION, SELECTION_TITLE } from "./labels";
+import { MatchingDemoControls } from "./demo-controls";
+import { SELECTION_TITLE } from "./labels";
 import styles from "./room.module.css";
 
 type DemoMarket = Extract<Market, { mechanism: "all" }> & {
@@ -186,83 +187,58 @@ export function MatchingDemo() {
           </section>
         ) : (
           <>
-            <section
-              className={`demo-panel ${styles.debug}`}
-              aria-label={t("デモ操作", "演示调试面板", "Demo controls")}
+            <MatchingDemoControls
+              teacher={teacher}
+              onSwitchView={() => setTeacher(!teacher)}
+              onBack={reset}
             >
-              <div className="demo-controls">
-                <div className="demo-options">
-                  {phase === "waiting" ? (
-                    <label className="field">
-                      {t("デモ入室人数", "模拟到场人数", "Demo attendance")}
-                      <input
-                        type="number"
-                        name="demoAttendance"
-                        min={1}
-                        max={MAX_ROOM_PARTICIPANTS}
-                        step={1}
-                        value={arrivals}
-                        onChange={(e) => setArrivals(e.target.value)}
-                      />
-                    </label>
-                  ) : (
-                    <>
-                      <label className="field">
-                        {t("グループ", "组别", "Group")}
-                        <select
-                          value={group}
-                          onChange={(e) => {
-                            setGroup(Number(e.target.value));
-                            setTeacher(false);
-                          }}
-                        >
-                          {markets.map((g) => (
-                            <option key={g.market} value={g.market}>
-                              {g.market}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="field">
-                        {t("応募者", "应聘者", "Applicant")}
-                        <select
-                          value={selectedApplicant}
-                          onChange={(e) =>
-                            chooseApplicant(Number(e.target.value))
-                          }
-                        >
-                          {design.truth.map((_, i) => (
-                            <option key={i} value={i + 1}>
-                              {i + 1}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </>
-                  )}
-                  <button
-                    className="button secondary small-button"
-                    onClick={() => setTeacher(!teacher)}
-                  >
-                    {teacher
-                      ? t(
-                          "応募者画面を見る",
-                          "查看应聘者界面",
-                          "View applicant",
-                        )
-                      : t("教員画面を見る", "查看教师界面", "View teacher")}
-                  </button>
-                </div>
-                <div className="demo-actions">
-                  <button
-                    className="button secondary small-button"
-                    onClick={reset}
-                  >
-                    {t(...BACK_TO_SELECTION)}
-                  </button>
-                </div>
-              </div>
-            </section>
+              {phase === "waiting" ? (
+                <label className="field">
+                  {t("デモ入室人数", "模拟到场人数", "Demo attendance")}
+                  <input
+                    type="number"
+                    name="demoAttendance"
+                    min={1}
+                    max={MAX_ROOM_PARTICIPANTS}
+                    step={1}
+                    value={arrivals}
+                    onChange={(e) => setArrivals(e.target.value)}
+                  />
+                </label>
+              ) : (
+                <>
+                  <label className="field">
+                    {t("グループ", "组别", "Group")}
+                    <select
+                      value={group}
+                      onChange={(e) => {
+                        setGroup(Number(e.target.value));
+                        setTeacher(false);
+                      }}
+                    >
+                      {markets.map((g) => (
+                        <option key={g.market} value={g.market}>
+                          {g.market}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field">
+                    {t("応募者", "应聘者", "Applicant")}
+                    <select
+                      value={selectedApplicant}
+                      onChange={(e) => chooseApplicant(Number(e.target.value))}
+                    >
+                      {design.truth.map((_, i) => (
+                        <option key={i} value={i + 1}>
+                          {i + 1}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              )}
+            </MatchingDemoControls>
             {teacher ? (
               <TeacherPanel
                 v={{

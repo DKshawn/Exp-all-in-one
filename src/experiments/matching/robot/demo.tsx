@@ -4,7 +4,8 @@ import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { randomInt } from "@/experiments/double-auction/lib/random";
 import { MATCHING_VARIANT_LABELS } from "../variant-labels";
-import { BACK_TO_SELECTION, SELECTION_TITLE } from "../components/labels";
+import { MatchingDemoControls } from "../components/demo-controls";
+import { SELECTION_TITLE } from "../components/labels";
 import styles from "../components/room.module.css";
 import { RobotFields } from "./fields";
 import { DEFAULT_MARKET_PARAMETERS, SIZES } from "./market";
@@ -70,22 +71,11 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
       <h1 className={teacher ? styles.studyHeading : undefined}>
         {teacher ? MATCHING_VARIANT_LABELS[lang].robot : "Matching"}
       </h1>
-      <div className="matching-actions">
-        <button
-          className="button secondary small-button"
-          onClick={() => setTeacher(!teacher)}
-        >
-          {teacher
-            ? t("企業画面を見る", "查看公司界面", "View firm")
-            : t("教員画面を見る", "查看教师界面", "View teacher")}
-        </button>
-        <button
-          className="button secondary small-button"
-          onClick={() => setRun(null)}
-        >
-          {t(...BACK_TO_SELECTION)}
-        </button>
-      </div>
+      <MatchingDemoControls
+        teacher={teacher}
+        onSwitchView={() => setTeacher(!teacher)}
+        onBack={() => setRun(null)}
+      />
       {teacher ? (
         <RobotTeacher
           busy={false}

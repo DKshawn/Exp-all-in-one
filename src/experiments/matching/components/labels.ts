@@ -47,6 +47,11 @@ export const BACK_TO_SELECTION = [
   "返回实验选择",
   "Back to experiment selection",
 ] as const;
+export const VIEW_STUDENT_SCREEN = [
+  "学生画面を見る",
+  "查看学生页面",
+  "View student screen",
+] as const;
 
 export function informationName(level: InformationLevel, lang: UiLanguage) {
   const t = translator(lang);

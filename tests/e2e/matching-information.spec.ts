@@ -29,7 +29,7 @@ async function demoDesign(page: Page, size: number, companies: number) {
   expect(roles.toSorted((a, b) => a - b)).toEqual(
     Array.from({ length: size }, (_, i) => i + 1),
   );
-  await page.getByRole("button", { name: "応募者画面を見る" }).click();
+  await page.getByRole("button", { name: "学生画面を見る" }).click();
   const lottery = rows[0][header.indexOf("lottery")];
   return {
     design: assignRoles(designFor("formal", companies, size), roles),
@@ -46,7 +46,7 @@ test("the full-information demo settles with the priorities shown before submiss
   const applicant = page.getByRole("combobox", { name: "応募者", exact: true });
   await expect(page.getByLabel("デモ入室人数")).toBeVisible();
   await expect(applicant).toHaveCount(0);
-  await page.getByRole("button", { name: "応募者画面を見る" }).click();
+  await page.getByRole("button", { name: "学生画面を見る" }).click();
   await expect(applicant).toHaveCount(0);
   await page.getByRole("button", { name: "教員画面を見る" }).click();
   await page
