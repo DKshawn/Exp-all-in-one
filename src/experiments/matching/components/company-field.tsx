@@ -6,10 +6,12 @@ export function CompanyField({
   value,
   change,
   max,
+  min = 1,
   disabled,
 }: {
   value: string;
   max: number;
+  min?: number;
   disabled: boolean;
   change: (value: string) => void;
 }) {
@@ -20,7 +22,7 @@ export function CompanyField({
       <input
         name="companyCount"
         type="number"
-        min={1}
+        min={min}
         max={max}
         disabled={disabled}
         step={1}

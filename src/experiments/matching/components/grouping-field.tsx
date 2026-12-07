@@ -19,10 +19,14 @@ import { CompanyField } from "./company-field";
 import { CompanyHiringLimits } from "./company-hiring-limits";
 import { INFORMATION_LEVELS, type InformationLevel } from "../information";
 import { informationName, informationScope } from "./labels";
+import { CONDITIONS, ORDERS, type Study } from "../study";
+import { shortName } from "./labels";
+import { conditionName } from "./study-labels";
 import styles from "./room.module.css";
 
 export function GroupingField({
   saved,
+  study,
   joined,
   fixedCapacity,
   companies: savedCompanies,
@@ -31,6 +35,7 @@ export function GroupingField({
   onStart,
 }: {
   saved: Grouping;
+  study?: Study;
   joined: number;
   fixedCapacity?: number;
   companies: number;
@@ -41,6 +46,8 @@ export function GroupingField({
   const lang = useExperimentLanguage(),
     t = translator(lang);
   const [informationLevel, setInformationLevel] = useState(savedInformation);
+  const [condition, setCondition] = useState(study?.condition ?? "own");
+  const [order, setOrder] = useState(study?.order ?? 0);
   const disclosureId = useId();
   const [companyInput, setCompanyInput] = useState(String(savedCompanies));
   const companies = Number(companyInput);
@@ -64,7 +71,7 @@ export function GroupingField({
     by,
     value: Number(isSize ? size : count),
     companyCount: companies,
-    informationLevel,
+    ...(study ? { condition, order } : { informationLevel }),
   };
   const maxCompanies =
     isSize && validGroupSize(Number(size))
@@ -72,7 +79,8 @@ export function GroupingField({
       : MAX_COMPANY_COUNT;
   const validCompanies =
     validCompanyCount(companies) && companies <= maxCompanies;
-  const valid = validGrouping(setting, companies);
+  const minCompanies = study ? 2 : 1;
+  const valid = companies >= minCompanies && validGrouping(setting, companies);
   const plan = valid ? planGrouping(joined, companies, setting) : null;
   const ready =
     plan?.ready && (fixedCapacity === undefined || joined === fixedCapacity);
@@ -131,6 +139,7 @@ export function GroupingField({
           value={companyInput}
           change={setCompanyInput}
           max={maxCompanies}
+          min={minCompanies}
           disabled={busy}
         />
       </div>
@@ -171,8 +180,34 @@ export function GroupingField({
       )}
       {showQuotas && (
         <CompanyHiringLimits
+          showTiers={!!study}
           companies={designFor("formal", companies, plan.size).companies}
         />
+      )}
+      {study && (
+        <>
+          <p>
+            {t(
+              "企業番号順で最初の4分の1（端数切り上げ）が優良企業です。優良企業に採用されると、相性による得点に3点を加算します。",
+              "按企业编号，前四分之一（向上取整）为优秀企业。被优秀企业录用时，个人适合度得分另加 3 分。",
+              "The first quarter of companies by ID, rounded up, are top-tier. A hire there adds 3 points to the applicant’s fit score.",
+            )}
+          </p>
+          <label className="field">
+            {t("アルゴリズムの実施順", "算法进行顺序", "Algorithm order")}
+            <select
+              value={order}
+              disabled={busy}
+              onChange={(event) => setOrder(Number(event.target.value))}
+            >
+              {ORDERS.map((sequence, index) => (
+                <option key={index} value={index}>
+                  {sequence.map(shortName).join(" → ")}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
       )}
       <fieldset
         className={styles.rangeField}
@@ -189,58 +224,84 @@ export function GroupingField({
             "At every level, applicants see their own points and how many people each company can hire before they submit.",
           )}
         </p>
-        <table
-          className={styles.disclosureTable}
-          aria-labelledby={disclosureId}
-        >
-          <thead>
-            <tr>
-              <th scope="col">{t("条件", "档位", "Level")}</th>
-              <th scope="col">
-                {t("追加の公開情報", "额外公开的信息", "Also visible")}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {INFORMATION_LEVELS.map((level) => {
-              const id = disclosureId + "-" + level;
-              return (
-                <tr key={level}>
+        {study ? (
+          <table
+            aria-labelledby={disclosureId}
+            className={styles.disclosureTable}
+          >
+            <tbody>
+              {CONDITIONS.map((c) => (
+                <tr key={c}>
                   <th scope="row">
-                    <label htmlFor={id}>
+                    <label>
                       <input
-                        id={id}
                         type="radio"
-                        name="informationLevel"
-                        value={level}
-                        checked={level === informationLevel}
-                        onChange={() => setInformationLevel(level)}
-                        aria-labelledby={id + "-name"}
-                        aria-describedby={id + "-scope"}
+                        name="condition"
+                        value={c}
+                        checked={condition === c}
+                        onChange={() => setCondition(c)}
                       />
-                      <span id={id + "-name"}>
-                        {informationName(level, lang)}
-                      </span>
+                      {conditionName(c, t)}
                     </label>
                   </th>
-                  <td>
-                    <label id={id + "-scope"} htmlFor={id}>
-                      {informationScope(level, lang)}
-                    </label>
-                  </td>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <table
+            className={styles.disclosureTable}
+            aria-labelledby={disclosureId}
+          >
+            <thead>
+              <tr>
+                <th scope="col">{t("条件", "档位", "Level")}</th>
+                <th scope="col">
+                  {t("追加の公開情報", "额外公开的信息", "Also visible")}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {INFORMATION_LEVELS.map((level) => {
+                const id = disclosureId + "-" + level;
+                return (
+                  <tr key={level}>
+                    <th scope="row">
+                      <label htmlFor={id}>
+                        <input
+                          id={id}
+                          type="radio"
+                          name="informationLevel"
+                          value={level}
+                          checked={level === informationLevel}
+                          onChange={() => setInformationLevel(level)}
+                          aria-labelledby={id + "-name"}
+                          aria-describedby={id + "-scope"}
+                        />
+                        <span id={id + "-name"}>
+                          {informationName(level, lang)}
+                        </span>
+                      </label>
+                    </th>
+                    <td>
+                      <label id={id + "-scope"} htmlFor={id}>
+                        {informationScope(level, lang)}
+                      </label>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
       </fieldset>
       {!valid && (
         <p role="status">
-          {!validCompanies
+          {!validCompanies || companies < minCompanies
             ? t(
-                `企業数は1〜${maxCompanies}社です。`,
-                `每组公司数可设为 1 至 ${maxCompanies} 家。`,
-                `Enter 1–${maxCompanies} companies per group.`,
+                `企業数は${minCompanies}〜${maxCompanies}社です。`,
+                `每组公司数可设为 ${minCompanies} 至 ${maxCompanies} 家。`,
+                `Enter ${minCompanies}–${maxCompanies} companies per group.`,
               )
             : isSize
               ? t(

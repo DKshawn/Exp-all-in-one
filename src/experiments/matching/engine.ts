@@ -327,6 +327,33 @@ export function evaluateAll(
     ...(design.profile === "formal" ? { lottery: [...lottery] } : {}),
   };
 }
+// Only the disclosed algorithm uses the submissions from this round.
+export function gradeStudyRound(
+  mechanism: Mechanism,
+  reports: readonly Ranking[],
+  design: Design,
+  lottery: number[],
+) {
+  validate(design, reports);
+  const priority = prioritiesFor(design, lottery);
+  const hires = match(mechanism, reports, design, priority);
+  const order = priority.map((list) => new Map(list.map((id, i) => [id, i])));
+  let blockingCount = 0;
+  const pairs = blockingPairs(design, hires, order);
+  while (!pairs.next().done) blockingCount++;
+  const rows = hires.map((company, i) => ({
+    report: reports[i],
+    company,
+    points: pointsFor(design, i + 1, company),
+  }));
+  return {
+    rows,
+    total: rows.reduce((sum, r) => sum + r.points, 0),
+    efficient: paretoEfficient(design, hires),
+    blockingCount,
+  };
+}
+export type StudyRoundResult = ReturnType<typeof gradeStudyRound>;
 export type ParallelResult = ReturnType<typeof evaluateAll>;
 export type MarketResult = Omit<ReturnType<typeof evaluate>, "comparison"> & {
   comparison?: Comparison;

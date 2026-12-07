@@ -1,0 +1,223 @@
+"use client";
+import { useState } from "react";
+import { useExperimentLanguage } from "@/components/experiment-language";
+import { translator } from "@/lib/ui-language";
+import type { Design } from "../design";
+import type { ApplicantView, TeacherView } from "../model";
+import { ORDERS, reportMeasures, type Study } from "../study";
+import { shortName } from "./labels";
+import styles from "./room.module.css";
+
+export function StudentRoundResults({
+  study,
+  outcomes,
+}: {
+  study: Study;
+  outcomes: NonNullable<ApplicantView["roundOutcomes"]>;
+}) {
+  const t = translator(useExperimentLanguage());
+  return (
+    <div className={styles.dashboardScroll} tabIndex={0}>
+      <table
+        aria-label={t(
+          "アルゴリズム別の採用結果",
+          "各算法录用结果",
+          "Hiring outcomes by algorithm",
+        )}
+      >
+        <thead>
+          <tr>
+            {[
+              t("アルゴリズム", "算法", "Algorithm"),
+              t("申告順位", "申报排序", "Your ranking"),
+              t("採用先", "录用企业", "Hire"),
+              t("得点", "得分", "Points"),
+            ].map((h) => (
+              <th key={h} scope="col">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {ORDERS[study.order].map((m) => {
+            const row = outcomes[m];
+            return (
+              <tr key={m}>
+                <th scope="row">{shortName(m)}</th>
+                <td>{row?.report.join(" › ") ?? "—"}</td>
+                <td>
+                  {row
+                    ? (row.company ?? t("未採用", "未录用", "Unmatched"))
+                    : "—"}
+                </td>
+                <td>{row?.points ?? "—"}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+export function StudyDashboard({
+  view,
+  study,
+  design,
+}: {
+  view: TeacherView;
+  study: Study;
+  design: Design;
+}) {
+  const t = translator(useExperimentLanguage());
+  const methods = ORDERS[study.order];
+  const [showHires, setShowHires] = useState(false);
+  return (
+    <section className="panel matching-card">
+      <h2>{t("グループ別の進行状況", "各组进度", "Group progress")}</h2>
+      <div className={styles.dashboardScroll} tabIndex={0}>
+        <table
+          aria-label={t("グループ別の進行状況", "各组进度", "Group progress")}
+        >
+          <thead>
+            <tr>
+              <th>{t("グループ", "组别", "Group")}</th>
+              <th>{t("学生の提出", "学生已提交", "Student submissions")}</th>
+              <th>{t("ロボット", "机器人", "Robots")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {view.markets.map((g) => (
+              <tr key={g.market}>
+                <th scope="row">{g.market}</th>
+                <td>
+                  {g.submitted - (g.bots?.length ?? 0)} /{" "}
+                  {view.groupSize - (g.bots?.length ?? 0)}
+                </td>
+                <td>{g.bots?.length ?? 0}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {view.phase === "finished" && (
+        <>
+          <h2>
+            {t("アルゴリズム別の結果", "各算法结果", "Results by algorithm")}
+          </h2>
+          <div className={styles.dashboardScroll} tabIndex={0}>
+            <table>
+              <thead>
+                <tr>
+                  {[
+                    t("アルゴリズム", "算法", "Algorithm"),
+                    t("学生数", "学生数", "Students"),
+                    t("平均志望数", "平均志愿数", "Mean list length"),
+                    t("正直申告率", "完整如实申报率", "Full truthful reports"),
+                    t("第1志望一致率", "第一志愿一致率", "True first choice"),
+                    t("平均点", "均分", "Mean points"),
+                    t("安定グループ", "稳定组", "Stable groups"),
+                  ].map((h) => (
+                    <th key={h}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {methods.map((m) => {
+                  let count = 0,
+                    length = 0,
+                    truthful = 0,
+                    first = 0,
+                    points = 0,
+                    groups = 0,
+                    stable = 0;
+                  for (const g of view.markets) {
+                    const grade = g.grades?.[m];
+                    if (!grade) continue;
+                    groups++;
+                    if (!grade.blockingCount) stable++;
+                    const bots = new Set(g.bots);
+                    grade.rows.forEach((row, i) => {
+                      if (bots.has(i + 1)) return;
+                      const truth =
+                        design.truth[(g.roleOrder?.[i] ?? i + 1) - 1];
+                      const measures = reportMeasures(truth, row.report);
+                      count++;
+                      length += row.report.length;
+                      truthful += Number(measures.fullTruth);
+                      first += Number(measures.firstTruth);
+                      points += row.points;
+                    });
+                  }
+                  return (
+                    <tr key={m}>
+                      <th scope="row">{shortName(m)}</th>
+                      <td>{count}</td>
+                      <td>{count ? (length / count).toFixed(1) : "—"}</td>
+                      <td>
+                        {count
+                          ? Math.round((100 * truthful) / count) + "%"
+                          : "—"}
+                      </td>
+                      <td>
+                        {count ? Math.round((100 * first) / count) + "%" : "—"}
+                      </td>
+                      <td>{count ? (points / count).toFixed(1) : "—"}</td>
+                      <td>
+                        {stable} / {groups}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <details onToggle={(event) => setShowHires(event.currentTarget.open)}>
+            <summary className="button secondary small-button">
+              {t("個別の採用結果", "个人录用结果", "Individual hires")}
+            </summary>
+            <div className={styles.dashboardScroll} tabIndex={0}>
+              <table>
+                <thead>
+                  <tr>
+                    {[
+                      t("グループ", "组别", "Group"),
+                      t("応募者", "应聘者", "Applicant"),
+                      t("アルゴリズム", "算法", "Algorithm"),
+                      t("申告順位", "志愿", "Ranking"),
+                      t("採用先", "录用企业", "Hire"),
+                      t("得点", "得分", "Points"),
+                    ].map((h) => (
+                      <th key={h}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {showHires &&
+                    view.markets.flatMap((g) =>
+                      methods.flatMap(
+                        (m) =>
+                          g.grades?.[m]?.rows.map((r, i) => (
+                            <tr key={g.market + "/" + m + "/" + i}>
+                              <td>{g.market}</td>
+                              <th scope="row">{i + 1}</th>
+                              <td>{shortName(m)}</td>
+                              <td>{r.report.join(" › ")}</td>
+                              <td>
+                                {r.company ??
+                                  t("未採用", "未录用", "Unmatched")}
+                              </td>
+                              <td>{r.points}</td>
+                            </tr>
+                          )) ?? [],
+                      ),
+                    )}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </>
+      )}
+    </section>
+  );
+}
