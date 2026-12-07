@@ -8,9 +8,9 @@ export const tierName = (high: boolean, t: T) =>
     : t("一般企業", "一般企业", "Standard");
 export const tierRule = (t: T) =>
   t(
-    "得点は応募者と企業の相性で決まり、優良企業には3点が加算されます。表は加算後の得点です。",
-    "得分取决于应聘者与企业的适合程度，优秀企业另加 3 分。表中已计入加分。",
-    "Points depend on your fit with each company. Top-tier companies add 3 points, already included in the table.",
+    "採用された企業の「自分の得点」が、このラウンドの得点になります。",
+    "录用企业对应的「你的得分」就是你本轮的得分。",
+    "You earn the points shown under “Your points” for the company that hires you this round.",
   );
 export const conditionName = (c: Condition, t: T) =>
   ({

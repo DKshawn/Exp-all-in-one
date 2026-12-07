@@ -1,4 +1,5 @@
 import { csv } from "@/experiments/double-auction/lib/csv";
+import { seededRandom } from "@/lib/seeded-random";
 import {
   companyIndex,
   prioritiesFor,
@@ -17,11 +18,19 @@ export const ORDERS = [
   ["ttc", "da", "boston"],
   ["da", "boston", "ttc"],
 ] as const;
-export type Study = { condition: Condition; order: number; round: number };
+export const CURRENT_PAYOFF_SCALE = "integer-all-sizes";
+export type Study = {
+  condition: Condition;
+  order: number;
+  round: number;
+  // Earlier seeded rooms used decimals above 15 companies, or at every size.
+  payoffScale?: "integer" | typeof CURRENT_PAYOFF_SCALE;
+};
 export const defaultStudy = (): Study => ({
   condition: "own",
   order: 0,
   round: 1,
+  payoffScale: CURRENT_PAYOFF_SCALE,
 });
 export type RoundRecord = { report: Ranking; submittedAt: string | null };
 export type History = Partial<Record<Mechanism, RoundRecord>>;
@@ -29,10 +38,8 @@ export type Grades = Partial<Record<Mechanism, StudyRoundResult>>;
 export const methodFor = (study: Study) => ORDERS[study.order][study.round - 1];
 export const excellent = (column: number, count: number) =>
   column < Math.ceil(count / 4);
-const tierCache = new WeakMap<Design, Design>();
-export function tieredDesign(base: Design): Design {
-  const cached = tierCache.get(base);
-  if (cached) return cached;
+// Reconstruct rooms already running before fit draws were introduced.
+function legacyTieredDesign(base: Design): Design {
   const n = base.companies.length;
   const payoffs = base.truth.map((order) => {
     const row: number[] = [];
@@ -47,8 +54,80 @@ export function tieredDesign(base: Design): Design {
       .map((c) => c.id)
       .sort((a, b) => row[companyIndex(b)] - row[companyIndex(a)]),
   );
-  const design = { ...base, truth, payoffs };
-  tierCache.set(base, design);
+  return { ...base, truth, payoffs };
+}
+
+const sevenRankPayoffs = [16, 13, 11, 9, 7, 5, 2];
+function rankPayoffs(count: number, scale: Study["payoffScale"]): number[] {
+  if (scale === CURRENT_PAYOFF_SCALE && count > 15) {
+    return Array.from({ length: count }, (_, rank) => count + 1 - rank);
+  }
+  const payouts: number[] = [];
+  for (let rank = 0; rank < count; rank++) {
+    const position =
+      (rank * (sevenRankPayoffs.length - 1)) / Math.max(1, count - 1);
+    const left = Math.floor(position);
+    const high = sevenRankPayoffs[left];
+    const low = sevenRankPayoffs[Math.ceil(position)];
+    const interpolated = high + (low - high) * (position - left);
+    if (scale !== undefined && count <= 15) {
+      // Leave one integer for each lower rank and keep the previous rank distinct.
+      const maximum = rank === 0 ? 16 : payouts[rank - 1] - 1;
+      payouts.push(
+        Math.max(count - rank + 1, Math.min(maximum, Math.round(interpolated))),
+      );
+    } else {
+      payouts.push(Math.round(100 * interpolated) / 100);
+    }
+  }
+  return payouts;
+}
+
+function fitDesign(
+  base: Design,
+  seed: number,
+  scale: Study["payoffScale"],
+): Design {
+  const random = seededRandom(seed);
+  const count = base.companies.length;
+  const quality = base.companies.map((_, i) => (excellent(i, count) ? 30 : 10));
+  const payouts = rankPayoffs(count, scale);
+  const truth: Ranking[] = [];
+  const payoffs = base.truth.map(() => {
+    const utilities = quality.map((value) => value + 40 * random());
+    const columns = utilities
+      .map((_, i) => i)
+      .sort((a, b) => utilities[b] - utilities[a]);
+    truth.push(columns.map((col) => base.companies[col].id));
+    const row: number[] = [];
+    columns.forEach((col, rank) => {
+      row[col] = payouts[rank];
+    });
+    return row;
+  });
+  return { ...base, truth, payoffs };
+}
+
+const tierCache = new WeakMap<Design, Map<string, Design>>();
+export function tieredDesign(
+  base: Design,
+  fitSeed: number | null,
+  scale: Study["payoffScale"],
+): Design {
+  let draws = tierCache.get(base);
+  if (!draws) {
+    draws = new Map();
+    tierCache.set(base, draws);
+  }
+  const key = `${fitSeed}/${scale ?? "decimal"}`;
+  const cached = draws.get(key);
+  if (cached) return cached;
+  const design =
+    fitSeed === null
+      ? legacyTieredDesign(base)
+      : fitDesign(base, fitSeed, scale);
+  if (draws.size >= 8) draws.delete(draws.keys().next().value!);
+  draws.set(key, design);
   return design;
 }
 export function studyMatrix(
@@ -79,6 +158,7 @@ export function reportMeasures(truth: Ranking, report: Ranking) {
 }
 export type StudyExportGroup = {
   market: number;
+  fit_seed: number | null;
   role_order: number[];
   published_lottery: number[];
   grades: Grades;
@@ -140,10 +220,11 @@ export function studyCsv(
   const ids = base.companies.map((c) => c.id).join(">");
   const quotas = base.companies.map((c) => c.capacity).join(">");
   for (const g of groups) {
+    const design = tieredDesign(base, g.fit_seed, study.payoffScale);
     const lottery = g.published_lottery.join(">");
     for (const seat of g.seats) {
       const role = g.role_order[seat.applicant - 1],
-        truth = base.truth[role - 1];
+        truth = design.truth[role - 1];
       for (const [i, algorithm] of ORDERS[study.order].entries()) {
         if (i + 1 > study.round) break;
         const submission = seat.history[algorithm],
@@ -165,7 +246,7 @@ export function studyCsv(
           ids,
           types,
           quotas,
-          base.payoffs[role - 1].join(">"),
+          design.payoffs[role - 1].join(">"),
           priorityCompany.get(role),
           seat.applicant === 1 ? lottery : null,
           truth.join(">"),

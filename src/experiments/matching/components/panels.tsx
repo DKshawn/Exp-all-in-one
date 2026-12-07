@@ -16,7 +16,7 @@ import { informationName, mechanismName, shortName } from "./labels";
 import { GroupResults, MechanismResults } from "./group-results";
 import { FullInformation } from "./full-information";
 
-import { excellent, methodFor, ORDERS, tieredDesign } from "../study";
+import { excellent, methodFor, ORDERS } from "../study";
 import {
   conditionName,
   mechanismRule,
@@ -159,11 +159,13 @@ export function ApplicantPanel({
             <table>
               <thead>
                 <tr>
-                  <th>{t("企業", "公司", "Company")}</th>
+                  <th scope="col">{t("企業", "公司", "Company")}</th>
                   {v.study && (
                     <th scope="col">{t("企業区分", "企业类型", "Type")}</th>
                   )}
-                  <th>{t("自分の得点", "你的得分", "Your points")}</th>
+                  <th scope="col">
+                    {t("自分の得点", "你的得分", "Your points")}
+                  </th>
                   <th scope="col">{t("採用枠", "名额", "Jobs")}</th>
                   {v.informationLevel !== "zero" && (
                     <th scope="col">
@@ -364,8 +366,7 @@ export function TeacherPanel({
     t = translator(lang),
     [confirm, setConfirm] = useState(false);
   const groupSize = v.groupSize;
-  const base = designFor(v.profile, v.companyCount, groupSize);
-  const design = v.study ? tieredDesign(base) : base;
+  const design = designFor(v.profile, v.companyCount, groupSize);
   const grouping = v.grouping ?? { by: "size", value: groupSize };
   const firstMechanism = v.markets[0]?.mechanism;
   const commonMechanism = v.markets.every((m) => m.mechanism === firstMechanism)

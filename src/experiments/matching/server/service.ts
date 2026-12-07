@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import {
   CONDITIONS,
+  CURRENT_PAYOFF_SCALE,
   ORDERS,
   defaultStudy,
   methodFor,
@@ -125,6 +126,7 @@ type Room = {
   teacher_hash: string;
 };
 type Seat = {
+  fit_seed: number | null;
   chen_history: History;
   round_outcomes: ApplicantView["roundOutcomes"];
   role_order: number[] | null;
@@ -213,12 +215,11 @@ async function room(tx: Sql, code: string, lock = false) {
   return rows[0];
 }
 function roomDesign(r: Room, profile = r.profile) {
-  const base = designFor(
+  return designFor(
     profile,
     r.company_count ?? (r.profile === "practice" ? 3 : DEFAULT_COMPANY_COUNT),
     r.group_size ?? defaultGroupSize(r.profile),
   );
-  return r.chen_study ? tieredDesign(base) : base;
 }
 function roomGrouping(r: Room): Grouping {
   return r.requested_groups == null
@@ -236,7 +237,7 @@ async function applicant(
   includeRoundResults = false,
 ) {
   const { rows } = await tx.query<Seat>(
-    `SELECT a.market,a.applicant,a.report,a.chen_history,m.mechanism,m.role_order,m.published_lottery,
+    `SELECT a.market,a.applicant,a.report,a.chen_history,m.mechanism,m.role_order,m.published_lottery,m.fit_seed,
       CASE WHEN $3::boolean THEN (SELECT jsonb_object_agg(key, value->'rows'->(a.applicant-1)) FROM jsonb_each(m.chen_grades)) END AS round_outcomes,
       ARRAY(SELECT b.applicant FROM matching_applicants b WHERE b.room=a.room AND b.market=a.market AND b.is_bot ORDER BY b.applicant) AS bots,m.result->'rows'->(a.applicant-1) AS result
     FROM matching_applicants a JOIN matching_markets m USING(room,market) WHERE a.room=$1 AND a.token_hash=$2`,
@@ -536,7 +537,7 @@ export class MatchingService {
     if (role === "teacher") {
       requireTeacher(r, token);
       const { rows } = await this.db.query<Market>(
-        `SELECT m.market,m.mechanism,m.result,CASE WHEN $2::boolean THEN m.chen_grades END AS grades,m.role_order AS "roleOrder",count(a.report)::int AS submitted,
+        `SELECT m.market,m.mechanism,m.result,CASE WHEN $2::boolean THEN m.chen_grades END AS grades,m.role_order AS "roleOrder",m.fit_seed AS "fitSeed",count(a.report)::int AS submitted,
         COALESCE(array_agg(a.applicant ORDER BY a.applicant) FILTER (WHERE a.is_bot), ARRAY[]::int[]) AS bots
         FROM matching_markets m JOIN matching_applicants a USING(room,market) WHERE m.room=$1 AND m.market>0 GROUP BY m.room,m.market ORDER BY m.market`,
         [code, !!r.chen_study && r.phase === "finished"],
@@ -560,7 +561,12 @@ export class MatchingService {
         role,
         waitingForGroup: true,
       };
-    const groupDesign = assignRoles(design, s.role_order);
+    const groupDesign = assignRoles(
+      r.chen_study
+        ? tieredDesign(design, s.fit_seed, r.chen_study.payoffScale)
+        : design,
+      s.role_order,
+    );
     return {
       bots: s.result || r.phase === "finished" ? s.bots : undefined,
       ...chenBase,
@@ -638,7 +644,7 @@ export class MatchingService {
             (setting.informationLevel && setting.informationLevel !== "zero")
           )
             throw new AuctionError("企業数と情報条件を確認してください。");
-          r.chen_study = { condition, order, round: 1 };
+          r.chen_study = { ...r.chen_study, condition, order, round: 1 };
           await tx.query(
             "UPDATE matching_rooms SET chen_study=$2::jsonb WHERE code=$1",
             [code, JSON.stringify(r.chen_study)],
@@ -677,6 +683,7 @@ export class MatchingService {
         if (r.capacity > 0 && r.joined !== r.capacity)
           throw new AuctionError("全員の入室を待ってください。", 409);
         let capacity = r.joined;
+        if (r.chen_study) r.chen_study.payoffScale = CURRENT_PAYOFF_SCALE;
         if (r.arrival_treatment) {
           const grouping = roomGrouping(r);
           const companies = roomDesign(r).companies.length;
@@ -722,27 +729,41 @@ export class MatchingService {
             r.chen_study || r.information_level === "full"
               ? roleOrders.map(() => drawLottery(design, randomInt))
               : null;
+          const fitSeeds = r.chen_study
+            ? roleOrders.map(() => randomInt(2 ** 31))
+            : null;
           await tx.query(
-            "UPDATE matching_markets SET role_order=$2::jsonb -> (market-1), published_lottery=$3::jsonb -> (market-1) WHERE room=$1 AND market>0",
+            "UPDATE matching_markets SET role_order=$2::jsonb -> (market-1), published_lottery=$3::jsonb -> (market-1), fit_seed=($4::jsonb ->> (market-1))::int WHERE room=$1 AND market>0",
             [
               code,
               JSON.stringify(roleOrders),
               lotteries && JSON.stringify(lotteries),
+              fitSeeds && JSON.stringify(fitSeeds),
             ],
           );
           if (capacity > r.joined) {
+            const botRankings = roleOrders.map((order, group) => {
+              const { truth } = fitSeeds
+                ? tieredDesign(
+                    design,
+                    fitSeeds[group],
+                    r.chen_study?.payoffScale,
+                  )
+                : design;
+              return order.map((role) => truth[role - 1]);
+            });
             await tx.query(
-              `UPDATE matching_applicants a SET report=$2::jsonb -> ((m.role_order ->> (a.applicant-1))::int-1), submitted_at=now()
-               FROM matching_markets m WHERE a.room=$1 AND a.is_bot AND m.room=a.room AND m.market=a.market`,
-              [code, JSON.stringify(design.truth)],
+              `UPDATE matching_applicants SET report=$2::jsonb -> (market-1) -> (applicant-1), submitted_at=now()
+               WHERE room=$1 AND is_bot`,
+              [code, JSON.stringify(botRankings)],
             );
           }
         }
         if (r.chen_study)
           await recordRobotReports(tx, code, methodFor(r.chen_study));
         await tx.query(
-          "UPDATE matching_rooms SET phase='running',capacity=$2 WHERE code=$1",
-          [code, capacity],
+          "UPDATE matching_rooms SET phase='running',capacity=$2,chen_study=$3::jsonb WHERE code=$1",
+          [code, capacity, r.chen_study && JSON.stringify(r.chen_study)],
         );
         return;
       }
@@ -765,7 +786,13 @@ export class MatchingService {
       const s = await applicant(tx, code, token);
       if (r.robot_config)
         throw new AuctionError("操作を確認してください。", 409);
-      const design = assignRoles(roomDesign(r), s.role_order);
+      const base = roomDesign(r);
+      const design = assignRoles(
+        r.chen_study
+          ? tieredDesign(base, s.fit_seed, r.chen_study.payoffScale)
+          : base,
+        s.role_order,
+      );
       if (!isRanking(report, design))
         throw new AuctionError("志望する企業を重複なく選んでください。");
       if (r.chen_study) {
@@ -918,7 +945,7 @@ export class MatchingService {
     }
     if (r.chen_study) {
       const { rows } = await this.db.query<StudyExportGroup>(
-        `SELECT m.market,m.role_order,m.published_lottery,
+        `SELECT m.market,m.role_order,m.published_lottery,m.fit_seed,
         CASE WHEN $2::boolean THEN m.chen_grades ELSE '{}'::jsonb END AS grades,
         jsonb_agg(jsonb_build_object('applicant',a.applicant,'nickname',a.nickname,'is_bot',a.is_bot,'history',a.chen_history) ORDER BY a.applicant) AS seats
         FROM matching_markets m JOIN matching_applicants a USING(room,market) WHERE m.room=$1 AND m.role_order IS NOT NULL GROUP BY m.room,m.market ORDER BY m.market`,

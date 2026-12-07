@@ -19,6 +19,10 @@ for (const source of ["classroom", "demo"] as const)
         await signInTeacher(page.request);
         let code = "";
         const priorityColumns: string[][] = [];
+        const companyCount = { own: 16, firms: 3, peers: 20 }[condition];
+        const companyIds = Array.from({ length: companyCount }, (_, i) =>
+          String.fromCharCode(65 + i),
+        );
         if (source === "demo") {
           await page.goto("/matching/demo");
           await page.getByRole("button", { name: "デモを作成" }).click();
@@ -46,7 +50,10 @@ for (const source of ["classroom", "demo"] as const)
         }
         await page
           .getByLabel("1グループの応募者数")
-          .fill(condition === "peers" ? "35" : "3");
+          .fill(condition === "peers" ? "35" : String(companyCount));
+        await page
+          .getByRole("spinbutton", { name: "企業数", exact: true })
+          .fill(String(companyCount));
         const conditionTable = page.getByRole("table", {
           name: "情報公開の範囲",
         });
@@ -72,8 +79,20 @@ for (const source of ["classroom", "demo"] as const)
           name: "企業別得点と採用枠",
         });
         await expect(companies.locator("tbody tr td:first-of-type")).toHaveText(
-          ["優良企業", "一般企業", "一般企業"],
+          companyIds.map((_, i) =>
+            i < Math.ceil(companyCount / 4) ? "優良企業" : "一般企業",
+          ),
         );
+        const payoffCells = companies.locator("tbody tr td:nth-of-type(2)");
+        const payoffs = await payoffCells.allTextContents();
+        const expectedPoints =
+          companyCount === 3
+            ? [16, 9, 2]
+            : companyIds.map((_, i) => companyCount + 1 - i);
+        expect(payoffs.map(Number).sort((a, b) => b - a)).toEqual(
+          expectedPoints,
+        );
+        expect(payoffs.every((value) => /^\d+$/.test(value))).toBe(true);
         await expect(
           page.getByRole("table", { name: "応募者別の得点表" }),
         ).toHaveCount(condition === "peers" ? 1 : 0);
@@ -126,6 +145,7 @@ for (const source of ["classroom", "demo"] as const)
               name: "ラウンド " + (i + 1) + " / 3 · " + method,
             }),
           ).toBeVisible();
+          await expect(payoffCells).toHaveText(payoffs);
           await expect(page.locator(".matching-order")).toHaveText("—");
           await expect(
             page.getByRole("table", { name: "アルゴリズム別の採用結果" }),
@@ -145,6 +165,12 @@ for (const source of ["classroom", "demo"] as const)
           "B › A",
           "A",
         ]);
+        for (const row of await result.locator("tbody tr").all()) {
+          const hire = await row.locator("td").nth(1).innerText();
+          expect(await row.locator("td").nth(2).innerText()).toBe(
+            hire === "未採用" ? "0" : payoffs[companyIds.indexOf(hire)],
+          );
+        }
         if (source === "demo")
           await page.getByRole("button", { name: "教員画面を見る" }).click();
         else await page.goto("/room/" + code + "?entry=teacher");
@@ -158,11 +184,19 @@ for (const source of ["classroom", "demo"] as const)
         const download = await pending;
         const csv = await readFile((await download.path())!, "utf8");
         expect(csv).toContain('"reported_length"');
+        const [header, ...lines] = csv
+          .trim()
+          .split("\r\n")
+          .map((line) => line.slice(1, -1).split('","'));
+        for (const line of lines) {
+          const scores = line[header.indexOf("payoffs")].split(">").map(Number);
+          expect([...scores].sort((a, b) => b - a)).toEqual(expectedPoints);
+          const hire = line[header.indexOf("hire")];
+          expect(Number(line[header.indexOf("points")])).toBe(
+            hire === "unmatched" ? 0 : scores[companyIds.indexOf(hire)],
+          );
+        }
         if (condition === "firms") {
-          const [header, ...lines] = csv
-            .trim()
-            .split("\r\n")
-            .map((line) => line.slice(1, -1).split('","'));
           const seats = lines.filter(
             (line) => line[header.indexOf("round")] === "1",
           );

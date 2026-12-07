@@ -24,6 +24,7 @@ export function resolveRoomMechanism(treatment: Treatment) {
     : treatment;
 }
 export type Market = {
+  fitSeed?: number | null;
   grades?: import("./study").Grades;
   roleOrder?: number[] | null;
   market: number;
