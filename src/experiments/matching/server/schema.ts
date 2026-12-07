@@ -35,6 +35,7 @@ export const MATCHING_SCHEMA = [
   )`,
   `ALTER TABLE matching_markets ADD COLUMN IF NOT EXISTS published_lottery jsonb`,
   `ALTER TABLE matching_markets ADD COLUMN IF NOT EXISTS role_order jsonb`,
+  `ALTER TABLE matching_markets ADD COLUMN IF NOT EXISTS fit_seed integer`,
   `CREATE TABLE IF NOT EXISTS matching_applicants (
     room text NOT NULL, market integer NOT NULL, applicant integer NOT NULL, admission_order integer NOT NULL,
     nickname text, pin_hash text, token_hash text, report jsonb, submitted_at timestamptz,

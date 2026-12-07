@@ -348,7 +348,7 @@ export function gradeStudyRound(
   }));
   return {
     rows,
-    total: rows.reduce((sum, r) => sum + r.points, 0),
+    total: rows.reduce((sum, r) => sum + Math.round(r.points * 100), 0) / 100,
     efficient: paretoEfficient(design, hires),
     blockingCount,
   };

@@ -40,6 +40,7 @@ import { SELECTION_TITLE } from "./labels";
 import styles from "./room.module.css";
 
 type DemoMarket = Extract<Market, { mechanism: "all" }> & {
+  fitSeed: number;
   pendingApplicant?: number;
   publishedLottery: number[];
   history: History[];
@@ -57,7 +58,10 @@ function prepareDemoRound(
   study: Study,
   player?: number,
 ): DemoMarket {
-  const design = assignRoles(base, market.roleOrder),
+  const design = assignRoles(
+      tieredDesign(base, market.fitSeed, study.payoffScale),
+      market.roleOrder,
+    ),
     method = methodFor(study);
   const history = design.truth.map((truth, i) => {
     const seat = { ...market.history[i] };
@@ -101,10 +105,18 @@ export function MatchingDemo() {
   const size = plan.size;
   const market = markets[group - 1];
   const roleOrder = market?.roleOrder;
-  const { baseDesign, design } = useMemo(() => {
-    const baseDesign = tieredDesign(designFor("formal", companyCount, size));
-    return { baseDesign, design: assignRoles(baseDesign, roleOrder) };
-  }, [companyCount, size, roleOrder]);
+  const baseDesign = designFor("formal", companyCount, size);
+  const fitSeed = market?.fitSeed;
+  const design = useMemo(
+    () =>
+      fitSeed === undefined
+        ? baseDesign
+        : assignRoles(
+            tieredDesign(baseDesign, fitSeed, study.payoffScale),
+            roleOrder,
+          ),
+    [baseDesign, fitSeed, study.payoffScale, roleOrder],
+  );
   const selectedApplicant = applicants[group] ?? 1;
   const seatKey = group + "/" + selectedApplicant + "/" + study.round;
   const companies = useMemo(
@@ -348,9 +360,7 @@ export function MatchingDemo() {
                   setCompanyCount(nextCompanyCount);
                   setStudy(nextStudy);
                   setSetting(next);
-                  const d = tieredDesign(
-                    designFor("formal", nextCompanyCount, preview.size),
-                  );
+                  const d = designFor("formal", nextCompanyCount, preview.size);
                   setMarkets(
                     Array.from({ length: preview.groups }, (_, i) => {
                       const humans = studentsInGroup(
@@ -363,6 +373,7 @@ export function MatchingDemo() {
                       return prepareDemoRound(
                         {
                           market: i + 1,
+                          fitSeed: randomInt(2 ** 31),
                           roleOrder: order,
                           mechanism: "all",
                           result: null,
@@ -390,6 +401,7 @@ export function MatchingDemo() {
                         baseDesign,
                         markets.map((g) => ({
                           market: g.market,
+                          fit_seed: g.fitSeed,
                           role_order: g.roleOrder!,
                           published_lottery: g.publishedLottery,
                           grades: phase === "finished" ? (g.grades ?? {}) : {},

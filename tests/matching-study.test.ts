@@ -5,11 +5,13 @@ import { localDatabase, migrate } from "../src/lib/server/database";
 import { MatchingService } from "../src/experiments/matching/server/service";
 import {
   assignRoles,
+  companyIndex,
   designFor,
   prioritiesFor,
 } from "../src/experiments/matching/design";
 import {
   CONDITIONS,
+  CURRENT_PAYOFF_SCALE,
   ORDERS,
   excellent,
   tieredDesign,
@@ -17,34 +19,81 @@ import {
 } from "../src/experiments/matching/study";
 import { allocate } from "../src/experiments/matching/engine";
 
-test("company quality changes preferences while allowing a standard firm to rank first", () => {
-  for (const n of [2, 3, 7, 17, 150]) {
+test("quality and independent fit determine rankings; relative ranks determine the payoff", () => {
+  for (const n of [2, 3, 5, 6, 7, 10, 14, 15, 16, 20, 150]) {
     const base = designFor("formal", n, 150),
-      d = tieredDesign(base);
+      d = tieredDesign(base, 0, CURRENT_PAYOFF_SCALE);
     assert.equal(
       d.companies.filter((_, i) => excellent(i, n)).length,
       Math.ceil(n / 4),
     );
-    for (const [i, rank] of base.truth.entries()) {
-      assert.equal(new Set(d.payoffs[i]).size, n);
-      rank.forEach((id, j) => {
-        const col = base.companies.findIndex((c) => c.id === id);
-        assert.equal(
-          d.payoffs[i][col],
-          2 * (n - j) + (excellent(col, n) ? 3 : 0),
-        );
-      });
+    for (const [i, ranking] of d.truth.entries()) {
+      const payoffs = ranking.map((id) => d.payoffs[i][companyIndex(id)]);
+      assert.equal(payoffs[0], Math.max(16, n + 1));
+      assert.equal(payoffs.at(-1), 2);
+      assert.ok(payoffs.every((p, j) => !j || p < payoffs[j - 1]));
+      assert.ok(payoffs.every(Number.isInteger));
+      if (n > 15) assert.ok(payoffs.every((p, j) => p === n + 1 - j));
+      if (n === 5) assert.deepEqual(payoffs, [16, 12, 9, 6, 2]);
     }
   }
   const base = designFor("formal", 7, 150),
-    d = tieredDesign(base);
-  assert.ok(d.truth.some((r, i) => r[0] !== base.truth[i][0]));
+    d = tieredDesign(base, 0, CURRENT_PAYOFF_SCALE);
+  assert.deepEqual(d.truth[0], ["A", "G", "F", "B", "E", "C", "D"]);
+  assert.deepEqual(d.payoffs[0], [16, 9, 5, 2, 7, 11, 13]);
+  assert.deepEqual(
+    tieredDesign({ ...base }, 0, CURRENT_PAYOFF_SCALE).payoffs,
+    d.payoffs,
+  );
+  assert.notDeepEqual(
+    tieredDesign(base, 1, CURRENT_PAYOFF_SCALE).payoffs,
+    d.payoffs,
+  );
   assert.ok(d.truth.some((r) => r[0] !== "A" && r[0] !== "B"));
   assert.deepEqual(reportMeasures(["A", "B", "C"], ["A", "C"]), {
     fullTruth: false,
     firstTruth: true,
     inOrder: true,
   });
+});
+
+test("groups started without a fit seed keep their original payoff schedule", () => {
+  const base = designFor("formal");
+  const d = tieredDesign(base, null, undefined);
+  base.truth.forEach((ranking, i) =>
+    ranking.forEach((id, rank) => {
+      const col = companyIndex(id);
+      assert.equal(d.payoffs[i][col], 2 * (7 - rank) + (col < 2 ? 3 : 0));
+    }),
+  );
+});
+
+test("groups started with fractional payoffs keep their original points across rounds", () => {
+  const base = designFor("formal", 10, 30);
+  const previous = tieredDesign(base, 42, undefined);
+  const current = tieredDesign(base, 42, CURRENT_PAYOFF_SCALE);
+  assert.ok(previous.payoffs[0].some((points) => !Number.isInteger(points)));
+  assert.deepEqual(previous.truth, current.truth);
+  assert.deepEqual(
+    previous.truth[0].map((id) => previous.payoffs[0][companyIndex(id)]),
+    [16, 14, 12.33, 11, 9.67, 8.33, 7, 5.67, 4, 2],
+  );
+  assert.deepEqual(
+    current.truth[0].map((id) => current.payoffs[0][companyIndex(id)]),
+    [16, 14, 12, 11, 10, 8, 7, 6, 4, 2],
+  );
+});
+
+test("large rooms already using the capped scale keep their points and ranking", () => {
+  const base = designFor("formal", 16, 16);
+  const capped = tieredDesign(base, 12, "integer");
+  const current = tieredDesign(base, 12, CURRENT_PAYOFF_SCALE);
+  const [first, second] = capped.truth[0].map(companyIndex);
+  assert.deepEqual(capped.truth, current.truth);
+  assert.equal(capped.payoffs[0][first], 16);
+  assert.equal(capped.payoffs[0][second], 14.8);
+  assert.equal(current.payoffs[0][first], 17);
+  assert.equal(current.payoffs[0][second], 16);
 });
 
 test("classroom collects three distinct reports, synchronizes groups, keeps disclosures separate and exports student IDs", async () => {
@@ -91,15 +140,23 @@ test("classroom collects three distinct reports, synchronizes groups, keeps disc
       const raw = (
         await db.query<{
           market: number;
+          fit_seed: number;
           role_order: number[];
           published_lottery: number[];
         }>(
-          "SELECT market,role_order,published_lottery FROM matching_markets WHERE room=$1 ORDER BY market",
+          "SELECT market,role_order,published_lottery,fit_seed FROM matching_markets WHERE room=$1 ORDER BY market",
           [code],
         )
       ).rows;
       const expected = raw.map((g) =>
-        assignRoles(tieredDesign(designFor("formal", 3, 3)), g.role_order),
+        assignRoles(
+          tieredDesign(
+            designFor("formal", 3, 3),
+            g.fit_seed,
+            CURRENT_PAYOFF_SCALE,
+          ),
+          g.role_order,
+        ),
       );
       const order = ORDERS[1];
       for (const [round, method] of order.entries()) {
@@ -111,6 +168,10 @@ test("classroom collects three distinct reports, synchronizes groups, keeps disc
           assert.equal(s.report, null);
           assert.equal(s.roundOutcomes, undefined);
           assert.deepEqual(s.companies, initial.companies);
+          assert.deepEqual(
+            s.companies.map((c) => c.points),
+            d.payoffs[s.applicant - 1],
+          );
           assert.ok(
             s.companies.every(
               (c) => Object.keys(c).sort().join() === "capacity,id,points",
@@ -200,6 +261,26 @@ test("classroom collects three distinct reports, synchronizes groups, keeps disc
         ["2", "1", "3"],
       );
       assert.ok(rows.every((r) => r[header.indexOf("points")] !== ""));
+      for (const row of rows) {
+        const market = Number(row[header.indexOf("market")]) - 1;
+        const seat = Number(row[header.indexOf("applicant")]) - 1;
+        const payoffs = expected[market].payoffs[seat];
+        assert.equal(row[header.indexOf("payoffs")], payoffs.join(">"));
+        assert.equal(
+          row[header.indexOf("true_ranking")],
+          expected[market].truth[seat].join(">"),
+        );
+        const hire = row[header.indexOf("hire")];
+        assert.equal(
+          Number(row[header.indexOf("points")]),
+          hire === "unmatched" ? 0 : payoffs[companyIndex(hire)],
+        );
+        if (row[header.indexOf("seat_type")] === "robot")
+          assert.equal(
+            row[header.indexOf("reported_ranking")],
+            row[header.indexOf("true_ranking")],
+          );
+      }
     }
   } finally {
     await pg.close();

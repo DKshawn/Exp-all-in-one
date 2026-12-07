@@ -188,9 +188,9 @@ export function GroupingField({
         <>
           <p>
             {t(
-              "企業番号順で最初の4分の1（端数切り上げ）が優良企業です。優良企業に採用されると、相性による得点に3点を加算します。",
-              "按企业编号，前四分之一（向上取整）为优秀企业。被优秀企业录用时，个人适合度得分另加 3 分。",
-              "The first quarter of companies by ID, rounded up, are top-tier. A hire there adds 3 points to the applicant’s fit score.",
+              "企業番号順で最初の4分の1（端数切り上げ）が優良企業です。企業の質（優良30、一般10）と応募者ごと・企業ごとに抽選する相性（0〜40）の合計順に、各社に異なる整数の得点を割り当てます。得点表は3ラウンド共通です。",
+              "按企业编号，前四分之一（向上取整）为优秀企业。企业质量（优秀 30、一般 10）与个人契合度（每人对各企业独立抽取 0–40）之和决定排序，每个名次对应不同的整数得分。三轮共用同一张得分表。",
+              "The first quarter of companies by ID, rounded up, are top-tier. For each applicant, company quality (30 for top-tier, 10 for standard) plus a separate random fit value (0–40) for each company determines the true ranking. Each rank pays a different whole number of points in all three rounds.",
             )}
           </p>
           <label className="field">

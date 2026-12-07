@@ -4,7 +4,7 @@ import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import type { Design } from "../design";
 import type { ApplicantView, TeacherView } from "../model";
-import { ORDERS, reportMeasures, type Study } from "../study";
+import { ORDERS, reportMeasures, tieredDesign, type Study } from "../study";
 import { shortName } from "./labels";
 import styles from "./room.module.css";
 
@@ -137,10 +137,14 @@ export function StudyDashboard({
                     groups++;
                     if (!grade.blockingCount) stable++;
                     const bots = new Set(g.bots);
+                    const groupTruth = tieredDesign(
+                      design,
+                      g.fitSeed ?? null,
+                      study.payoffScale,
+                    ).truth;
                     grade.rows.forEach((row, i) => {
                       if (bots.has(i + 1)) return;
-                      const truth =
-                        design.truth[(g.roleOrder?.[i] ?? i + 1) - 1];
+                      const truth = groupTruth[(g.roleOrder?.[i] ?? i + 1) - 1];
                       const measures = reportMeasures(truth, row.report);
                       count++;
                       length += row.report.length;
