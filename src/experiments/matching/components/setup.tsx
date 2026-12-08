@@ -7,13 +7,15 @@ import { translator } from "@/lib/ui-language";
 import { api, errorMessage } from "@/lib/client";
 import { teacherRoomHref } from "@/lib/room-navigation";
 import { VariantField, RobotFields } from "../robot/fields";
-import { DEFAULT_MARKET_PARAMETERS } from "../robot/market";
+import { DEFAULT_MARKET_PARAMETERS, STRUCTURES } from "../robot/market";
 import type { MatchingVariant } from "../variant-labels";
 import {
   DEFAULT_ROUNDS_PER_STRUCTURE,
+  DEFAULT_SCORING_CONFIG,
   robotRunConfig,
   type RobotSetup,
 } from "../robot/protocol";
+import { DEFAULT_RISK_CONFIG } from "../robot/tasks";
 import { SELECTION_TITLE } from "./labels";
 import styles from "./room.module.css";
 
@@ -24,7 +26,13 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
   const [variant, setVariant] = useState<MatchingVariant>("chen"),
     [config, setConfig] = useState<RobotSetup>({
       size: "balanced",
+      structures: [...STRUCTURES],
       feedback: false,
+      feedbackMode: "actual",
+      scoring: DEFAULT_SCORING_CONFIG,
+      riskTask: DEFAULT_RISK_CONFIG,
+      roundTimeLimitSec: null,
+      practiceEnabled: true,
       roundsPerStructure: DEFAULT_ROUNDS_PER_STRUCTURE,
       marketParameters: DEFAULT_MARKET_PARAMETERS,
     });

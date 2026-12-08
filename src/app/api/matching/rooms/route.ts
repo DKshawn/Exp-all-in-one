@@ -6,9 +6,11 @@ import { MECHANISMS } from "@/experiments/matching/engine";
 import { MAX_COMPANY_COUNT } from "@/experiments/matching/design";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import { maxMarkets } from "@/experiments/matching/model";
+import { STRUCTURES } from "@/experiments/matching/robot/market";
 import {
   DEFAULT_ROBOT_ROUNDS,
   MAX_ROBOT_ROUNDS,
+  MAX_ROUND_TIME_LIMIT_SEC,
 } from "@/experiments/matching/robot/protocol";
 import { matchingService } from "@/experiments/matching/server/service";
 
@@ -24,6 +26,15 @@ const chen = z
     treatment: z.enum([...MECHANISMS, "balanced", "all"]).optional(),
   })
   .strict();
+const scoringSchema = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("all") }).strict(),
+  z
+    .object({
+      mode: z.literal("sample"),
+      perStructure: z.number().int().min(1).max(MAX_ROBOT_ROUNDS),
+    })
+    .strict(),
+]);
 const robot = z
   .object({
     variant: z.literal("robot"),
@@ -37,7 +48,29 @@ const robot = z
       z.literal(200),
       z.literal(1000),
     ]),
+    structures: z
+      .array(z.enum(STRUCTURES))
+      .min(1)
+      .max(STRUCTURES.length)
+      .optional(),
     feedback: z.boolean(),
+    feedbackMode: z.enum(["actual", "both", "balanced"]).optional(),
+    scoring: scoringSchema.optional(),
+    riskTask: z
+      .object({
+        mode: z.enum(["eg6", "binary", "off"]),
+        scored: z.boolean(),
+      })
+      .strict()
+      .optional(),
+    roundTimeLimitSec: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_ROUND_TIME_LIMIT_SEC)
+      .nullable()
+      .optional(),
+    practiceEnabled: z.boolean().optional(),
     marketParameters: z
       .object({
         surplusPercent: z.number().nonnegative(),

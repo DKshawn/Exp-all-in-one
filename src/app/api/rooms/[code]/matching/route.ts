@@ -22,19 +22,37 @@ const keep = z.union([
   z.literal(10),
   z.literal(5),
 ]);
+const riskChoice = z.enum([
+  "eg1",
+  "eg2",
+  "eg3",
+  "eg4",
+  "eg5",
+  "eg6",
+  "certain",
+  "lottery",
+]);
 const robotEvent = z.discriminatedUnion("type", [
-  z.object({ type: z.enum(["read", "advance"]) }).strict(),
+  z
+    .object({
+      type: z.enum(["read", "practice_advance", "start_block", "advance"]),
+    })
+    .strict(),
   z
     .object({
       type: z.literal("quiz"),
       answer: z.union([z.literal(0), z.literal(1), z.literal(2)]),
     })
     .strict(),
-  z.object({ type: z.literal("practice"), keep }).strict(),
-  z.object({ type: z.literal("choose"), keep: keep.nullable() }).strict(),
+  z.object({ type: z.literal("practice"), keep: keep.nullable() }).strict(),
   z
-    .object({ type: z.literal("risk"), choice: z.enum(["certain", "lottery"]) })
+    .object({
+      type: z.literal("choose"),
+      keep: keep.nullable(),
+      timedOut: z.boolean().optional(),
+    })
     .strict(),
+  z.object({ type: z.literal("risk"), choice: riskChoice }).strict(),
 ]);
 const grouping = z
   .object({
@@ -62,6 +80,12 @@ const action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("configure"), grouping }).strict(),
   z
     .object({ action: z.literal("start"), grouping: grouping.optional() })
+    .strict(),
+  z
+    .object({
+      action: z.literal("force_group"),
+      group: z.number().int().positive(),
+    })
     .strict(),
   z.object({ action: z.literal("finish") }).strict(),
   z
@@ -104,6 +128,8 @@ export async function POST(request: NextRequest, ctx: Context) {
       await service.submit(code, token, d.report, d.round);
     else if (d.action === "robot")
       await service.robotAction(code, token, d.version, d.event);
+    else if (d.action === "force_group")
+      await service.forceGroup(code, token, d.group);
     else
       await service.command(
         code,

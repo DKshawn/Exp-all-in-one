@@ -18,12 +18,21 @@
   display: flex;
   align-items: center;
   gap: 0.4rem;
+  min-block-size: 3rem;
   border: 1px solid var(--line);
   border-radius: 0.5rem;
-  padding: 0.55rem;
+  padding: 0.55rem 0.65rem;
   cursor: pointer;
   background: var(--paper);
   white-space: nowrap;
+}
+.quizOption {
+  white-space: normal;
+  align-items: flex-start;
+  line-height: 1.45;
+}
+.quizOption input {
+  margin-top: 0.2rem;
 }
 .choices label {
   display: grid;
@@ -66,10 +75,13 @@
 }
 .chart dd {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 5.8em;
+  grid-template-columns: minmax(0, 1fr) 6.5em;
   align-items: center;
   gap: 0.5rem;
   text-align: right;
+}
+.chart dd b {
+  font-weight: 700;
 }
 .chart dd::before,
 .chart dd span {
@@ -84,6 +96,19 @@
 .chart dd span {
   min-width: 1px;
   background: var(--accent);
+}
+.chartRowRejected {
+  color: var(--muted);
+}
+.chartRowRejected dd span {
+  background: color-mix(in srgb, var(--muted) 35%, transparent);
+}
+.chartRowRejected dd b {
+  font-weight: 500;
+}
+.chartRowBoundary {
+  padding-bottom: 0.25rem;
+  border-bottom: 1px dashed var(--accent);
 }
 .walkthroughHeader {
   display: flex;
@@ -708,4 +733,318 @@
   max-inline-size: 18rem;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+.ruleBody {
+  display: grid;
+  gap: 0.65rem;
+}
+.ruleList {
+  margin: 0;
+  padding-inline-start: 1.2rem;
+  display: grid;
+  gap: 0.35rem;
+}
+.daDiagram {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+.daFirm {
+  display: grid;
+  gap: 0.3rem;
+  align-content: start;
+  padding: 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  text-align: center;
+}
+.daTagKeep,
+.daTagReject,
+.daTagEmpty {
+  display: inline-block;
+  padding: 0.2rem 0.4rem;
+  border-radius: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.daTagKeep {
+  background: var(--buy-bg);
+  color: var(--buy);
+}
+.daTagReject {
+  background: var(--sell-bg);
+  color: var(--sell);
+}
+.daTagEmpty {
+  background: var(--paper);
+  color: var(--muted);
+}
+.cutoffDemo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+.cutoffDemoKeep,
+.cutoffDemoReject {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.6rem 0.7rem;
+  border-radius: 0.5rem;
+  font-size: 0.85rem;
+}
+.cutoffDemoKeep {
+  background: var(--lavender);
+  border: 1px solid var(--accent);
+}
+.cutoffDemoReject {
+  background: var(--bg);
+  border: 1px dashed var(--muted);
+  color: var(--muted);
+}
+.ruleStructures th,
+.ruleStructures td {
+  text-align: start;
+  padding: 0.45rem 0.5rem;
+}
+.ruleStructures td {
+  white-space: normal;
+  line-height: 1.45;
+}
+.rulesRef {
+  margin-top: 0.25rem;
+}
+.rulesRef ul {
+  margin: 0.5rem 0 0;
+  padding-inline-start: 1.15rem;
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.quizHint {
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.45rem;
+  background: var(--sell-bg);
+  color: var(--sell);
+  font-weight: 500;
+}
+.practicePill {
+  display: inline-block;
+  padding: 0.2rem 0.55rem;
+  border-radius: 0.4rem;
+  background: var(--demo-yellow);
+  color: var(--demo-ink);
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+.structureBanner,
+.structureNotice {
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.45rem;
+  background: var(--lavender);
+  border-inline-start: 3px solid var(--accent);
+  font-size: 0.9rem;
+}
+.stageNote,
+.formulaNote,
+.singleCandidateNote {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.blockIntroCard {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.85rem;
+  border-radius: 0.55rem;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.blockIntroBadge {
+  justify-self: start;
+  padding: 0.25rem 0.65rem;
+  border-radius: 0.4rem;
+  background: var(--lavender);
+  color: var(--accent);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.waitingRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--bg);
+}
+.roundMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+.timerBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--lavender);
+  color: var(--accent);
+  font-size: 0.85rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.timerUrgent {
+  background: var(--sell-bg);
+  color: var(--red);
+}
+.scoreChartWrap {
+  display: grid;
+  gap: 0.45rem;
+}
+.cutoffStrip {
+  display: grid;
+  gap: 0.25rem;
+}
+.cutoffBar {
+  inline-size: 100%;
+  block-size: 0.5rem;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.cutoffBarAccept {
+  display: block;
+  block-size: 100%;
+  background: var(--accent);
+  transition: inline-size 0.15s ease-out;
+}
+.cutoffSummary {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.diffGain {
+  color: var(--green) !important;
+  font-weight: 700 !important;
+}
+.diffLoss {
+  color: var(--red) !important;
+  font-weight: 700 !important;
+}
+.historyDetails {
+  margin-top: 0.15rem;
+}
+.historyScroll {
+  margin-top: 0.45rem;
+  max-block-size: 13rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+}
+.historyScroll table {
+  font-size: 0.82rem;
+}
+.historyScroll thead th {
+  position: sticky;
+  inset-block-start: 0;
+  background: var(--bg);
+}
+.lotteryRow {
+  white-space: normal;
+}
+.lotteryLabel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+.summaryGrid {
+  display: grid;
+  gap: 0.55rem;
+}
+.summaryRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 0.45rem;
+  background: var(--bg);
+  font-variant-numeric: tabular-nums;
+}
+.summarySub {
+  font-size: 0.82rem;
+  color: var(--muted);
+  padding-inline: 0.7rem;
+}
+.summaryTotal {
+  background: var(--lavender);
+  border: 1px solid var(--accent);
+  font-weight: 700;
+}
+.presetBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.structureChecks {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.25rem;
+}
+.structureCheck {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2.5rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--paper);
+  font-weight: 500;
+  cursor: pointer;
+}
+.structureCheck:has(:checked) {
+  border-color: var(--accent);
+  background: var(--lavender);
+}
+.structureCheck input {
+  width: auto;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.inlineFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.65rem;
+}
+.inlineFields :global(.field) {
+  margin-top: 0;
+}
+.groupWarning {
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.45rem;
+  background: var(--sell-bg);
+  color: var(--sell);
+  font-size: 0.85rem;
+}
+.teacherGroups {
+  overflow-x: auto;
+}
+@media (max-width: 520px) {
+  .daDiagram,
+  .cutoffDemo {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

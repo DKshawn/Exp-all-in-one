@@ -13,14 +13,17 @@ import {
 import { SELECTION_TITLE } from "../components/labels";
 import styles from "../components/room.module.css";
 import { RobotFields } from "./fields";
-import { DEFAULT_MARKET_PARAMETERS } from "./market";
+import { DEFAULT_MARKET_PARAMETERS, STRUCTURES } from "./market";
 import {
   DEFAULT_ROUNDS_PER_STRUCTURE,
+  DEFAULT_SCORING_CONFIG,
   participantState,
   robotRunConfig,
+  type HumanGroupSummary,
   type RobotSetup,
   type Run,
 } from "./protocol";
+import { DEFAULT_RISK_CONFIG } from "./tasks";
 import { RobotParticipant, RobotWaiting } from "./participant";
 import { RobotTeacher } from "./teacher";
 import { robotCsv } from "./export";
@@ -30,7 +33,13 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
     t = translator(lang),
     [settings, setSettings] = useState<RobotSetup>({
       size: 50,
+      structures: [...STRUCTURES],
       feedback: false,
+      feedbackMode: "actual",
+      scoring: DEFAULT_SCORING_CONFIG,
+      riskTask: DEFAULT_RISK_CONFIG,
+      roundTimeLimitSec: null,
+      practiceEnabled: true,
       roundsPerStructure: DEFAULT_ROUNDS_PER_STRUCTURE,
       marketParameters: DEFAULT_MARKET_PARAMETERS,
     }),
@@ -75,6 +84,20 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
     : ended || finished === runs.length
       ? "finished"
       : "running";
+  const demoGroups: HumanGroupSummary[] | undefined = run?.company
+    ? markets.map((groupRuns, idx) => ({
+        group: idx + 1,
+        size: groupRuns.length,
+        round: Math.max(0, ...groupRuns.map((r) => r.round)),
+        ready: groupRuns.filter((r) => r.stage === "ready").length,
+        submitted: groupRuns.filter((r) => r.stage === "submitted").length,
+        inDecision: groupRuns.filter((r) => r.stage === "decision").length,
+        inResult: groupRuns.filter((r) => r.stage === "result").length,
+        done: groupRuns.filter((r) => r.stage === "done").length,
+        deadline: groupRuns[0]?.stageDeadline ?? null,
+        resultDeadline: null,
+      }))
+    : undefined;
   return (
     <>
       <h1 className={teacher ? styles.studyHeading : undefined}>
@@ -108,11 +131,13 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
             joined: run ? runs.length : validJoined ? joined : 0,
             capacity: runs.length,
             finished,
+            ...(demoGroups ? { groups: demoGroups } : {}),
             progress: runs.map((r, i) => ({
               nickname: seatName(i),
               n: r.n,
               group: r.company?.group,
               firm: r.company?.firm,
+              feedback: r.feedback,
               stage: r.stage,
               round: r.round,
               completed: r.records.length,
