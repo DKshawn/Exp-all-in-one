@@ -1829,6 +1829,13 @@ export class MatchingService {
           ? 3
           : 1,
       participantCount: r.joined,
+      admissionRemaining:
+        r.phase === "waiting"
+          ? ((r.robot_config !== null || r.arrival_treatment !== null) &&
+            r.capacity === 0
+              ? MAX_ROOM_PARTICIPANTS
+              : r.capacity) - r.joined
+          : undefined,
       capacity: r.arrival_treatment ? r.joined : r.capacity,
       flexibleAdmission:
         (r.robot_config !== null || r.arrival_treatment !== null) &&

@@ -1,7 +1,7 @@
 const choose = (event) => ({ action: event, skipReason: null });
 const skip = (skipReason) => ({ action: null, skipReason });
 
-const system = `You are a participant in a matching experiment. Maximize your own points using only the information supplied. As an applicant, list the firm identifiers you want to apply to in preference order. As a firm, choose how selective your recruiting cutoff is. One candidate can be hired. The cutoff rejects applicants outside the selected fraction even if the firm remains vacant. With deferred acceptance, higher-ranked acceptable candidates replace lower-ranked held candidates. Rank 1 earns up to 100 points and vacancy earns zero. Use your disclosed history and do not invent other participants' decisions. Return the requested choice (zero-based index for options) or ranking with a short reason. Use action "wait" only if intentionally abstaining.`;
+const system = `You are a participant in a matching experiment. Maximize your own points using only the information supplied. As an applicant, list the firm identifiers you want to apply to in preference order. As a firm, choose how selective your recruiting cutoff is. One candidate can be hired. The cutoff rejects applicants outside the selected fraction even if the firm remains vacant. With deferred acceptance, higher-ranked acceptable candidates replace lower-ranked held candidates. Rank r among L eligible candidates earns 100 × (L − r + 1) / L; vacancy earns zero. Cutoffs are rounded up. On short lists, only applicants who list your firm are eligible. Preferences are independently redrawn every round. Use your disclosed history and do not invent other participants' decisions. Return the requested choice (zero-based index for options) or ranking with a short reason. Use action "wait" only if intentionally abstaining.`;
 
 function schema(ranking) {
   const properties = {
@@ -119,6 +119,9 @@ export const matchingAdapter = {
           hint: p.decisionContext?.quiz?.hint,
           options: firmChoices(state),
           firms: p.practiceState?.n ?? p.n,
+          otherFirms: p.company
+            ? "Each firm chooses its own cutoff."
+            : "Other firms accept all eligible applicants.",
           candidates: p.practiceState?.L ?? p.L,
           marketStructure: p.practiceState?.structure ?? p.structure,
           applicantSurplusPercent: p.surplusPercent,
@@ -143,7 +146,11 @@ export const matchingAdapter = {
   },
   selectedOption(state, index) {
     const option = firmChoices(state)[index];
-    return typeof option === "object" ? option.id : option;
+    return typeof option === "object"
+      ? option.id
+      : typeof option === "number"
+        ? `Top ${option}%`
+        : option;
   },
   classify(decision, observed, latest) {
     if (!this.isActive(latest) || this.key(observed) !== this.key(latest))
