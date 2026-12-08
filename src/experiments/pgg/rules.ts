@@ -29,8 +29,9 @@ export type Practice = {
 };
 export type Seat = {
   id: number;
-  consent: string;
-  accepted: number;
+  consent: string | null;
+  accepted: number | null;
+  aiName?: string;
   ready: boolean;
   left: boolean;
   practiceRounds: Practice[];

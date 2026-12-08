@@ -1,5 +1,7 @@
 # Agent-Based Behavioral Experiments
 
+Matching 的 AI 会提交志愿排序或公司招聘范围。公共财游戏请在本地教师 AI 实验台选择预试房。
+
 [日本語](README.md) · [English](README.en.md)
 
 这个独立的 Node.js 程序通过学生接口让 AI 参加 Double Auction、EMH 和随机演化博弈（SEG）的正式房间，并根据房间代码识别实验。教师负责创建房间、确认分配和开始。建议使用独立的测试环境和数据库。

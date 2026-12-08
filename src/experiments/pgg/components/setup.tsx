@@ -3,10 +3,24 @@ import { useState } from "react";
 import { api, errorMessage } from "@/lib/client";
 import { teacherRoomHref } from "@/lib/room-navigation";
 import { TeacherPasswordHelp } from "@/components/teacher-password-help";
-export function PggSetup({ ready }: { ready: boolean }) {
+import {
+  AiAdmissionFields,
+  readAiAdmission,
+} from "@/components/ai-room-admission";
+import { useExperimentLanguage } from "@/components/experiment-language";
+import type { AiSetup } from "@/lib/ai-console";
+export function PggSetup({
+  ready,
+  aiConfig,
+}: {
+  ready: boolean;
+  aiConfig?: AiSetup;
+}) {
+  const language = useExperimentLanguage();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    [mode, setMode] = useState("practice");
+    [mode, setMode] = useState("practice"),
+    [size, setSize] = useState(150);
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
@@ -20,8 +34,9 @@ export function PggSetup({ ready }: { ready: boolean }) {
           title: f.get("title"),
           password: f.get("password"),
           mode,
+          ai: aiConfig && mode === "practice" ? readAiAdmission(f) : undefined,
           config: {
-            size: mode === "formal" ? 150 : Number(f.get("size")),
+            size: mode === "formal" ? 150 : size,
             rounds: Number(f.get("rounds")),
             arms: f.get("arms"),
             window: Number(f.get("window")),
@@ -43,7 +58,7 @@ export function PggSetup({ ready }: { ready: boolean }) {
   return (
     <section className="card">
       <h1>公共財ゲーム</h1>
-      <form className="join-form" onSubmit={submit}>
+      <form className="join-form" method="post" onSubmit={submit}>
         <label className="field">
           ルーム名
           <input
@@ -80,8 +95,8 @@ export function PggSetup({ ready }: { ready: boolean }) {
           定員
           <select
             name="size"
-            key={mode}
-            defaultValue="150"
+            value={mode === "formal" ? 150 : size}
+            onChange={(e) => setSize(Number(e.target.value))}
             disabled={mode === "formal"}
           >
             {[30, 60, 90, 120, 150].map((n) => (
@@ -137,6 +152,14 @@ export function PggSetup({ ready }: { ready: boolean }) {
             研究用は150席です。責任者、倫理審査、報酬、連絡先、保管、撤回後の扱いの承認が必要です。
           </p>
         </details>
+        {aiConfig && mode === "practice" && (
+          <AiAdmissionFields
+            config={aiConfig}
+            capacity={size}
+            disabled={busy}
+            language={language}
+          />
+        )}
         {error && (
           <p role="alert" className="error-message">
             {error}

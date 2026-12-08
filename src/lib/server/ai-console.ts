@@ -12,6 +12,9 @@ import type { NextRequest } from "next/server";
 import { service } from "@/experiments/double-auction/server/service";
 import { emhService } from "@/experiments/emh/server/service";
 import { evolutionService } from "@/experiments/evolution/server/service";
+import { matchingService } from "@/experiments/matching/server/service";
+import { pggService } from "@/experiments/pgg/server/service";
+import { cookieName } from "./http";
 import { checkRoom, type StudentClient } from "../../../ai-emh/src/client.mjs";
 import {
   extendManifest,
@@ -226,15 +229,23 @@ function modelConnection(provider: AiProvider) {
   return { modelUrl, apiKey: process.env.LOCAL_MODEL_API_KEY };
 }
 
-async function roomAdmissionRemaining(run: AiRun, accessKey: string) {
+async function roomAdmissionRemaining(
+  run: Pick<AiRun, "code" | "experiment">,
+  accessKey: string,
+) {
   const rooms = {
     institutions: service,
     emh: emhService,
     evolution: evolutionService,
   };
-  const [room] = await (
-    await rooms[run.experiment]()
-  ).listRooms(accessKey, run.code);
+  const { code, experiment } = run;
+  const list =
+    experiment === "matching"
+      ? await (await matchingService()).list(accessKey)
+      : experiment === "pgg"
+        ? await (await pggService()).list(accessKey)
+        : await (await rooms[experiment]()).listRooms(accessKey, code);
+  const room = list.find((room) => room.code === code);
   if (room?.admissionRemaining === undefined)
     throw new AuctionError(
       "入室受付が終了しました。",
@@ -249,6 +260,7 @@ async function execute(
   input: Input,
   origin: string,
   connection: ReturnType<typeof modelConnection>,
+  accessKey: string,
 ) {
   const { run, controller, records } = current;
   const { signal } = controller;
@@ -329,6 +341,14 @@ async function execute(
         );
         if (startAsAdmitted) startWorker(client);
       },
+      run.experiment === "pgg"
+        ? async (client: StudentClient) => {
+            const token = await (
+              await pggService()
+            ).joinAi(run.code, client.identity.nickname, accessKey);
+            client.cookie = cookieName(run.code, "student") + "=" + token;
+          }
+        : undefined,
     );
   }
 
@@ -443,7 +463,11 @@ async function execute(
   }
 }
 
-export async function startAiRun(input: Input, origin: string) {
+export async function startAiRun(
+  input: Input,
+  origin: string,
+  accessKey: string,
+) {
   const connection = modelConnection(input.provider);
   let experiment: string;
   try {
@@ -453,13 +477,26 @@ export async function startAiRun(input: Input, origin: string) {
   }
   if (!isAiExperiment(experiment))
     throw new AuctionError("この実験には対応していません。");
-  return enqueueAiRun(input, origin, experiment, connection);
+  if (experiment === "matching" || experiment === "pgg") {
+    const remaining = await roomAdmissionRemaining(
+      { code: input.code, experiment },
+      accessKey,
+    );
+    if (input.count > remaining)
+      throw new AuctionError(
+        "AI の参加人数が空席数を超えています。",
+        409,
+        "AI_ADMISSION_CAPACITY",
+      );
+  }
+  return enqueueAiRun(input, origin, experiment, connection, accessKey);
 }
 
 export function prepareAiAdmission(
   input: AiAdmission,
   origin: string,
   experiment: AiExperiment,
+  accessKey = "",
 ) {
   const connection = modelConnection(input.provider);
   return (code: string) =>
@@ -468,6 +505,7 @@ export function prepareAiAdmission(
       origin,
       experiment,
       connection,
+      accessKey,
     );
 }
 
@@ -476,6 +514,7 @@ async function enqueueAiRun(
   origin: string,
   experiment: AiExperiment,
   connection: ReturnType<typeof modelConnection>,
+  accessKey: string,
 ) {
   if (
     Array.from(active.values()).some(
@@ -513,7 +552,7 @@ async function enqueueAiRun(
     active.delete(run.id);
     throw error;
   }
-  void execute(current, input, origin, connection);
+  void execute(current, input, origin, connection, accessKey);
   return { ...run };
 }
 

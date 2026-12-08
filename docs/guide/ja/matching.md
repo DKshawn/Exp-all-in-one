@@ -1,5 +1,7 @@
 # Matching · 企業と応募者
 
+ローカルで **AI を参加させる** を選択すると、Chen–Sönmez では AI が応募先の順位を、Kojima–Pathak では担当企業の採用範囲を提出します。通常の参加者と同じ締切・割付を使います。AI 実験台からモデル名、提出内容、応答時間を CSV で保存できます。デモでは既存の模擬参加者を使います。
+
 [日本語](../ja/matching.md) · [中文](../zh-CN/matching.md) · [English](../en/matching.md)
 
 ## 実験1の設定

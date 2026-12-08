@@ -1,5 +1,7 @@
 # Agent-Based Behavioral Experiments
 
+In Matching, models submit an applicant ranking or a firm's hiring cutoff. For Public Goods Games, use the local teacher AI console and select a practice room.
+
 [日本語](README.md) · [中文](README.zh-CN.md)
 
 This standalone Node.js participant joins formal rooms for Double Auction, EMH, and Stochastic Evolutionary Games (SEG) through the student API. It detects the experiment from the room code. The teacher creates the room, confirms enrollment or allocation, and starts the experiment. Use a separate test environment and database.

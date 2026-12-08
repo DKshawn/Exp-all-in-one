@@ -3,6 +3,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { TeacherPasswordHelp } from "@/components/teacher-password-help";
+import {
+  AiAdmissionFields,
+  readAiAdmission,
+} from "@/components/ai-room-admission";
+import type { AiSetup } from "@/lib/ai-console";
 import { translator } from "@/lib/ui-language";
 import { api, errorMessage } from "@/lib/client";
 import { teacherRoomHref } from "@/lib/room-navigation";
@@ -19,7 +24,13 @@ import { DEFAULT_RISK_CONFIG } from "../robot/tasks";
 import { SELECTION_TITLE } from "./labels";
 import styles from "./room.module.css";
 
-export function MatchingSetup({ ready }: { ready: boolean }) {
+export function MatchingSetup({
+  ready,
+  aiConfig,
+}: {
+  ready: boolean;
+  aiConfig?: AiSetup;
+}) {
   const lang = useExperimentLanguage(),
     t = translator(lang),
     router = useRouter();
@@ -51,6 +62,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
           setError("");
           const data = new FormData(e.currentTarget);
           try {
+            const ai = aiConfig ? readAiAdmission(data) : undefined;
             const { code } = await api<{ code: string }>(
               "/api/matching/rooms",
               variant === "robot"
@@ -59,11 +71,13 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
                     title: data.get("title"),
                     password: data.get("password"),
                     ...robotRunConfig(config),
+                    ai,
                   }
                 : {
                     title: data.get("title"),
                     password: data.get("password"),
                     grouping: "attendance",
+                    ai,
                   },
             );
             router.push(teacherRoomHref(code));
@@ -107,6 +121,13 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
                   )}
             </p>
           </>
+        )}
+        {aiConfig && (
+          <AiAdmissionFields
+            config={aiConfig}
+            disabled={busy}
+            language={lang}
+          />
         )}
         {error && (
           <p role="alert" className="error-message">

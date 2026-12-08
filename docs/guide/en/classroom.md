@@ -70,6 +70,8 @@ Double Auction on this AI branch retains its separate 9,999-person limit.
 
 ## Admit AI students
 
+The local AI console supports both Matching experiments and Public Goods Games practice rooms. Set the model and AI count when creating a room and export decisions and model response times as CSV. In a local practice room, select **Include AI participants** at creation. Room capacity includes humans and AI. AI completes the practice tasks, any configured pre-game measures, and round contributions. Exports identify AI seats and leave their consent fields blank. Formal research rooms use human tickets and consent. Demos use the existing simulated participants.
+
 Set `AI_EXPERIMENTS_ENABLED=1` and bind the local platform to `127.0.0.1` before starting it. Set `AI_EXPERIMENTS_LOCAL_URL` to your local model endpoint (default `http://127.0.0.1:11434/v1`). You can set `AI_EXPERIMENTS_LOCAL_MODEL` and `LOCAL_MODEL_API_KEY` as needed. For OpenAI, set `OPENAI_API_KEY` on the server.
 
 In the Double Auction teacher room, open step 3, **入室締切** (Admission deadline), and select **Include AI participants**. Set the provider, model, and count, then select **Admit AI**. AI can use any remaining places regardless of planned attendance, up to 9,999 human and AI participants combined.

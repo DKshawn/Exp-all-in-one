@@ -4,6 +4,8 @@ export const aiExperiments = {
   institutions: "Double Auction",
   emh: "EMH",
   evolution: "SEG",
+  matching: "Matching",
+  pgg: "Public Goods Games",
 } as const;
 
 export type AiExperiment = keyof typeof aiExperiments;
@@ -80,6 +82,8 @@ export type AiRecord = {
     reason?: string;
     price?: number;
     choice?: number;
+    ranking?: string[];
+    curve?: number[];
   };
   selectedOption?: string | { action?: string; price?: number };
   skipReason?: string;

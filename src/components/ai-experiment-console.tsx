@@ -65,7 +65,13 @@ function roomLabel(room: RoomSummary) {
     return `EMH ${EMH_EXPERIMENT_LABELS[room.variant]}`;
   if (room.experiment === "evolution")
     return `SEG ${label("ja", room.variant === H5_PROTOCOL ? "h5Title" : room.variant)}`;
-  return "Double Auction";
+  if (room.experiment === "matching")
+    return room.variant === "robot"
+      ? "Matching · Kojima–Pathak"
+      : "Matching · Chen–Sönmez";
+  return isAiExperiment(room.experiment)
+    ? aiExperiments[room.experiment]
+    : room.experiment;
 }
 
 function location(record: AiRecord) {
@@ -75,6 +81,12 @@ function location(record: AiRecord) {
 }
 
 function decisionLabel(record: AiRecord) {
+  const decision = record.decision;
+  if (decision?.ranking?.length) return decision.ranking.join(" › ");
+  if (decision?.curve?.length)
+    return [decision.choice, decision.curve.join(", ")]
+      .filter((item) => item != null)
+      .join(" / ");
   const option = record.selectedOption;
   if (typeof option === "string") return option;
   if (option != null && typeof option === "object" && option.action) {

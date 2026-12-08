@@ -267,7 +267,21 @@ export class PggService {
     private db: Database,
     private time = databaseTime,
   ) {}
-  async create(title: string, password: string, mode: Mode, config: Config) {
+  async create(
+    title: string,
+    password: string,
+    mode: Mode,
+    config: Config,
+    aiSeats = 0,
+  ) {
+    check(
+      aiSeats === 0 ||
+        (mode === "practice" &&
+          Number.isInteger(aiSeats) &&
+          aiSeats > 0 &&
+          aiSeats <= config.size),
+      "AI は予備実験用ルームの空席に参加できます。",
+    );
     const terms = mode === "formal" ? approval() : {};
     check(
       [30, 60, 90, 120, 150].includes(config.size) &&
@@ -283,7 +297,7 @@ export class PggService {
       "設定が無効です。",
     );
     const token = newToken(),
-      tickets = Array.from({ length: config.size }, () =>
+      tickets = Array.from({ length: config.size - aiSeats }, () =>
         randomBytes(14).toString("base64url"),
       );
     const hash = mode === "demo" ? "" : passwordHash(password);
@@ -411,6 +425,34 @@ export class PggService {
       return { code, token };
     });
   }
+  async joinAi(code: string, nickname: string, key: string) {
+    assertTeacherAccess(key);
+    return this.db.transaction(async (tx) => {
+      const r = await load(tx, code);
+      check(
+        r.mode === "practice" && r.clock.phase === "lobby",
+        "AI は入室受付中の予備実験用ルームに参加できます。",
+        409,
+      );
+      const { joined } = await counts(tx, r);
+      check(joined < r.config.size, "満室です。", 409);
+      const token = newToken();
+      const profile: Seat = {
+        ...newSeat(joined, await this.time(tx)),
+        aiName: nickname,
+        consent: null,
+        accepted: null,
+      };
+      await tx.query("INSERT INTO pgg_seats VALUES($1,$2,$3,$4::jsonb)", [
+        code,
+        joined,
+        digest(token),
+        JSON.stringify(profile),
+      ]);
+      return token;
+    });
+  }
+
   async recover(code: string, password: string) {
     return this.db.transaction(async (tx) => {
       const r = await load(tx, code);
@@ -430,11 +472,14 @@ export class PggService {
   async list(key: string): Promise<RoomSummary[]> {
     assertTeacherAccess(key);
     const { rows } = await this.db.query<
-      Pick<Room, "code" | "title" | "created_at" | "clock" | "config"> & {
+      Pick<
+        Room,
+        "code" | "title" | "created_at" | "clock" | "config" | "mode"
+      > & {
         count: number;
       }
     >(
-      "SELECT code,title,created_at,clock,config,(SELECT count(*)::int FROM pgg_seats WHERE room=code) AS count FROM pgg_rooms WHERE mode<>'demo'",
+      "SELECT code,title,created_at,clock,config,mode,(SELECT count(*)::int FROM pgg_seats WHERE room=code) AS count FROM pgg_rooms WHERE mode<>'demo'",
     );
     return rows.map((r) => ({
       experiment: "pgg",
@@ -453,6 +498,10 @@ export class PggService {
       round: r.clock.round,
       totalRounds: r.config.rounds,
       participantCount: r.count,
+      admissionRemaining:
+        r.mode === "practice" && r.clock.phase === "lobby"
+          ? r.config.size - r.count
+          : undefined,
       capacity: r.config.size,
       marketCount: r.config.size / 5,
       institutions: [],

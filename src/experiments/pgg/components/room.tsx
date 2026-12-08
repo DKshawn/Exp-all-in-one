@@ -9,8 +9,10 @@ import "./room.css";
 export function PggRoom({
   code = "",
   role,
+  teacherTools,
 }: {
   code?: string;
+  teacherTools?: React.ReactNode;
   role: "student" | "teacher" | "demo";
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -33,6 +35,7 @@ export function PggRoom({
           </Link>
         )}
       </Header>
+      {teacherTools && <div className="narrow-main">{teacherTools}</div>}
       <div className="pgg-surface" key={code + role} ref={root}>
         <main>
           <a

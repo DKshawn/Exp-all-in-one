@@ -14,12 +14,16 @@ import { emhAdapter } from "./decision.mjs";
 import { auctionAdapter } from "./auction.mjs";
 import { evolutionAdapter } from "./evolution.mjs";
 import { isWait } from "./selection.mjs";
+import { matchingAdapter } from "../../src/experiments/matching/ai-participant.mjs";
+import { pggAdapter } from "../../src/experiments/pgg/ai-participant.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const EXPERIMENTS = {
   emh: { name: "EMH", adapter: emhAdapter },
   institutions: { name: "Double Auction", adapter: auctionAdapter },
   evolution: { name: "SEG", adapter: evolutionAdapter },
+  matching: { name: "Matching", adapter: matchingAdapter },
+  pgg: { name: "Public Goods Games", adapter: pggAdapter },
 };
 const HELP = `Agent-Based Behavioral Experiments（Node.js 22+）
 
@@ -30,7 +34,7 @@ const HELP = `Agent-Based Behavioral Experiments（Node.js 22+）
                [--resume PATH] [--lmstudio-fast]
 
 平台地址也可以填写包含房间代码的学生参加链接或教师房间链接。
-程序按房间代码识别 Double Auction、EMH 实验 1/2 或 SEG。
+程序按房间代码识别 Double Auction、EMH 实验 1/2、SEG 或 Matching。Public Goods Games 请用教师 AI 实验台。
 未提供的连接信息会交互式询问，Token 输入不会显示。也可以分别通过
 OPENAI_API_KEY 或 LOCAL_MODEL_API_KEY 环境变量提供 OpenAI 或本地模型的密钥。
 本地模式使用 OpenAI 兼容的 /v1/chat/completions 接口。
@@ -217,6 +221,14 @@ export async function runStudent(client, config, slots, signal, report) {
         report({ student: client.identity.nickname, type: "completed" });
         return;
       }
+      const automatic =
+        "automatic" in adapter ? adapter.automatic(state) : undefined;
+      if (automatic) {
+        stage = "submit";
+        await client.act(adapter.target(state), automatic);
+        await wait(config.pollSeconds, signal);
+        continue;
+      }
       const active = adapter.isActive(state);
       if (waitingOn && !active) endWaiting("market_inactive");
       if (waitingOn && active && adapter.key(state) !== waitingOn.key)
@@ -253,7 +265,7 @@ export async function runStudent(client, config, slots, signal, report) {
             role: observation.role ?? observation.position,
             modelRequestedAt: new Date().toISOString(),
           };
-          config.onDecisionStart?.();
+          if (state.phase !== "lobby") config.onDecisionStart?.();
           modelStartedAt = performance.now();
           const result = await requestModel({
             baseUrl: config.modelUrl,
@@ -399,14 +411,20 @@ export function extendManifest(manifest, count) {
   };
 }
 
-export async function joinStudents(manifest, experiment, signal, onJoin) {
+export async function joinStudents(
+  manifest,
+  experiment,
+  signal,
+  onJoin,
+  join = (client) => client.join(),
+) {
   const clients = manifest.students.map(
     (student) =>
       new StudentClient(manifest.baseUrl, manifest.code, student, experiment),
   );
   for (const [index, client] of clients.entries()) {
     signal.throwIfAborted();
-    await client.join();
+    await join(client);
     onJoin(index + 1, client);
     if (index === 0) await client.state(signal);
   }
@@ -533,6 +551,8 @@ export async function main(args = process.argv.slice(2)) {
   }
 
   const experiment = await checkRoom(manifest.baseUrl, manifest.code);
+  if (experiment === "pgg")
+    throw new Error("Public Goods Games 请从教师 AI 实验台加入");
   if (options.resume && (manifest.experiment ?? "emh") !== experiment)
     throw new Error("房间所属实验与恢复文件不一致");
   manifest.experiment = experiment;

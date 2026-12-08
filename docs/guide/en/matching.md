@@ -1,5 +1,7 @@
 # Matching · Companies and applicants
 
+With local AI enabled, select **Include AI participants** when creating a room. AI applicants submit a firm ranking in Chen–Sönmez, and AI firms submit a hiring cutoff in Kojima–Pathak. The same assignment and deadlines apply to every seat. The AI console exports the model, decisions, and response times as CSV. Demos use the existing simulated participants.
+
 [日本語](../ja/matching.md) · [中文](../zh-CN/matching.md) · [English](../en/matching.md)
 
 ## Experiment 1 settings and flow

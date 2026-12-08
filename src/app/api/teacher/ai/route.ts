@@ -92,7 +92,11 @@ export async function POST(request: NextRequest) {
     if (data.action === "top-up") {
       return json(await topUpAiRun(data.id, data.count, accessKey));
     }
-    const run = await startAiRun({ ...data, code: codeFor(data.code) }, origin);
+    const run = await startAiRun(
+      { ...data, code: codeFor(data.code) },
+      origin,
+      accessKey,
+    );
     return json(await aiConsoleView(run.id), 201);
   } catch (error) {
     return failure(error);

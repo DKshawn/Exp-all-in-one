@@ -13,6 +13,8 @@ import {
   MAX_ROUND_TIME_LIMIT_SEC,
 } from "@/experiments/matching/robot/protocol";
 import { matchingService } from "@/experiments/matching/server/service";
+import { aiAdmissionSchema } from "@/lib/server/ai-admission";
+import { aiConsoleOrigin, prepareAiAdmission } from "@/lib/server/ai-console";
 
 const chen = z
   .object({
@@ -90,22 +92,27 @@ const attendance = chen
   .omit({ groups: true })
   .extend({ grouping: z.literal("attendance") })
   .strict();
-const schema = z.union([chen, attendance, robot]);
+const ai = { ai: aiAdmissionSchema.optional() };
+const schema = z.union([
+  chen.extend(ai),
+  attendance.extend(ai),
+  robot.extend(ai),
+]);
 export async function POST(request: NextRequest) {
   try {
     const key = teacherAccessKey(request);
-    const settings = await body(request, schema);
+    const { ai, ...settings } = await body(request, schema);
+    const enroll =
+      ai && prepareAiAdmission(ai, aiConsoleOrigin(request), "matching", key);
     const service = await matchingService();
-    return loginResponse(
-      request,
-      await service.create(
-        settings.variant === "robot"
-          ? settings
-          : { ...settings, treatment: "all", protocol: "three-round" },
-        key,
-      ),
-      "teacher",
+    const room = await service.create(
+      settings.variant === "robot"
+        ? settings
+        : { ...settings, treatment: "all", protocol: "three-round" },
+      key,
     );
+    if (enroll) await enroll(room.code);
+    return loginResponse(request, room, "teacher");
   } catch (e) {
     return failure(e);
   }

@@ -1,5 +1,7 @@
 # Public Goods Games
 
+In a local practice room, select **Include AI participants** at creation. Room capacity includes humans and AI. AI completes the practice tasks, any configured pre-game measures, and round contributions. Exports identify AI seats and leave their consent fields blank. Formal research rooms use human tickets and consent. Demos use the existing simulated participants.
+
 [日本語](../ja/pgg.md) · [中文](../zh-CN/pgg.md) · [English](../en/pgg.md)
 
 Teachers select Public Goods Games to create a pilot or research room. Students enter the six-character room code at the platform entrance and present a single-use ticket to review the room’s information. Explicit agreement to the Japanese research consent form is required before admission.

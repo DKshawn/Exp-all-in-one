@@ -70,6 +70,8 @@ EMH可设置初始证券数、目标人数、类型比例及各期时长；开�
 
 ## 安排 AI 学生入室
 
+本地 AI 实验台支持 Matching 的 Chen–Sönmez 和 Kojima–Pathak，以及公共财游戏的预试。建房时可以设置模型和 AI 人数，决策内容与模型耗时可导出 CSV。 本地预试房可在建房时选择**让 AI 参加**。定员包含真人和 AI。AI 完成练习、所设置的事前测量和每轮贡献。实验导出会标记 AI 席位，其知情同意记录留空。正式研究房使用真人参加券和知情同意。演示沿用原有的模拟参与者。
+
 在本地设置 `AI_EXPERIMENTS_ENABLED=1`，并将平台绑定到 `127.0.0.1` 后启动。本地模型连接地址由 `AI_EXPERIMENTS_LOCAL_URL` 指定，默认 `http://127.0.0.1:11434/v1`。可设置 `AI_EXPERIMENTS_LOCAL_MODEL` 和 `LOCAL_MODEL_API_KEY`。使用 OpenAI 时，在服务端设置 `OPENAI_API_KEY`。
 
 在 Double Auction 教师房间的第 3 步 **入室締切**，勾选 **让 AI 参与**（日文为 **AI を参加させる**），设置模型来源、名称和人数，再点击 **让 AI 入室**。AI 可使用全部剩余名额，真人和 AI 合计最多注册 9,999 人。

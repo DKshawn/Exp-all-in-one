@@ -65,10 +65,15 @@ export class StudentClient {
   async state(signal = undefined) {
     const endpoint =
       this.experiment === "institutions" ? "" : `/${this.experiment}`;
-    const { data } = await request(`${this.path}${endpoint}?session=student`, {
-      cookie: this.cookie,
-      signal,
-    });
+    const path = `${this.path}${endpoint}?session=student`;
+    const { data } = await request(
+      this.experiment === "matching" ? path + "&decisionContext=1" : path,
+      {
+        cookie: this.cookie,
+        ...(this.experiment === "pgg" ? { body: { op: "state" } } : {}),
+        signal,
+      },
+    );
     return this.experiment === "emh" ? data.state : data;
   }
 
@@ -80,11 +85,14 @@ export class StudentClient {
       });
       return data;
     }
-    if (this.experiment === "evolution") {
-      const { data } = await request(`${this.path}/evolution?session=student`, {
-        cookie: this.cookie,
-        body: action,
-      });
+    if (["evolution", "matching", "pgg"].includes(this.experiment)) {
+      const { data } = await request(
+        `${this.path}/${this.experiment}?session=student`,
+        {
+          cookie: this.cookie,
+          body: action,
+        },
+      );
       return data;
     }
     const { data } = await request(`${this.path}/emh?session=student`, {
@@ -104,8 +112,14 @@ export async function checkRoom(baseUrl, code) {
   const { data } = await request(
     `${baseUrl.replace(/\/$/, "")}/api/rooms/${code}/entry`,
   );
-  if (!["emh", "institutions", "evolution"].includes(data.experiment))
-    throw new Error("AI 学生支持 Double Auction、EMH 和 SEG 房间");
+  if (
+    !["emh", "institutions", "evolution", "matching", "pgg"].includes(
+      data.experiment,
+    )
+  )
+    throw new Error(
+      "AI 学生支持 Double Auction、EMH、SEG、Matching 和 Public Goods Games",
+    );
   return data.experiment;
 }
 

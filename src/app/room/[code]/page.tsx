@@ -10,6 +10,7 @@ import { notFound } from "next/navigation";
 import { Room } from "@/experiments/double-auction/components/room";
 import { requireTeacherPage } from "@/lib/server/teacher-page-access";
 import { aiRoomRun, aiSetup } from "@/lib/server/ai-console";
+import { AiRoomRunStatus } from "@/components/ai-room-run-status";
 import { isAiExperiment } from "@/lib/ai-console";
 
 export const dynamic = "force-dynamic";
@@ -38,6 +39,16 @@ export default async function RoomPage({
     return (
       <MatchingRoom
         key={`${code}-${entry}`}
+        teacherTools={
+          aiConfig &&
+          aiRun && (
+            <AiRoomRunStatus
+              code={code.toUpperCase()}
+              config={aiConfig}
+              run={aiRun}
+            />
+          )
+        }
         code={code.toUpperCase()}
         role={entry === "teacher" ? "teacher" : "student"}
       />
@@ -45,6 +56,16 @@ export default async function RoomPage({
   if (experiment === "pgg")
     return (
       <PggRoom
+        teacherTools={
+          aiConfig &&
+          aiRun && (
+            <AiRoomRunStatus
+              code={code.toUpperCase()}
+              config={aiConfig}
+              run={aiRun}
+            />
+          )
+        }
         code={code.toUpperCase()}
         role={entry === "teacher" ? "teacher" : "student"}
       />

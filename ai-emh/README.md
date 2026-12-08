@@ -1,5 +1,7 @@
 # Agent-Based Behavioral Experiments
 
+Matching では AI が応募先の順序または企業の採用範囲を提出します。公共財ゲームはローカルの教員用 AI 実験台で予備実験ルームを選んでください。
+
 [中文](README.zh-CN.md) · [English](README.en.md)
 
 この独立した Node.js プログラムは、学生 API を通じて Double Auction、EMH、確率的進化ゲーム（SEG）の正式ルームに AI 学生を参加させます。ルームコードから実験を識別します。教員がルームの作成・受付・開始を担当します。独立したテスト環境とデータベースを推奨します。

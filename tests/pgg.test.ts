@@ -316,6 +316,16 @@ test("PGG additive migration preserves legacy room codes and rechecks approval o
       { ...config, size: 150 },
     );
     await assert.rejects(
+      service.joinAi(r.code, "A000001", process.env.TEACHER_ACCESS_KEY ?? ""),
+      /予備実験用/,
+    );
+    assert.equal(
+      (await service.list(process.env.TEACHER_ACCESS_KEY ?? "")).find(
+        ({ code }) => code === r.code,
+      )?.admissionRemaining,
+      undefined,
+    );
+    await assert.rejects(
       service.command(r.code, "teacher", r.token, "demoSetArm", {
         rev: 0,
         arm: "B",

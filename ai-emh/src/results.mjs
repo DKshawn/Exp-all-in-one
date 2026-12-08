@@ -32,6 +32,9 @@ const columns = [
   "skipReason",
   "errorStage",
   "error",
+  "decisionStage",
+  "ranking",
+  "curve",
 ];
 
 function cell(value) {
@@ -79,6 +82,8 @@ export function resultsCsv(log, fallbackRoom) {
       totalTokens: usage?.total_tokens,
       action: decision?.action,
       choice: decision?.choice,
+      ranking: decision?.ranking,
+      curve: decision?.curve,
       price: decision?.price,
       reason: decision?.reason,
     };

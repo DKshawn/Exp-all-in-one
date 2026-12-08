@@ -1,5 +1,7 @@
 # Matching · 公司与应聘者
 
+启用本地 AI 功能后，建房时可选择**让 AI 参与**。在 Chen–Sönmez 中，AI 提交公司志愿顺序。在 Kojima–Pathak 中，AI 代表公司选择招聘范围。两者共用正式参与者的分组和截止规则。AI 实验台可导出含模型、决策和耗时的 CSV。演示沿用原有的模拟参与者。
+
 [日本語](../ja/matching.md) · [中文](../zh-CN/matching.md) · [English](../en/matching.md)
 
 ## 实验一的设置

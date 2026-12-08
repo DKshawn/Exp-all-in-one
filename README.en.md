@@ -24,6 +24,8 @@ Formal rooms accept up to 5,000 registrations each. The Double Auction, EMH, and
 
 New formal rooms and demos can opt into Stag Hunt v3. Teachers enter the decision time in seconds at creation (default 5, decimals allowed). The setting locks on creation. At the cutoff, the timer shows 00:00 during the 1-second feedback phase. Eligible students submit with one click, and results are settled at the shared deadline. Students always see the payoff table and get a green prompt above the buttons when they can revise. The progress panel keeps the round, finalized choice, and rounded payoff visible until the next settlement. Teachers choose group-average scoring (default) or one random match per participant per round. The history chart is hidden by default. The demo shows the full rules. Teachers see revision and settlement counts by group. The classic coordination game remains the default. See the [evolution game guide](docs/guide/en/evolution.md).
 
+The local AI console supports both Matching experiments and Public Goods Games practice rooms. Set the model and AI count when creating a room and export decisions and model response times as CSV.
+
 ## Get started
 
 ```mermaid

@@ -17,6 +17,7 @@ import { pptStudySettings } from "@/experiments/double-auction/server/study";
 import { teacherRoomHref } from "@/lib/room-navigation";
 import { requireTeacherPage } from "@/lib/server/teacher-page-access";
 import { TeacherLogout } from "@/components/teacher-login";
+import { aiSetup } from "@/lib/server/ai-console";
 import { FORMAL_EXP2_OPTIONS } from "@/experiments/emh/server/default-config";
 
 function TeacherSelectionNav({ returnRoom }: { returnRoom?: string }) {
@@ -119,9 +120,9 @@ export default async function Teacher({
               className={`teacher-hub-main teacher-entry-content${experiment === "judgment" ? " judgment-entry-content" : ""}`}
             >
               {experiment === "matching" ? (
-                <MatchingSetup ready={status.ready} />
+                <MatchingSetup ready={status.ready} aiConfig={aiSetup()} />
               ) : experiment === "pgg" ? (
-                <PggSetup ready={status.ready} />
+                <PggSetup ready={status.ready} aiConfig={aiSetup()} />
               ) : experiment === "evolution" ? (
                 <EvolutionSetup ready={status.ready} />
               ) : experiment === "judgment" ? (
