@@ -6,18 +6,28 @@ import { EndExperimentButton } from "@/components/end-experiment-button";
 import { translator } from "@/lib/ui-language";
 import { stageLabel } from "./participant";
 import { marketStructureName } from "../components/labels";
-import { STRUCTURES } from "./market";
-import type { RobotView } from "./protocol";
+import {
+  resolveFeedbackMode,
+  resolveRiskTask,
+  resolveScoring,
+  resolveStructures,
+  resolveTimeLimit,
+  type RobotView,
+} from "./protocol";
 import type { Grouping } from "../grouping";
 import { CompanyGroupingForm } from "./grouping-form";
+import styles from "../components/room.module.css";
+
 export function RobotTeacher({
   v,
   command,
+  forceGroup,
   busy,
   download,
 }: {
   v: Extract<RobotView, { role: "teacher" }>;
   command: (op: "start" | "finish", grouping?: Grouping) => Promise<void>;
+  forceGroup?: (group: number) => Promise<void>;
   busy: boolean;
   download: ReactNode;
 }) {
@@ -25,7 +35,38 @@ export function RobotTeacher({
     [confirm, setConfirm] = useState(false);
   const openAdmission = v.phase === "waiting" && v.capacity === 0;
   const groupingPending = openAdmission && !!v.config.humanGroupSize;
-  const roundsPerStructure = v.config.rounds / STRUCTURES.length;
+  const structures = resolveStructures(v.config.structures);
+  const feedbackMode = resolveFeedbackMode(v.config);
+  const scoring = resolveScoring(v.config.scoring);
+  const riskTask = resolveRiskTask(v.config.riskTask);
+  const timeLimit = resolveTimeLimit(v.config.roundTimeLimitSec);
+  const roundsPerStructure = v.config.rounds / structures.length;
+
+  const feedbackText =
+    feedbackMode === "balanced"
+      ? t("比較無作為1:1", "对照 1:1 随机", "1:1 random feedback")
+      : feedbackMode === "both"
+        ? t("比較結果あり", "显示对照结果", "Full-acceptance feedback")
+        : t("実際の結果のみ", "仅实际结果", "Actual feedback only");
+
+  const scoringText =
+    scoring.mode === "sample"
+      ? t(
+          `各構造${scoring.perStructure}回抽出`,
+          `每结构抽 ${scoring.perStructure} 轮`,
+          `Draw ${scoring.perStructure}/structure`,
+        )
+      : t("全ラウンド合計", "全轮累计", "Sum all rounds");
+
+  const riskText =
+    riskTask.mode === "off"
+      ? t("くじなし", "无彩票", "No lottery")
+      : `${riskTask.mode === "eg6" ? "EG 6" : t("2択", "2 选 1", "Binary")} (${
+          riskTask.scored
+            ? t("加算", "计分", "Scored")
+            : t("仮想", "假设", "Hypothetical")
+        })`;
+
   return (
     <section className="panel matching-card">
       <h2>{t("企業の採用範囲", "公司录用范围", "Hiring cutoffs")}</h2>
@@ -55,13 +96,13 @@ export function RobotTeacher({
               `Total rounds ${v.config.rounds}`,
             )}{" "}
         ·{" "}
-        {STRUCTURES.map((structure) =>
-          marketStructureName(structure, v.config.marketParameters, t),
-        ).join(t("、", "、", ", "))}{" "}
-        ·{" "}
-        {v.config.feedback
-          ? t("比較結果あり", "显示对照结果", "Full-acceptance feedback")
-          : t("実際の結果のみ", "仅实际结果", "Actual feedback only")}
+        {structures
+          .map((structure) =>
+            marketStructureName(structure, v.config.marketParameters, t),
+          )
+          .join(t("、", "、", ", "))}{" "}
+        · {feedbackText} · {scoringText} · {riskText}
+        {timeLimit ? ` · ${timeLimit}s` : ""}
       </p>
       <p role="status">
         {t("入室", "已入室", "Joined")} {v.joined}
@@ -77,7 +118,9 @@ export function RobotTeacher({
         <CompanyGroupingForm
           joined={v.joined}
           target={v.config.humanGroupSize}
+          structures={structures}
           surplusPercent={v.config.marketParameters.surplusPercent}
+          listLength={v.config.marketParameters.listLength}
           busy={busy}
           start={(setting) => command("start", setting)}
         />
@@ -86,6 +129,7 @@ export function RobotTeacher({
         {v.phase === "waiting" &&
           !(openAdmission && v.config.humanGroupSize) && (
             <button
+              type="button"
               className="button primary"
               disabled={
                 busy ||
@@ -106,6 +150,67 @@ export function RobotTeacher({
         )}
         {download}
       </div>
+
+      {v.groups && v.groups.length > 0 && v.phase !== "waiting" && (
+        <div
+          className={styles.teacherGroups}
+          tabIndex={0}
+          role="region"
+          aria-label={t("グループ進行状況", "各组实时进度", "Group progress")}
+        >
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{t("組", "组", "Group")}</th>
+                <th scope="col">N</th>
+                <th scope="col">{t("回", "轮", "Rnd")}</th>
+                <th scope="col">{t("待機/提出", "就绪/已交", "Ready/Sub")}</th>
+                <th scope="col">{t("完了", "完成", "Done")}</th>
+                {v.phase === "running" && forceGroup && (
+                  <th scope="col">{t("操作", "控制", "Control")}</th>
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {v.groups.map((g) => {
+                const allDone = g.done === g.size;
+                const activeCount =
+                  g.round === 0
+                    ? `${g.ready}/${g.size}`
+                    : `${g.submitted}/${g.size}`;
+                return (
+                  <tr key={g.group}>
+                    <td>{g.group}</td>
+                    <td>{g.size}</td>
+                    <td>
+                      {g.round} / {v.config.rounds}
+                    </td>
+                    <td>{activeCount}</td>
+                    <td>
+                      {g.done}/{g.size}
+                    </td>
+                    {v.phase === "running" && forceGroup && (
+                      <td>
+                        <button
+                          type="button"
+                          className="button secondary small-button"
+                          disabled={busy || allDone}
+                          onClick={() => void forceGroup(g.group)}
+                        >
+                          {g.round === 0
+                            ? t("強制開始", "强制开局", "Force start")
+                            : t("強制進行", "强制推进", "Force next")}
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {v.progress.length > 0 && (
         <details>
           <summary className="button secondary small-button">
@@ -123,6 +228,9 @@ export function RobotTeacher({
                       ]
                     : []),
                   ...(groupingPending ? [] : ["N"]),
+                  ...(feedbackMode === "balanced" && !groupingPending
+                    ? [t("比較", "对照", "Feedback")]
+                    : []),
                   t("段階", "阶段", "Stage"),
                   t("回答済", "已提交轮数", "Rounds"),
                 ].map((h) => (
@@ -141,6 +249,13 @@ export function RobotTeacher({
                     </>
                   )}
                   {!groupingPending && <td>{row.n}</td>}
+                  {feedbackMode === "balanced" && !groupingPending && (
+                    <td>
+                      {row.feedback
+                        ? t("あり", "有", "Yes")
+                        : t("なし", "无", "No")}
+                    </td>
+                  )}
                   <td>{stageLabel(row.stage, t)}</td>
                   <td>{row.completed}</td>
                 </tr>

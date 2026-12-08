@@ -2,9 +2,16 @@ import { randomInt } from "@/experiments/double-auction/lib/random";
 import { applicantCount, KEEPS, shortCandidateCounts, SIZES } from "./market";
 import {
   newRun,
+  openRound,
+  resolveFeedbackMode,
+  resolveRiskTask,
+  resolveScoring,
+  resolveStructures,
+  resolveTimeLimit,
   settleCompanies,
   structureAt,
   transition,
+  type NewRunOptions,
   type RobotConfig,
   type RobotEvent,
   type Run,
@@ -15,18 +22,38 @@ export function createDemoMarkets(
   attendance: number,
   sizes?: number[],
 ): Run[][] {
+  const structures = resolveStructures(config.structures);
+  const feedbackMode = resolveFeedbackMode(config);
+  const options: NewRunOptions = {
+    structures,
+    scoring: resolveScoring(config.scoring),
+    riskTask: resolveRiskTask(config.riskTask),
+    roundTimeLimitSec: resolveTimeLimit(config.roundTimeLimitSec),
+    practiceEnabled: config.practiceEnabled ?? true,
+    protocolVersion: 2,
+  };
+  let feedbackPool: boolean[] = [];
+  const nextFeedback = () => {
+    if (feedbackMode !== "balanced") return feedbackMode === "both";
+    if (!feedbackPool.length) {
+      feedbackPool = randomInt(2) === 0 ? [true, false] : [false, true];
+    }
+    return feedbackPool.pop()!;
+  };
+
   if (sizes) {
     const target = Math.max(config.humanGroupSize ?? 1, ...sizes);
     return sizes.map((n, group) => {
       const run = newRun(
         n,
         config.rounds,
-        config.feedback,
+        nextFeedback(),
         randomInt(2 ** 32),
         {
           ...config.marketParameters,
           listLength: Math.min(n, config.marketParameters.listLength),
         },
+        options,
       );
       return Array.from({ length: n }, (_, i) => ({
         ...run,
@@ -45,9 +72,10 @@ export function createDemoMarkets(
       newRun(
         n,
         config.rounds,
-        config.feedback,
+        nextFeedback(),
         randomInt(2 ** 32),
         config.marketParameters,
+        options,
       ),
     ];
   });
@@ -58,7 +86,23 @@ export function createDemoMarkets(
 export function advanceDemo(markets: Run[][], event: RobotEvent): Run[][] {
   const now = Date.now();
   const first = markets[0][0];
-  const student = transition(first, first.version, event, now);
+  let student = transition(first, first.version, event, now);
+  // Simulated peers are always ready immediately, so never leave the solo demo
+  // user waiting at a group sync barrier.
+  if (student.stage === "ready") {
+    const nextRound = student.round + 1;
+    const isNewBlock =
+      student.round === 0 ||
+      structureAt(student, nextRound) !== structureAt(student, student.round);
+    student = isNewBlock
+      ? {
+          ...student,
+          version: student.version + 1,
+          stage: "block_intro",
+          stageDeadline: null,
+        }
+      : openRound({ ...student, version: student.version + 1 }, now);
+  }
   return markets.map((market, index) => {
     const seats = index === 0 ? [student, ...market.slice(1)] : market;
     if (student.stage === "decision") {
@@ -87,9 +131,10 @@ export function advanceDemo(markets: Run[][], event: RobotEvent): Run[][] {
         );
       });
     }
-    if (event.type === "choose" && seats[0].company)
-      return settleCompanies(seats);
-    if (student.stage === "risk")
+    if (event.type === "choose" && seats[0].company) {
+      return settleCompanies(seats, now);
+    }
+    if (student.stage === "risk" || student.stage === "done")
       return seats.map((peer, firm) =>
         index === 0 && firm === 0 ? student : { ...peer, stage: "done" },
       );

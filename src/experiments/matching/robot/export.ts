@@ -2,13 +2,29 @@ import { csv } from "@/experiments/double-auction/lib/csv";
 import {
   applicantCount,
   DEFAULT_MARKET_PARAMETERS,
+  evaluateCompaniesExport,
   KEEPS,
   score,
+  type CompanyExportEvaluation,
+  type Keep,
 } from "./market";
-import { structureAt, type Run } from "./protocol";
+import {
+  computeFinalSummary,
+  resolveRiskTask,
+  resolveScoring,
+  structureAt,
+  type Run,
+} from "./protocol";
+
+export type ExportRobotSeat = {
+  market: number;
+  nickname: string;
+  robot_state: Run;
+};
+
 export function robotCsv(
   code: string,
-  seats: { market: number; nickname: string; robot_state: Run }[],
+  seats: ExportRobotSeat[],
   human = seats.some((seat) => seat.robot_state.company),
 ) {
   const headers = [
@@ -56,20 +72,104 @@ export function robotCsv(
           "matched_applicant_id",
         ]
       : []),
+    "effective_keep_pct",
+    "has_cutoff_variation",
+    "timed_out",
+    "result_viewed_ms",
+    "core_diff_firms",
+    "quiz_errors_detail",
+    "scoring_mode",
+    "sample_per_structure",
+    "selected_for_payment",
+    "risk_mode",
+    "risk_scored",
+    "risk_outcome",
+    "risk_points",
+    "final_payout_points",
+    "round_time_limit_sec",
   ];
+
+  // For human-firm groups whose live settlement deferred full counterfactuals,
+  // recompute once per (group, round) deterministically from the saved seed
+  // and submitted cutoffs.
+  const humanRoundEvals = new Map<string, CompanyExportEvaluation[]>();
+  if (human) {
+    const grouped = new Map<string, ExportRobotSeat[]>();
+    for (const seat of seats) {
+      const group = seat.robot_state.company?.group;
+      if (group == null) continue;
+      for (const rec of seat.robot_state.records) {
+        const key = `${group}:${rec.round}`;
+        const list = grouped.get(key) ?? [];
+        list.push(seat);
+        grouped.set(key, list);
+      }
+    }
+    for (const [key, groupSeats] of grouped) {
+      const first = groupSeats[0].robot_state;
+      const round = Number(key.split(":")[1]);
+      if (groupSeats.length !== first.n) continue;
+      const ordered = groupSeats
+        .slice()
+        .sort(
+          (a, b) =>
+            (a.robot_state.company?.firm ?? 0) -
+            (b.robot_state.company?.firm ?? 0),
+        );
+      const records = ordered.map((s) =>
+        s.robot_state.records.find((rec) => rec.round === round),
+      );
+      if (records.some((rec) => !rec)) continue;
+      const sample = records[0]!;
+      const needsEval = records.some(
+        (rec) =>
+          rec!.alternatives === undefined ||
+          rec!.proposerDistance === undefined ||
+          rec!.coreDiffFirms === undefined,
+      );
+      if (!needsEval) continue;
+      const choices: (Keep | null)[] = records.map((rec) => rec!.keep);
+      const parameters = first.marketParameters ?? DEFAULT_MARKET_PARAMETERS;
+      humanRoundEvals.set(
+        key,
+        evaluateCompaniesExport(
+          first.n,
+          sample.structure,
+          sample.seed,
+          choices,
+          parameters,
+          first.n <= 200,
+        ),
+      );
+    }
+  }
+
   const rows: unknown[][] = [headers];
   for (const { market, nickname, robot_state: r } of seats) {
     const parameters = r.marketParameters ?? DEFAULT_MARKET_PARAMETERS;
+    const protocolVersion = r.protocolVersion ?? 1;
+    const scoring = resolveScoring(r.scoring);
+    const riskTask = resolveRiskTask(r.riskTask, protocolVersion === 1);
+    const paidSet =
+      scoring.mode === "sample" ? new Set(r.paidRounds ?? []) : null;
+    const summary = computeFinalSummary(r);
     const settings = [
       r.seeds.length,
       parameters.surplusPercent,
       parameters.listLength,
     ];
+    const protocolName = r.company
+      ? protocolVersion === 2
+        ? "human-firms-da-v2"
+        : "human-firms-da-v1"
+      : protocolVersion === 2
+        ? "robot-da-v2"
+        : "robot-da-v1";
     const prefix = [
       code,
       market,
       nickname,
-      r.company ? "human-firms-da-v1" : "robot-da-v1",
+      protocolName,
       r.n,
       r.order.join(">"),
       r.seeds.length % r.order.length === 0
@@ -91,7 +191,39 @@ export function robotCsv(
             applicantId,
           ]
         : [];
-    for (const row of r.records)
+    const runMeta = [
+      r.quizErrors ? r.quizErrors.join("|") : null,
+      scoring.mode,
+      scoring.mode === "sample" ? scoring.perStructure : null,
+    ];
+    const riskMeta = [
+      riskTask.mode,
+      riskTask.scored,
+      r.riskOutcome ?? null,
+      riskTask.scored ? (r.riskPoints ?? null) : 0,
+      r.stage === "done" ? summary.finalPayout : null,
+      r.roundTimeLimitSec ?? null,
+    ];
+    for (const row of r.records) {
+      const groupEval =
+        human && r.company
+          ? humanRoundEvals.get(`${r.company.group}:${row.round}`)?.[
+              r.company.firm - 1
+            ]
+          : undefined;
+      const truthRank =
+        row.truthRank !== undefined ? row.truthRank : groupEval?.truthRank;
+      const alternatives = row.alternatives ?? groupEval?.alternatives;
+      const truthVacancies = row.truthVacancies ?? groupEval?.truthVacancies;
+      const proposerDistance =
+        row.proposerDistance ?? groupEval?.proposerDistance ?? null;
+      const receiverDistance =
+        row.receiverDistance ?? groupEval?.receiverDistance ?? null;
+      const coreDiffFirms =
+        row.coreDiffFirms ?? groupEval?.coreDiffFirms ?? null;
+      const effectiveKeepPct =
+        row.L > 0 ? Number(((row.cutoff / row.L) * 100).toFixed(4)) : null;
+      const hasVariation = row.L > 1;
       rows.push([
         ...prefix,
         row.round,
@@ -103,26 +235,40 @@ export function robotCsv(
         row.rank,
         row.points,
         row.rank === null,
-        row.L > 0,
-        row.truthRank,
-        score(row.L, row.truthRank),
+        hasVariation,
+        truthRank === undefined ? null : truthRank,
+        truthRank === undefined ? null : score(row.L, truthRank),
         row.vacancies,
-        row.truthVacancies,
-        row.proposerDistance,
-        row.receiverDistance,
+        truthVacancies ?? null,
+        proposerDistance,
+        receiverDistance,
         new Date(row.openedAt).toISOString(),
         new Date(row.submittedAt).toISOString(),
-        ...row.alternatives.map((rank) => score(row.L, rank)),
+        ...(alternatives
+          ? alternatives.map((rank) => score(row.L, rank))
+          : KEEPS.map(() => null)),
         ...settings,
         applicantCount(r.n, row.structure, parameters.surplusPercent),
         ...company(row.applicantId ?? null),
+        effectiveKeepPct,
+        hasVariation,
+        Boolean(row.timedOut),
+        row.resultViewedMs ?? null,
+        coreDiffFirms,
+        ...runMeta,
+        paidSet ? paidSet.has(row.round) : true,
+        ...riskMeta,
       ]);
+    }
     if (r.pending || !r.records.length) {
       const cells: unknown[] = Array(headers.indexOf("total_rounds")).fill(
         null,
       );
       cells.splice(0, prefix.length, ...prefix);
       const structure = r.pending ? structureAt(r, r.round) : null;
+      const pendingCutoff = r.pending
+        ? Math.ceil((r.L * (r.pending.keep ?? 100)) / 100)
+        : null;
       if (r.pending) {
         const keep = r.pending.keep;
         for (const [key, value] of Object.entries({
@@ -131,8 +277,8 @@ export function robotCsv(
           seed: r.seeds[r.round - 1],
           L: r.L,
           keep_pct: keep,
-          cutoff: Math.ceil((r.L * (keep ?? 100)) / 100),
-          eligible_for_choice_analysis: r.L > 0,
+          cutoff: pendingCutoff,
+          eligible_for_choice_analysis: r.L > 1,
           opened_utc: new Date(r.openedAt).toISOString(),
           submitted_utc: new Date(r.pending.submittedAt).toISOString(),
         }))
@@ -143,6 +289,16 @@ export function robotCsv(
         ...settings,
         structure && applicantCount(r.n, structure, parameters.surplusPercent),
         ...company(null),
+        r.pending && r.L > 0 && pendingCutoff !== null
+          ? Number(((pendingCutoff / r.L) * 100).toFixed(4))
+          : null,
+        r.pending ? r.L > 1 : null,
+        r.pending ? Boolean(r.pending.timedOut) : null,
+        null,
+        null,
+        ...runMeta,
+        r.pending ? (paidSet ? paidSet.has(r.round) : true) : null,
+        ...riskMeta,
       ]);
     }
   }

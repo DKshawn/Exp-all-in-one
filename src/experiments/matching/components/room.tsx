@@ -160,6 +160,7 @@ export function MatchingRoom({
               v={view}
               busy={busy}
               command={(action, grouping) => post({ action, grouping })}
+              forceGroup={(group) => post({ action: "force_group", group })}
               download={download}
             />
           ) : (

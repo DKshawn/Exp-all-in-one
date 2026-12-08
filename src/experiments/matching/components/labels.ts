@@ -17,21 +17,59 @@ export function marketStructureName(
 ) {
   switch (structure) {
     case "balanced":
-      return t("均等", "均等", "Balanced");
+      return t(
+        "人数均等・全社応募",
+        "人数均等・全名单",
+        "Balanced · Full list",
+      );
     case "surplus": {
       const percent = Number.isFinite(surplusPercent) ? surplusPercent : "…";
       return t(
-        `応募者が${percent}%多い`,
-        `应聘者多 ${percent}%`,
-        `${percent}% more applicants`,
+        `応募者+${percent}%・全社応募`,
+        `应聘者+${percent}%・全名单`,
+        `+${percent}% applicants · Full list`,
       );
     }
     case "short": {
       const count = Number.isFinite(listLength) ? listLength : "…";
       return t(
-        `応募先は${count}社`,
-        `每人限报 ${count} 家`,
-        `${count} ${count === 1 ? "firm" : "firms"} per applicant`,
+        `人数均等・応募先${count}社`,
+        `人数均等・限报 ${count} 家`,
+        `Balanced · ${count} ${count === 1 ? "firm" : "firms"} each`,
+      );
+    }
+  }
+}
+
+export function marketStructureDetail(
+  structure: Structure,
+  {
+    surplusPercent = DEFAULT_MARKET_PARAMETERS.surplusPercent,
+    listLength = DEFAULT_MARKET_PARAMETERS.listLength,
+  }: Partial<MarketParameters>,
+  t: ReturnType<typeof translator>,
+) {
+  switch (structure) {
+    case "balanced":
+      return t(
+        "企業数と応募者数は同じです。全応募者が全社を順位付けするため、候補者数 L は応募者全員になります。",
+        "公司数与应聘者数相等。每位应聘者对全部公司排序，因此候选人数 L 等于全部应聘者。",
+        "Firms and applicants are equal in number. Every applicant ranks all firms, so your candidate list L equals all applicants.",
+      );
+    case "surplus": {
+      const percent = Number.isFinite(surplusPercent) ? surplusPercent : "…";
+      return t(
+        `応募者が企業より${percent}%多い市場です。全応募者が全社を順位付けするため、候補者数 L は応募者全員になります。`,
+        `应聘者比公司多 ${percent}%。每位应聘者对全部公司排序，因此候选人数 L 等于全部应聘者。`,
+        `There are ${percent}% more applicants than firms. Every applicant ranks all firms, so L equals all applicants.`,
+      );
+    }
+    case "short": {
+      const count = Number.isFinite(listLength) ? listLength : "…";
+      return t(
+        `企業数と応募者数は同じですが、各応募者は無作為に選んだ${count}社にしか応募しません。候補者数 L は自社を選んだ応募者数になり、毎回変わります。`,
+        `公司数与应聘者数相等，但每位应聘者只随机填报 ${count} 家公司。候选人数 L 仅包含填报了本公司的应聘者，每轮都会变化。`,
+        `Firms and applicants are equal in number, but each applicant lists only ${count} random firms. L is the number who listed your firm and varies each round.`,
       );
     }
   }

@@ -2,19 +2,23 @@ import { useState } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { companyGroupSizes, type Grouping } from "../grouping";
-import { marketLimits } from "./market";
+import { marketLimits, type Structure } from "./market";
 import styles from "../components/room.module.css";
 
 export function CompanyGroupingForm({
   joined,
   target,
+  structures,
   surplusPercent,
+  listLength,
   busy,
   start,
 }: {
   joined: number;
   target: number;
+  structures: Structure[];
   surplusPercent: number;
+  listLength: number;
   busy: boolean;
   start: (setting: Grouping) => Promise<void>;
 }) {
@@ -26,10 +30,14 @@ export function CompanyGroupingForm({
   const setting = { by, value: Number(isSize ? size : count) };
   const sizes = companyGroupSizes(joined, setting);
   const maxGroup = sizes[0] ?? 1;
+  const minGroup = sizes.length ? Math.min(...sizes) : 0;
   const distribution = new Map<number, number>();
   for (const n of sizes) distribution.set(n, (distribution.get(n) ?? 0) + 1);
   const validSurplus =
+    !structures.includes("surplus") ||
     surplusPercent <= marketLimits(maxGroup).maxSurplusPercent;
+  const shortDegenerates =
+    sizes.length > 0 && structures.includes("short") && minGroup < listLength;
   const ready = sizes.length > 0 && validSurplus;
   return (
     <form
@@ -96,11 +104,20 @@ export function CompanyGroupingForm({
         </table>
       )}
       {!validSurplus && (
-        <p role="status">
+        <p role="status" className={styles.groupWarning}>
           {t(
             "応募者の上限に収まるよう、グループを小さくしてください。",
             "请缩小每组人数，以符合应聘者人数上限。",
             "Use smaller groups to stay within the applicant limit.",
+          )}
+        </p>
+      )}
+      {shortDegenerates && (
+        <p role="status" className={styles.groupWarning}>
+          {t(
+            `最小グループ（${minGroup}人）が応募先企業数（${listLength}社）より小さいため、そのグループでは短いリスト条件が全社応募と同じになります。`,
+            `最小组（${minGroup} 人）少于每人填报公司数（${listLength} 家），该组的短名单条件将退化为全名单。`,
+            `The smallest group (${minGroup}) is smaller than the short-list length (${listLength}), so the short-list block becomes full-list for that group.`,
           )}
         </p>
       )}
