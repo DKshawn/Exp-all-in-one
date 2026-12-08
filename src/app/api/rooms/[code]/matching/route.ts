@@ -11,6 +11,7 @@ import {
 import { AuctionError } from "@/lib/server/errors";
 import { COMPANY_IDS, MAX_COMPANY_COUNT } from "@/experiments/matching/design";
 import { matchingService } from "@/experiments/matching/server/service";
+import { matchingDecisionView } from "@/experiments/matching/server/ai-context";
 import { INFORMATION_LEVELS } from "@/experiments/matching/information";
 import { CONDITIONS, ORDERS } from "@/experiments/matching/study";
 type Context = { params: Promise<{ code: string }> };
@@ -100,15 +101,18 @@ export async function GET(request: NextRequest, ctx: Context) {
   try {
     const code = codeFor((await ctx.params).code),
       role = sessionFor(request) ?? "student";
+    const view = await (
+      await matchingService()
+    ).view(
+      code,
+      tokenFor(request, code, role),
+      role,
+      request.nextUrl.searchParams.get("knownPayoffTable"),
+    );
     return json(
-      await (
-        await matchingService()
-      ).view(
-        code,
-        tokenFor(request, code, role),
-        role,
-        request.nextUrl.searchParams.get("knownPayoffTable"),
-      ),
+      request.nextUrl.searchParams.get("decisionContext") === "1"
+        ? matchingDecisionView(view)
+        : view,
     );
   } catch (e) {
     return failure(e);
