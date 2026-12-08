@@ -15,12 +15,44 @@ import {
   observation,
 } from "../src/decision.mjs";
 import {
+  extendManifest,
   localModelAddress,
+  makeManifest,
   platformAddress,
   resolveRoomCode,
   runStudent,
 } from "../src/main.mjs";
 import { createPrompts } from "../src/prompts.mjs";
+
+test("a 9999-student manifest keeps unique seven-character names", () => {
+  const { students } = makeManifest("ABC234", 9_999, "http://127.0.0.1:3100");
+  assert.equal(new Set(students.map(({ nickname }) => nickname)).size, 9_999);
+  assert.match(students[0].nickname, /^A[A-Z0-9]{3}001$/);
+  assert.match(students[998].nickname, /^A[A-Z0-9]{3}999$/);
+  assert.match(students[999].nickname, /^A[A-Z0-9]{3}A00$/);
+  assert.ok(
+    students.every(
+      ({ nickname, pin }) =>
+        /^A[A-Z0-9]{6}$/.test(nickname) && /^\d{4}$/.test(pin),
+    ),
+  );
+});
+
+test("extending a manifest preserves AI credentials and adds unique seats", () => {
+  const initial = makeManifest("ABC234", 10, "http://127.0.0.1:3100");
+  const expanded = extendManifest(initial, 50);
+  assert.equal(initial.students.length, 10);
+  assert.equal(expanded.students.length, 50);
+  assert.deepEqual(expanded.students.slice(0, 10), initial.students);
+  assert.equal(expanded.createdAt, initial.createdAt);
+  const larger = extendManifest(expanded, 1000);
+  assert.deepEqual(larger.students.slice(0, 50), expanded.students);
+  assert.equal(
+    new Set(larger.students.map(({ nickname }) => nickname)).size,
+    1000,
+  );
+  assert.match(larger.students[999].nickname, /A00$/);
+});
 
 function snapshot() {
   return {
@@ -571,6 +603,7 @@ test("compatible local model response makes one real student request", async (t)
         },
       ],
       usage: { prompt_tokens: 100 },
+      model: "test-build-2026",
     });
   });
   t.after(() => {
@@ -615,15 +648,67 @@ test("compatible local model response makes one real student request", async (t)
     unitKey: "1:A:1",
   });
   assert.equal(reports[0].type, "submitted");
+  assert.equal(reports[0].responseModel, "test-build-2026");
+  assert.equal(reports[0].variant, "exp2");
+  assert.equal(reports[0].usage.prompt_tokens, 100);
+  assert.ok(Number.isFinite(Date.parse(reports[0].modelRequestedAt)));
   assert.ok(
     Number.isInteger(reports[0].modelDurationMs) &&
       reports[0].modelDurationMs >= 0,
   );
 });
 
+test("a failed submission retains the model decision and attempted command", async (t) => {
+  const model = await server((_request, response) =>
+    reply(response, {
+      model: "actual-model",
+      usage: { prompt_tokens: 30, completion_tokens: 8 },
+      choices: [
+        { message: { content: '{"action":"bid","price":105,"reason":"bid"}' } },
+      ],
+    }),
+  );
+  t.after(() => model.instance.close());
+  const controller = new AbortController();
+  const events = [];
+  await runStudent(
+    {
+      identity: { nickname: "AABC001" },
+      state: async () => snapshot(),
+      act: async () => {
+        throw new Error("submission unavailable");
+      },
+    },
+    {
+      modelUrl: model.url,
+      model: "alias",
+      interval: 1,
+      timeout: 1,
+      pollSeconds: 0.01,
+    },
+    { acquire: () => true, release() {} },
+    controller.signal,
+    (event) => {
+      events.push(event);
+      controller.abort();
+    },
+  );
+  const [event] = events;
+  assert.equal(event.type, "error");
+  assert.equal(event.errorStage, "submit");
+  assert.equal(event.responseModel, "actual-model");
+  assert.equal(event.usage.completion_tokens, 8);
+  assert.equal(event.decision.action, "bid");
+  assert.equal(event.command.price, 105);
+});
+
 test("model timeout or malformed response causes no fallback transaction", async (t) => {
   const invalid = await server((request, response) =>
-    reply(response, { choices: [{ message: { content: "not json" } }] }),
+    reply(response, {
+      model: "model-build",
+      usage: { completion_tokens: 2 },
+      choices: [{ message: { content: "not json" } }],
+    }),
   );
   t.after(() => invalid.instance.close());
   let transactions = 0;
@@ -656,6 +741,8 @@ test("model timeout or malformed response causes no fallback transaction", async
   assert.equal(events[0].type, "error");
   assert.equal(events[0].errorStage, "model");
   assert.equal(events[0].skipReason, "model_error");
+  assert.equal(events[0].responseModel, "model-build");
+  assert.equal(events[0].usage.completion_tokens, 2);
   assert.ok(
     Number.isInteger(events[0].modelDurationMs) &&
       events[0].modelDurationMs >= 0,
@@ -710,6 +797,38 @@ test("model timeout records duration and does not trade", async (t) => {
   assert.equal(transactions, 0);
 });
 
+test("stopping an in-flight model request records cancellation without a transaction", async (t) => {
+  const controller = new AbortController();
+  const model = await server(() => controller.abort());
+  t.after(() => model.instance.closeAllConnections());
+  t.after(() => model.instance.close());
+  const events = [];
+  let transactions = 0;
+  await runStudent(
+    {
+      identity: { nickname: "AABC001" },
+      state: async () => snapshot(),
+      act: async () => transactions++,
+    },
+    {
+      provider: "local",
+      modelUrl: `${model.url}/v1`,
+      model: "test",
+      interval: 1,
+      timeout: 1,
+      pollSeconds: 0.01,
+    },
+    { acquire: () => true, release() {} },
+    controller.signal,
+    (event) => events.push(event),
+  );
+  assert.equal(events.length, 1);
+  assert.equal(events[0].type, "skipped");
+  assert.equal(events[0].skipReason, "run_stopped");
+  assert.ok(events[0].modelDurationMs >= 0);
+  assert.equal(transactions, 0);
+});
+
 test("full model concurrency records a deferral without a model request", async () => {
   const controller = new AbortController();
   const events = [];
@@ -757,6 +876,7 @@ test("OpenAI requests use structured output and bearer authentication", async (t
   assert.equal(auth, "Bearer test-key");
   assert.equal(received.response_format.type, "json_schema");
   assert.equal(received.max_completion_tokens, 2048);
+  assert.equal(received.store, false);
   assert.equal(result.decision.action, "wait");
   await requestModel({
     baseUrl: `${mock.url}/v1`,
@@ -816,6 +936,16 @@ test("empty or truncated model responses explain the failure without submitting 
     { choices: [{ finish_reason: "length", message: { content: null } }] },
     {
       choices: [
+        { finish_reason: "length", message: { content: '{"action":"bi' } },
+      ],
+    },
+    {
+      choices: [
+        { finish_reason: "length", message: { content: '{"action":"bid"}' } },
+      ],
+    },
+    {
+      choices: [
         {
           finish_reason: "stop",
           message: { content: null, reasoning: "private" },
@@ -838,6 +968,8 @@ test("empty or truncated model responses explain the failure without submitting 
       schema: { type: "json_object" },
     });
   await assert.rejects(call(), /1024 tokens/);
+  await assert.rejects(call(), /1024 tokens/);
+  assert.deepEqual((await call()).decision, { action: "bid" });
   await assert.rejects(call(), /推理内容/);
   await assert.rejects(call(), /Chat Completions/);
 });

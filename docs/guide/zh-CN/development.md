@@ -36,6 +36,12 @@ Windows 上可使用 `pwsh -NoProfile -File scripts/dev-local.ps1` 启动隔离�
 
 尺寸预览仅允许同源嵌入 `/demo` 和 `/emh/demo`；教师页面和正式房间仍禁止嵌入。
 
+### 本地 AI 实验台
+
+设置 `AI_EXPERIMENTS_ENABLED=1` 后，运行 `npm run dev -- --hostname 127.0.0.1`。在教师首页或已有 AI 运行记录的房间打开 **AI 実験台** 弹窗，查看 AI 入室和决策记录。连接模型所需的环境变量见[课堂指南](classroom.md#安排-ai-学生入室)。运行记录和学生恢复文件保存在 Git 忽略的 `ai-emh/.local/console/`。
+
+补齐 AI 沿用同一个运行 ID 和并发请求池，恢复文件保留原有身份并追加新身份。补齐过程中断时，已注册的参与者继续留在房间。
+
 ## Vercel + Neon
 
 | 环境变量             | 用途                                                            |
@@ -75,6 +81,12 @@ npm run build
 `tests/e2e` 是 Playwright 浏览器测试，`npm run test:e2e` 使用专用本地数据库和临时教师密钥。测试另行启动的本地服务器时，用 `VERIFY_TEACHER_KEY_FILE` 指定保存该服务器教师密钥的文件。指定已有环境的 `E2E_BASE_URL` 不应指向生产地址。包含旧12人 CDA 的回归测试和教师新建实验1的表单测试。
 
 所有正式实验共同维护在 `main`，开发使用短期功能分支，验证后合并并删除分支。平台负责入口、房间、会话与数据库连接，各实验模块负责自己的规则和数据。详见[架构与开发约定（英文）](../../architecture.md)。
+
+AI 学生相关开发先推送到 `Agent-Based-Behavioral-Experiments`。该分支会运行 AI 测试，并关闭 Vercel 自动部署。合入 `main` 前须验收当次修改。
+
+用本地模型验证大量 AI 学生时，使用隔离的本地数据库，并为交易单元或作答窗口预留等待推理的时间。若决定因输出上限被截断，可参照 [AI 学生设置](../../../ai-emh/README.zh-CN.md)调整 `--max-output-tokens`。
+
+比较模型的作答和耗时时，按 [AI 学生作答结果](../../../ai-emh/README.zh-CN.md)的步骤将 `.jsonl` 导出为 CSV。恢复运行的记录可按运行 ID 和模型区分。
 
 Double Auction 的主要实现包括 `src/experiments/double-auction/lib/study-core.ts`（规则）、同目录的 `study-view.ts`（视图与统计）、`study-export.ts`（导出），以及 `src/experiments/double-auction/components/study-room.tsx`（页面）和同目录的 `study-settings.tsx`（设置）。照片来源见 [public/fruits/CREDITS.md](../../../public/fruits/CREDITS.md)。
 

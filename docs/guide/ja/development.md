@@ -36,6 +36,12 @@ Windows の隔離したローカル検証環境は、`pwsh -NoProfile -File scri
 
 サイズ別プレビューの埋め込みは同一オリジンの `/demo` と `/emh/demo` のみ許可し、教員・正式ルームは引き続き禁止します。
 
+### ローカル AI 実験台
+
+`AI_EXPERIMENTS_ENABLED=1` を設定し、`npm run dev -- --hostname 127.0.0.1` で起動します。教員トップまたは AI の実行履歴があるルームで **AI 実験台** のダイアログを開き、入室と記録を確認します。接続先の環境変数は[授業ガイド](classroom.md#ai-学生を参加させる)を参照してください。実行記録と参加者の復旧ファイルは Git の対象外の `ai-emh/.local/console/` に保存されます。
+
+AI の補充では同じ実行 ID と同時リクエスト枠を使い、既存の復旧ファイルに追加分の参加者を書き足します。補充が途中で止まった場合も、登録済みの参加者はルームに残ります。
+
 ## Vercel + Neon
 
 | 環境変数             | 用途                                                                         |
@@ -77,6 +83,12 @@ npm run build
 各モジュールの HTTP 検証は [EMH](emh.md) と [Judgement](judgment.md) を参照してください。
 
 正式な実験は同じ `main` に保ち、短期の機能ブランチで開発し、検証後にマージしてブランチを削除します。共通の入口・ルーム・セッション・DB接続はプラットフォーム、実験のルールとデータは各モジュールが担当します。[構成と開発方針（English）](../../architecture.md)を参照してください。
+
+AI 学生の開発は `Agent-Based-Behavioral-Experiments` にプッシュします。このブランチでは AI テストが実行され、Vercel の自動デプロイは無効です。`main` へのマージには対象変更の承認が必要です。
+
+ローカルモデルで多数の AI 学生を検証するときは、独立したローカルデータベースを使います。推論の順番待ちを含め、取引単位や回答の制限時間に余裕を持たせてください。出力上限で判断が途中になった場合は、[AI 学生の設定](../../../ai-emh/README.md)にある `--max-output-tokens` を調整します。
+
+モデルごとの応答や時間を比較するには、[AI 学生の回答結果](../../../ai-emh/README.md)の手順で `.jsonl` を CSV に出力します。再入室した実行も、実行 ID とモデル名で区別できます。
 
 主要な実装は `src/experiments/double-auction/lib/study-core.ts`（ルール）、`study-view.ts`（表示・統計）、`study-export.ts`（出力）、`src/experiments/double-auction/components/study-room.tsx`（画面）、`study-settings.tsx`（設定）です。写真の出典は [public/fruits/CREDITS.md](../../../public/fruits/CREDITS.md) に記載しています。
 

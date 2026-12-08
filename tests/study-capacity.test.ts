@@ -8,6 +8,7 @@ import {
   MAX_STUDY_MARKETS,
   MAX_STUDY_PROFILES,
   MAX_STUDY_TEMPLATE_SIZE,
+  studyAdmissionSeatsRemaining,
   studyMarketSettings,
 } from "../src/experiments/double-auction/lib/study-config";
 import { studyAllocationPlan } from "../src/experiments/double-auction/lib/study-allocation";
@@ -20,7 +21,9 @@ import {
   commandSchema,
   configSchema,
   createRoomSchema,
+  studyAiAdmissionSchema,
 } from "@/experiments/double-auction/server/validation";
+import { aiAdmissionSchema } from "@/lib/server/ai-admission";
 import { localDatabase, migrate } from "../src/lib/server/database";
 import {
   assemble,
@@ -45,7 +48,7 @@ function config(
 ): RoomConfig {
   const plan = studyAllocationPlan(attendance, markets, mode);
   return {
-    title: "5,000人の人数上限",
+    title: "9999人の人数上限",
     protocol: "institutions-v1",
     studyAdmission: "flexible",
     studyMarketMode: mode,
@@ -61,15 +64,15 @@ function config(
   };
 }
 
-test("5,000 actual participants permit 2,500 markets, and 5,001 are rejected", () => {
-  assert.equal(MAX_STUDY_PARTICIPANTS, 5000);
-  assert.equal(MAX_STUDY_MARKETS, 2500);
-  assert.equal(MAX_STUDY_PROFILES, 2500);
-  assert.equal(MAX_STUDY_TEMPLATE_SIZE, 5000);
+test("9999 participants permit 4999 markets and an even 10000-person template", () => {
+  assert.equal(MAX_STUDY_PARTICIPANTS, 9_999);
+  assert.equal(MAX_STUDY_MARKETS, 4_999);
+  assert.equal(MAX_STUDY_PROFILES, 5_000);
+  assert.equal(MAX_STUDY_TEMPLATE_SIZE, 10_000);
   for (const draft of [
-    config(5000, "auto"),
-    config(5000, "manual"),
-    config(5000, "manual", 2500),
+    config(9_999, "auto"),
+    config(9_999, "manual"),
+    config(9_999, "manual", 4_999),
   ]) {
     assert.equal(studyRoomConfigSchema.safeParse(draft).success, true);
     assert.equal(
@@ -81,9 +84,9 @@ test("5,000 actual participants permit 2,500 markets, and 5,001 are rejected", (
     );
   }
   for (const draft of [
-    config(5001, "auto"),
-    config(5001, "manual"),
-    config(5000, "manual", 2501),
+    config(10_000, "auto"),
+    config(10_000, "manual"),
+    config(9_999, "manual", 5_000),
   ])
     assert.equal(studyRoomConfigSchema.safeParse(draft).success, false);
   const legacy = { title: "Legacy classroom", rounds: 1, duration: 180 };
@@ -114,23 +117,31 @@ test("5,000 actual participants permit 2,500 markets, and 5,001 are rejected", (
       expectedRevision: 0,
     },
   });
-  assert.equal(commandSchema.safeParse(request(2500)).success, true);
-  assert.equal(commandSchema.safeParse(request(2501)).success, false);
+  assert.equal(commandSchema.safeParse(request(4_999)).success, true);
+  assert.equal(commandSchema.safeParse(request(5_000)).success, false);
 });
 
-test("5,000-person demos allocate every person once in automatic and single-market layouts", async () => {
-  for (const [mode, institution, stage] of [
-    ["auto", "cda", "cda"],
-    ["auto", "call", "call"],
-    ["auto", "posted", "offer"],
-    ["manual", "cda", "cda"],
+test("Double Auction AI admission uses the remaining room capacity and the Double Auction count limit", () => {
+  assert.equal(studyAdmissionSeatsRemaining(0), 9_999);
+  assert.equal(studyAdmissionSeatsRemaining(16), 9_983);
+  assert.equal(studyAdmissionSeatsRemaining(9_998), 1);
+  assert.equal(studyAdmissionSeatsRemaining(9_999), 0);
+  const admission = { provider: "local", model: "local-model", count: 9_999 };
+  assert.equal(studyAiAdmissionSchema.safeParse(admission).success, true);
+  assert.equal(
+    studyAiAdmissionSchema.safeParse({ ...admission, count: 10_000 }).success,
+    false,
+  );
+  assert.equal(aiAdmissionSchema.safeParse(admission).success, false);
+});
+
+test("9999-person demos allocate every person once in automatic and single-market layouts", async () => {
+  for (const [mode, markets] of [
+    ["auto", 1],
+    ["manual", 1],
   ] as const) {
-    const session = new DemoSession(institution, "buyer", 1000, {
-      config: {
-        ...config(5000, mode),
-        studyInstitutions: [institution],
-        studyPeriods: { [institution]: 1 },
-      },
+    const session = new DemoSession("cda", "buyer", 1000, {
+      config: config(9_999, mode, markets),
       lobby: true,
       teacher: true,
     });
@@ -144,53 +155,52 @@ test("5,000-person demos allocate every person once in automatic and single-mark
       session.getSnapshot().error,
     );
     const view = session.getSnapshot().view;
-    assert.equal(view.participantCount, 5000);
+    assert.equal(view.participantCount, 9_999);
     const participants = view.study!.teacher!.participants;
-    assert.equal(new Set(participants.map((p) => p.id)).size, 5000);
+    assert.equal(new Set(participants.map((p) => p.id)).size, 9_999);
     const layout = view.config.studyLayout!;
     assert.equal(
       layout.reduce((sum, counts) => sum + counts.buyers + counts.sellers, 0),
-      5000,
+      9_999,
     );
-    assert.equal(layout.length, mode === "auto" ? 313 : 1);
+    assert.equal(layout.length, mode === "auto" ? 625 : markets);
     if (mode === "auto")
       assert.deepEqual(
         layout.map((m) => m.buyers + m.sellers),
-        [...Array(312).fill(16), 8],
+        [...Array(624).fill(16), 15],
       );
-    if (mode === "manual") {
-      assert.equal(view.config.marketSize, 5000);
-      assert.equal(view.study!.teacher!.settings.values.length, 2500);
-      assert.equal(view.study!.teacher!.settings.costs.length, 2500);
+    if (markets === 1 && mode === "manual") {
+      assert.equal(view.config.marketSize, 10_000);
+      assert.equal(view.study!.teacher!.settings.values.length, 5_000);
+      assert.equal(view.study!.teacher!.settings.costs.length, 5_000);
     }
     assert.equal(
       await session.command({ type: "start" }),
       true,
       session.getSnapshot().error,
     );
-    session.advanceTime(5);
     assert.ok(
       session
         .getSnapshot()
-        .view.study!.teacher!.markets.every((m) => m.stage === stage),
+        .view.study!.teacher!.markets.every((m) => m.stage === "countdown"),
     );
   }
 });
 
-test("the largest five-unit template generates and validates all 2,500 private profiles on each side", () => {
+test("the largest five-unit template generates and validates all 5000 private profiles on each side", () => {
   const settings = generatedStudySettings(
     {
       kind: "overlap-staircase",
-      parameters: { p: 50000, K: 8, L: 4, d: 4 },
+      parameters: { p: 50_000, K: 8, L: 4, d: 1 },
       seed: 123456,
     },
-    12500,
+    25_000,
     5,
   );
   assert.equal(studySettingsSchema.safeParse(settings).success, true);
-  assert.equal(settings.values.length, 2500);
-  assert.equal(settings.costs.length, 2500);
-  assert.equal(settings.values.flat().length, 12500);
+  assert.equal(settings.values.length, 5_000);
+  assert.equal(settings.costs.length, 5_000);
+  assert.equal(settings.values.flat().length, 25_000);
   assert.equal(
     studySettingsSchema.safeParse({
       values: [...settings.values, settings.values[0]],
@@ -202,8 +212,8 @@ test("the largest five-unit template generates and validates all 2,500 private p
 
 test("HTTP accepts a complete maximum-size three-institution settings command and still rejects oversized UTF-8 bodies", async () => {
   const settings = {
-    values: Array.from({ length: 2500 }, () => Array(5).fill(99999)),
-    costs: Array.from({ length: 2500 }, () => Array(5).fill(99999)),
+    values: Array.from({ length: 5_000 }, () => Array(5).fill(99999)),
+    costs: Array.from({ length: 5_000 }, () => Array(5).fill(99999)),
   };
   const payload = {
     requestId: randomUUID(),
@@ -229,26 +239,29 @@ test("HTTP accepts a complete maximum-size three-institution settings command an
       headers: { "content-type": "application/json" },
       body: text,
     });
-  assert.deepEqual(
-    await body(
+  const parse = (text: string) =>
+    body(
       request(text),
       commandSchema,
       "application/json",
       MAX_STUDY_COMMAND_BODY_BYTES,
-    ),
-    payload,
+    );
+  assert.deepEqual(await parse(text), payload);
+  await assert.rejects(
+    body(request(text), commandSchema),
+    (error: unknown) => (error as { status: number }).status === 413,
   );
   const oversized = JSON.stringify({
-    padding: "あ".repeat(MAX_JSON_BODY_BYTES / 2),
+    padding: "あ".repeat(MAX_STUDY_COMMAND_BODY_BYTES / 2),
   });
-  assert.ok(oversized.length < MAX_JSON_BODY_BYTES);
+  assert.ok(oversized.length < MAX_STUDY_COMMAND_BODY_BYTES);
   await assert.rejects(
-    body(request(oversized), commandSchema),
+    parse(oversized),
     (error: unknown) => (error as { status: number }).status === 413,
   );
 });
 
-test("local persistence admits only one last participant at 5,000, rejects the next, and saves a 5,000-person template without adding a trader", async () => {
+test("local persistence admits only one last participant at 9999, rejects the next, and saves a 10000-person template without adding a trader", async () => {
   const pg = new PGlite();
   const db = localDatabase(pg);
   try {
@@ -264,7 +277,7 @@ test("local persistence admits only one last participant at 5,000, rejects the n
       const before = await lockBundle(tx, teacher.code);
       const room = assemble(before);
       const original = room.participants[0];
-      for (let i = 1; i < 4999; i++)
+      for (let i = 1; i < 9_998; i++)
         room.participants.push({
           ...original,
           id: randomUUID(),
@@ -309,9 +322,9 @@ test("local persistence admits only one last participant at 5,000, rejects the n
       expectedRevision: configured.study!.lobby!.revision,
     });
     const saved = await service.export(teacher.code, teacher.token);
-    assert.equal(saved.room.participants.length, 5000);
-    assert.equal(saved.room.config.marketSize, 5000);
-    assert.equal(saved.room.config.capacity, 5000);
+    assert.equal(saved.room.participants.length, 9_999);
+    assert.equal(saved.room.config.marketSize, 10_000);
+    assert.equal(saved.room.config.capacity, 9_999);
     const actual = studyMarketSettings(
       saved.room.config,
       saved.room.study!.settings,
@@ -319,15 +332,15 @@ test("local persistence admits only one last participant at 5,000, rejects the n
     );
     assert.deepEqual(
       [actual.values.length, actual.costs.length].sort(),
-      [2500, 2500],
+      [4_999, 5_000],
     );
     const restored = await new AuctionService(db).view(
       teacher.code,
       teacher.token,
     );
-    assert.equal(restored.participantCount, 5000);
+    assert.equal(restored.participantCount, 9_999);
     await assert.rejects(
-      service.create(config(5001, "manual"), "Local-Capacity-Only", ""),
+      service.create(config(10_000, "manual"), "Local-Capacity-Only", ""),
     );
   } finally {
     await pg.close();

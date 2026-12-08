@@ -4,6 +4,8 @@ The language selected using the globe icon at the top right carries over to othe
 
 [日本語](../ja/evolution.md) · [中文](../zh-CN/evolution.md) · [English](../en/evolution.md)
 
+The [standalone AI student program](../../../ai-emh/README.en.md) joins formal coordination and Nash demand rooms. Each AI uses its own conditions and history to make one choice in each eligible round.
+
 If the browser blocks preference storage, language changes apply to the open page. On narrow screens, edit each payoff directly and scroll inside the input to inspect long values.
 
 Each formal room accepts up to 5,000 registrations. **Demo participants** accepts 2 to 5,000 including the seat you control, with a default of six.
@@ -22,9 +24,13 @@ Choose **Scoring method** when creating the room. **Group average** (default) av
 
 In both formal rooms and demos, the choice card shows the Stag and Hare buttons and a one-opponent payoff table. When a student may choose, a green prompt appears centered above the buttons and the choice panel’s border pulses three times. With reduced motion enabled, the prompt and border remain static. Click once to submit, including to keep the same choice. A lock and muted buttons indicate a choice that is unavailable. During rounds 1–10, the card identifies the group's fixed choice. The progress panel centers the most recently settled block and round and a message such as “Your choice was Hare, payoff 3” until the next settlement. Participants see their own choice and payoff. **History chart** is hidden by default. When enabled, it shows the group’s hare share for up to 20 prior rounds in the current block. The full rules are displayed in the demo only. Payoffs are rounded to the nearest integer for display. Settlement, totals and research exports use exact values.
 
-The teacher's results show eligible players out of the selected group, actual submissions, timeouts, settled players, strategy shares and total payoffs. Strategy shares appear after settlement.
+Round results default to all groups, with an option to view one group. Teachers see eligibility, submissions, timeouts, settled players, strategy shares and total payoffs. After settlement, the Stag → Hare and Hare → Stag rates show how many participants switched, divided by how many used the starting strategy in the preceding round of the same block. The all-groups view adds the participant counts before dividing. Anyone who times out and carries over a choice remains in the denominator. The first round of a block, unsettled rounds and zero denominators show a dash. H5 reports the same rates for the full room.
 
 The effective decision duration in seconds is recorded as `settings.memoAnswerSeconds` in JSON and as `memoAnswerSeconds` on each response row in JSON and CSV. Exports also include block and group, initial choice, revision eligibility, timeout, carried choice, prior feedback data and the timestamp at which the server prepared the response. This timestamp records server preparation. Demo mode simulates the remaining 149 seats. JSON settings and JSON and CSV response rows also record `memoScoring` and `memoShowHistory`. In random-pair mode, response rows include the opponent’s anonymous ID, choice and payoff.
+
+From the local teacher page, you can admit AI students to coordination and Nash demand games and review their choices. [AI experiment console instructions](classroom.md#admit-ai-students)
+
+While admission is open, use **AI を補充** in **AI 実験台** to fill the remaining AI places. In Stag Hunt v3 and H5, the 150-seat limit includes human students who have already joined.
 
 ## Run a classroom session
 
@@ -93,3 +99,5 @@ The professor's v3 memo §5.1 specifies a mean payoff against neighbors' **previ
 Teacher JSON and CSV record the fixed `ringSeat`, previous `neighborChoices` ordered from five seats left to five seats right (Stag = 0, Hare = 1), eligibility, submission, timeout, carry-over and when the server provided feedback. `scoringStatus` is `pending`.
 
 [Classroom entry](classroom.md) · [Demo: create a room and switch views](demo.md) · [Local setup](development.md)
+
+For Stag Hunt v3, use a separate local research room and fill the roster to exactly 150 seats before closing admission. AI seats use the same initial lock, revision eligibility and deadline as other seats. The model receives prior group feedback only; for H5 it sees only the ten neighbors’ prior choices. A slow response is not submitted to a later round. For a model smoke test, set a longer Decision time in the base v3 room, and do not treat the result as human evidence or as validation of short-window throughput.

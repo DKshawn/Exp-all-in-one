@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
+import { aiAdmissionSchema } from "@/lib/server/ai-admission";
 import { interactionSchema } from "./action-log";
 import { marketSettingsSchema } from "./market-settings";
 import {
@@ -25,18 +27,16 @@ import {
 import { studyCommissionSchema } from "../lib/study-commission";
 import { MAX_PRICE } from "../lib/price";
 
-// A teacher can save the base and three institution-specific five-unit schedules.
+// Allow the base schedule and separate five-unit schedules for each institution.
 export const MAX_STUDY_COMMAND_BODY_BYTES = 2 * 1024 * 1024;
+export const studyAiAdmissionSchema = aiAdmissionSchema.extend({
+  count: z.int().min(1).max(MAX_STUDY_PARTICIPANTS),
+});
 
 const legacyConfigSchema = z
   .object({
     title: z.string().trim().min(1).max(60),
-    capacity: z
-      .number()
-      .int()
-      .min(12)
-      .max(MAX_STUDY_PARTICIPANTS)
-      .multipleOf(2),
+    capacity: z.number().int().min(12).max(MAX_ROOM_PARTICIPANTS).multipleOf(2),
     rounds: z.number().int().min(1).max(12),
     duration: z.number().int().min(30).max(900),
   })

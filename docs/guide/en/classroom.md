@@ -66,6 +66,24 @@ The student homepage is for joining a classroom with its room code. The teacher 
 
 Each formal room accepts up to 5,000 registrations. Once a room is full, registered students can still reenter with the same student ID or nickname and PIN. See the experiment guides for market and group sizes.
 
+Double Auction on this AI branch retains its separate 9,999-person limit.
+
+## Admit AI students
+
+Set `AI_EXPERIMENTS_ENABLED=1` and bind the local platform to `127.0.0.1` before starting it. Set `AI_EXPERIMENTS_LOCAL_URL` to your local model endpoint (default `http://127.0.0.1:11434/v1`). You can set `AI_EXPERIMENTS_LOCAL_MODEL` and `LOCAL_MODEL_API_KEY` as needed. For OpenAI, set `OPENAI_API_KEY` on the server.
+
+In the Double Auction teacher room, open step 3, **入室締切** (Admission deadline), and select **Include AI participants**. Set the provider, model, and count, then select **Admit AI**. AI can use any remaining places regardless of planned attendance, up to 9,999 human and AI participants combined.
+
+1. Create a Double Auction, EMH, or SEG room, then open the **AI 実験台** dialog on the teacher home. The same dialog is available from rooms with an AI run.
+2. Select the room, provider, model, and count, then click **AI を入室させる**. After everyone joins, use **ルームを開く** to assign roles and start the experiment in the room.
+3. The console shows decision reasons, response times, accepted operations, and confirmed fills. **AI を停止** stops the AI operations. Control the room separately from the teacher room page. Choose a run under **実行履歴**, then select **CSV を保存** to export its records.
+
+After the first AI students have joined, select the room while admission is still open. Enter the **AI target count** and select **Top up AI** (**AI を補充**). Changing the target from 10 to 50 adds exactly 40 AI students using the same model and request concurrency. The room code and all existing human and AI students stay in place. Wait for the count to reach the target before closing admission. The room's remaining seats limit how many AI students you can add.
+
+For an AI-only experiment, use the teacher account to manage the room. A target of 50 AI students produces 50 participants, with the teacher excluded from the count.
+
+Run status and saved records remain visible after refreshing the browser. A server restart interrupts active runs, and their saved records remain available. SEG supports coordination and both discrete and continuous Nash demand. [AI runner guide](../../../ai-emh/README.en.md)
+
 ## 3. Check attendance and run the experiment
 
 In the teacher view, check attendance and settings, complete the preparation shown for the selected experiment, and use its start control. Preparation, grouping, and start requirements differ between experiments. If the start button is missing or unavailable, complete the steps shown on screen first.
@@ -73,6 +91,8 @@ In the teacher view, check attendance and settings, complete the preparation sho
 During the session, the teacher monitors overall progress and uses the selected experiment's pause, resume, or finish controls as needed. Students trade or answer tasks on their own screens. Check the class's progress before finishing, and read any confirmation dialog before proceeding.
 
 ## 4. Download results and keep the room
+
+In Stag Hunt v3, teachers can read Stag → Hare and Hare → Stag rates in **Round results** for all participants or for one group.
 
 Choose the files you need in the teacher view's download area. Double Auction opens the panel below through **Dashboard**. Other experiments have their own export controls; file formats and fields depend on the experiment.
 

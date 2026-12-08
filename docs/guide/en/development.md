@@ -36,6 +36,12 @@ To check the development build from another device on the same LAN, start it wit
 
 Screen-size previews allow same-origin embedding only for `/demo` and `/emh/demo`; teacher and formal-room pages remain protected against embedding.
 
+### Local AI experiment console
+
+Set `AI_EXPERIMENTS_ENABLED=1` and run `npm run dev -- --hostname 127.0.0.1`. Open the **AI 実験台** dialog from the teacher home or a room with an AI run to see admission and decision records. See the [classroom guide](classroom.md#admit-ai-students) for model connection variables. Run logs and student recovery files are saved under `ai-emh/.local/console/`, which Git ignores.
+
+Topping up keeps the run ID and concurrency pool and appends new identities to the recovery file. If admission stops partway through a top-up, everyone already registered stays in the room.
+
 ## Vercel + Neon
 
 | Environment variable | Purpose                                                                                                          |
@@ -75,6 +81,12 @@ Automated tests cover the three institutions, marginal values and per-unit order
 `tests/e2e` contains Playwright browser tests. `npm run test:e2e` uses a dedicated local database and a temporary teacher key. For a separate local test server, supply its key in `VERIFY_TEACHER_KEY_FILE`. Do not point `E2E_BASE_URL`, which selects an existing environment, at production. The suite includes regression checks for legacy 12-person CDA rooms and the teacher form for creating Experiment 1.
 
 Keep all released experiments together on `main`. Use short-lived feature branches, validate, merge, and delete the branch. The platform owns entry points, rooms, sessions, and database connections; modules own experiment rules and data. See the [architecture and development policy](../../architecture.md).
+
+Push AI participant development to `Agent-Based-Behavioral-Experiments` first. Pushes to that branch run the AI tests, and automatic Vercel deployments are disabled. Merging into `main` requires acceptance of the specific change.
+
+When testing many AI students with a local model, use an isolated local database and allow time for queued inference within each trading unit or answer window. If the output limit cuts off a decision, adjust `--max-output-tokens` as described in the [AI student setup guide](../../../ai-emh/README.en.md).
+
+To compare model answers and latency, export the `.jsonl` log to CSV using the [AI decision results guide](../../../ai-emh/README.en.md). Run IDs and model names also distinguish resumed runs.
 
 Key Double Auction files are `src/experiments/double-auction/lib/study-core.ts` for rules, `study-view.ts` and `study-export.ts` in the same directory for views/statistics and exports, and `src/experiments/double-auction/components/study-room.tsx` and `study-settings.tsx` for the interface and settings. Photo credits are in [public/fruits/CREDITS.md](../../../public/fruits/CREDITS.md).
 
