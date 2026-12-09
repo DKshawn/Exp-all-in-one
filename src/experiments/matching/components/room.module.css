@@ -672,7 +672,7 @@
     gap: 0.5rem;
   }
 }
-.teacherWorkspace:has(.groups:empty) {
+.teacherWorkspace:has(.groups:empty):not(:has(.attendanceHeading)) {
   width: min(100%, 42rem);
   margin-inline: auto;
 }
@@ -688,11 +688,47 @@
 .teacherWorkspace :global(.matching-card) {
   grid-template-columns: minmax(0, 1fr);
 }
+.teacherWorkspace:has(.attendanceHeading) {
+  grid-auto-rows: max-content;
+}
 @container (min-width: 58rem) {
+  .teacherWorkspace:has(.attendanceHeading) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+  .teacherWorkspace:has(.attendanceHeading) > .groups {
+    grid-column: 1 / -1;
+  }
   .teacherControls:has(> :nth-child(2)) {
     grid-template-columns: minmax(19rem, 2fr) minmax(0, 3fr);
     align-items: start;
   }
+}
+.attendanceHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.attendanceHeading span {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.submitted {
+  color: var(--green);
+}
+.room .stabilityHelp {
+  min-width: 1.75rem;
+  min-height: 1.75rem;
+  padding: 0 0.25rem;
+  margin-inline-start: 0.3rem;
+  vertical-align: middle;
+}
+.stabilityDialog:global(.study-detail-dialog) {
+  width: min(34rem, calc(100% - 1.5rem));
+  overscroll-behavior: contain;
+}
+.stabilityDialog p + p {
+  margin-block-start: 0.65rem;
 }
 .dashboardScroll {
   min-inline-size: 0;

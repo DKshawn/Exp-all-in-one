@@ -8,7 +8,6 @@ import { DEMO_TEACHER_HREFS } from "@/lib/demo-navigation";
 import { gradeStudyRound } from "../engine";
 import { randomInt } from "@/experiments/double-auction/lib/random";
 import {
-  assignRoles,
   designFor,
   drawPermutation,
   drawLottery,
@@ -24,11 +23,12 @@ import { planGrouping, studentsInGroup, type Grouping } from "../grouping";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import {
   defaultStudy,
+  applicantStudy,
   methodFor,
   ORDERS,
   studyCsv,
   studyMatrix,
-  tieredDesign,
+  studyGroupDesign,
   type Study,
   type History,
 } from "../study";
@@ -58,8 +58,10 @@ function prepareDemoRound(
   study: Study,
   player?: number,
 ): DemoMarket {
-  const design = assignRoles(
-      tieredDesign(base, market.fitSeed, study.payoffScale),
+  const design = studyGroupDesign(
+      base,
+      study,
+      market.fitSeed,
       market.roleOrder,
     ),
     method = methodFor(study);
@@ -111,11 +113,8 @@ export function MatchingDemo() {
     () =>
       fitSeed === undefined
         ? baseDesign
-        : assignRoles(
-            tieredDesign(baseDesign, fitSeed, study.payoffScale),
-            roleOrder,
-          ),
-    [baseDesign, fitSeed, study.payoffScale, roleOrder],
+        : studyGroupDesign(baseDesign, study, fitSeed, roleOrder),
+    [baseDesign, fitSeed, study, roleOrder],
   );
   const selectedApplicant = applicants[group] ?? 1;
   const seatKey = group + "/" + selectedApplicant + "/" + study.round;
@@ -337,7 +336,7 @@ export function MatchingDemo() {
                   const nextCompanyCount =
                     grouping?.companyCount ?? companyCount;
                   const nextStudy = {
-                    ...defaultStudy(),
+                    ...study,
                     condition: grouping?.condition ?? study.condition,
                     order: grouping?.order ?? study.order,
                   };
@@ -418,6 +417,7 @@ export function MatchingDemo() {
                 v={{
                   ...base,
                   role: "student",
+                  study: applicantStudy(study, base.companyCount),
                   market: group,
                   applicant: selectedApplicant,
                   bots: market?.bots,

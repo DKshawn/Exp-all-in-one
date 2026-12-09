@@ -110,6 +110,7 @@ for (const source of ["classroom", "demo"] as const)
         await signInTeacher(page.request);
         let code = "";
         const priorityColumns: string[][] = [];
+        let peerPayoffs: number[][] = [];
         const companyCount = { own: 16, firms: 3, peers: 20 }[condition];
         const companyIds = Array.from({ length: companyCount }, (_, i) =>
           String.fromCharCode(65 + i),
@@ -148,6 +149,7 @@ for (const source of ["classroom", "demo"] as const)
         const conditionTable = page.getByRole("table", {
           name: "情報公開の範囲",
         });
+        await expect(page.getByText(/A（技術系）とB（企画系）/)).toBeVisible();
         await expect(conditionTable.getByRole("radio")).toHaveCount(3);
         await expect(
           conditionTable.locator('input[value="own"]'),
@@ -165,14 +167,23 @@ for (const source of ["classroom", "demo"] as const)
             page.getByRole("heading", { name: "進行状況", exact: true }),
           ).toBeVisible();
           await page.goto("/room/" + code);
+        } else {
+          await page
+            .getByRole("combobox", { name: "応募者", exact: true })
+            .selectOption("2");
         }
+        await expect(page.getByText(/技術系|企画系|奇数|偶数/)).toHaveCount(0);
+        const applicantHeading = page.getByRole("heading", {
+          name: /^応募者 \d+$/,
+        });
+        const applicantId = (await applicantHeading.innerText())
+          .split(" ")
+          .at(-1);
         const companies = page.getByRole("region", {
           name: "企業別得点と採用枠",
         });
         await expect(companies.locator("tbody tr td:first-of-type")).toHaveText(
-          companyIds.map((_, i) =>
-            i < Math.ceil(companyCount / 4) ? "優良企業" : "一般企業",
-          ),
+          companyIds.map((_, i) => (i < 2 ? "優良企業" : "一般企業")),
         );
         const payoffCells = companies.locator("tbody tr td:nth-of-type(2)");
         const payoffs = await payoffCells.allTextContents();
@@ -218,6 +229,15 @@ for (const source of ["classroom", "demo"] as const)
               region.getByRole("columnheader").first(),
             ).toHaveAccessibleName("応募者");
             expect(values).toHaveLength(35);
+            peerPayoffs = await region
+              .locator("tbody tr")
+              .evaluateAll((rows) =>
+                rows.map((row) =>
+                  Array.from(row.querySelectorAll("td"), (cell) =>
+                    Number(cell.textContent),
+                  ),
+                ),
+              );
             await expect(region.locator("td strong")).toHaveCount(0);
             expect(
               await region.evaluate((el) => {
@@ -268,6 +288,26 @@ for (const source of ["classroom", "demo"] as const)
         await expect(
           page.getByRole("heading", { name: "アルゴリズム別の結果" }),
         ).toBeVisible();
+        if (condition === "own") {
+          const attendance = page.getByRole("complementary", {
+            name: "出席表",
+          });
+          if (source === "classroom") {
+            await expect(
+              attendance.getByRole("cell", { name: "提出済み" }),
+            ).toHaveCount(3);
+          } else {
+            await expect(attendance).toHaveCount(0);
+            await page
+              .getByRole("button", { name: "安定グループの説明" })
+              .click();
+            const dialog = page.getByRole("dialog", {
+              name: "安定グループの説明",
+            });
+            await expect(dialog).toContainText("ブロッキングペア");
+            await dialog.getByRole("button", { name: "閉じる" }).click();
+          }
+        }
         const hires = page.getByRole("table", { name: "個別の採用結果" });
         await expect(
           hires.getByRole("columnheader", { name: "ニックネーム" }),
@@ -292,6 +332,19 @@ for (const source of ["classroom", "demo"] as const)
           .map((line) => line.slice(1, -1).split('","'));
         for (const line of lines) {
           const scores = line[header.indexOf("payoffs")].split(">").map(Number);
+          if (condition === "peers")
+            expect(scores).toEqual(
+              peerPayoffs[Number(line[header.indexOf("applicant")]) - 1],
+            );
+          if (line[header.indexOf("applicant")] === applicantId)
+            expect(scores).toEqual(payoffs.map(Number));
+          expect(line[header.indexOf("company_types")].split(">")).toEqual(
+            companyIds.map((_, i) => (i < 2 ? "excellent" : "regular")),
+          );
+          if (line[header.indexOf("seat_type")] === "robot")
+            expect(line[header.indexOf("reported_ranking")]).toBe(
+              line[header.indexOf("true_ranking")],
+            );
           expect([...scores].sort((a, b) => b - a)).toEqual(expectedPoints);
           const hire = line[header.indexOf("hire")];
           expect(Number(line[header.indexOf("points")])).toBe(

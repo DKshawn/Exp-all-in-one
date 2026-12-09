@@ -1,13 +1,13 @@
 import { randomInt } from "node:crypto";
 import {
   CONDITIONS,
-  CURRENT_PAYOFF_SCALE,
+  applicantStudy,
   ORDERS,
   defaultStudy,
   methodFor,
   studyCsv,
   studyMatrix,
-  tieredDesign,
+  studyGroupDesign,
   type Study,
   type StudyExportGroup,
   type History,
@@ -35,6 +35,7 @@ import type { RoomSession } from "@/lib/room-session";
 import type { RoomSummary } from "@/lib/room-management";
 import { evaluate, evaluateAll, MECHANISMS, type Ranking } from "../engine";
 import {
+  type AttendanceEntry,
   type ApplicantView,
   maxMarkets,
   resolveRoomMechanism,
@@ -45,7 +46,6 @@ import {
 } from "../model";
 
 import {
-  assignRoles,
   drawPermutation,
   DEFAULT_COMPANY_COUNT,
   designFor,
@@ -1284,7 +1284,6 @@ export class MatchingService {
     const design = roomDesign(r);
     const chenBase = {
       ...base,
-      study: r.chen_study ?? undefined,
       informationLevel: r.information_level,
       groupSize: design.truth.length,
       companyCount: design.companies.length,
@@ -1300,9 +1299,23 @@ export class MatchingService {
         FROM matching_markets m JOIN matching_applicants a USING(room,market) WHERE m.room=$1 AND m.market>0 GROUP BY m.room,m.market ORDER BY m.market`,
         [code, !!r.chen_study && r.phase !== "waiting"],
       );
+      const attendance = r.chen_study
+        ? (
+            await this.db.query<AttendanceEntry>(
+              `SELECT admission_order AS "admissionOrder", nickname,
+               ARRAY(SELECT jsonb_object_keys(chen_history)) AS submitted
+             FROM matching_applicants
+             WHERE room=$1 AND NOT is_bot AND token_hash IS NOT NULL
+             ORDER BY admission_order`,
+              [code],
+            )
+          ).rows
+        : undefined;
       return {
         ...chenBase,
+        study: r.chen_study ?? undefined,
         role,
+        attendance,
         grouping: r.arrival_treatment ? roomGrouping(r) : undefined,
         markets: rows,
       };
@@ -1313,21 +1326,26 @@ export class MatchingService {
       token,
       !!r.chen_study && r.phase === "finished",
     );
+    const study = r.chen_study
+      ? applicantStudy(r.chen_study, chenBase.companyCount)
+      : undefined;
     if (r.arrival_treatment && r.phase === "waiting")
       return {
         ...chenBase,
+        study,
         role,
         waitingForGroup: true,
       };
-    const groupDesign = assignRoles(
-      r.chen_study
-        ? tieredDesign(design, s.fit_seed, r.chen_study.payoffScale)
-        : design,
+    const groupDesign = studyGroupDesign(
+      design,
+      r.chen_study,
+      s.fit_seed,
       s.role_order,
     );
     return {
       bots: s.result || r.phase === "finished" ? s.bots : undefined,
       ...chenBase,
+      study,
       role,
       market: s.market,
       applicant: s.applicant,
@@ -1455,7 +1473,6 @@ export class MatchingService {
         if (r.capacity > 0 && r.joined !== r.capacity)
           throw new AuctionError("全員の入室を待ってください。", 409);
         let capacity = r.joined;
-        if (r.chen_study) r.chen_study.payoffScale = CURRENT_PAYOFF_SCALE;
         if (r.arrival_treatment) {
           const grouping = roomGrouping(r);
           const companies = roomDesign(r).companies.length;
@@ -1492,8 +1509,8 @@ export class MatchingService {
           );
         }
         if (!r.robot_config) {
-          // Old waiting rooms adopt the current rules at start. Running rooms
-          // continue to use the profile under which their decisions were made.
+          // Group dimensions and the lottery are fixed at start. The room already
+          // carries the preference rule chosen at creation.
           const design = roomDesign(r, "formal");
           await tx.query(
             "UPDATE matching_rooms SET group_size=$2,company_count=$3,profile='formal' WHERE code=$1",
@@ -1520,16 +1537,15 @@ export class MatchingService {
             ],
           );
           if (capacity > r.joined) {
-            const botRankings = roleOrders.map((order, group) => {
-              const { truth } = fitSeeds
-                ? tieredDesign(
-                    design,
-                    fitSeeds[group],
-                    r.chen_study?.payoffScale,
-                  )
-                : design;
-              return order.map((role) => truth[role - 1]);
-            });
+            const botRankings = roleOrders.map(
+              (order, group) =>
+                studyGroupDesign(
+                  design,
+                  r.chen_study,
+                  fitSeeds?.[group] ?? null,
+                  order,
+                ).truth,
+            );
             await tx.query(
               `UPDATE matching_applicants SET report=$2::jsonb -> (market-1) -> (applicant-1), submitted_at=now()
                WHERE room=$1 AND is_bot`,
@@ -1565,10 +1581,10 @@ export class MatchingService {
       if (r.robot_config)
         throw new AuctionError("操作を確認してください。", 409);
       const base = roomDesign(r);
-      const design = assignRoles(
-        r.chen_study
-          ? tieredDesign(base, s.fit_seed, r.chen_study.payoffScale)
-          : base,
+      const design = studyGroupDesign(
+        base,
+        r.chen_study,
+        s.fit_seed,
         s.role_order,
       );
       if (!isRanking(report, design))

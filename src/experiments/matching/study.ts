@@ -1,6 +1,7 @@
 import { csv } from "@/experiments/double-auction/lib/csv";
 import { seededRandom } from "@/lib/seeded-random";
 import {
+  assignRoles,
   companyIndex,
   prioritiesFor,
   type Design,
@@ -25,19 +26,35 @@ export type Study = {
   round: number;
   // Earlier seeded rooms used decimals above 15 companies, or at every size.
   payoffScale?: "integer" | typeof CURRENT_PAYOFF_SCALE;
+  // Missing in rooms created with the original company-quality rule.
+  preferenceVersion?: 2;
 };
 export const defaultStudy = (): Study => ({
   condition: "own",
   order: 0,
   round: 1,
   payoffScale: CURRENT_PAYOFF_SCALE,
+  preferenceVersion: 2,
 });
 export type RoundRecord = { report: Ranking; submittedAt: string | null };
 export type History = Partial<Record<Mechanism, RoundRecord>>;
 export type Grades = Partial<Record<Mechanism, StudyRoundResult>>;
 export const methodFor = (study: Study) => ORDERS[study.order][study.round - 1];
-export const excellent = (column: number, count: number) =>
-  column < Math.ceil(count / 4);
+export const topTierCount = (
+  count: number,
+  version: Study["preferenceVersion"],
+) => (version === 2 ? Math.min(2, count) : Math.ceil(count / 4));
+
+export function applicantStudy(study: Study, companyCount: number) {
+  const { condition, order, round, payoffScale, preferenceVersion } = study;
+  return {
+    condition,
+    order,
+    round,
+    payoffScale,
+    topTierCount: topTierCount(companyCount, preferenceVersion),
+  };
+}
 // Reconstruct rooms already running before fit draws were introduced.
 function legacyTieredDesign(base: Design): Design {
   const n = base.companies.length;
@@ -45,7 +62,7 @@ function legacyTieredDesign(base: Design): Design {
     const row: number[] = [];
     order.forEach((id, rank) => {
       const col = companyIndex(id);
-      row[col] = 2 * (n - rank) + (excellent(col, n) ? 3 : 0);
+      row[col] = 2 * (n - rank) + (col < topTierCount(n, undefined) ? 3 : 0);
     });
     return row;
   });
@@ -86,15 +103,29 @@ function rankPayoffs(count: number, scale: Study["payoffScale"]): number[] {
 function fitDesign(
   base: Design,
   seed: number,
-  scale: Study["payoffScale"],
+  study: Pick<Study, "payoffScale" | "preferenceVersion">,
+  roleOrder?: readonly number[] | null,
 ): Design {
   const random = seededRandom(seed);
   const count = base.companies.length;
-  const quality = base.companies.map((_, i) => (excellent(i, count) ? 30 : 10));
-  const payouts = rankPayoffs(count, scale);
+  const legacyQuality = base.companies.map((_, col) =>
+    col < topTierCount(count, undefined) ? 30 : 10,
+  );
+  const payouts = rankPayoffs(count, study.payoffScale);
+  // Draw fit in canonical role order. Quality depends on the displayed seat.
+  const seatByRole: number[] = [];
+  roleOrder?.forEach((role, seat) => {
+    seatByRole[role - 1] = seat + 1;
+  });
   const truth: Ranking[] = [];
-  const payoffs = base.truth.map(() => {
-    const utilities = quality.map((value) => value + 40 * random());
+  const payoffs = base.truth.map((_, roleIndex) => {
+    const applicant = seatByRole[roleIndex] ?? roleIndex + 1;
+    let quality: readonly number[] = legacyQuality;
+    if (study.preferenceVersion === 2)
+      quality = applicant % 2 === 1 ? [40, 20] : [20, 40];
+    const utilities = base.companies.map(
+      (_, col) => (quality[col] ?? 10) + 40 * random(),
+    );
     const columns = utilities
       .map((_, i) => i)
       .sort((a, b) => utilities[b] - utilities[a]);
@@ -109,23 +140,27 @@ function fitDesign(
 }
 
 const tierCache = new WeakMap<Design, Map<string, Design>>();
-export function tieredDesign(
+export function studyGroupDesign(
   base: Design,
+  study: Pick<Study, "payoffScale" | "preferenceVersion"> | null,
   fitSeed: number | null,
-  scale: Study["payoffScale"],
+  roleOrder?: readonly number[] | null,
 ): Design {
+  if (!study) return assignRoles(base, roleOrder);
   let draws = tierCache.get(base);
   if (!draws) {
     draws = new Map();
     tierCache.set(base, draws);
   }
-  const key = `${fitSeed}/${scale ?? "decimal"}`;
+  const key = `${fitSeed}/${study.payoffScale ?? "decimal"}/${study.preferenceVersion ?? 1}/${roleOrder?.join(",") ?? ""}`;
   const cached = draws.get(key);
   if (cached) return cached;
-  const design =
+  const design = assignRoles(
     fitSeed === null
       ? legacyTieredDesign(base)
-      : fitDesign(base, fitSeed, scale);
+      : fitDesign(base, fitSeed, study, roleOrder),
+    roleOrder,
+  );
   if (draws.size >= 8) draws.delete(draws.keys().next().value!);
   draws.set(key, design);
   return design;
@@ -212,19 +247,18 @@ export function studyCsv(
   for (const company of base.companies)
     for (const role of company.priorityGroup)
       priorityCompany.set(role, company.id);
+  const top = topTierCount(base.companies.length, study.preferenceVersion);
   const types = base.companies
-    .map((_, i) =>
-      excellent(i, base.companies.length) ? "excellent" : "regular",
-    )
+    .map((_, i) => (i < top ? "excellent" : "regular"))
     .join(">");
   const ids = base.companies.map((c) => c.id).join(">");
   const quotas = base.companies.map((c) => c.capacity).join(">");
   for (const g of groups) {
-    const design = tieredDesign(base, g.fit_seed, study.payoffScale);
+    const design = studyGroupDesign(base, study, g.fit_seed, g.role_order);
     const lottery = g.published_lottery.join(">");
     for (const seat of g.seats) {
       const role = g.role_order[seat.applicant - 1],
-        truth = design.truth[role - 1];
+        truth = design.truth[seat.applicant - 1];
       for (const [i, algorithm] of ORDERS[study.order].entries()) {
         if (i + 1 > study.round) break;
         const submission = seat.history[algorithm],
@@ -246,7 +280,7 @@ export function studyCsv(
           ids,
           types,
           quotas,
-          design.payoffs[role - 1].join(">"),
+          design.payoffs[seat.applicant - 1].join(">"),
           priorityCompany.get(role),
           seat.applicant === 1 ? lottery : null,
           truth.join(">"),
