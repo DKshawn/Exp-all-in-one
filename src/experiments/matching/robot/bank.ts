@@ -1,5 +1,4 @@
 import { seededRandom } from "@/lib/seeded-random";
-import bankData from "./market-bank.json";
 import type { CandidateCard, MarketType, ReportFormat } from "./market";
 
 export type BankMarket = {
@@ -45,7 +44,7 @@ export type RoundPlanEntry = {
   marketId: string;
 };
 
-type BankDataset = {
+export type BankDataset = {
   version: number;
   practice: {
     p1: BankMarket;
@@ -55,9 +54,7 @@ type BankDataset = {
   markets: Record<string, BankMarket>;
 };
 
-const DATASET = bankData as unknown as BankDataset;
-
-export const BANK_COUNT = DATASET.banks.length; // 10
+export const BANK_COUNT = 10;
 export const SEQUENCE_COUNT = 12;
 
 /** All 6 permutations of the 3 market types for Period 1 (Period 2 uses exact reverse). */
@@ -141,26 +138,32 @@ export function assignParticipantPlan(
   };
 }
 
-export function getBank(bankId: number): BankEntry {
+function getBank(dataset: BankDataset, bankId: number): BankEntry {
   const idx =
     (((Math.floor(bankId) - 1) % BANK_COUNT) + BANK_COUNT) % BANK_COUNT;
-  return DATASET.banks[idx];
+  return dataset.banks[idx];
 }
 
-export function getBankMarket(marketId: string): BankMarket {
-  if (marketId === "P1") return DATASET.practice.p1;
-  if (marketId === "P2") return DATASET.practice.p2;
-  const found = DATASET.markets[marketId];
+export function getBankMarket(
+  dataset: BankDataset,
+  marketId: string,
+): BankMarket {
+  if (marketId === "P1") return dataset.practice.p1;
+  if (marketId === "P2") return dataset.practice.p2;
+  const found = dataset.markets[marketId];
   if (!found) throw new Error(`Unknown market id: ${marketId}`);
   return found;
 }
 
-export function getPracticeMarket(period: 1 | 2): BankMarket {
-  return period === 1 ? DATASET.practice.p1 : DATASET.practice.p2;
+export function getPracticeMarket(
+  dataset: BankDataset,
+  period: 1 | 2,
+): BankMarket {
+  return period === 1 ? dataset.practice.p1 : dataset.practice.p2;
 }
 
-export function getAllBankMarkets(): BankMarket[] {
-  return Object.values(DATASET.markets);
+export function getAllBankMarkets(dataset: BankDataset): BankMarket[] {
+  return Object.values(dataset.markets);
 }
 
 export function getScheduleCounts(schedule: ScheduleMode): {
@@ -203,14 +206,17 @@ export function getScheduleCounts(schedule: ScheduleMode): {
  * Build the complete ordered list of rounds for a participant given their
  * sequenceId (1..12), bankId (1..10), swapHalves, and schedule preset.
  */
-export function buildRoundPlan(opts: {
-  sequenceId: number;
-  bankId: number;
-  swapHalves: boolean;
-  schedule: ScheduleMode;
-}): RoundPlanEntry[] {
+export function buildRoundPlan(
+  dataset: BankDataset,
+  opts: {
+    sequenceId: number;
+    bankId: number;
+    swapHalves: boolean;
+    schedule: ScheduleMode;
+  },
+): RoundPlanEntry[] {
   const spec = getSequenceSpec(opts.sequenceId);
-  const bank = getBank(opts.bankId);
+  const bank = getBank(dataset, opts.bankId);
   const { perBlock, lsCount } = getScheduleCounts(opts.schedule);
 
   // Common-random-numbers half assignment (Proposal §5.5 item 4)

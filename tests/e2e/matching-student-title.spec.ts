@@ -1,3 +1,4 @@
+import { parseCsv } from "../helpers/parse-csv";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signInTeacher } from "./helpers/teacher-login";
 import {
@@ -286,8 +287,32 @@ test("full 12/9 live room flow covers 4x4 walkthrough, 9+2 quiz with Q5 numeric 
     }),
   ).toBeOK();
 
+  // Keep one participant unfinished so the teacher can close the room explicitly.
+  await expect(
+    await request.post(api + "/join", {
+      data: { nickname: "Peer", pin: "1234" },
+    }),
+  ).toBeOK();
   await page.goto(`/room/${code}`);
   await expect(page.getByText(/実験が始まるまで/)).toBeVisible();
+  const guestDemo = await page.request.get("/matching/demo");
+  expect(new URL(guestDemo.url()).pathname).toBe("/teacher/login");
+  expect((await guestDemo.text()).includes("S0736")).toBe(false);
+  const scripts = await page
+    .locator("script[src]")
+    .evaluateAll((nodes) =>
+      nodes.map((node) => (node as HTMLScriptElement).src),
+    );
+  expect(scripts.length).toBeGreaterThan(0);
+  const publicPayloads = await Promise.all(
+    [page.url(), ...scripts].map(async (url) => {
+      const payload = await page.request.get(url);
+      await expect(payload).toBeOK();
+      return payload.text();
+    }),
+  );
+  for (const payload of publicPayloads)
+    expect(payload.match(/S0736|S1953|S1293/)?.[0]).toBeUndefined();
   await expectStudentPage(page);
 
   await expect(
@@ -327,6 +352,23 @@ test("full 12/9 live room flow covers 4x4 walkthrough, 9+2 quiz with Q5 numeric 
     } else {
       await expect(prompt).toHaveCount(0);
     }
+    if (r === 1) {
+      const state = await page.request.get(api + "/matching?session=student");
+      await expect(state).toBeOK();
+      const participant = (await state.json()).participant;
+      expect(participant.stage).toBe("decision");
+      expect(participant.result).toBeNull();
+      expect(participant.decision.candidates).toHaveLength(10);
+      expect(Object.keys(participant.decision.candidates[0]).sort()).toEqual([
+        "id",
+        "value",
+      ]);
+      expect(
+        JSON.stringify(participant).match(
+          /"(bankId|seed|cfPayoffs|cfMatchedIds|paidRound|marketId)"/,
+        )?.[0],
+      ).toBeUndefined();
+    }
     const submitted = page.waitForRequest(
       (req) =>
         req.method() === "POST" &&
@@ -345,6 +387,7 @@ test("full 12/9 live room flow covers 4x4 walkthrough, 9+2 quiz with Q5 numeric 
     // 11-bar counterfactual chart always shown, aligned top-to-bottom with decision screen (0 included at top, 10 at bottom)
     const bars = page.getByRole("listitem");
     await expect(bars).toHaveCount(11);
+    await expect(bars.nth(5)).toHaveAttribute("aria-current", "true");
     await expect(bars.first()).toContainText("全員断る（0人）");
     await expect(bars.last()).toContainText("全員入れる（10人）");
     await page.getByRole("button", { name: "次へ進む" }).click();
@@ -392,6 +435,17 @@ test("full 12/9 live room flow covers 4x4 walkthrough, 9+2 quiz with Q5 numeric 
       page.getByRole("heading", { name: `ラウンド ${r} の結果` }),
     ).toBeVisible();
     await expect(page.getByRole("listitem")).toHaveCount(11);
+    if (r === 7) {
+      await expect(
+        await request.post(api + "/matching?session=teacher", {
+          data: { action: "finish" },
+        }),
+      ).toBeOK();
+      await page.reload();
+      await expect(
+        page.getByRole("heading", { name: "ラウンド 7 の結果" }),
+      ).toBeVisible();
+    }
     await page
       .getByRole("button", { name: r === 7 ? "支払い結果を見る" : "次へ進む" })
       .click();
@@ -403,6 +457,66 @@ test("full 12/9 live room flow covers 4x4 walkthrough, 9+2 quiz with Q5 numeric 
   ).toBeVisible();
   await expect(page.getByText("10 / 11")).toBeVisible();
   await expectStudentPage(page);
+});
+
+test("S0736 shows 100 actual points alongside the zero-point reference for one retained candidate", async ({
+  page,
+  request,
+}) => {
+  await signInTeacher(request);
+  const created = await request.post("/api/matching/rooms", {
+    data: {
+      title: "Tie at the cutoff",
+      password: "test-room",
+      variant: "robot",
+      schedule: "full",
+      formatOrder: "L_first",
+      quizEnabled: false,
+      practiceEnabled: false,
+    },
+  });
+  await expect(created).toBeOK();
+  const { code } = await created.json();
+  const api = "/api/rooms/" + code;
+  for (const [client, nickname] of [
+    [request, "First"],
+    [page.request, "Second"],
+  ] as const) {
+    await expect(
+      await client.post(api + "/join", { data: { nickname, pin: "1234" } }),
+    ).toBeOK();
+  }
+  await expect(
+    await request.post(api + "/matching?session=teacher", {
+      data: { action: "start" },
+    }),
+  ).toBeOK();
+  await page.goto("/room/" + code);
+  for (let i = 1; i < 4; i++)
+    await page.getByRole("button", { name: "次へ", exact: true }).click();
+  await page.getByRole("button", { name: "本番へ進む" }).click();
+  await page.getByRole("button", { name: "このブロックを始める" }).click();
+  for (let r = 1; r < 4; r++) {
+    await completeListRoundJa(page, 10);
+    await page.getByRole("button", { name: "次へ進む" }).click();
+  }
+  const cardB = page
+    .locator('[draggable="true"]')
+    .filter({ has: page.getByText("B", { exact: true }) });
+  await expect(cardB).toContainText("100 点");
+  await cardB.getByRole("button", { name: "順位へ" }).click();
+  for (let i = 0; i < 9; i++)
+    await page
+      .getByRole("button", { name: "断る", exact: true })
+      .first()
+      .click();
+  await page.getByRole("button", { name: "この内容で確定する" }).click();
+  const actual = page
+    .getByText("今回の提出（実際）", { exact: true })
+    .locator("..");
+  await expect(actual).toContainText("100点");
+  await expect(page.getByRole("listitem").nth(1)).toContainText("0点");
+  await expect(page.locator('[role="listitem"][aria-current]')).toHaveCount(0);
 });
 
 test("classroom setup presets and solo demo support neutral wording, multi-peer CSV, and single-line fit", async ({
@@ -475,5 +589,42 @@ test("Kojima demo shows the reminder per round and submits more than 250 operati
   await completeLineRoundJa(page);
   await expect(
     page.getByRole("heading", { name: "ラウンド 2 の結果" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "次へ進む" }).click();
+  await open.click();
+  await completeLineRoundJa(page);
+  await page.getByRole("button", { name: "次へ進む" }).click();
+  await page.getByRole("button", { name: "第2期の本番へ進む" }).click();
+  for (let round = 4; round <= 7; round++) {
+    const confirm = page.getByRole("button", { name: "この内容で確定する" });
+    await expect(open.or(confirm)).toBeVisible();
+    if (await open.isVisible()) await open.click();
+    await completeListRoundJa(page, 10);
+    if (round < 7) await page.getByRole("button", { name: "次へ進む" }).click();
+  }
+  await page.getByRole("button", { name: "教員画面を見る" }).click();
+  const href = await page
+    .getByRole("link", { name: "CSVを保存" })
+    .getAttribute("href");
+  const [headers, ...rows] = parseCsv(
+    decodeURIComponent(href!.slice(href!.indexOf(",") + 1)),
+  );
+  const selected = rows.filter(
+    (row) => row[headers.indexOf("selected_for_payment")] === "1",
+  );
+  expect(selected).toHaveLength(1);
+  const yen = Number(selected[0][headers.indexOf("paid_yen")]);
+  expect(yen).toBe(
+    Number(selected[0][headers.indexOf("payoff")]) *
+      Number(selected[0][headers.indexOf("yen_per_point")]),
+  );
+  expect(Number.isFinite(yen)).toBe(true);
+  await page.getByRole("button", { name: "学生画面を見る" }).click();
+  await page.getByRole("button", { name: "支払い結果を見る" }).click();
+  await expect(
+    page.getByRole("heading", { name: "実験完了・成績報酬" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(yen.toLocaleString() + " 円", { exact: true }),
   ).toBeVisible();
 });

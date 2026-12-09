@@ -18,6 +18,7 @@ import {
   MATCHING_VARIANT_LABELS,
   type MatchingVariant,
 } from "../variant-labels";
+import type { BankDataset } from "../robot/bank";
 import { RobotDemo } from "../robot/demo";
 import { planGrouping, studentsInGroup, type Grouping } from "../grouping";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
@@ -88,7 +89,7 @@ function prepareDemoRound(
   };
 }
 
-export function MatchingDemo() {
+export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
   const lang = useExperimentLanguage(),
     t = translator(lang);
   const [variant, setVariant] = useState<MatchingVariant>("chen");
@@ -251,7 +252,7 @@ export function MatchingDemo() {
           </h1>
         )}
         {variant === "robot" ? (
-          <RobotDemo selector={variantField} />
+          <RobotDemo dataset={dataset} selector={variantField} />
         ) : !phase ? (
           <section className="panel matching-card">
             {variantField}

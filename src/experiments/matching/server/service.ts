@@ -1,3 +1,4 @@
+import { robotBank } from "./robot-bank";
 import { randomInt } from "node:crypto";
 import {
   CONDITIONS,
@@ -63,6 +64,9 @@ import {
 } from "../robot/bank";
 import {
   isV3Run,
+  hasCompletedDecisions,
+  computeFinalSummary,
+  quizProgress,
   newRun,
   normalizeRobotConfig,
   participantState,
@@ -254,7 +258,7 @@ async function saveRun(
       code,
       market,
       JSON.stringify(run),
-      JSON.stringify(participantState(run)),
+      JSON.stringify(participantState(robotBank, run)),
       firm,
     ],
   );
@@ -428,7 +432,6 @@ export class MatchingService {
             sequenceId: assigned.sequenceId,
             bankId: assigned.bankId,
             swapHalves: assigned.swapHalves,
-            paySeed: randomInt(2 ** 32),
           });
           await saveRun(tx, code, seat.market, run, 1);
         }
@@ -490,6 +493,8 @@ export class MatchingService {
           completed: number | null;
           totalRounds: number | null;
           quizErrors: number[] | null;
+          quizIndex: number | null;
+          priorFinal: Run | null;
           rankErrors: number | null;
           paidYen: number | null;
         }>(
@@ -502,6 +507,10 @@ export class MatchingService {
             (robot_view->>'round')::int AS round,
             (robot_view->>'completed')::int AS completed,
             (robot_view->>'totalRounds')::int AS "totalRounds",
+            (robot_state->>'quizIndex')::int AS "quizIndex",
+            CASE WHEN robot_state->>'protocolVersion'='3' AND robot_view->>'stage'='result'
+              AND robot_view->>'completed'=robot_view->>'totalRounds' AND NOT (robot_view ? 'summary')
+              THEN robot_state END AS "priorFinal",
             robot_state->'quizErrors' AS "quizErrors",
             (robot_state->>'rankErrorCount')::int AS "rankErrors",
             (robot_view->'summary'->>'paidYen')::int AS "paidYen"
@@ -522,13 +531,21 @@ export class MatchingService {
             round: row.round ?? 0,
             completed: row.completed ?? 0,
             totalRounds: row.totalRounds ?? totalRoundsDefault,
-            quizErrorsTotal: errs.reduce((s, x) => s + (Number(x) || 0), 0),
-            quizFirstTryCorrect:
-              cfg.quizEnabled && errs.length
-                ? errs.filter((x) => Number(x) === 0).length
-                : 0,
+            ...quizProgress(
+              {
+                quizEnabled: cfg.quizEnabled,
+                stage: row.stage ?? "rules_p1",
+                quizIndex: row.quizIndex ?? 0,
+                quizErrors: errs,
+              },
+              row.period === 2 ? 2 : 1,
+            ),
             rankErrors: row.rankErrors ?? 0,
-            paidYen: row.paidYen ?? null,
+            paidYen:
+              row.paidYen ??
+              (row.priorFinal
+                ? computeFinalSummary(row.priorFinal).paidYen
+                : null),
           };
         });
         return {
@@ -536,15 +553,22 @@ export class MatchingService {
           role,
           studyLabel: MATCHING_VARIANT_LABELS.ja.robot,
           progress,
-          finished: r.settled,
+          finished: progress.filter((p) => p.paidYen !== null).length,
         };
       }
       const tokenHash = digest(token ?? "");
       const initial = await this.db.query<{
         robot_view: ParticipantState;
         opened_at: number;
+        prior_result: Run | null;
       }>(
-        "SELECT robot_view, COALESCE((robot_view->>'openedAt')::float8, (robot_state->>'openedAt')::float8, 0) AS opened_at FROM matching_applicants WHERE room=$1 AND token_hash=$2",
+        `SELECT robot_view, COALESCE((robot_view->>'openedAt')::float8, (robot_state->>'openedAt')::float8, 0) AS opened_at,
+          CASE WHEN robot_state->>'protocolVersion'='3' AND (
+            (robot_view->>'stage'='result' AND NOT ((robot_view->'result') ? 'matchesReference')) OR
+            (robot_view->>'stage' IN ('practice_p1_result','practice_p2_result') AND
+             NOT ((robot_view->'practice'->'result') ? 'matchesReference'))
+          ) THEN robot_state END AS prior_result
+          FROM matching_applicants WHERE room=$1 AND token_hash=$2`,
         [code, tokenHash],
       );
       if (!initial.rows[0])
@@ -554,7 +578,9 @@ export class MatchingService {
         role,
         serverNow: Date.now(),
         participant: {
-          ...initial.rows[0].robot_view,
+          ...(initial.rows[0].prior_result
+            ? participantState(robotBank, initial.rows[0].prior_result)
+            : initial.rows[0].robot_view),
           openedAt: initial.rows[0].opened_at,
         },
       };
@@ -939,12 +965,11 @@ export class MatchingService {
     version: number,
     event: RobotEvent,
   ) {
-    const needsRoomUpdateLock = event.type === "advance";
     await this.db.transaction(async (tx) => {
-      // Independent participants decide concurrently. Only final-round completion
-      // needs an exclusive room lock to increment `settled`.
+      // Teacher commands take FOR UPDATE. Independent submissions can share this
+      // lock while final submissions atomically increment the non-key room counter.
       const { rows: rooms } = await tx.query<Room>(
-        `SELECT * FROM matching_rooms WHERE code=$1 FOR ${needsRoomUpdateLock ? "UPDATE" : "SHARE"}`,
+        `SELECT * FROM matching_rooms WHERE code=$1 FOR KEY SHARE`,
         [code],
       );
       const r = rooms[0];
@@ -954,8 +979,9 @@ export class MatchingService {
         market: number;
         applicant: number;
         robot_state: unknown;
+        had_summary: boolean;
       }>(
-        "SELECT market,applicant,robot_state FROM matching_applicants WHERE room=$1 AND token_hash=$2 FOR UPDATE",
+        "SELECT market,applicant,robot_state,robot_view ? 'summary' AS had_summary FROM matching_applicants WHERE room=$1 AND token_hash=$2 FOR UPDATE",
         [code, digest(token ?? "")],
       );
       if (!rows[0]) throw new AuctionError("もう一度入室してください。", 401);
@@ -966,15 +992,15 @@ export class MatchingService {
         r.phase !== "running" &&
         !(
           r.phase === "finished" &&
-          state.stage === "done" &&
-          event.type === "advance"
+          hasCompletedDecisions(state) &&
+          (event.type === "advance" || event.type === "submit_decision")
         )
       )
         throw new AuctionError("現在は提出できません。", 409);
       let updated: Run;
       const now = Date.now();
       try {
-        updated = transition(state, version, event, now);
+        updated = transition(robotBank, state, version, event, now);
       } catch (error) {
         if (error instanceof ProtocolError)
           throw new AuctionError("画面を更新して操作を確認してください。", 409);
@@ -982,7 +1008,7 @@ export class MatchingService {
       }
       if (updated === state) return;
       await saveRun(tx, code, rows[0].market, updated, rows[0].applicant);
-      if (updated.stage === "done")
+      if (!rows[0].had_summary && hasCompletedDecisions(updated))
         await tx.query(
           "UPDATE matching_rooms SET settled=settled+1,phase=CASE WHEN settled+1=capacity THEN 'finished' ELSE phase END WHERE code=$1",
           [code],

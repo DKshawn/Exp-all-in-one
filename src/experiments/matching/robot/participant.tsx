@@ -65,12 +65,12 @@ function SubmissionSummary({
 function CounterfactualChart({
   cfPayoffs,
   excludedCount,
-  rankError,
+  matchesReference,
   realizedPayoff,
 }: {
   cfPayoffs: readonly number[];
   excludedCount: number;
-  rankError: boolean;
+  matchesReference: boolean;
   realizedPayoff: number;
 }) {
   const language = useExperimentLanguage();
@@ -84,7 +84,7 @@ function CounterfactualChart({
 
   return (
     <div className={styles.ruleBody}>
-      {rankError && (
+      {!matchesReference && (
         <>
           <div className={`${styles.cfRow} ${styles.cfRowActual}`}>
             <span className={styles.cfRowLabel}>
@@ -106,11 +106,11 @@ function CounterfactualChart({
               )}
             </span>
           </div>
-          <p className={styles.rankErrorNote}>
+          <p className={styles.stageNote}>
             {t(
-              "実際の結果は上の提出順位でそのまま計算されました。下の棒グラフは「評価点の高い順に上から選んだ場合」の参考結果です。",
-              "实际结果已严格按照上方您提交的顺位计算；下方柱状图仅展示「按评分从高到低依次保留」时的参考结果。",
-              "Your actual outcome above was computed from your exact submitted ranking. The bars below show reference outcomes if ranked strictly from highest to lowest score.",
+              "上の棒は提出したリストの結果です。下の棒は、同点の並び順を固定した評価点順の参考リストの結果です。",
+              "上方显示所提交名单的实际结果。下方参考名单按评分排列，同分候选人的顺序固定。",
+              "The top bar shows the outcome of your submitted list. The reference bars use score order with a fixed order for tied candidates.",
             )}
           </p>
         </>
@@ -124,7 +124,7 @@ function CounterfactualChart({
       </h3>
       <div className={styles.cfChart} role="list">
         {rows.map(({ acceptCount, e, pts }) => {
-          const isChosen = !rankError && e === excludedCount;
+          const isChosen = matchesReference && e === excludedCount;
           const label =
             acceptCount === 0
               ? t("全員断る（0人）", "全部谢绝（0人）", "Decline all (0)")
@@ -143,6 +143,7 @@ function CounterfactualChart({
             <div
               key={acceptCount}
               role="listitem"
+              aria-current={isChosen ? "true" : undefined}
               className={`${styles.cfRow} ${isChosen ? styles.cfRowChosen : ""}`}
             >
               <span className={styles.cfRowLabel}>{label}</span>
@@ -1051,7 +1052,7 @@ export function RobotParticipant({
     return <RobotWaiting />;
   }
 
-  if (view.phase === "finished" && s.stage !== "done") {
+  if (view.phase === "finished" && !s.summary) {
     return (
       <section className="panel matching-card">
         <h2>{t("実験は終了しました", "实验已结束", "Session finished")}</h2>
@@ -1198,7 +1199,7 @@ export function RobotParticipant({
             <CounterfactualChart
               cfPayoffs={s.practice.result.cfPayoffs}
               excludedCount={s.practice.result.excludedCount}
-              rankError={s.practice.result.rankError}
+              matchesReference={s.practice.result.matchesReference}
               realizedPayoff={s.practice.result.payoff}
             />
             <div className="matching-actions">
@@ -1389,7 +1390,7 @@ export function RobotParticipant({
           <CounterfactualChart
             cfPayoffs={s.result.cfPayoffs}
             excludedCount={s.result.excludedCount}
-            rankError={s.result.rankError}
+            matchesReference={s.result.matchesReference}
             realizedPayoff={s.result.payoff}
           />
 

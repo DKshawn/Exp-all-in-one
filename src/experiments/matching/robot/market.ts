@@ -368,6 +368,13 @@ export function analyzeRankingSubmission(
   };
 }
 
+export function matchesReferenceList(
+  candidates: readonly CandidateCard[],
+  acceptedIds: readonly string[],
+): boolean {
+  return acceptedIds.every((id, index) => id === candidates[index]?.id);
+}
+
 /**
  * Evaluate a submitted ranking against a market.
  * - If monotone & suffix-only (no rank error, and no tie-split ambiguity), uses
@@ -399,19 +406,10 @@ export function evaluateSubmission(
   const e = analysis.excludedCount;
   const monotonePayoffAtE = marketSpec.cfPayoffs[e];
 
-  // Check if acceptedIds equals the exact top (L - e) of candidates (including tie-break)
-  const L = marketSpec.candidates.length;
-  let exactTopPrefix = !analysis.rankError;
-  if (exactTopPrefix) {
-    for (let i = 0; i < L - e; i++) {
-      if (acceptedIds[i] !== marketSpec.candidates[i].id) {
-        exactTopPrefix = false;
-        break;
-      }
-    }
-  }
-
-  if (exactTopPrefix) {
+  if (
+    !analysis.rankError &&
+    matchesReferenceList(marketSpec.candidates, acceptedIds)
+  ) {
     return {
       excludedCount: e,
       truncated: analysis.truncated,
