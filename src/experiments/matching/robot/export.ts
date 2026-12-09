@@ -1,6 +1,11 @@
 import { csv } from "@/experiments/double-auction/lib/csv";
-import { getBankMarket, getDisplayCandidates } from "./bank";
-import { computeFinalSummary, isV3Run, type Run } from "./protocol";
+import { type BankDataset, getBankMarket, getDisplayCandidates } from "./bank";
+import {
+  hasCompletedDecisions,
+  computeFinalSummary,
+  isV3Run,
+  type Run,
+} from "./protocol";
 
 export type ExportRobotSeat = {
   market: number;
@@ -14,12 +19,20 @@ const QUIZ_HEADERS = Array.from(
   (_, i) => `quiz_errors_q${i + 1}`,
 );
 
-export function robotCsv(code: string, seats: ExportRobotSeat[]) {
-  const { headers, rows } = robotExportRows(code, seats);
+export function robotCsv(
+  dataset: BankDataset,
+  code: string,
+  seats: ExportRobotSeat[],
+) {
+  const { headers, rows } = robotExportRows(dataset, code, seats);
   return csv([headers, ...rows]);
 }
 
-export function robotExportRows(code: string, seats: ExportRobotSeat[]) {
+export function robotExportRows(
+  dataset: BankDataset,
+  code: string,
+  seats: ExportRobotSeat[],
+) {
   const headers = [
     "room",
     "participant",
@@ -71,6 +84,7 @@ export function robotExportRows(code: string, seats: ExportRobotSeat[]) {
     "paid_yen",
     "opened_utc",
     "submitted_utc",
+    "quiz_questions_answered",
   ];
 
   const rows: unknown[][] = [];
@@ -90,7 +104,10 @@ export function robotExportRows(code: string, seats: ExportRobotSeat[]) {
 
     const r = raw;
     const summary = computeFinalSummary(r);
-    const quizCols = Array.from({ length: 11 }, (_, i) => r.quizErrors[i] ?? 0);
+    const settled = hasCompletedDecisions(r);
+    const quizCols = Array.from({ length: 11 }, (_, i) =>
+      i < summary.quizQuestionsAnswered ? r.quizErrors[i] : null,
+    );
     const prefix = [
       code,
       market,
@@ -109,7 +126,7 @@ export function robotExportRows(code: string, seats: ExportRobotSeat[]) {
       summary.quizErrorsTotal,
       summary.quizFirstTryCorrect,
       summary.exclude3PlusErrors ? 1 : 0,
-      r.paidRound,
+      settled ? r.paidRound : null,
     ];
 
     if (!r.records.length) {
@@ -119,9 +136,10 @@ export function robotExportRows(code: string, seats: ExportRobotSeat[]) {
         ...Array(24 + 11 + 5).fill(null),
         ...quizMeta,
         null,
-        r.stage === "done" ? summary.paidYen : null,
+        settled ? summary.paidYen : null,
         null,
         null,
+        summary.quizQuestionsAnswered,
       ]);
       continue;
     }
@@ -130,7 +148,7 @@ export function robotExportRows(code: string, seats: ExportRobotSeat[]) {
       let candidateValues = "";
       let displayOrder = "";
       try {
-        const mkt = getBankMarket(rec.marketId);
+        const mkt = getBankMarket(dataset, rec.marketId);
         candidateValues = mkt.candidates
           .map((c) => `${c.id}:${c.value}`)
           .join("|");
@@ -177,10 +195,11 @@ export function robotExportRows(code: string, seats: ExportRobotSeat[]) {
         rec.over90s ? 1 : 0,
         rec.resultViewedMs ?? null,
         ...quizMeta,
-        rec.round === r.paidRound ? 1 : 0,
-        r.stage === "done" ? summary.paidYen : null,
+        settled ? Number(rec.round === r.paidRound) : null,
+        settled ? summary.paidYen : null,
         new Date(rec.openedAt).toISOString(),
         new Date(rec.submittedAt).toISOString(),
+        summary.quizQuestionsAnswered,
       ]);
     }
   }

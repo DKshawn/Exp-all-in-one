@@ -368,9 +368,9 @@ export function RulesWalkthroughP1({
             </strong>
             <p>
               {t(
-                `練習ラウンドは無報酬です。本番の全${totalRounds}ラウンド（第1期・第2期）から終了時に無作為に1ラウンドが選ばれ、そのラウンドの得点 × 換算率（通常 1点＝${baseYenPerPoint}円、3倍ブロック 1点＝${yen3}円）が成績報酬になります。`,
-                `练习轮不计酬。全部 ${totalRounds} 轮正式实验（第1阶段与第2阶段）结束后，系统随机抽取 1 轮，按该轮得分 × 兑换率（常规 1分＝${baseYenPerPoint}日元，3倍区块 1分＝${yen3}日元）计算绩效报酬。`,
-                `Practice rounds are unpaid. At the end, 1 round is randomly drawn from all ${totalRounds} main rounds (Periods 1 & 2) and paid at ${baseYenPerPoint} JPY/pt in 1x blocks or ${yen3} JPY/pt in 3x blocks.`,
+                `練習ラウンドは無報酬です。最後の回答を提出すると、本番の全${totalRounds}ラウンド（第1期・第2期）から等確率で1ラウンドが選ばれ、そのラウンドの得点 × 換算率（通常 1点＝${baseYenPerPoint}円、3倍ブロック 1点＝${yen3}円）が成績報酬になります。`,
+                `练习轮不计酬。提交最后一轮时，系统从全部 ${totalRounds} 轮正式实验（第1阶段与第2阶段）中等概率抽取 1 轮，按该轮得分 × 兑换率（常规 1分＝${baseYenPerPoint}日元，3倍区块 1分＝${yen3}日元）计算绩效报酬。`,
+                `Practice rounds are unpaid. When you submit the last round, 1 round is drawn with equal probability from all ${totalRounds} main rounds (Periods 1 & 2) and paid at ${baseYenPerPoint} JPY/pt in 1x blocks or ${yen3} JPY/pt in 3x blocks.`,
               )}
             </p>
             <p className={styles.stageNote}>

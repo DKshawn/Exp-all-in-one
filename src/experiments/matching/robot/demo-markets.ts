@@ -1,3 +1,4 @@
+import type { BankDataset } from "./bank";
 import { randomInt } from "@/experiments/double-auction/lib/random";
 import {
   assignParticipantPlan,
@@ -23,18 +24,17 @@ export function createDemoRuns(config: RobotConfig, attendance: number): Run[] {
       sequenceId: assigned.sequenceId,
       bankId: assigned.bankId,
       swapHalves: assigned.swapHalves,
-      paySeed: randomInt(2 ** 32),
     });
   });
 }
 
-function stepSimulatedPeer(peer: Run, now: number): Run {
+function stepSimulatedPeer(dataset: BankDataset, peer: Run, now: number): Run {
   if (peer.stage === "done") return peer;
   const spec = getSequenceSpec(peer.sequenceId);
-  const plan = runPlan(peer);
+  const plan = runPlan(dataset, peer);
   switch (peer.stage) {
     case "rules_p1":
-      return transition(peer, peer.version, { type: "read_p1" }, now);
+      return transition(dataset, peer, peer.version, { type: "read_p1" }, now);
     case "quiz_p1": {
       const qs = getPeriod1Quiz({
         locale: "en",
@@ -50,6 +50,7 @@ function stepSimulatedPeer(peer: Run, now: number): Run {
           ? q.correct
           : ([...q.correct] as [number, number, number]);
       return transition(
+        dataset,
         peer,
         peer.version,
         { type: "quiz_p1", answer: ans },
@@ -58,9 +59,13 @@ function stepSimulatedPeer(peer: Run, now: number): Run {
     }
     case "practice_p1":
     case "practice_p2": {
-      const m = getPracticeMarket(peer.stage === "practice_p1" ? 1 : 2);
+      const m = getPracticeMarket(
+        dataset,
+        peer.stage === "practice_p1" ? 1 : 2,
+      );
       const keep = Math.max(0, m.candidates.length - randomInt(4));
       return transition(
+        dataset,
         peer,
         peer.version,
         {
@@ -73,13 +78,25 @@ function stepSimulatedPeer(peer: Run, now: number): Run {
     }
     case "practice_p1_result":
     case "practice_p2_result":
-      return transition(peer, peer.version, { type: "practice_advance" }, now);
+      return transition(
+        dataset,
+        peer,
+        peer.version,
+        { type: "practice_advance" },
+        now,
+      );
     case "block_intro":
-      return transition(peer, peer.version, { type: "start_block" }, now);
+      return transition(
+        dataset,
+        peer,
+        peer.version,
+        { type: "start_block" },
+        now,
+      );
     case "decision": {
       const entry = plan[peer.round - 1];
       if (!entry) return peer;
-      const m = getBankMarket(entry.marketId);
+      const m = getBankMarket(dataset, entry.marketId);
       const e =
         entry.marketType === "large_1x"
           ? randomInt(2)
@@ -87,6 +104,7 @@ function stepSimulatedPeer(peer: Run, now: number): Run {
             ? randomInt(6)
             : randomInt(3);
       return transition(
+        dataset,
         peer,
         peer.version,
         {
@@ -102,9 +120,9 @@ function stepSimulatedPeer(peer: Run, now: number): Run {
       );
     }
     case "result":
-      return transition(peer, peer.version, { type: "advance" }, now);
+      return transition(dataset, peer, peer.version, { type: "advance" }, now);
     case "rules_p2":
-      return transition(peer, peer.version, { type: "read_p2" }, now);
+      return transition(dataset, peer, peer.version, { type: "read_p2" }, now);
     case "quiz_p2": {
       const qs = getPeriod2Quiz({
         locale: "en",
@@ -116,6 +134,7 @@ function stepSimulatedPeer(peer: Run, now: number): Run {
       const q = qs[peer.quizIndex];
       if (!q || q.kind !== "choice") return peer;
       return transition(
+        dataset,
         peer,
         peer.version,
         { type: "quiz_p2", answer: q.correct },
@@ -125,16 +144,22 @@ function stepSimulatedPeer(peer: Run, now: number): Run {
   }
 }
 
-export function advanceDemoRuns(runs: Run[], event: RobotEvent): Run[] {
+export function advanceDemoRuns(
+  dataset: BankDataset,
+  runs: Run[],
+  event: RobotEvent,
+  advancePeers = true,
+): Run[] {
   const now = Date.now();
-  const student = transition(runs[0], runs[0].version, event, now);
+  const student = transition(dataset, runs[0], runs[0].version, event, now);
   return runs.map((r, i) => {
     if (i === 0) return student;
-    let peer = stepSimulatedPeer(r, now);
+    if (!advancePeers) return r;
+    let peer = stepSimulatedPeer(dataset, r, now);
     if (student.stage === "done") {
       let guard = 0;
       while (peer.stage !== "done" && guard++ < 150) {
-        peer = stepSimulatedPeer(peer, now);
+        peer = stepSimulatedPeer(dataset, peer, now);
       }
     }
     return peer;

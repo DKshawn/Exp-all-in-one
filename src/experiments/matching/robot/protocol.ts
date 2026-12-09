@@ -1,6 +1,7 @@
 import { MAX_ACTION_LOG, type ActionEvent } from "./telemetry";
-import { seededRandom } from "@/lib/seeded-random";
+import { randomInt } from "@/experiments/double-auction/lib/random";
 import {
+  type BankDataset,
   buildRoundPlan,
   getBankMarket,
   getDisplayCandidates,
@@ -14,6 +15,7 @@ import {
 } from "./bank";
 import {
   evaluateSubmission,
+  matchesReferenceList,
   type CandidateCard,
   type MarketType,
   type ReportFormat,
@@ -187,7 +189,7 @@ export type Run = {
   bankId: number;
   swapHalves: boolean;
   formatOrder: FormatOrder;
-  paidRound: number;
+  paidRound: number | null;
   stage: Stage;
   version: number;
   lastEvent: RobotEvent | null;
@@ -210,8 +212,8 @@ export function isV3Run(raw: unknown): raw is Run {
   );
 }
 
-export function runPlan(r: Run): RoundPlanEntry[] {
-  return buildRoundPlan({
+export function runPlan(dataset: BankDataset, r: Run): RoundPlanEntry[] {
+  return buildRoundPlan(dataset, {
     sequenceId: r.sequenceId,
     bankId: r.bankId,
     swapHalves: r.swapHalves,
@@ -224,14 +226,9 @@ export function newRun(opts: {
   sequenceId: number;
   bankId: number;
   swapHalves: boolean;
-  paySeed: number;
 }): Run {
   const cfg = normalizeRobotConfig(opts.config);
   const spec = getSequenceSpec(opts.sequenceId);
-  const { totalRounds } = getScheduleCounts(cfg.schedule);
-  const payRng = seededRandom(opts.paySeed);
-  const paidRound = 1 + Math.floor(payRng() * totalRounds);
-
   return {
     protocolVersion: 3,
     schedule: cfg.schedule,
@@ -244,7 +241,7 @@ export function newRun(opts: {
     bankId: opts.bankId,
     swapHalves: opts.swapHalves,
     formatOrder: spec.formatOrder,
-    paidRound,
+    paidRound: null,
     stage: "rules_p1",
     version: 0,
     lastEvent: null,
@@ -317,6 +314,7 @@ function validateFormatSubmission(
 }
 
 export function transition(
+  dataset: BankDataset,
   run: Run,
   version: number,
   event: RobotEvent,
@@ -347,7 +345,7 @@ export function transition(
   }
   const r: Run = { ...run, version: version + 1, lastEvent: event };
   const spec = getSequenceSpec(r.sequenceId);
-  const plan = runPlan(r);
+  const plan = runPlan(dataset, r);
   const totalRounds = plan.length;
   const period1LastRound = plan.filter((p) => p.period === 1).length;
 
@@ -405,7 +403,7 @@ export function transition(
       if (run.stage !== "practice_p1" && run.stage !== "practice_p2") break;
       const period: 1 | 2 = run.stage === "practice_p1" ? 1 : 2;
       const format = period === 1 ? spec.period1Format : spec.period2Format;
-      const market = getPracticeMarket(period);
+      const market = getPracticeMarket(dataset, period);
       validateFormatSubmission(market.candidates, format, event.acceptedIds);
       const evalRes = evaluateSubmission(market, event.acceptedIds);
       const acceptedSet = new Set(event.acceptedIds);
@@ -466,7 +464,7 @@ export function transition(
       if (run.stage !== "decision") break;
       const entry = plan[r.round - 1];
       if (!entry) break;
-      const market = getBankMarket(entry.marketId);
+      const market = getBankMarket(dataset, entry.marketId);
       validateFormatSubmission(
         market.candidates,
         entry.format,
@@ -523,6 +521,9 @@ export function transition(
       return {
         ...r,
         stage: "result",
+        paidRound:
+          r.paidRound ??
+          (r.round === totalRounds ? randomInt(totalRounds) + 1 : null),
         rankErrorCount: (r.rankErrorCount ?? 0) + (evalRes.rankError ? 1 : 0),
         records: [...r.records, record],
       };
@@ -622,16 +623,48 @@ export function transition(
   throw new ProtocolError("Invalid stage or choice");
 }
 
+export function hasCompletedDecisions(r: Run) {
+  return r.records.length === getScheduleCounts(r.schedule).totalRounds;
+}
+
+function runPeriod(r: Run): 1 | 2 {
+  if (r.stage.includes("_p1")) return 1;
+  if (r.stage.includes("_p2")) return 2;
+  const counts = getScheduleCounts(r.schedule);
+  const firstRounds =
+    r.formatOrder === "T_first" ? counts.tPeriodRounds : counts.lPeriodRounds;
+  return r.round + (r.stage === "block_intro" ? 1 : 0) > firstRounds ? 2 : 1;
+}
+
+// The index counts solved questions in the current quiz. An incorrect attempt
+// also counts as answered, but can never earn first-try credit.
+export function quizProgress(
+  r: Pick<Run, "quizEnabled" | "stage" | "quizIndex" | "quizErrors">,
+  period: 1 | 2,
+) {
+  const offset = period === 1 ? 0 : 9;
+  let passed = period === 1 ? 9 : 11;
+  if (!r.quizEnabled) passed = 0;
+  else if (r.stage === "rules_p1" || r.stage === "rules_p2") passed = offset;
+  else if (r.stage === "quiz_p1" || r.stage === "quiz_p2")
+    passed = offset + r.quizIndex;
+  const attempted =
+    passed + Number(r.quizEnabled && (r.quizErrors[passed] ?? 0) > 0);
+  return {
+    quizQuestionsAnswered: attempted,
+    quizFirstTryCorrect: r.quizErrors.slice(0, passed).filter((e) => e === 0)
+      .length,
+    quizErrorsTotal: r.quizErrors.reduce((s, x) => s + x, 0),
+  };
+}
+
 export function computeFinalSummary(r: Run) {
   const paidRec = r.records.find((rec) => rec.round === r.paidRound) ?? null;
   const paidPoints = paidRec ? paidRec.payoff : 0;
   const yenPerPoint = paidRec ? paidRec.yenPerPoint : r.baseYenPerPoint;
   const paidYen = paidPoints * yenPerPoint;
   const totalQuizQuestions = r.quizEnabled ? 11 : 0;
-  const quizErrorsTotal = r.quizErrors.reduce((s, x) => s + x, 0);
-  const quizFirstTryCorrect = r.quizEnabled
-    ? r.quizErrors.filter((e) => e === 0).length
-    : 0;
+  const quiz = quizProgress(r, runPeriod(r));
   return {
     paidRound: r.paidRound,
     paidPeriod: paidRec?.period ?? null,
@@ -643,41 +676,24 @@ export function computeFinalSummary(r: Run) {
     yenPerPoint,
     paidYen,
     totalQuizQuestions,
-    quizFirstTryCorrect,
-    quizErrorsTotal,
-    exclude3PlusErrors: quizErrorsTotal >= 3,
+    ...quiz,
+    exclude3PlusErrors: quiz.quizErrorsTotal >= 3,
   };
 }
 
 /**
  * Participant-safe projection of `Run`.
- * Never reveals paidRound (until done), bankId, sequenceId, seeds, or future markets,
+ * Never reveals paidRound (until the last submission), bankId, sequenceId, seeds, or future markets,
  * and never exposes cumulative points during active rounds (Proposal §5.3).
  */
-export function participantState(r: Run) {
+export function participantState(dataset: BankDataset, r: Run) {
   const spec = getSequenceSpec(r.sequenceId);
-  const plan = runPlan(r);
+  const plan = runPlan(dataset, r);
   const totalRounds = plan.length;
   const period1Rounds = plan.filter((p) => p.period === 1).length;
   const period2Rounds = totalRounds - period1Rounds;
 
-  const currentPeriod: 1 | 2 =
-    r.stage === "rules_p1" ||
-    r.stage === "quiz_p1" ||
-    r.stage === "practice_p1" ||
-    r.stage === "practice_p1_result"
-      ? 1
-      : r.stage === "rules_p2" ||
-          r.stage === "quiz_p2" ||
-          r.stage === "practice_p2" ||
-          r.stage === "practice_p2_result"
-        ? 2
-        : r.stage === "block_intro"
-          ? (plan[r.round]?.period ?? 2)
-          : r.round > 0
-            ? (plan[r.round - 1]?.period ?? 1)
-            : 1;
-
+  const currentPeriod = runPeriod(r);
   const periodFormat: "T" | "L" =
     currentPeriod === 1 ? spec.period1Format : spec.period2Format;
 
@@ -693,6 +709,7 @@ export function participantState(r: Run) {
       declinedIds: string[];
       excludedCount: number;
       rankError: boolean;
+      matchesReference: boolean;
       matchedId: string | null;
       payoff: number;
       cfPayoffs: number[];
@@ -708,7 +725,7 @@ export function participantState(r: Run) {
     const pPeriod: 1 | 2 =
       r.stage === "practice_p1" || r.stage === "practice_p1_result" ? 1 : 2;
     const pFormat = pPeriod === 1 ? spec.period1Format : spec.period2Format;
-    const pMarket = getPracticeMarket(pPeriod);
+    const pMarket = getPracticeMarket(dataset, pPeriod);
     const display = getDisplayCandidates(pMarket, pFormat);
     const lastPractice = [...r.practiceRecords]
       .reverse()
@@ -728,6 +745,10 @@ export function participantState(r: Run) {
               declinedIds: lastPractice.declinedIds,
               excludedCount: lastPractice.excludedCount,
               rankError: lastPractice.rankError,
+              matchesReference: matchesReferenceList(
+                pMarket.candidates,
+                lastPractice.acceptedIds,
+              ),
               matchedId: lastPractice.matchedId,
               payoff: lastPractice.payoff,
               cfPayoffs: lastPractice.cfPayoffs,
@@ -778,7 +799,7 @@ export function participantState(r: Run) {
 
   if (r.stage === "decision" && r.round >= 1 && r.round <= totalRounds) {
     const entry = plan[r.round - 1];
-    const market = getBankMarket(entry.marketId);
+    const market = getBankMarket(dataset, entry.marketId);
     const display = getDisplayCandidates(market, entry.format);
     decision = {
       round: entry.round,
@@ -798,8 +819,12 @@ export function participantState(r: Run) {
 
   // Completed round result payload (Proposal §5.3: realized outcome + 11-bar counterfactual, NO cumulative points)
   const lastRec = r.records.at(-1);
-  const result =
+  const resultMarket =
     r.stage === "result" && lastRec
+      ? getBankMarket(dataset, lastRec.marketId)
+      : null;
+  const result =
+    resultMarket && lastRec
       ? {
           round: lastRec.round,
           period: lastRec.period,
@@ -811,7 +836,7 @@ export function participantState(r: Run) {
           k: lastRec.k,
           multiplier: lastRec.multiplier,
           yenPerPoint: lastRec.yenPerPoint,
-          candidates: getBankMarket(lastRec.marketId).candidates.map((c) => ({
+          candidates: resultMarket.candidates.map((c) => ({
             id: c.id,
             value: c.value,
           })),
@@ -819,6 +844,10 @@ export function participantState(r: Run) {
           declinedIds: lastRec.declinedIds,
           excludedCount: lastRec.excludedCount,
           rankError: lastRec.rankError,
+          matchesReference: matchesReferenceList(
+            resultMarket.candidates,
+            lastRec.acceptedIds,
+          ),
           matchedId: lastRec.matchedId,
           payoff: lastRec.payoff,
           monotonePayoffAtE: lastRec.monotonePayoffAtE,
@@ -853,7 +882,7 @@ export function participantState(r: Run) {
     upcomingBlock,
     decision,
     result,
-    ...(r.stage === "done" ? { summary: computeFinalSummary(r) } : {}),
+    ...(hasCompletedDecisions(r) ? { summary: computeFinalSummary(r) } : {}),
   };
 }
 

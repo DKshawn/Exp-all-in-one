@@ -10,13 +10,14 @@ import {
 } from "../components/demo-controls";
 import { SELECTION_TITLE } from "../components/labels";
 import styles from "../components/room.module.css";
-import { getScheduleCounts } from "./bank";
+import { type BankDataset, getScheduleCounts } from "./bank";
 import { advanceDemoRuns, createDemoRuns } from "./demo-markets";
 import { robotCsv } from "./export";
 import { RobotFields } from "./fields";
 import { RobotParticipant, RobotWaiting } from "./participant";
 import {
-  computeFinalSummary,
+  hasCompletedDecisions,
+  quizProgress,
   DEFAULT_ROBOT_CONFIG,
   participantState,
   type RobotConfig,
@@ -24,7 +25,13 @@ import {
 } from "./protocol";
 import { RobotTeacher } from "./teacher";
 
-export function RobotDemo({ selector }: { selector: ReactNode }) {
+export function RobotDemo({
+  selector,
+  dataset,
+}: {
+  selector: ReactNode;
+  dataset: BankDataset;
+}) {
   const lang = useExperimentLanguage();
   const t = translator(lang);
   const [config, setConfig] = useState<RobotConfig>({
@@ -66,7 +73,7 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
     );
   }
 
-  const finished = runs.filter((r) => r.stage === "done").length;
+  const finished = runs.filter(hasCompletedDecisions).length;
   const seatName = (i: number) =>
     i === 0 ? "Demo" : t(`自動 ${i + 1}`, `自动 ${i + 1}`, `Auto ${i + 1}`);
   const phase = !run
@@ -108,9 +115,8 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
             capacity: runs.length,
             finished,
             progress: runs.map((r, i) => {
-              const p = participantState(r);
-              const summary =
-                r.stage === "done" ? computeFinalSummary(r) : null;
+              const p = participantState(dataset, r);
+              const quiz = quizProgress(r, p.period);
               return {
                 nickname: seatName(i),
                 sequenceId: r.sequenceId,
@@ -121,12 +127,9 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
                 round: r.round,
                 completed: r.records.length,
                 totalRounds,
-                quizErrorsTotal: r.quizErrors.reduce((s, x) => s + x, 0),
-                quizFirstTryCorrect: r.quizEnabled
-                  ? r.quizErrors.filter((x) => x === 0).length
-                  : 0,
+                ...quiz,
                 rankErrors: r.rankErrorCount ?? 0,
-                paidYen: summary ? summary.paidYen : null,
+                paidYen: p.summary?.paidYen ?? null,
               };
             }),
           }}
@@ -145,6 +148,7 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
                   "data:text/csv;charset=utf-8," +
                   encodeURIComponent(
                     robotCsv(
+                      dataset,
                       "DEMO",
                       runs.map((r, i) => ({
                         nickname: seatName(i),
@@ -173,12 +177,19 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
             joined: runs.length,
             capacity: runs.length,
             config,
-            participant: participantState(run),
+            participant: participantState(dataset, run),
           }}
           busy={false}
-          onEvent={(_ver, event) =>
-            setRuns((cur) => advanceDemoRuns(cur, event))
-          }
+          onEvent={(version, event) => {
+            if (version !== run.version) return;
+            const next = advanceDemoRuns(
+              dataset,
+              runs,
+              event,
+              phase === "running",
+            );
+            setRuns((current) => (current === runs ? next : current));
+          }}
         />
       )}
     </>

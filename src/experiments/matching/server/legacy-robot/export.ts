@@ -1,3 +1,4 @@
+import { robotBank } from "../robot-bank";
 import { csv } from "@/experiments/double-auction/lib/csv";
 import {
   robotExportRows,
@@ -398,12 +399,12 @@ export function classroomRobotCsv(
     }
   }
   if (!legacy.length && (current.length || !legacyRoom)) {
-    const { headers, rows } = robotExportRows(code, current);
+    const { headers, rows } = robotExportRows(robotBank, code, current);
     return csv([headers, ...rows]);
   }
   const old = legacyExportRows(code, legacy, human);
   if (!current.length) return csv([old.headers, ...old.rows]);
-  const modern = robotExportRows(code, current);
+  const modern = robotExportRows(robotBank, code, current);
   const headers = [...new Set([...old.headers, ...modern.headers])];
   const rows: unknown[][] = [headers];
   for (const table of [old, modern]) {

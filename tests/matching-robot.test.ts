@@ -1,3 +1,5 @@
+import { parseCsv } from "./helpers/parse-csv";
+import { robotBank } from "../src/experiments/matching/server/robot-bank";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
@@ -33,6 +35,7 @@ import {
 import {
   DEFAULT_ROBOT_CONFIG,
   newRun,
+  participantState,
   runPlan,
   transition,
   type RobotEvent,
@@ -49,61 +52,23 @@ import type { UiLanguage } from "../src/lib/ui-language";
 
 const TEACHER_KEY = process.env.TEACHER_ACCESS_KEY ?? "";
 
-function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let inQuotes = false;
-  const src = text.replace(/^\uFEFF/, "");
-  for (let i = 0; i < src.length; i++) {
-    const ch = src[i];
-    if (inQuotes) {
-      if (ch === '"' && src[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else if (ch === '"') {
-        inQuotes = false;
-      } else {
-        cell += ch;
-      }
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === ",") {
-      row.push(cell);
-      cell = "";
-    } else if (ch === "\r" && src[i + 1] === "\n") {
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = "";
-      i++;
-    } else if (ch === "\n") {
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = "";
-    } else {
-      cell += ch;
-    }
-  }
-  if (cell.length || row.length) {
-    row.push(cell);
-    rows.push(row);
-  }
-  return rows;
-}
-
-function completeRun(initial: Run, introduceRankError = false): Run {
+function completeRun(
+  initial: Run,
+  introduceRankError = false,
+  stopBeforeFinal = false,
+): Run {
   let r = initial;
   let now = 1_700_000_000_000;
   const act = (e: RobotEvent) => {
     now += 4000;
-    r = transition(r, r.version, e, now);
+    r = transition(robotBank, r, r.version, e, now);
   };
   let guard = 0;
   while (r.stage !== "done" && guard++ < 400) {
     const spec = getSequenceSpec(r.sequenceId);
-    const plan = runPlan(r);
+    const plan = runPlan(robotBank, r);
+    if (stopBeforeFinal && r.stage === "decision" && r.round === plan.length)
+      break;
     if (r.stage === "rules_p1") {
       act({ type: "read_p1" });
     } else if (r.stage === "quiz_p1") {
@@ -123,7 +88,7 @@ function completeRun(initial: Run, introduceRankError = false): Run {
             : ([...q.correct] as [number, number, number]),
       });
     } else if (r.stage === "practice_p1" || r.stage === "practice_p2") {
-      const m = getPracticeMarket(r.stage === "practice_p1" ? 1 : 2);
+      const m = getPracticeMarket(robotBank, r.stage === "practice_p1" ? 1 : 2);
       act({
         type: "practice_submit",
         acceptedIds: m.candidates.slice(0, 5).map((c) => c.id),
@@ -139,7 +104,7 @@ function completeRun(initial: Run, introduceRankError = false): Run {
       act({ type: "start_block" });
     } else if (r.stage === "decision") {
       const entry = plan[r.round - 1];
-      const m = getBankMarket(entry.marketId);
+      const m = getBankMarket(robotBank, entry.marketId);
       let acceptedIds = m.candidates.slice(0, 6).map((c) => c.id);
       if (introduceRankError && entry.format === "L") {
         // Reverse order to trigger a rank-order error deliberately
@@ -180,9 +145,9 @@ test("Proposal §7.3: 4x4 instructional example yields exact 35 / 90 / 0 outcome
 
 test("Proposal §6.4: all 280 bank markets + 2 practice markets match from-scratch DA across every e", () => {
   const all = [
-    ...getAllBankMarkets(),
-    getPracticeMarket(1),
-    getPracticeMarket(2),
+    ...getAllBankMarkets(robotBank),
+    getPracticeMarket(robotBank, 1),
+    getPracticeMarket(robotBank, 2),
   ];
   assert.equal(all.length, 282);
   const smallMarkets = all.filter((m) => m.n === SMALL_N);
@@ -222,7 +187,7 @@ test("Proposal §6.4: all 280 bank markets + 2 practice markets match from-scrat
 
 test("Proposal §6.4: 100 random rank-error submissions match brute-force DA and equal values never flag rank errors", () => {
   const rng = seededRandom(20261209);
-  const markets = getAllBankMarkets().slice(0, 20);
+  const markets = getAllBankMarkets(robotBank).slice(0, 20);
   for (let i = 0; i < 100; i++) {
     const m = markets[i % markets.length];
     const ids = m.candidates.map((c) => c.id);
@@ -272,7 +237,7 @@ test("Proposal §5.1 & §5.4: 12 sequences, 10 banks, half-swapping, and schedul
   assert.equal(getScheduleCounts("short").totalRounds, 20);
   assert.equal(getScheduleCounts("quick").totalRounds, 7);
 
-  const fullPlan = buildRoundPlan({
+  const fullPlan = buildRoundPlan(robotBank, {
     sequenceId: 1,
     bankId: 1,
     swapHalves: false,
@@ -285,7 +250,7 @@ test("Proposal §5.1 & §5.4: 12 sequences, 10 banks, half-swapping, and schedul
   assert.equal(fullPlan.filter((r) => r.marketType === "small_3x").length, 8);
   assert.equal(fullPlan.filter((r) => r.marketType === "large_1x").length, 8);
 
-  const shortPlan = buildRoundPlan({
+  const shortPlan = buildRoundPlan(robotBank, {
     sequenceId: 7,
     bankId: 2,
     swapHalves: true,
@@ -404,7 +369,7 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
         variant: "robot",
         title: "Kojima Dec 9",
         password: "password123",
-        schedule: "quick",
+        schedule: "full",
         context: "job",
         formatOrder: "balanced",
         baseYenPerPoint: 20,
@@ -428,7 +393,23 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
       tView.progress[1].formatOrder,
     );
 
-    // Student 1 advances through rules -> deliberate wrong Q1 -> Q1..Q9 (including Q5 numeric) -> all 7 rounds -> done
+    async function aliceExport() {
+      const [headers, ...rows] = parseCsv(await svc.export(code, teacherToken));
+      return rows
+        .filter((row) => row[headers.indexOf("nickname")] === "Alice")
+        .map((row) => {
+          assert.equal(row.length, headers.length);
+          return Object.fromEntries(headers.map((key, i) => [key, row[i]]));
+        });
+    }
+    const [untouched] = await aliceExport();
+    assert.equal(untouched.quiz_first_try_correct, "0");
+    assert.equal(untouched.quiz_questions_answered, "0");
+    assert.equal(untouched.quiz_errors_q1, "");
+    for (const field of ["paid_round", "selected_for_payment", "paid_yen"])
+      assert.equal(untouched[field], "");
+
+    // Student 1 advances through rules -> deliberate wrong Q1 -> Q1..Q9 (including Q5 numeric) -> all 28 rounds -> done
     const actAs = async (tok: string, event: RobotEvent) => {
       const v = await svc.view(code, tok, "student");
       assert.ok(v.variant === "robot" && v.role === "student");
@@ -446,11 +427,17 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
     assert.equal(s1.quizIndex, 0);
     assert.equal(s1.quizWrong, true);
 
+    const [partial] = await aliceExport();
+    assert.equal(partial.quiz_first_try_correct, "0");
+    assert.equal(partial.quiz_questions_answered, "1");
+    assert.equal(partial.quiz_errors_q1, "1");
+    assert.equal(partial.quiz_errors_q2, "");
+
     // Complete rest of Alice's run via service
     let guard = 0;
     while (s1.stage !== "done" && guard++ < 150) {
-      // Verify paidRound and cumulative points are NEVER exposed before done
-      assert.equal("summary" in s1, false);
+      // Payment becomes available with the final accepted decision.
+      assert.equal("summary" in s1, s1.completed === s1.totalRounds);
       assert.equal("paidRound" in s1, false);
       assert.equal("total" in s1, false);
 
@@ -509,6 +496,83 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
         });
       } else if (s1.stage === "result") {
         assert.equal(s1.result?.cfPayoffs.length, 11);
+        if (s1.completed === s1.totalRounds) {
+          const summary = s1.summary!;
+          const rows = await aliceExport();
+          const selected = rows.filter(
+            (row) => row.selected_for_payment === "1",
+          );
+          assert.equal(selected.length, 1);
+          assert.equal(+selected[0].round, summary.paidRound);
+          assert.equal(
+            +selected[0].payoff * +selected[0].yen_per_point,
+            summary.paidYen,
+          );
+          assert.ok(rows.every((row) => +row.paid_yen === summary.paidYen));
+          const teacher = await svc.view(code, teacherToken, "teacher");
+          assert.ok(teacher.variant === "robot" && teacher.role === "teacher");
+          assert.equal(teacher.finished, 1);
+          assert.equal(
+            teacher.progress.find((p) => p.nickname === "Alice")?.paidYen,
+            summary.paidYen,
+          );
+          await svc.command(code, teacherToken, "finish");
+          await svc.robotAction(code, p1.token, s1.version - 1, {
+            type: "submit_decision",
+            acceptedIds: s1.result!.acceptedIds,
+            rtMs: 0,
+          });
+          const closed = await svc.view(code, p1.token, "student");
+          assert.ok(closed.variant === "robot" && closed.role === "student");
+          assert.equal(closed.phase, "finished");
+          assert.deepEqual(closed.participant.summary, summary);
+          assert.equal(
+            (
+              await db.query<{ settled: number }>(
+                "SELECT settled FROM matching_rooms WHERE code=$1",
+                [code],
+              )
+            ).rows[0].settled,
+            1,
+          );
+          // A v3 room saved by the previous build may have the final record and
+          // original draw, but no cached payment and no reference-list flag.
+          await db.query(
+            "UPDATE matching_applicants SET robot_view = (robot_view - 'summary') #- '{result,matchesReference}' WHERE room=$1 AND admission_order=1",
+            [code],
+          );
+          await db.query("UPDATE matching_rooms SET settled=0 WHERE code=$1", [
+            code,
+          ]);
+          const historicStudent = await svc.view(code, p1.token, "student");
+          assert.ok(
+            historicStudent.variant === "robot" &&
+              historicStudent.role === "student",
+          );
+          assert.deepEqual(historicStudent.participant.summary, summary);
+          assert.equal(
+            historicStudent.participant.result?.matchesReference,
+            s1.result!.matchesReference,
+          );
+          const historicTeacher = await svc.view(code, teacherToken, "teacher");
+          assert.ok(
+            historicTeacher.variant === "robot" &&
+              historicTeacher.role === "teacher",
+          );
+          assert.equal(historicTeacher.finished, 1);
+          assert.equal(
+            historicTeacher.progress.find((p) => p.nickname === "Alice")
+              ?.paidYen,
+            summary.paidYen,
+          );
+        } else {
+          assert.ok(
+            (await aliceExport()).every(
+              (row) =>
+                !row.paid_round && !row.selected_for_payment && !row.paid_yen,
+            ),
+          );
+        }
         s1 = await actAs(p1.token, { type: "advance" });
       } else if (s1.stage === "rules_p2") {
         s1 = await actAs(p1.token, { type: "read_p2" });
@@ -556,14 +620,14 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
     const aliceRows = parsed
       .slice(1)
       .filter((row) => row[header.indexOf("nickname")] === "Alice");
-    assert.equal(aliceRows.length, 7);
+    assert.equal(aliceRows.length, 28);
     assert.deepEqual(
       aliceRows.map((row) => row[header.indexOf("over_90s")]),
-      ["1", "0", "0", "0", "0", "0", "0"],
+      ["1", ...Array(27).fill("0")],
     );
     assert.deepEqual(
       aliceRows.map((row) => Number(row[header.indexOf("move_count")])),
-      [257, 310, 310, 310, 310, 310, 310],
+      [257, ...Array(27).fill(310)],
     );
     for (const row of aliceRows)
       assert.equal(JSON.parse(row[header.indexOf("action_log")]).length, 250);
@@ -609,7 +673,6 @@ test("Full 28-round run, demo simulator, and legacy pre-v3 CSV safety", () => {
       sequenceId: 1,
       bankId: 3,
       swapHalves: false,
-      paySeed: 42,
     }),
     true,
   );
@@ -628,12 +691,12 @@ test("Full 28-round run, demo simulator, and legacy pre-v3 CSV safety", () => {
     3,
   );
   assert.equal(demoRuns.length, 3);
-  demoRuns = advanceDemoRuns(demoRuns, { type: "read_p1" });
+  demoRuns = advanceDemoRuns(robotBank, demoRuns, { type: "read_p1" });
   assert.equal(demoRuns[0].stage, "block_intro");
   assert.equal(demoRuns[1].stage, "block_intro");
 
   // Legacy pre-v3 seat in CSV export never throws
-  const legacyCsv = robotCsv("OLD", [
+  const legacyCsv = robotCsv(robotBank, "OLD", [
     {
       market: 1,
       nickname: "LegacyUser",
@@ -718,6 +781,112 @@ function legacySeats(human: boolean) {
     },
   }));
 }
+
+test("S0736 pays for the submitted candidate and highlights only an exact reference list", () => {
+  const market = getBankMarket(robotBank, "S0736");
+  // Exercise this exact bank market in a list-format decision and a practice view.
+  const run = newRun({
+    config: DEFAULT_ROBOT_CONFIG,
+    sequenceId: 7,
+    bankId: 1,
+    swapHalves: false,
+  });
+  const first = runPlan(robotBank, run)[0];
+  assert.equal(first.format, "L");
+  const dataset = {
+    ...robotBank,
+    markets: { ...robotBank.markets, [first.marketId]: market },
+    practice: { ...robotBank.practice, p1: market },
+  };
+  for (const [id, payoff, matches] of [
+    ["B", 100, false],
+    ["E", 0, true],
+  ] as const) {
+    const decision = transition(
+      dataset,
+      { ...run, stage: "decision", round: 1 },
+      0,
+      { type: "submit_decision", acceptedIds: [id], rtMs: 100 },
+      100,
+    );
+    const practice = transition(
+      dataset,
+      { ...run, stage: "practice_p1" },
+      0,
+      { type: "practice_submit", acceptedIds: [id], rtMs: 100 },
+      100,
+    );
+    for (const result of [
+      participantState(dataset, decision).result,
+      participantState(dataset, practice).practice?.result,
+    ]) {
+      assert.ok(result);
+      assert.equal(result.matchesReference, matches);
+      assert.equal(result.rankError, false);
+      assert.equal(result.payoff, payoff);
+      assert.equal(result.matchedId, payoff ? id : null);
+      assert.equal(result.cfPayoffs[result.excludedCount], 0);
+    }
+  }
+});
+
+test("new and previously drawn 28-round payments settle once on final submission in the demo", () => {
+  assert.equal(robotBank.banks.length, BANK_COUNT);
+  const config = {
+    ...DEFAULT_ROBOT_CONFIG,
+    quizEnabled: false,
+    practiceEnabled: false,
+  };
+  for (const priorDraw of [null, 4]) {
+    const [fresh, waitingPeer] = createDemoRuns(config, 2);
+    assert.equal(fresh.paidRound, null);
+    const before = { ...fresh, paidRound: priorDraw };
+    const hidden = parseCsv(
+      robotCsv(robotBank, "DEMO", [
+        { market: 1, nickname: "Demo", robot_state: before },
+      ]),
+    );
+    assert.equal(hidden[1][hidden[0].indexOf("paid_round")], "");
+    const lastDecision = completeRun(before, false, true);
+    assert.equal(lastDecision.stage, "decision");
+    assert.equal(lastDecision.paidRound, priorDraw);
+    assert.equal(lastDecision.records.length, 27);
+    const event = {
+      type: "submit_decision" as const,
+      acceptedIds: [],
+      rtMs: 100,
+    };
+    const [last, peer] = advanceDemoRuns(
+      robotBank,
+      [lastDecision, waitingPeer],
+      event,
+    );
+    const result = participantState(robotBank, last);
+    assert.equal(result.stage, "result");
+    assert.equal(result.completed, 28);
+    assert.ok(result.summary?.paidRound);
+    if (priorDraw) assert.equal(result.summary.paidRound, priorDraw);
+    const selected = last.records[result.summary.paidRound - 1];
+    assert.equal(
+      result.summary.paidYen,
+      selected.payoff * selected.yenPerPoint,
+    );
+    assert.equal(result.summary.quizQuestionsAnswered, 0);
+    assert.equal(result.summary.quizFirstTryCorrect, 0);
+    assert.equal(
+      transition(robotBank, last, last.version - 1, event, 200),
+      last,
+    );
+    const [ack, stillPeer] = advanceDemoRuns(
+      robotBank,
+      [last, peer],
+      { type: "advance" },
+      false,
+    );
+    assert.equal(stillPeer, peer);
+    assert.deepEqual(participantState(robotBank, ack).summary, result.summary);
+  }
+});
 
 test("historical v1 and v2 teacher CSVs preserve complete, pending and group counterfactual rows", () => {
   for (const [human, expected] of [
