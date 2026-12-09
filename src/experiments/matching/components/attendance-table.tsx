@@ -34,7 +34,7 @@ export function AttendanceTable({
           <table aria-label={title}>
             <thead>
               <tr>
-                <th scope="col">{t("ニックネーム", "昵称", "Nickname")}</th>
+                <th scope="col">{t("学籍番号", "学号", "Student ID")}</th>
                 {methods.map((method, i) => (
                   <th key={method} scope="col">
                     {t(`第${i + 1}回`, `第 ${i + 1} 轮`, `Round ${i + 1}`)}

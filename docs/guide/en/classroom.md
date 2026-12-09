@@ -41,12 +41,12 @@ Enter the experiment name, review settings and set a room teacher password of at
 
 EMH supports initial securities, target market size, type ratios and period duration. Save settings while admission is open; confirming allocation locks the conditions. See [EMH settings](emh.md).
 
-| Item                                   | Used by                             | Purpose                                                                                   |
-| -------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------- |
-| Teacher key — 教員用キー               | Teachers                            | Provided by the administrator for teacher-entry login                                     |
-| Room teacher password — 教員パスワード | Teacher                             | Set when creating a room; used to re-enter that room                                      |
-| Room code — ルームコード               | Shared by the teacher with students | Identifies the classroom; it is separate from the teacher password                        |
-| Four-digit PIN — 暗証番号              | Each student                        | Set by the student; restores their identity together with the same nickname or student ID |
+| Item                                   | Used by                             | Purpose                                                                           |
+| -------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------- |
+| Teacher key — 教員用キー               | Teachers                            | Provided by the administrator for teacher-entry login                             |
+| Room teacher password — 教員パスワード | Teacher                             | Set when creating a room; used to re-enter that room                              |
+| Room code — ルームコード               | Shared by the teacher with students | Identifies the classroom; it is separate from the teacher password                |
+| Four-digit PIN — 暗証番号              | Each student                        | Set by the student; restores their identity together with the original student ID |
 
 Students need the student entry, room code, and their own entry details. Do not share the teacher key or room teacher password.
 
@@ -58,13 +58,13 @@ In Double Auction, EMH and Stochastic Evolutionary Games, click **参加リン�
 
 ![Teacher controls example: room code, attendance, copy participation link, and Dashboard](../images/share-room.png)
 
-Students open the link, check the code, enter a nickname and their own four-digit PIN, and click **入室する**. The nickname field accepts up to seven characters; your teacher may ask you to enter your student ID. For Judgement under Uncertainty, the nickname field becomes **学生証番号**: enter a seven-digit student ID, including leading zeros. Students do not select an experiment; the room code identifies it.
+Students open the link, check the code, enter their student ID and their own four-digit PIN, and click **入室する**. Enter up to seven characters, including any leading zeros. Judgement under Uncertainty requires a seven-digit student ID (**学生証番号**). The public goods game uses a participation ticket. Students do not select an experiment; the room code identifies it.
 
-![Student entry example: room code, nickname, four-digit PIN, and join button](../images/student-join.png)
+![Student entry example: room code, student ID, four-digit PIN, and join button](../images/student-join.png)
 
 The student homepage is for joining a classroom with its room code. The teacher chooses the experiment and explains its rules. After joining, keep the page open, wait for the start, and follow the teacher’s explanation and the prompts on your own screen.
 
-Each formal room accepts up to 5,000 registrations. Once a room is full, registered students can still reenter with the same student ID or nickname and PIN. See the experiment guides for market and group sizes.
+Each formal room accepts up to 5,000 registrations. Once a room is full, registered students can still reenter with their original entry and PIN. See the experiment guides for market and group sizes.
 
 ## 3. Check attendance and run the experiment
 
@@ -85,7 +85,7 @@ In Double Auction, attempting to download records that do not exist yet shows a 
 | Task                                                       | Action                                                                                                                                             |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Re-enter using a room code                                 | On the teacher home page, click **教員として再入室** and enter the code and the teacher password set at creation                                   |
-| Student returns after closing the page or changing devices | Open the student entry with the same code, nickname or student ID, and original PIN                                                                |
+| Student returns after closing the page or changing devices | Open the student entry with the same code, student ID (or the nickname originally used), and original PIN                                          |
 | Find an earlier room                                       | Under **ルーム管理** on the teacher home page, search by experiment name or code, or filter by experiment, creation month (Japan time), and status |
 | Re-enter or view results from the list                     | Click the room's **結果・ダウンロード / 再入室**, then enter its teacher password                                                                  |
 

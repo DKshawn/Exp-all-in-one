@@ -310,7 +310,10 @@ for (const source of ["classroom", "demo"] as const)
         }
         const hires = page.getByRole("table", { name: "個別の採用結果" });
         await expect(
-          hires.getByRole("columnheader", { name: "ニックネーム" }),
+          hires.getByRole("columnheader", {
+            name: source === "classroom" ? "学籍番号" : "ニックネーム",
+            exact: true,
+          }),
         ).toBeVisible();
         const nick = hires.getByRole("cell", {
           name: source === "classroom" ? "0012345" : "—",

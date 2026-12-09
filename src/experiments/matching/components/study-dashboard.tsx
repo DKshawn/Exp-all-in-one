@@ -236,7 +236,9 @@ export function StudyDashboard({
                   {[
                     t("グループ", "组别", "Group"),
                     t("応募者", "应聘者", "Applicant"),
-                    t("ニックネーム", "昵称", "Nickname"),
+                    view.attendance
+                      ? t("学籍番号", "学号", "Student ID")
+                      : t("ニックネーム", "昵称", "Nickname"),
                     t("アルゴリズム", "算法", "Algorithm"),
                     t("申告順位", "志愿", "Ranking"),
                     t("採用先", "录用企业", "Hire"),
