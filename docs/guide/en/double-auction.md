@@ -38,7 +38,7 @@ Teachers can confirm withdrawal with **参加終了** in the roster. Before star
 
 ## Experiment structure
 
-- Nicknames have at most seven characters. The waiting screen shows selected institutions, their period counts, and the total. Each market spends eight seconds reviewing the final period's results before changing institution; the experiment ends after the last institution's results. Older rooms without saved counts retain five periods per institution.
+- Enter up to seven characters for your student ID. The waiting screen shows selected institutions, their period counts, and the total. Each market spends eight seconds reviewing the final period's results before changing institution; the experiment ends after the last institution's results. Older rooms without saved counts retain five periods per institution.
 - The standard condition template has eight buyers and eight sellers. Custom templates use even counts without limiting actual attendance. Each institution independently supports 1–5 units per participant, defaulting to two. Students see only the current unit's value or cost and advance after a trade. Choose 1–3 institutions and 1–20 periods each, defaulting to five; these remain editable before starting.
 - Roles, markets, and per-unit values and costs stay fixed across periods. Available quantities reset at each period's start. After a CDA trade, the next unit appears with an empty price field and input focus preserved.
 - Pre-creation attendance presets determine the condition template and requested markets, and the initial virtual attendance in demos. Production rooms do not require fixed attendance, allow market-count changes during admission, and do not fill shortages with virtual participants.

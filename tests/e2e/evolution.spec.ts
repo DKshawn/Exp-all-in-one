@@ -574,7 +574,7 @@ for (const mode of ["coordination", "demand"] as const)
           await p.goto(joinUrl);
           await expect(p.locator('input[name="code"]')).toHaveValue(code);
           await p
-            .getByLabel(/ニックネーム/)
+            .getByLabel(/学籍番号/)
             .first()
             .fill("Play" + i);
           await p.locator('input[name="pin"]').fill("4321");

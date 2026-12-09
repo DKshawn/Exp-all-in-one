@@ -19,7 +19,7 @@ test("Chen attendance follows joined students through regrouping and early closu
   await page.goto(room + "?entry=teacher");
   const roster = page.getByRole("complementary", { name: "出席表" });
   await expect(roster).toContainText("入室済み 0");
-  const names = ["Sora", "Hana", "001204", "Ren"];
+  const names = ["00A1204", "Hana", "001204", "Ren"];
   const contexts: BrowserContext[] = [];
   const row = (name: string) =>
     roster.getByRole("row").filter({
@@ -34,17 +34,54 @@ test("Chen attendance follows joined students through regrouping and early closu
     for (const nickname of names) {
       const ctx = await browser.newContext({ baseURL });
       contexts.push(ctx);
-      await expect(
-        await ctx.request.post(join, { data: { nickname, pin: "1234" } }),
-      ).toBeOK();
+      if (nickname === names[0]) {
+        const student = await ctx.newPage();
+        await student.goto("/?code=" + code);
+        await student
+          .getByRole("textbox", { name: /^学籍番号/ })
+          .fill(nickname);
+        await student.locator('input[name="pin"]').fill("1234");
+        await student.getByRole("button", { name: "入室する" }).click();
+        await expect(student).toHaveURL(room);
+        await student.close();
+      } else {
+        await expect(
+          await ctx.request.post(join, { data: { nickname, pin: "1234" } }),
+        ).toBeOK();
+      }
     }
-    await expect(
-      await contexts[0].request.post(join, {
-        data: { nickname: names[0], pin: "1234" },
-      }),
-    ).toBeOK();
+    await contexts[0].clearCookies();
+    const reentry = await contexts[0].newPage();
+    await reentry.goto("/?code=" + code);
+    await reentry.getByRole("textbox", { name: /^学籍番号/ }).fill(names[0]);
+    await reentry.locator('input[name="pin"]').fill("4321");
+    await reentry.getByRole("button", { name: "入室する" }).click();
+    const alert = reentry.getByRole("form").getByRole("alert");
+    await expect(alert).toContainText("学籍番号");
+    for (const [language, label, hint] of [
+      ["zh-CN", "学号", "首次入室时的学号"],
+      ["en", "Student ID", "same student ID and PIN"],
+    ]) {
+      await reentry
+        .getByRole("banner")
+        .getByRole("combobox")
+        .selectOption(language);
+      await expect(
+        reentry.getByRole("textbox", { name: new RegExp("^" + label) }),
+      ).toHaveValue(names[0]);
+      await expect(reentry.getByText(hint, { exact: false })).toBeVisible();
+      await expect(alert).toContainText(label, { ignoreCase: true });
+    }
+    await reentry.locator('input[name="pin"]').fill("1234");
+    await reentry.getByRole("button", { name: "Join room" }).click();
+    await expect(reentry).toHaveURL(room);
+    await reentry.getByRole("banner").getByRole("combobox").selectOption("ja");
+    await reentry.close();
     await expect(roster).toContainText("入室済み 4");
     await expect(roster.getByRole("rowheader")).toHaveText(names);
+    await expect(
+      roster.getByRole("columnheader", { name: "学籍番号", exact: true }),
+    ).toBeVisible();
     await expect(row(names[0]).getByRole("cell")).toHaveText([
       "未開始",
       "未開始",
@@ -171,9 +208,16 @@ test("Chen attendance follows joined students through regrouping and early closu
     await help.click();
     await dialog.getByRole("button", { name: "閉じる" }).click();
     await expect(dialog).toHaveCount(0);
-    for (const [language, attendance, title, description] of [
-      ["en", "Attendance", "About stable groups", "no blocking pairs"],
-      ["zh-CN", "出席表", "稳定组说明", "没有阻挡对"],
+    for (const [language, attendance, hires, studentId, title, description] of [
+      [
+        "en",
+        "Attendance",
+        "Individual hires",
+        "Student ID",
+        "About stable groups",
+        "no blocking pairs",
+      ],
+      ["zh-CN", "出席表", "个人录用结果", "学号", "稳定组说明", "没有阻挡对"],
     ]) {
       await page
         .getByRole("banner")
@@ -184,6 +228,13 @@ test("Chen attendance follows joined students through regrouping and early closu
           .getByRole("complementary", { name: attendance })
           .getByRole("rowheader"),
       ).toHaveText(names);
+      for (const name of [attendance, hires]) {
+        await expect(
+          page
+            .getByRole("table", { name, exact: true })
+            .getByRole("columnheader", { name: studentId, exact: true }),
+        ).toBeVisible();
+      }
       await page.getByRole("button", { name: title }).press("Space");
       await expect(page.getByRole("dialog", { name: title })).toContainText(
         description,
