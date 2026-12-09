@@ -162,20 +162,17 @@ export function MatchingRoom({
             <RobotTeacher
               v={view}
               busy={busy}
-              command={(action, grouping) => post({ action, grouping })}
-              forceGroup={(group) => post({ action: "force_group", group })}
+              command={(action) => post({ action })}
               download={download}
             />
           ) : (
             <RobotParticipant
-              key={view.participant.version}
-              state={view.participant}
-              phase={view.phase}
+              view={view}
               busy={busy}
-              send={(event: RobotEvent) =>
-                void post({
+              onEvent={(ver, event: RobotEvent) =>
+                post({
                   action: "robot",
-                  version: view.participant.version,
+                  version: ver,
                   event,
                 })
               }

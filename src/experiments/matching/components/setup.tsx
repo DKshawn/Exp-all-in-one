@@ -7,37 +7,22 @@ import { translator } from "@/lib/ui-language";
 import { api, errorMessage } from "@/lib/client";
 import { teacherRoomHref } from "@/lib/room-navigation";
 import { VariantField, RobotFields } from "../robot/fields";
-import { DEFAULT_MARKET_PARAMETERS, STRUCTURES } from "../robot/market";
 import type { MatchingVariant } from "../variant-labels";
-import {
-  DEFAULT_ROUNDS_PER_STRUCTURE,
-  DEFAULT_SCORING_CONFIG,
-  robotRunConfig,
-  type RobotSetup,
-} from "../robot/protocol";
-import { DEFAULT_RISK_CONFIG } from "../robot/tasks";
+import { DEFAULT_ROBOT_CONFIG, type RobotConfig } from "../robot/protocol";
 import { SELECTION_TITLE } from "./labels";
 import styles from "./room.module.css";
 
 export function MatchingSetup({ ready }: { ready: boolean }) {
-  const lang = useExperimentLanguage(),
-    t = translator(lang),
-    router = useRouter();
-  const [variant, setVariant] = useState<MatchingVariant>("chen"),
-    [config, setConfig] = useState<RobotSetup>({
-      size: "balanced",
-      structures: [...STRUCTURES],
-      feedback: false,
-      feedbackMode: "actual",
-      scoring: DEFAULT_SCORING_CONFIG,
-      riskTask: DEFAULT_RISK_CONFIG,
-      roundTimeLimitSec: null,
-      practiceEnabled: true,
-      roundsPerStructure: DEFAULT_ROUNDS_PER_STRUCTURE,
-      marketParameters: DEFAULT_MARKET_PARAMETERS,
-    });
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+  const lang = useExperimentLanguage();
+  const t = translator(lang);
+  const router = useRouter();
+  const [variant, setVariant] = useState<MatchingVariant>("chen");
+  const [config, setConfig] = useState<RobotConfig>({
+    ...DEFAULT_ROBOT_CONFIG,
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
   return (
     <section className={`panel ${styles.setup}`} lang={lang}>
       <h1>{t(...SELECTION_TITLE)}</h1>
@@ -58,7 +43,13 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
                     variant,
                     title: data.get("title"),
                     password: data.get("password"),
-                    ...robotRunConfig(config),
+                    schedule: config.schedule,
+                    context: config.context,
+                    formatOrder: config.formatOrder,
+                    baseYenPerPoint: config.baseYenPerPoint,
+                    softPromptSec: config.softPromptSec,
+                    quizEnabled: config.quizEnabled,
+                    practiceEnabled: config.practiceEnabled,
                   }
                 : {
                     title: data.get("title"),
@@ -94,17 +85,11 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
           <>
             <RobotFields config={config} change={setConfig} />
             <p className="field-help">
-              {config.humanGroupSize !== undefined
-                ? t(
-                    "同じグループの各社が提出すると採用が決まります。最後のグループは入室した人数で実施します。",
-                    "同组公司全部提交后统一匹配。末组按实际人数运行。",
-                    "Each group matches once every firm submits. The last group uses its actual attendance.",
-                  )
-                : t(
-                    "各自が1社を担当します。教授の実験計画は60ラウンド（各条件20回）です。",
-                    "每人代表一家公司。教授的原方案为 60 轮，每种条件 20 轮。",
-                    "Each person runs one firm. The original design uses 60 rounds, 20 per condition.",
-                  )}
+              {t(
+                "各自が1社を担当し、12系列×10組の事前計算済み問題セットへ均等に割り付けられます。標準は28ラウンド（第1期・第2期）です。",
+                "每人独立担任 1 家接收方，自动均匀分配至 12 个序列与 10 组预计算市场题库。标准方案共 28 轮（第 1、2 阶段）。",
+                "Each participant runs one receiver independently, balanced across 12 sequences and 10 precomputed market banks (28 main rounds by default).",
+              )}
             </p>
           </>
         )}

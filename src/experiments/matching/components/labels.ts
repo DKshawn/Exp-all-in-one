@@ -1,77 +1,83 @@
 import { translator, type UiLanguage } from "@/lib/ui-language";
 import type { Mechanism } from "../engine";
 import type { InformationLevel } from "../information";
-import {
-  DEFAULT_MARKET_PARAMETERS,
-  type MarketParameters,
-  type Structure,
-} from "../robot/market";
+import type { MarketType, ReportFormat } from "../robot/market";
+import type { ScheduleMode } from "../robot/bank";
+import type { Stage } from "../robot/protocol";
 
-export function marketStructureName(
-  structure: Structure,
-  {
-    surplusPercent = DEFAULT_MARKET_PARAMETERS.surplusPercent,
-    listLength = DEFAULT_MARKET_PARAMETERS.listLength,
-  }: Partial<MarketParameters>,
+export function marketTypeName(
+  type: MarketType,
   t: ReturnType<typeof translator>,
 ) {
-  switch (structure) {
-    case "balanced":
+  switch (type) {
+    case "small_1x":
+      return t("小市場（10社・1倍）", "小市场（10家・1倍）", "Small (10 · 1x)");
+    case "large_1x":
       return t(
-        "人数均等・全社応募",
-        "人数均等・全名单",
-        "Balanced · Full list",
+        "大市場（2000社・1倍）",
+        "大市场（2000家・1倍）",
+        "Large (2000 · 1x)",
       );
-    case "surplus": {
-      const percent = Number.isFinite(surplusPercent) ? surplusPercent : "…";
-      return t(
-        `応募者+${percent}%・全社応募`,
-        `应聘者+${percent}%・全名单`,
-        `+${percent}% applicants · Full list`,
-      );
-    }
-    case "short": {
-      const count = Number.isFinite(listLength) ? listLength : "…";
-      return t(
-        `人数均等・応募先${count}社`,
-        `人数均等・限报 ${count} 家`,
-        `Balanced · ${count} ${count === 1 ? "firm" : "firms"} each`,
-      );
-    }
+    case "small_3x":
+      return t("小市場（10社・3倍）", "小市场（10家・3倍）", "Small (10 · 3x)");
   }
 }
 
-export function marketStructureDetail(
-  structure: Structure,
-  {
-    surplusPercent = DEFAULT_MARKET_PARAMETERS.surplusPercent,
-    listLength = DEFAULT_MARKET_PARAMETERS.listLength,
-  }: Partial<MarketParameters>,
+export function formatName(
+  format: ReportFormat,
   t: ReturnType<typeof translator>,
 ) {
-  switch (structure) {
-    case "balanced":
-      return t(
-        "企業数と応募者数は同じです。全応募者が全社を順位付けするため、候補者数 L は応募者全員になります。",
-        "公司数与应聘者数相等。每位应聘者对全部公司排序，因此候选人数 L 等于全部应聘者。",
-        "Firms and applicants are equal in number. Every applicant ranks all firms, so your candidate list L equals all applicants.",
-      );
-    case "surplus": {
-      const percent = Number.isFinite(surplusPercent) ? surplusPercent : "…";
-      return t(
-        `応募者が企業より${percent}%多い市場です。全応募者が全社を順位付けするため、候補者数 L は応募者全員になります。`,
-        `应聘者比公司多 ${percent}%。每位应聘者对全部公司排序，因此候选人数 L 等于全部应聘者。`,
-        `There are ${percent}% more applicants than firms. Every applicant ranks all firms, so L equals all applicants.`,
-      );
-    }
-    case "short": {
-      const count = Number.isFinite(listLength) ? listLength : "…";
-      return t(
-        `企業数と応募者数は同じですが、各応募者は無作為に選んだ${count}社にしか応募しません。候補者数 L は自社を選んだ応募者数になり、毎回変わります。`,
-        `公司数与应聘者数相等，但每位应聘者只随机填报 ${count} 家公司。候选人数 L 仅包含填报了本公司的应聘者，每轮都会变化。`,
-        `Firms and applicants are equal in number, but each applicant lists only ${count} random firms. L is the number who listed your firm and varies each round.`,
-      );
-    }
+  switch (format) {
+    case "T":
+      return t("線引き方式", "划线方式", "Line format");
+    case "L":
+      return t("リスト作成方式", "列表编制方式", "List format");
+    case "LS":
+      return t("整列済みリスト", "预排序列表", "Sorted list");
+  }
+}
+
+export function scheduleName(
+  schedule: ScheduleMode,
+  t: ReturnType<typeof translator>,
+) {
+  switch (schedule) {
+    case "full":
+      return t("標準（28ラウンド）", "标准（28轮）", "Standard (28 rounds)");
+    case "short":
+      return t("短縮（20ラウンド）", "缩短（20轮）", "Short (20 rounds)");
+    case "quick":
+      return t("簡易デモ（7ラウンド）", "快速演示（7轮）", "Quick (7 rounds)");
+  }
+}
+
+export function robotStageLabel(
+  stage: Stage,
+  t: ReturnType<typeof translator>,
+) {
+  switch (stage) {
+    case "rules_p1":
+      return t("第1期 説明", "第 1 阶段说明", "P1 Rules");
+    case "quiz_p1":
+      return t("第1期 確認テスト", "第 1 阶段测试", "P1 Quiz");
+    case "practice_p1":
+    case "practice_p1_result":
+      return t("第1期 練習", "第 1 阶段练习", "P1 Practice");
+    case "block_intro":
+      return t("ブロック案内", "区块说明", "Block intro");
+    case "decision":
+      return t("入力中", "决策中", "Deciding");
+    case "result":
+      return t("結果確認", "查看结果", "Result");
+    case "rules_p2":
+      return t("第2期 説明", "第 2 阶段说明", "P2 Rules");
+    case "quiz_p2":
+      return t("第2期 確認テスト", "第 2 阶段测试", "P2 Quiz");
+    case "practice_p2":
+    case "practice_p2_result":
+      return t("第2期 練習", "第 2 阶段练习", "P2 Practice");
+    case "done":
+      return t("完了", "已完成", "Done");
   }
 }
 

@@ -3,8 +3,6 @@ import { useState, type ReactNode } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
-import { companyGroupSizes } from "../grouping";
-import { advanceDemo, createDemoMarkets } from "./demo-markets";
 import { MATCHING_VARIANT_LABELS } from "../variant-labels";
 import {
   DemoAttendanceField,
@@ -12,49 +10,39 @@ import {
 } from "../components/demo-controls";
 import { SELECTION_TITLE } from "../components/labels";
 import styles from "../components/room.module.css";
+import { getScheduleCounts } from "./bank";
+import { advanceDemoRuns, createDemoRuns } from "./demo-markets";
+import { robotCsv } from "./export";
 import { RobotFields } from "./fields";
-import { DEFAULT_MARKET_PARAMETERS, STRUCTURES } from "./market";
+import { RobotParticipant, RobotWaiting } from "./participant";
 import {
-  DEFAULT_ROUNDS_PER_STRUCTURE,
-  DEFAULT_SCORING_CONFIG,
+  computeFinalSummary,
+  DEFAULT_ROBOT_CONFIG,
   participantState,
-  robotRunConfig,
-  type HumanGroupSummary,
-  type RobotSetup,
+  type RobotConfig,
   type Run,
 } from "./protocol";
-import { DEFAULT_RISK_CONFIG } from "./tasks";
-import { RobotParticipant, RobotWaiting } from "./participant";
 import { RobotTeacher } from "./teacher";
-import { robotCsv } from "./export";
 
 export function RobotDemo({ selector }: { selector: ReactNode }) {
-  const lang = useExperimentLanguage(),
-    t = translator(lang),
-    [settings, setSettings] = useState<RobotSetup>({
-      size: 50,
-      structures: [...STRUCTURES],
-      feedback: false,
-      feedbackMode: "actual",
-      scoring: DEFAULT_SCORING_CONFIG,
-      riskTask: DEFAULT_RISK_CONFIG,
-      roundTimeLimitSec: null,
-      practiceEnabled: true,
-      roundsPerStructure: DEFAULT_ROUNDS_PER_STRUCTURE,
-      marketParameters: DEFAULT_MARKET_PARAMETERS,
-    }),
-    [markets, setMarkets] = useState<Run[][]>([]),
-    [created, setCreated] = useState(false),
-    [arrivals, setArrivals] = useState("1"),
-    [teacher, setTeacher] = useState(false),
-    [ended, setEnded] = useState(false);
-  const config = robotRunConfig(settings);
-  const runs = markets.flat();
+  const lang = useExperimentLanguage();
+  const t = translator(lang);
+  const [config, setConfig] = useState<RobotConfig>({
+    ...DEFAULT_ROBOT_CONFIG,
+    schedule: "quick",
+  });
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [created, setCreated] = useState(false);
+  const [arrivals, setArrivals] = useState("1");
+  const [teacher, setTeacher] = useState(false);
+  const [ended, setEnded] = useState(false);
+
   const run = runs[0];
   const joined = Number(arrivals);
   const validJoined =
     Number.isInteger(joined) && joined > 0 && joined <= MAX_ROOM_PARTICIPANTS;
-  if (!created)
+
+  if (!created) {
     return (
       <>
         <h1>{t(...SELECTION_TITLE)}</h1>
@@ -69,13 +57,15 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
           }}
         >
           {selector}
-          <RobotFields config={settings} change={setSettings} />
+          <RobotFields config={config} change={setConfig} />
           <button type="submit" className="button primary">
             {t("デモを作成", "创建演示", "Create demo")}
           </button>
         </form>
       </>
     );
+  }
+
   const finished = runs.filter((r) => r.stage === "done").length;
   const seatName = (i: number) =>
     i === 0 ? "Demo" : t(`自動 ${i + 1}`, `自动 ${i + 1}`, `Auto ${i + 1}`);
@@ -84,20 +74,8 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
     : ended || finished === runs.length
       ? "finished"
       : "running";
-  const demoGroups: HumanGroupSummary[] | undefined = run?.company
-    ? markets.map((groupRuns, idx) => ({
-        group: idx + 1,
-        size: groupRuns.length,
-        round: Math.max(0, ...groupRuns.map((r) => r.round)),
-        ready: groupRuns.filter((r) => r.stage === "ready").length,
-        submitted: groupRuns.filter((r) => r.stage === "submitted").length,
-        inDecision: groupRuns.filter((r) => r.stage === "decision").length,
-        inResult: groupRuns.filter((r) => r.stage === "result").length,
-        done: groupRuns.filter((r) => r.stage === "done").length,
-        deadline: groupRuns[0]?.stageDeadline ?? null,
-        resultDeadline: null,
-      }))
-    : undefined;
+  const totalRounds = getScheduleCounts(config.schedule).totalRounds;
+
   return (
     <>
       <h1 className={teacher ? styles.studyHeading : undefined}>
@@ -107,7 +85,7 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
         teacher={teacher}
         onSwitchView={() => setTeacher(!teacher)}
         onBack={() => {
-          setMarkets([]);
+          setRuns([]);
           setCreated(false);
         }}
       >
@@ -122,47 +100,47 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
             variant: "robot",
             role: "teacher",
             studyLabel: MATCHING_VARIANT_LABELS[lang].robot,
-            config: run?.company
-              ? { ...config, humanGroupSize: run.company.target }
-              : config,
+            config,
             code: "DEMO",
             title: "Matching",
             phase,
             joined: run ? runs.length : validJoined ? joined : 0,
             capacity: runs.length,
             finished,
-            ...(demoGroups ? { groups: demoGroups } : {}),
-            progress: runs.map((r, i) => ({
-              nickname: seatName(i),
-              n: r.n,
-              group: r.company?.group,
-              firm: r.company?.firm,
-              feedback: r.feedback,
-              stage: r.stage,
-              round: r.round,
-              completed: r.records.length,
-            })),
+            progress: runs.map((r, i) => {
+              const p = participantState(r);
+              const summary =
+                r.stage === "done" ? computeFinalSummary(r) : null;
+              return {
+                nickname: seatName(i),
+                sequenceId: r.sequenceId,
+                bankId: r.bankId,
+                formatOrder: r.formatOrder,
+                period: p.period,
+                stage: r.stage,
+                round: r.round,
+                completed: r.records.length,
+                totalRounds,
+                quizErrorsTotal: r.quizErrors.reduce((s, x) => s + x, 0),
+                quizFirstTryCorrect: r.quizEnabled
+                  ? r.quizErrors.filter((x) => x === 0).length
+                  : 0,
+                rankErrors: r.rankErrorCount ?? 0,
+                paidYen: summary ? summary.paidYen : null,
+              };
+            }),
           }}
-          command={async (action, setting) => {
+          command={async (action) => {
             if (action === "finish") return setEnded(true);
             if (!validJoined) return;
-            const sizes = setting && companyGroupSizes(joined, setting);
-            if (sizes && !sizes.length) return;
-            const target = setting?.by === "size" ? setting.value : sizes?.[0];
-            setMarkets(
-              createDemoMarkets(
-                { ...config, humanGroupSize: target },
-                joined,
-                sizes,
-              ),
-            );
+            setRuns(createDemoRuns(config, joined));
             setTeacher(false);
           }}
           download={
             run && (
               <a
                 className="button secondary small-button"
-                download="matching-robot-demo.csv"
+                download="matching-kojima-demo.csv"
                 href={
                   "data:text/csv;charset=utf-8," +
                   encodeURIComponent(
@@ -186,12 +164,21 @@ export function RobotDemo({ selector }: { selector: ReactNode }) {
         <RobotWaiting />
       ) : (
         <RobotParticipant
-          key={run.version}
-          simulatedPeers={!!run.company}
-          state={participantState(run)}
-          phase={phase}
+          view={{
+            variant: "robot",
+            role: "student",
+            code: "DEMO",
+            title: "Matching",
+            phase,
+            joined: runs.length,
+            capacity: runs.length,
+            config,
+            participant: participantState(run),
+          }}
           busy={false}
-          send={(e) => setMarkets(advanceDemo(markets, e))}
+          onEvent={(_ver, event) =>
+            setRuns((cur) => advanceDemoRuns(cur, event))
+          }
         />
       )}
     </>

@@ -1,525 +1,319 @@
+import { MAX_ACTION_LOG, type ActionEvent } from "./telemetry";
 import { seededRandom } from "@/lib/seeded-random";
 import {
-  candidateCount,
-  DEFAULT_MARKET_PARAMETERS,
-  evaluateCompanies,
-  evaluateCompaniesLive,
-  evaluateRound,
-  KEEPS,
-  score,
-  STRUCTURES,
-  type Keep,
-  type MarketParameters,
-  type Size,
-  type Structure,
+  buildRoundPlan,
+  getBankMarket,
+  getDisplayCandidates,
+  getPracticeMarket,
+  getScheduleCounts,
+  getSequenceSpec,
+  type FormatOrder,
+  type FormatOrderSetting,
+  type RoundPlanEntry,
+  type ScheduleMode,
+} from "./bank";
+import {
+  evaluateSubmission,
+  type CandidateCard,
+  type MarketType,
+  type ReportFormat,
 } from "./market";
 import {
-  DEFAULT_RISK_CONFIG,
-  evaluateRiskChoice,
-  LEGACY_RISK_CONFIG,
-  quizQuestionSpecs,
-  type RiskChoice,
-  type RiskConfig,
-  type RiskOutcome,
+  getPeriod1Quiz,
+  getPeriod2Quiz,
+  isQuizAnswerCorrect,
+  type WordingContext,
 } from "./tasks";
 
-export const DEFAULT_ROUNDS_PER_STRUCTURE = 1;
-export const DEFAULT_ROBOT_ROUNDS =
-  DEFAULT_ROUNDS_PER_STRUCTURE * STRUCTURES.length;
-export const MAX_ROBOT_ROUNDS = 10_000;
-export const HUMAN_RESULT_REVIEW_MS = 10_000;
-export const HUMAN_BLOCK_SWITCH_REVIEW_MS = 12_000;
-export const MIN_ROUND_TIME_LIMIT_SEC = 5;
-export const MAX_ROUND_TIME_LIMIT_SEC = 600;
-export const DEFAULT_HUMAN_TIME_LIMIT_SEC = 20;
-
-export type FeedbackMode = "actual" | "both" | "balanced";
-export type ScoringConfig =
-  { mode: "all" } | { mode: "sample"; perStructure: number };
-
-export const DEFAULT_SCORING_CONFIG: ScoringConfig = { mode: "all" };
+export const PROTOCOL_VERSION = 3 as const;
+export const DEFAULT_BASE_YEN_PER_POINT = 20;
+export const DEFAULT_SOFT_PROMPT_SEC = 90;
+export { MAX_ACTION_LOG, type ActionEvent } from "./telemetry";
 
 export type RobotConfig = {
-  humanGroupSize?: number;
-  marketParameters: MarketParameters;
-  size: Size | "balanced";
-  structures?: Structure[];
-  feedback: boolean;
-  feedbackMode?: FeedbackMode;
-  scoring?: ScoringConfig;
-  riskTask?: RiskConfig;
-  roundTimeLimitSec?: number | null;
-  practiceEnabled?: boolean;
-  rounds: number;
+  protocolVersion?: 3;
+  schedule: ScheduleMode;
+  context: WordingContext;
+  formatOrder: FormatOrderSetting;
+  baseYenPerPoint: number;
+  softPromptSec: number | null;
+  quizEnabled: boolean;
+  practiceEnabled: boolean;
 };
 
-export type RobotSetup = Omit<RobotConfig, "rounds"> & {
-  roundsPerStructure: number;
+export const DEFAULT_ROBOT_CONFIG: RobotConfig = {
+  protocolVersion: 3,
+  schedule: "full",
+  context: "job",
+  formatOrder: "balanced",
+  baseYenPerPoint: DEFAULT_BASE_YEN_PER_POINT,
+  softPromptSec: DEFAULT_SOFT_PROMPT_SEC,
+  quizEnabled: true,
+  practiceEnabled: true,
 };
 
-export function resolveStructures(
-  structures?: readonly Structure[],
-): Structure[] {
-  if (!structures?.length) return [...STRUCTURES];
-  const set = new Set(structures);
-  const valid = STRUCTURES.filter((s) => set.has(s));
-  return valid.length ? valid : [...STRUCTURES];
-}
-
-export function resolveFeedbackMode(config: {
-  feedback: boolean;
-  feedbackMode?: FeedbackMode;
-}): FeedbackMode {
-  return config.feedbackMode ?? (config.feedback ? "both" : "actual");
-}
-
-export function resolveScoring(scoring?: ScoringConfig): ScoringConfig {
-  if (!scoring || scoring.mode === "all") return DEFAULT_SCORING_CONFIG;
+export function normalizeRobotConfig(raw: unknown): RobotConfig {
+  const c = (raw && typeof raw === "object" ? raw : {}) as Partial<RobotConfig>;
+  const schedule: ScheduleMode =
+    c.schedule === "short" || c.schedule === "quick" ? c.schedule : "full";
+  const context: WordingContext = c.context === "neutral" ? "neutral" : "job";
+  const formatOrder: FormatOrderSetting =
+    c.formatOrder === "T_first" || c.formatOrder === "L_first"
+      ? c.formatOrder
+      : "balanced";
+  const baseYenPerPoint =
+    typeof c.baseYenPerPoint === "number" &&
+    Number.isFinite(c.baseYenPerPoint) &&
+    c.baseYenPerPoint >= 1 &&
+    c.baseYenPerPoint <= 1000
+      ? Math.round(c.baseYenPerPoint)
+      : DEFAULT_BASE_YEN_PER_POINT;
+  const softPromptSec =
+    c.softPromptSec === null
+      ? null
+      : typeof c.softPromptSec === "number" &&
+          Number.isFinite(c.softPromptSec) &&
+          c.softPromptSec >= 10 &&
+          c.softPromptSec <= 600
+        ? Math.round(c.softPromptSec)
+        : DEFAULT_SOFT_PROMPT_SEC;
   return {
-    mode: "sample",
-    perStructure: Math.max(1, Math.floor(scoring.perStructure || 1)),
-  };
-}
-
-export function resolveRiskTask(
-  riskTask: RiskConfig | undefined,
-  legacyDefault = false,
-): RiskConfig {
-  if (!riskTask)
-    return legacyDefault ? LEGACY_RISK_CONFIG : DEFAULT_RISK_CONFIG;
-  return {
-    mode: riskTask.mode,
-    scored: riskTask.mode === "off" ? false : Boolean(riskTask.scored),
-  };
-}
-
-export function resolveTimeLimit(seconds?: number | null): number | null {
-  if (!seconds || !Number.isFinite(seconds) || seconds <= 0) return null;
-  return Math.round(seconds);
-}
-
-export function robotRunConfig({
-  roundsPerStructure,
-  ...config
-}: RobotSetup): RobotConfig {
-  const structures = resolveStructures(config.structures);
-  const feedbackMode = resolveFeedbackMode(config);
-  const scoring = resolveScoring(config.scoring);
-  const riskTask = resolveRiskTask(config.riskTask);
-  const roundTimeLimitSec = resolveTimeLimit(config.roundTimeLimitSec);
-  return {
-    ...config,
-    structures,
-    feedback: feedbackMode === "both",
-    feedbackMode,
-    scoring:
-      scoring.mode === "sample"
-        ? {
-            mode: "sample",
-            perStructure: Math.min(scoring.perStructure, roundsPerStructure),
-          }
-        : scoring,
-    riskTask,
-    roundTimeLimitSec,
-    practiceEnabled: config.practiceEnabled ?? true,
-    rounds: structures.length * roundsPerStructure,
+    protocolVersion: 3,
+    schedule,
+    context,
+    formatOrder,
+    baseYenPerPoint,
+    softPromptSec,
+    quizEnabled: c.quizEnabled ?? true,
+    practiceEnabled: c.practiceEnabled ?? true,
   };
 }
 
 export type Stage =
-  | "rules"
-  | "quiz"
-  | "practice"
-  | "practice_result"
-  | "ready"
+  | "rules_p1"
+  | "quiz_p1"
+  | "practice_p1"
+  | "practice_p1_result"
   | "block_intro"
   | "decision"
-  | "submitted"
   | "result"
-  | "risk"
+  | "rules_p2"
+  | "quiz_p2"
+  | "practice_p2"
+  | "practice_p2_result"
   | "done";
 
 export type RobotEvent =
-  | { type: "read" }
-  | { type: "quiz"; answer: 0 | 1 | 2 }
-  | { type: "practice"; keep: Keep | null }
+  | { type: "read_p1" }
+  | { type: "quiz_p1"; answer: number | [number, number, number] }
+  | {
+      type: "practice_submit";
+      acceptedIds: string[];
+      actionLog?: ActionEvent[];
+      moveCount?: number;
+      rtMs?: number;
+    }
   | { type: "practice_advance" }
   | { type: "start_block" }
-  | { type: "choose"; keep: Keep | null; timedOut?: boolean }
+  | {
+      type: "submit_decision";
+      acceptedIds: string[];
+      actionLog?: ActionEvent[];
+      moveCount?: number;
+      rtMs?: number;
+      over90s?: boolean;
+    }
   | { type: "advance" }
-  | { type: "risk"; choice: RiskChoice };
+  | { type: "read_p2" }
+  | { type: "quiz_p2"; answer: number };
 
 export type PracticeRecord = {
-  index: number;
-  structure: Structure;
-  n: number;
-  seed: number;
-  L: number;
-  keep: Keep | null;
-  cutoff: number;
-  rank: number | null;
-  points: number;
-  truthRank: number | null;
+  period: 1 | 2;
+  format: "T" | "L";
+  marketId: "P1" | "P2";
+  acceptedIds: string[];
+  declinedIds: string[];
+  excludedCount: number;
+  rankError: boolean;
+  matchedId: string | null;
+  payoff: number;
+  cfPayoffs: number[];
+  moveCount: number;
+  rtMs: number;
 };
 
 export type RoundRecord = {
   round: number;
+  period: 1 | 2;
+  blockIndex: 1 | 2 | 3;
+  roundInBlock: number;
+  format: ReportFormat;
+  marketType: MarketType;
+  n: number;
+  k: number;
+  multiplier: 1 | 3;
+  yenPerPoint: number;
+  marketId: string;
   seed: number;
-  structure: Structure;
-  keep: Keep | null;
-  L: number;
-  cutoff: number;
-  rank: number | null;
-  applicantId?: number | null;
-  points: number;
-  truthRank?: number | null;
-  cutoffBinding?: boolean;
-  alternatives?: (number | null)[];
-  truthVacancies?: number;
-  vacancies: number;
-  proposerDistance?: number;
-  receiverDistance?: number;
-  coreDiffFirms?: number;
+  seat: number;
+  acceptedIds: string[];
+  declinedIds: string[];
+  excludedCount: number;
+  truncated: boolean;
+  rankError: boolean;
+  rankErrorLoss: number;
+  matchedId: string | null;
+  payoff: number;
+  monotonePayoffAtE: number;
+  cfPayoffs: number[];
+  moveCount: number;
+  actionLog: ActionEvent[];
+  rtMs: number;
+  over90s: boolean;
   openedAt: number;
   submittedAt: number;
-  settledAt?: number;
   resultViewedMs?: number;
-  timedOut?: boolean;
 };
 
 export type Run = {
-  protocolVersion?: 1 | 2;
-  marketParameters?: MarketParameters;
-  n: number;
-  company?: { group: number; firm: number; target: number };
-  pending?: { keep: Keep | null; submittedAt: number; timedOut?: boolean };
-  feedback: boolean;
-  scoring?: ScoringConfig;
-  paidRounds?: number[];
-  riskTask?: RiskConfig;
-  riskSeed?: number;
-  riskOutcome?: RiskOutcome | null;
-  riskRealized?: number | null;
-  riskPoints?: number;
-  roundTimeLimitSec?: number | null;
-  stageDeadline?: number | null;
-  practiceEnabled?: boolean;
-  order: Structure[];
-  seeds: number[];
+  protocolVersion: 3;
+  schedule: ScheduleMode;
+  context: WordingContext;
+  baseYenPerPoint: number;
+  softPromptSec: number | null;
+  quizEnabled: boolean;
+  practiceEnabled: boolean;
+  sequenceId: number;
+  bankId: number;
+  swapHalves: boolean;
+  formatOrder: FormatOrder;
+  paidRound: number;
   stage: Stage;
   version: number;
   lastEvent: RobotEvent | null;
-  attempts: number;
-  quizIndex?: number;
-  quizErrors?: number[];
-  quizWrong?: boolean;
-  practice: Keep | null;
-  practiceIndex?: number;
-  practiceN?: number;
-  practiceOrder?: Structure[];
-  practiceSeeds?: number[];
-  practiceL?: number;
-  practiceRecords?: PracticeRecord[];
-  risk: RiskChoice | null;
+  quizIndex: number;
+  /** Length 11: indices 0..8 = Q1..Q9 (Period 1), indices 9..10 = Q10..Q11 (Period 2) */
+  quizErrors: number[];
+  quizWrong: boolean;
+  practiceRecords: PracticeRecord[];
   round: number;
-  L: number;
   openedAt: number;
+  rankErrorCount: number;
   records: RoundRecord[];
 };
 
-export type NewRunOptions = {
-  structures?: readonly Structure[];
-  scoring?: ScoringConfig;
-  riskTask?: RiskConfig;
-  roundTimeLimitSec?: number | null;
-  practiceEnabled?: boolean;
-  company?: { group: number; firm: number; target: number };
-  protocolVersion?: 1 | 2;
-};
-
-function drawSampleRounds(
-  order: Structure[],
-  totalRounds: number,
-  perStructure: number,
-  random: () => number,
-): number[] {
-  const byBlock = Array.from({ length: order.length }, () => [] as number[]);
-  for (let round = 1; round <= totalRounds; round++) {
-    const block = Math.floor(((round - 1) * order.length) / totalRounds);
-    byBlock[block].push(round);
-  }
-  const chosen: number[] = [];
-  for (const rounds of byBlock) {
-    const copy = rounds.slice();
-    for (let i = copy.length - 1; i > 0; i--) {
-      const j = Math.floor(random() * (i + 1));
-      [copy[i], copy[j]] = [copy[j], copy[i]];
-    }
-    chosen.push(...copy.slice(0, Math.min(perStructure, copy.length)));
-  }
-  return chosen.sort((a, b) => a - b);
+export function isV3Run(raw: unknown): raw is Run {
+  return Boolean(
+    raw &&
+    typeof raw === "object" &&
+    (raw as { protocolVersion?: unknown }).protocolVersion === 3,
+  );
 }
 
-export function newRun(
-  n: number,
-  rounds: number,
-  feedback: boolean,
-  seed: number,
-  marketParameters = DEFAULT_MARKET_PARAMETERS,
-  options: NewRunOptions = {},
-): Run {
-  const random = seededRandom(seed);
-  const structures = resolveStructures(options.structures);
-  const order = [...structures];
-  for (let i = 0; i < order.length - 1; i++) {
-    const j = i + Math.floor(random() * (order.length - i));
-    [order[i], order[j]] = [order[j], order[i]];
-  }
-  const seeds = Array.from({ length: rounds }, () =>
-    Math.floor(random() * 2 ** 32),
-  );
-  const scoring = resolveScoring(options.scoring);
-  const riskTask = resolveRiskTask(options.riskTask);
-  const practiceEnabled = options.practiceEnabled ?? true;
-  const practiceOrder = [...structures];
-  const practiceN = Math.max(10, marketParameters.listLength);
-  const practiceSeeds = practiceOrder.map(() => Math.floor(random() * 2 ** 32));
-  const riskSeed = Math.floor(random() * 2 ** 32);
-  const paidRounds =
-    scoring.mode === "sample"
-      ? drawSampleRounds(order, rounds, scoring.perStructure, random)
-      : undefined;
-  const protocolVersion = options.protocolVersion ?? 2;
+export function runPlan(r: Run): RoundPlanEntry[] {
+  return buildRoundPlan({
+    sequenceId: r.sequenceId,
+    bankId: r.bankId,
+    swapHalves: r.swapHalves,
+    schedule: r.schedule,
+  });
+}
+
+export function newRun(opts: {
+  config: RobotConfig;
+  sequenceId: number;
+  bankId: number;
+  swapHalves: boolean;
+  paySeed: number;
+}): Run {
+  const cfg = normalizeRobotConfig(opts.config);
+  const spec = getSequenceSpec(opts.sequenceId);
+  const { totalRounds } = getScheduleCounts(cfg.schedule);
+  const payRng = seededRandom(opts.paySeed);
+  const paidRound = 1 + Math.floor(payRng() * totalRounds);
+
   return {
-    protocolVersion,
-    n,
-    marketParameters,
-    ...(options.company ? { company: options.company } : {}),
-    feedback,
-    scoring,
-    ...(paidRounds ? { paidRounds } : {}),
-    riskTask,
-    riskSeed,
-    riskOutcome: null,
-    riskRealized: null,
-    riskPoints: 0,
-    roundTimeLimitSec: resolveTimeLimit(options.roundTimeLimitSec),
-    stageDeadline: null,
-    practiceEnabled,
-    order,
-    seeds,
-    stage: "rules",
+    protocolVersion: 3,
+    schedule: cfg.schedule,
+    context: cfg.context,
+    baseYenPerPoint: cfg.baseYenPerPoint,
+    softPromptSec: cfg.softPromptSec,
+    quizEnabled: cfg.quizEnabled,
+    practiceEnabled: cfg.practiceEnabled,
+    sequenceId: spec.sequenceId,
+    bankId: opts.bankId,
+    swapHalves: opts.swapHalves,
+    formatOrder: spec.formatOrder,
+    paidRound,
+    stage: "rules_p1",
     version: 0,
     lastEvent: null,
-    attempts: 0,
     quizIndex: 0,
-    quizErrors: [0, 0, 0, 0, 0],
+    quizErrors: Array(11).fill(0),
     quizWrong: false,
-    practice: null,
-    practiceIndex: 0,
-    practiceN,
-    practiceOrder,
-    practiceSeeds,
-    practiceL: 0,
     practiceRecords: [],
-    risk: null,
     round: 0,
-    L: 0,
     openedAt: 0,
+    rankErrorCount: 0,
     records: [],
   };
 }
 
-// Split the total evenly across the shuffled blocks, giving earlier blocks
-// the spare rounds. Existing 60-round runs keep their original boundaries.
-export const structureAt = (r: Run, round: number) =>
-  r.order[Math.floor(((round - 1) * r.order.length) / r.seeds.length)];
+export class ProtocolError extends Error {}
 
-export function blockInfoAt(r: Run, round: number) {
-  const total = r.seeds.length;
-  const blocks = r.order.length;
-  const blockIndex = Math.floor(((round - 1) * blocks) / total);
-  let start = 1;
-  while (
-    start <= total &&
-    Math.floor(((start - 1) * blocks) / total) < blockIndex
-  )
-    start++;
-  let end = start;
-  while (end < total && Math.floor((end * blocks) / total) === blockIndex)
-    end++;
-  return {
-    blockIndex,
-    blockCount: blocks,
-    blockRound: round - start + 1,
-    blockLength: end - start + 1,
-    structure: r.order[blockIndex],
-  };
+function sanitizeActionLog(raw?: ActionEvent[]): ActionEvent[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, MAX_ACTION_LOG).map((ev) => ({
+    t: Math.max(0, Math.round(Number(ev.t) || 0)),
+    op: ev.op,
+    ...(ev.cardId !== undefined
+      ? { cardId: String(ev.cardId).slice(0, 8) }
+      : {}),
+    ...(ev.pos !== undefined ? { pos: Math.round(Number(ev.pos) || 0) } : {}),
+  }));
 }
 
-function practiceParameters(r: Run): MarketParameters {
-  const p = r.marketParameters ?? DEFAULT_MARKET_PARAMETERS;
-  const pN = r.practiceN ?? Math.max(10, p.listLength);
-  return {
-    surplusPercent: p.surplusPercent,
-    listLength: Math.min(p.listLength, pN),
-  };
-}
-
-function openPracticeRound(r: Run, index: number): Run {
-  const practiceOrder = r.practiceOrder ?? resolveStructures(r.order);
-  const practiceSeeds = r.practiceSeeds ?? [r.seeds[0] ?? 1];
-  const practiceN =
-    r.practiceN ??
-    Math.max(10, (r.marketParameters ?? DEFAULT_MARKET_PARAMETERS).listLength);
-  const structure = practiceOrder[index];
-  const seed = practiceSeeds[index];
-  const L = candidateCount(
-    practiceN,
-    structure,
-    seed,
-    practiceParameters(r),
-    0,
-  );
-  return {
-    ...r,
-    stage: "practice",
-    practiceIndex: index,
-    practiceN,
-    practiceL: L,
-    stageDeadline: null,
-  };
-}
-
-export function openRound(
-  r: Run,
-  now: number,
-  sharedDeadline?: number | null,
-): Run {
-  const round = r.round + 1;
-  const limit = resolveTimeLimit(r.roundTimeLimitSec);
-  const deadline =
-    sharedDeadline !== undefined
-      ? sharedDeadline
-      : limit
-        ? now + limit * 1000
-        : null;
-  return {
-    ...r,
-    stage: "decision",
-    round,
-    openedAt: now,
-    stageDeadline: deadline,
-    L: candidateCount(
-      r.n,
-      structureAt(r, round),
-      r.seeds[round - 1],
-      r.marketParameters,
-      (r.company?.firm ?? 1) - 1,
-    ),
-  };
-}
-
-function enterFirstPlayStage(r: Run): Run {
-  if (r.company) {
-    return { ...r, stage: "ready", stageDeadline: null };
-  }
-  return { ...r, stage: "block_intro", stageDeadline: null };
-}
-
-function quizContextFor(r: Run) {
-  return {
-    hasShort: r.order.includes("short"),
-    listLength: (r.marketParameters ?? DEFAULT_MARKET_PARAMETERS).listLength,
-    opponents: r.company ? ("students" as const) : ("robots" as const),
-  };
-}
-
-// JSONB may reorder object keys. Compare the typed choice, not its serialized text.
-function sameEvent(a: RobotEvent, b: RobotEvent) {
+function sameEvent(a: RobotEvent, b: RobotEvent): boolean {
   if (a.type !== b.type) return false;
-  if (a.type === "quiz" && b.type === "quiz") return a.answer === b.answer;
-  if (a.type === "risk" && b.type === "risk") return a.choice === b.choice;
-  if ("keep" in a && "keep" in b) return a.keep === b.keep;
+  if (a.type === "quiz_p1" && b.type === "quiz_p1") {
+    return JSON.stringify(a.answer) === JSON.stringify(b.answer);
+  }
+  if (a.type === "quiz_p2" && b.type === "quiz_p2") {
+    return a.answer === b.answer;
+  }
+  if (
+    (a.type === "practice_submit" && b.type === "practice_submit") ||
+    (a.type === "submit_decision" && b.type === "submit_decision")
+  ) {
+    return (
+      a.acceptedIds.length === b.acceptedIds.length &&
+      a.acceptedIds.every((id, i) => id === b.acceptedIds[i])
+    );
+  }
   return true;
 }
 
-export class ProtocolError extends Error {}
-
-function transitionLegacyV1(
-  run: Run,
-  r: Run,
-  event: RobotEvent,
-  now: number,
-): Run {
-  switch (event.type) {
-    case "read":
-      if (run.stage === "rules") return { ...r, stage: "quiz" };
-      break;
-    case "quiz":
-      if (run.stage === "quiz")
-        return {
-          ...r,
-          attempts: r.attempts + 1,
-          stage: event.answer === 1 ? "practice" : "quiz",
-        };
-      break;
-    case "practice":
-      if (
-        run.stage === "practice" &&
-        event.keep !== null &&
-        KEEPS.includes(event.keep)
-      )
-        return openRound({ ...r, practice: event.keep }, now);
-      break;
-    case "choose": {
-      if (
-        run.stage !== "decision" ||
-        (run.L === 0
-          ? event.keep !== null
-          : event.keep === null || !KEEPS.includes(event.keep))
-      )
-        break;
-      const seed = r.seeds[r.round - 1],
-        structure = structureAt(r, r.round);
-      if (r.company)
-        return {
-          ...r,
-          stage: "submitted",
-          pending: {
-            keep: event.keep,
-            submittedAt: now,
-            timedOut: Boolean(event.timedOut),
-          },
-        };
-      const record: RoundRecord = {
-        ...evaluateRound(r.n, structure, seed, event.keep, r.marketParameters),
-        round: r.round,
-        seed,
-        structure,
-        keep: event.keep,
-        openedAt: r.openedAt,
-        submittedAt: now,
-        settledAt: now,
-        timedOut: Boolean(event.timedOut),
-      };
-      return { ...r, stage: "result", records: [...r.records, record] };
+function validateFormatSubmission(
+  candidates: readonly CandidateCard[],
+  format: ReportFormat,
+  acceptedIds: readonly string[],
+) {
+  const validIds = new Set(candidates.map((c) => c.id));
+  const seen = new Set<string>();
+  for (const id of acceptedIds) {
+    if (!validIds.has(id) || seen.has(id)) {
+      throw new ProtocolError("Invalid candidate selection");
     }
-    case "advance":
-      if (run.stage === "result")
-        return r.round === r.seeds.length
-          ? { ...r, stage: "risk" }
-          : openRound(r, now);
-      break;
-    case "risk":
-      if (
-        run.stage === "risk" &&
-        (event.choice === "certain" || event.choice === "lottery")
-      )
-        return { ...r, stage: "done", risk: event.choice };
-      break;
+    seen.add(id);
   }
-  throw new ProtocolError("Invalid stage or choice");
+  if (format === "T") {
+    // Format T must be a valid top prefix of the sorted candidate list
+    for (let i = 0; i < acceptedIds.length; i++) {
+      if (acceptedIds[i] !== candidates[i].id) {
+        throw new ProtocolError("Invalid line cut position");
+      }
+    }
+  }
 }
 
 export function transition(
@@ -532,155 +326,208 @@ export function transition(
     version === run.version - 1 &&
     run.lastEvent &&
     sameEvent(event, run.lastEvent)
-  )
+  ) {
     return run;
-  if (version !== run.version) throw new ProtocolError("Stale decision");
-  const r: Run = { ...run, version: version + 1, lastEvent: event };
-  if ((run.protocolVersion ?? 1) === 1) {
-    return transitionLegacyV1(run, r, event, now);
+  }
+  if (version !== run.version) {
+    throw new ProtocolError("Stale decision");
   }
 
+  if (
+    (event.type === "practice_submit" || event.type === "submit_decision") &&
+    event.actionLog &&
+    event.actionLog.length > MAX_ACTION_LOG
+  ) {
+    // Older clients send every action and omit the separate total.
+    event = {
+      ...event,
+      moveCount: Math.max(event.moveCount ?? 0, event.actionLog.length),
+      actionLog: event.actionLog.slice(0, MAX_ACTION_LOG),
+    };
+  }
+  const r: Run = { ...run, version: version + 1, lastEvent: event };
+  const spec = getSequenceSpec(r.sequenceId);
+  const plan = runPlan(r);
+  const totalRounds = plan.length;
+  const period1LastRound = plan.filter((p) => p.period === 1).length;
+
   switch (event.type) {
-    case "read":
-      if (run.stage === "rules") {
+    case "read_p1": {
+      if (run.stage !== "rules_p1") break;
+      if (r.quizEnabled) {
+        return { ...r, stage: "quiz_p1", quizIndex: 0, quizWrong: false };
+      }
+      if (r.practiceEnabled) {
+        return { ...r, stage: "practice_p1", openedAt: now };
+      }
+      return { ...r, stage: "block_intro" };
+    }
+
+    case "quiz_p1": {
+      if (run.stage !== "quiz_p1") break;
+      const questions = getPeriod1Quiz({
+        locale: "en",
+        context: r.context,
+        totalRounds,
+        baseYenPerPoint: r.baseYenPerPoint,
+        periodFormat: spec.period1Format,
+      });
+      const idx = r.quizIndex;
+      const q = questions[idx];
+      if (!q) break;
+      const errors = [...r.quizErrors];
+      if (!isQuizAnswerCorrect(q, event.answer)) {
+        errors[idx] = (errors[idx] ?? 0) + 1;
+        return { ...r, quizErrors: errors, quizWrong: true, stage: "quiz_p1" };
+      }
+      if (idx + 1 < questions.length) {
         return {
           ...r,
-          stage: "quiz",
-          quizIndex: 0,
-          quizErrors: [0, 0, 0, 0, 0],
-          quizWrong: false,
-        };
-      }
-      break;
-    case "quiz":
-      if (run.stage === "quiz") {
-        const specs = quizQuestionSpecs(quizContextFor(run));
-        const idx = run.quizIndex ?? 0;
-        const spec = specs[idx];
-        if (!spec) break;
-        const errors = [...(run.quizErrors ?? specs.map(() => 0))];
-        const attempts = r.attempts + 1;
-        if (event.answer !== spec.correct) {
-          errors[idx] = (errors[idx] ?? 0) + 1;
-          return {
-            ...r,
-            attempts,
-            quizErrors: errors,
-            quizWrong: true,
-            stage: "quiz",
-          };
-        }
-        if (idx + 1 < specs.length) {
-          return {
-            ...r,
-            attempts,
-            quizIndex: idx + 1,
-            quizErrors: errors,
-            quizWrong: false,
-            stage: "quiz",
-          };
-        }
-        const passed: Run = {
-          ...r,
-          attempts,
-          quizIndex: specs.length,
+          quizIndex: idx + 1,
           quizErrors: errors,
           quizWrong: false,
+          stage: "quiz_p1",
         };
-        return passed.practiceEnabled === false
-          ? enterFirstPlayStage(passed)
-          : openPracticeRound(passed, 0);
       }
-      break;
-    case "practice": {
-      if (run.stage !== "practice") break;
-      const pL = run.practiceL ?? 0;
-      if (
-        pL === 0
-          ? event.keep !== null
-          : event.keep === null || !KEEPS.includes(event.keep)
-      )
-        break;
-      const idx = run.practiceIndex ?? 0;
-      const practiceOrder = run.practiceOrder ?? resolveStructures(run.order);
-      const practiceSeeds = run.practiceSeeds ?? [run.seeds[0] ?? 1];
-      const practiceN = run.practiceN ?? 10;
-      const structure = practiceOrder[idx];
-      const seed = practiceSeeds[idx];
-      const outcome = evaluateRound(
-        practiceN,
-        structure,
-        seed,
-        event.keep,
-        practiceParameters(run),
-      );
+      const nextBase: Run = {
+        ...r,
+        quizIndex: questions.length,
+        quizErrors: errors,
+        quizWrong: false,
+      };
+      if (r.practiceEnabled) {
+        return { ...nextBase, stage: "practice_p1", openedAt: now };
+      }
+      return { ...nextBase, stage: "block_intro" };
+    }
+
+    case "practice_submit": {
+      if (run.stage !== "practice_p1" && run.stage !== "practice_p2") break;
+      const period: 1 | 2 = run.stage === "practice_p1" ? 1 : 2;
+      const format = period === 1 ? spec.period1Format : spec.period2Format;
+      const market = getPracticeMarket(period);
+      validateFormatSubmission(market.candidates, format, event.acceptedIds);
+      const evalRes = evaluateSubmission(market, event.acceptedIds);
+      const acceptedSet = new Set(event.acceptedIds);
+      const declinedIds = market.candidates
+        .filter((c) => !acceptedSet.has(c.id))
+        .map((c) => c.id);
+      const log = sanitizeActionLog(event.actionLog);
+      const rtMs =
+        typeof event.rtMs === "number" &&
+        Number.isFinite(event.rtMs) &&
+        event.rtMs >= 0
+          ? Math.round(event.rtMs)
+          : Math.max(0, now - r.openedAt);
       const rec: PracticeRecord = {
-        index: idx,
-        structure,
-        n: practiceN,
-        seed,
-        L: outcome.L,
-        keep: event.keep,
-        cutoff: outcome.cutoff,
-        rank: outcome.rank,
-        points: outcome.points,
-        truthRank: outcome.truthRank,
+        period,
+        format,
+        marketId: period === 1 ? "P1" : "P2",
+        acceptedIds: [...event.acceptedIds],
+        declinedIds,
+        excludedCount: evalRes.excludedCount,
+        rankError: evalRes.rankError,
+        matchedId: evalRes.matchedId,
+        payoff: evalRes.payoff,
+        cfPayoffs: [...market.cfPayoffs],
+        moveCount: Math.max(log.length, event.moveCount ?? 0),
+        rtMs,
       };
       return {
         ...r,
-        practice: event.keep ?? r.practice,
-        practiceRecords: [...(run.practiceRecords ?? []), rec],
-        stage: "practice_result",
+        practiceRecords: [...r.practiceRecords, rec],
+        stage: period === 1 ? "practice_p1_result" : "practice_p2_result",
       };
     }
+
     case "practice_advance": {
-      if (run.stage !== "practice_result") break;
-      const idx = (run.practiceIndex ?? 0) + 1;
-      const total = (run.practiceOrder ?? resolveStructures(run.order)).length;
-      if (idx < total) return openPracticeRound(r, idx);
-      return enterFirstPlayStage(r);
-    }
-    case "start_block":
-      if (run.stage === "block_intro") {
-        return openRound(r, now);
-      }
-      break;
-    case "choose": {
       if (
-        run.stage !== "decision" ||
-        (run.L === 0
-          ? event.keep !== null
-          : event.keep === null || !KEEPS.includes(event.keep))
-      )
+        run.stage !== "practice_p1_result" &&
+        run.stage !== "practice_p2_result"
+      ) {
         break;
-      const seed = r.seeds[r.round - 1],
-        structure = structureAt(r, r.round);
-      const timedOut = Boolean(event.timedOut);
-      if (r.company) {
-        return {
-          ...r,
-          stage: "submitted",
-          pending: { keep: event.keep, submittedAt: now, timedOut },
-        };
       }
+      return { ...r, stage: "block_intro" };
+    }
+
+    case "start_block": {
+      if (run.stage !== "block_intro") break;
+      const nextRound = r.round + 1;
+      if (nextRound > totalRounds) break;
+      return {
+        ...r,
+        stage: "decision",
+        round: nextRound,
+        openedAt: now,
+      };
+    }
+
+    case "submit_decision": {
+      if (run.stage !== "decision") break;
+      const entry = plan[r.round - 1];
+      if (!entry) break;
+      const market = getBankMarket(entry.marketId);
+      validateFormatSubmission(
+        market.candidates,
+        entry.format,
+        event.acceptedIds,
+      );
+      const evalRes = evaluateSubmission(market, event.acceptedIds);
+      const acceptedSet = new Set(event.acceptedIds);
+      const declinedIds = market.candidates
+        .filter((c) => !acceptedSet.has(c.id))
+        .map((c) => c.id);
+      const log = sanitizeActionLog(event.actionLog);
+      const serverRtMs = Math.max(0, now - r.openedAt);
+      const rtMs =
+        typeof event.rtMs === "number" &&
+        Number.isFinite(event.rtMs) &&
+        event.rtMs >= 0
+          ? Math.round(event.rtMs)
+          : serverRtMs;
+      const thresholdMs = (r.softPromptSec ?? DEFAULT_SOFT_PROMPT_SEC) * 1000;
+      const over90s = rtMs >= thresholdMs;
+      const yenPerPoint = r.baseYenPerPoint * entry.multiplier;
+
       const record: RoundRecord = {
-        ...evaluateRound(r.n, structure, seed, event.keep, r.marketParameters),
-        round: r.round,
-        seed,
-        structure,
-        keep: event.keep,
+        round: entry.round,
+        period: entry.period,
+        blockIndex: entry.blockIndex,
+        roundInBlock: entry.roundInBlock,
+        format: entry.format,
+        marketType: entry.marketType,
+        n: market.n,
+        k: market.k,
+        multiplier: entry.multiplier,
+        yenPerPoint,
+        marketId: market.id,
+        seed: market.seed,
+        seat: market.seat,
+        acceptedIds: [...event.acceptedIds],
+        declinedIds,
+        excludedCount: evalRes.excludedCount,
+        truncated: evalRes.truncated,
+        rankError: evalRes.rankError,
+        rankErrorLoss: evalRes.rankErrorLoss,
+        matchedId: evalRes.matchedId,
+        payoff: evalRes.payoff,
+        monotonePayoffAtE: evalRes.monotonePayoffAtE,
+        cfPayoffs: [...market.cfPayoffs],
+        moveCount: Math.max(log.length, event.moveCount ?? 0),
+        actionLog: log,
+        rtMs,
+        over90s,
         openedAt: r.openedAt,
         submittedAt: now,
-        settledAt: now,
-        timedOut,
       };
       return {
         ...r,
         stage: "result",
-        stageDeadline: null,
+        rankErrorCount: (r.rankErrorCount ?? 0) + (evalRes.rankError ? 1 : 0),
         records: [...r.records, record],
       };
     }
+
     case "advance": {
       if (run.stage !== "result") break;
       const records = r.records.slice();
@@ -688,327 +535,324 @@ export function transition(
       if (last && last.resultViewedMs === undefined) {
         records[records.length - 1] = {
           ...last,
-          resultViewedMs: Math.max(
-            0,
-            now - (last.settledAt ?? last.submittedAt),
-          ),
+          resultViewedMs: Math.max(0, now - last.submittedAt),
         };
       }
       const updated = { ...r, records };
-      if (updated.round === updated.seeds.length) {
-        const riskTask = resolveRiskTask(updated.riskTask);
-        return riskTask.mode === "off"
-          ? { ...updated, stage: "done", stageDeadline: null }
-          : { ...updated, stage: "risk", stageDeadline: null };
+      if (updated.round === totalRounds) {
+        return { ...updated, stage: "done" };
       }
-      const nextRound = updated.round + 1;
-      const changedBlock =
-        structureAt(updated, nextRound) !== structureAt(updated, updated.round);
-      if (updated.company && resolveTimeLimit(updated.roundTimeLimitSec)) {
-        return { ...updated, stage: "ready" };
+      if (updated.round === period1LastRound) {
+        return {
+          ...updated,
+          stage: "rules_p2",
+          quizIndex: 0,
+          quizWrong: false,
+        };
       }
-      if (changedBlock) {
-        return { ...updated, stage: "block_intro", stageDeadline: null };
-      }
-      return openRound(updated, now);
-    }
-    case "risk": {
-      if (run.stage !== "risk") break;
-      const riskTask = resolveRiskTask(run.riskTask);
-      if (riskTask.mode === "off") break;
-      let evaluated: ReturnType<typeof evaluateRiskChoice>;
-      try {
-        evaluated = evaluateRiskChoice(
-          riskTask.mode,
-          event.choice,
-          riskTask.scored,
-          run.riskSeed ?? 1,
-        );
-      } catch {
-        break;
+      const curEntry = plan[updated.round - 1];
+      const nextEntry = plan[updated.round];
+      if (
+        !curEntry ||
+        !nextEntry ||
+        curEntry.blockIndex !== nextEntry.blockIndex ||
+        curEntry.period !== nextEntry.period
+      ) {
+        return { ...updated, stage: "block_intro" };
       }
       return {
-        ...r,
-        stage: "done",
-        stageDeadline: null,
-        risk: evaluated.choice,
-        riskOutcome: evaluated.outcome,
-        riskRealized: evaluated.realizedPoints,
-        riskPoints: evaluated.scoredPoints,
+        ...updated,
+        stage: "decision",
+        round: updated.round + 1,
+        openedAt: now,
       };
     }
+
+    case "read_p2": {
+      if (run.stage !== "rules_p2") break;
+      if (r.quizEnabled) {
+        return { ...r, stage: "quiz_p2", quizIndex: 0, quizWrong: false };
+      }
+      if (r.practiceEnabled) {
+        return { ...r, stage: "practice_p2", openedAt: now };
+      }
+      return { ...r, stage: "block_intro" };
+    }
+
+    case "quiz_p2": {
+      if (run.stage !== "quiz_p2") break;
+      const questions = getPeriod2Quiz({
+        locale: "en",
+        context: r.context,
+        totalRounds,
+        baseYenPerPoint: r.baseYenPerPoint,
+        periodFormat: spec.period2Format,
+      });
+      const idx = r.quizIndex; // 0 or 1
+      const q = questions[idx];
+      if (!q) break;
+      const errorSlot = 9 + idx; // slots 9 and 10
+      const errors = [...r.quizErrors];
+      if (!isQuizAnswerCorrect(q, event.answer)) {
+        errors[errorSlot] = (errors[errorSlot] ?? 0) + 1;
+        return { ...r, quizErrors: errors, quizWrong: true, stage: "quiz_p2" };
+      }
+      if (idx + 1 < questions.length) {
+        return {
+          ...r,
+          quizIndex: idx + 1,
+          quizErrors: errors,
+          quizWrong: false,
+          stage: "quiz_p2",
+        };
+      }
+      const nextBase: Run = {
+        ...r,
+        quizIndex: questions.length,
+        quizErrors: errors,
+        quizWrong: false,
+      };
+      if (r.practiceEnabled) {
+        return { ...nextBase, stage: "practice_p2", openedAt: now };
+      }
+      return { ...nextBase, stage: "block_intro" };
+    }
   }
+
   throw new ProtocolError("Invalid stage or choice");
 }
 
-export type CompanyDecision = {
-  keep: Keep | null;
-  submittedAt: number;
-  openedAt: number;
-  timedOut?: boolean;
-};
-
-// Decisions are ordered by firm ID in both the database and the local demo.
-export function companyRoundRecords(
-  market: Run,
-  decisions: CompanyDecision[],
-): RoundRecord[] {
-  if (decisions.length !== market.n)
-    throw new ProtocolError("Incomplete market");
-  const { n, round, marketParameters } = market;
-  const seed = market.seeds[round - 1],
-    structure = structureAt(market, round);
-  const outcomes = evaluateCompanies(
-    n,
-    structure,
-    seed,
-    decisions.map((d) => d.keep),
-    marketParameters,
-  );
-  return outcomes.map((outcome, i) => ({
-    ...outcome,
-    round,
-    seed,
-    structure,
-    ...decisions[i],
-    settledAt: decisions[i].submittedAt,
-  }));
-}
-
-// Fast live settlement for human-firm markets: avoids O(N) full-market
-// counterfactuals inside the database lock. Small groups with feedback compute
-// truthRank immediately; larger groups compute it lazily per participant on read.
-export function companyLiveRecords(
-  market: Run,
-  decisions: CompanyDecision[],
-  settledAt: number,
-  feedbackFlags?: boolean[],
-): RoundRecord[] {
-  if (decisions.length !== market.n)
-    throw new ProtocolError("Incomplete market");
-  const { n, round, marketParameters } = market;
-  const seed = market.seeds[round - 1],
-    structure = structureAt(market, round);
-  const computeTruth = feedbackFlags && n <= 40 ? feedbackFlags : undefined;
-  const outcomes = evaluateCompaniesLive(
-    n,
-    structure,
-    seed,
-    decisions.map((d) => d.keep),
-    marketParameters,
-    computeTruth,
-  );
-  return outcomes.map((outcome, i) => ({
-    ...outcome,
-    round,
-    seed,
-    structure,
-    ...decisions[i],
-    settledAt,
-  }));
-}
-
-export function settleCompanies(runs: Run[], now = Date.now()): Run[] {
-  const records = companyRoundRecords(
-    runs[0],
-    runs.map((run) => {
-      if (
-        !run.pending ||
-        run.stage !== "submitted" ||
-        run.round !== runs[0].round
-      )
-        throw new ProtocolError("Companies are not ready");
-      return { ...run.pending, openedAt: run.openedAt };
-    }),
-  );
-  return runs.map((run, i) => ({
-    ...run,
-    pending: undefined,
-    stage: "result",
-    stageDeadline: null,
-    records: [...run.records, { ...records[i], settledAt: now }],
-  }));
-}
-
-export function participantOutcome(rec: RoundRecord, feedback: boolean) {
-  return {
-    rank: rec.rank,
-    points: rec.points,
-    keep: rec.keep,
-    cutoff: rec.cutoff,
-    timedOut: Boolean(rec.timedOut),
-    ...(feedback && rec.truthRank !== undefined
-      ? { truthRank: rec.truthRank }
-      : {}),
-  };
-}
-
 export function computeFinalSummary(r: Run) {
-  const scoring = resolveScoring(r.scoring);
-  const riskTask = resolveRiskTask(r.riskTask, (r.protocolVersion ?? 1) === 1);
-  const allRoundsTotal = r.records.reduce((sum, row) => sum + row.points, 0);
-  const paidSet =
-    scoring.mode === "sample" ? new Set(r.paidRounds ?? []) : null;
-  const paidRoundDetails = paidSet
-    ? r.records
-        .filter((row) => paidSet.has(row.round))
-        .map((row) => ({
-          round: row.round,
-          structure: row.structure,
-          rank: row.rank,
-          points: row.points,
-        }))
-    : [];
-  const roundsPayout = paidSet
-    ? paidRoundDetails.reduce((sum, row) => sum + row.points, 0)
-    : allRoundsTotal;
-  const riskPoints = riskTask.scored ? (r.riskPoints ?? 0) : 0;
+  const paidRec = r.records.find((rec) => rec.round === r.paidRound) ?? null;
+  const paidPoints = paidRec ? paidRec.payoff : 0;
+  const yenPerPoint = paidRec ? paidRec.yenPerPoint : r.baseYenPerPoint;
+  const paidYen = paidPoints * yenPerPoint;
+  const totalQuizQuestions = r.quizEnabled ? 11 : 0;
+  const quizErrorsTotal = r.quizErrors.reduce((s, x) => s + x, 0);
+  const quizFirstTryCorrect = r.quizEnabled
+    ? r.quizErrors.filter((e) => e === 0).length
+    : 0;
   return {
-    scoring,
-    allRoundsTotal,
-    roundsPayout,
-    paidRoundDetails,
-    riskMode: riskTask.mode,
-    riskScored: riskTask.scored,
-    riskChoice: r.risk,
-    riskOutcome: r.riskOutcome ?? null,
-    riskRealized: r.riskRealized ?? null,
-    riskPoints,
-    finalPayout: roundsPayout + riskPoints,
+    paidRound: r.paidRound,
+    paidPeriod: paidRec?.period ?? null,
+    paidMarketType: paidRec?.marketType ?? null,
+    paidFormat: paidRec?.format ?? null,
+    paidMatchedId: paidRec?.matchedId ?? null,
+    paidPoints,
+    paidMultiplier: paidRec?.multiplier ?? 1,
+    yenPerPoint,
+    paidYen,
+    totalQuizQuestions,
+    quizFirstTryCorrect,
+    quizErrorsTotal,
+    exclude3PlusErrors: quizErrorsTotal >= 3,
   };
 }
 
-// Keep seeds, unseen blocks, other firms' preferences, paid rounds (until done)
-// and off-treatment counterfactuals out of the participant response.
-export function participantState(
-  r: Run,
-  extra?: {
-    groupSync?: { ready: number; total: number };
-    serverNow?: number;
-  },
-) {
-  const protocolVersion = r.protocolVersion ?? 1;
-  const rec = r.records.at(-1);
-  const structure = r.round ? structureAt(r, r.round) : null;
-  const parameters = r.marketParameters ?? DEFAULT_MARKET_PARAMETERS;
-  const canonicalStructures = resolveStructures(r.order);
-  const scoring = resolveScoring(r.scoring);
-  const riskTask = resolveRiskTask(r.riskTask, protocolVersion === 1);
-  const currentBlock = r.round ? blockInfoAt(r, r.round) : null;
-  const upcomingRound =
-    r.stage === "block_intro" || r.stage === "ready"
-      ? r.round + 1
-      : r.stage === "result" && r.round < r.seeds.length
-        ? r.round + 1
-        : null;
-  const upcomingBlock =
-    upcomingRound && upcomingRound <= r.seeds.length
-      ? blockInfoAt(r, upcomingRound)
-      : null;
-  const upcomingBlockChanged =
-    upcomingBlock !== null &&
-    (currentBlock === null ||
-      upcomingBlock.blockIndex !== currentBlock.blockIndex);
+/**
+ * Participant-safe projection of `Run`.
+ * Never reveals paidRound (until done), bankId, sequenceId, seeds, or future markets,
+ * and never exposes cumulative points during active rounds (Proposal §5.3).
+ */
+export function participantState(r: Run) {
+  const spec = getSequenceSpec(r.sequenceId);
+  const plan = runPlan(r);
+  const totalRounds = plan.length;
+  const period1Rounds = plan.filter((p) => p.period === 1).length;
+  const period2Rounds = totalRounds - period1Rounds;
 
-  const pIdx = r.practiceIndex ?? 0;
-  const pOrder = r.practiceOrder ?? canonicalStructures;
-  const pRec = r.practiceRecords?.at(-1);
-  const practiceState =
-    protocolVersion === 2 &&
-    (r.stage === "practice" || r.stage === "practice_result")
+  const currentPeriod: 1 | 2 =
+    r.stage === "rules_p1" ||
+    r.stage === "quiz_p1" ||
+    r.stage === "practice_p1" ||
+    r.stage === "practice_p1_result"
+      ? 1
+      : r.stage === "rules_p2" ||
+          r.stage === "quiz_p2" ||
+          r.stage === "practice_p2" ||
+          r.stage === "practice_p2_result"
+        ? 2
+        : r.stage === "block_intro"
+          ? (plan[r.round]?.period ?? 2)
+          : r.round > 0
+            ? (plan[r.round - 1]?.period ?? 1)
+            : 1;
+
+  const periodFormat: "T" | "L" =
+    currentPeriod === 1 ? spec.period1Format : spec.period2Format;
+
+  // Practice payload
+  let practice: {
+    period: 1 | 2;
+    format: "T" | "L";
+    n: number;
+    k: number;
+    candidates: { id: string; value: number }[];
+    result: {
+      acceptedIds: string[];
+      declinedIds: string[];
+      excludedCount: number;
+      rankError: boolean;
+      matchedId: string | null;
+      payoff: number;
+      cfPayoffs: number[];
+    } | null;
+  } | null = null;
+
+  if (
+    r.stage === "practice_p1" ||
+    r.stage === "practice_p1_result" ||
+    r.stage === "practice_p2" ||
+    r.stage === "practice_p2_result"
+  ) {
+    const pPeriod: 1 | 2 =
+      r.stage === "practice_p1" || r.stage === "practice_p1_result" ? 1 : 2;
+    const pFormat = pPeriod === 1 ? spec.period1Format : spec.period2Format;
+    const pMarket = getPracticeMarket(pPeriod);
+    const display = getDisplayCandidates(pMarket, pFormat);
+    const lastPractice = [...r.practiceRecords]
+      .reverse()
+      .find((rec) => rec.period === pPeriod);
+    practice = {
+      period: pPeriod,
+      format: pFormat,
+      n: pMarket.n,
+      k: pMarket.k,
+      candidates: display.map((c) => ({ id: c.id, value: c.value })),
+      result:
+        (r.stage === "practice_p1_result" ||
+          r.stage === "practice_p2_result") &&
+        lastPractice
+          ? {
+              acceptedIds: lastPractice.acceptedIds,
+              declinedIds: lastPractice.declinedIds,
+              excludedCount: lastPractice.excludedCount,
+              rankError: lastPractice.rankError,
+              matchedId: lastPractice.matchedId,
+              payoff: lastPractice.payoff,
+              cfPayoffs: lastPractice.cfPayoffs,
+            }
+          : null,
+    };
+  }
+
+  // Upcoming block payload (for block_intro)
+  const upcomingEntry =
+    r.stage === "block_intro" ? (plan[r.round] ?? null) : null;
+  const upcomingBlock = upcomingEntry
+    ? {
+        period: upcomingEntry.period,
+        blockIndex: upcomingEntry.blockIndex,
+        blockSize: upcomingEntry.blockSize,
+        marketType: upcomingEntry.marketType,
+        n: upcomingEntry.marketType === "large_1x" ? 2000 : 10,
+        k: 10,
+        multiplier: upcomingEntry.multiplier,
+        yenPerPoint: r.baseYenPerPoint * upcomingEntry.multiplier,
+        periodFormat:
+          upcomingEntry.period === 1 ? spec.period1Format : spec.period2Format,
+        hasMixedLS:
+          upcomingEntry.period === 1
+            ? spec.period1Format === "L" &&
+              upcomingEntry.marketType === "small_1x"
+            : spec.period2Format === "L" &&
+              upcomingEntry.marketType === "small_1x",
+      }
+    : null;
+
+  // Active decision payload
+  let decision: {
+    round: number;
+    period: 1 | 2;
+    blockIndex: 1 | 2 | 3;
+    roundInBlock: number;
+    blockSize: number;
+    format: ReportFormat;
+    marketType: MarketType;
+    n: number;
+    k: number;
+    multiplier: 1 | 3;
+    yenPerPoint: number;
+    candidates: { id: string; value: number }[];
+  } | null = null;
+
+  if (r.stage === "decision" && r.round >= 1 && r.round <= totalRounds) {
+    const entry = plan[r.round - 1];
+    const market = getBankMarket(entry.marketId);
+    const display = getDisplayCandidates(market, entry.format);
+    decision = {
+      round: entry.round,
+      period: entry.period,
+      blockIndex: entry.blockIndex,
+      roundInBlock: entry.roundInBlock,
+      blockSize: entry.blockSize,
+      format: entry.format,
+      marketType: entry.marketType,
+      n: market.n,
+      k: market.k,
+      multiplier: entry.multiplier,
+      yenPerPoint: r.baseYenPerPoint * entry.multiplier,
+      candidates: display.map((c) => ({ id: c.id, value: c.value })),
+    };
+  }
+
+  // Completed round result payload (Proposal §5.3: realized outcome + 11-bar counterfactual, NO cumulative points)
+  const lastRec = r.records.at(-1);
+  const result =
+    r.stage === "result" && lastRec
       ? {
-          index: pIdx + 1,
-          total: pOrder.length,
-          n: r.practiceN ?? 10,
-          structure: pOrder[pIdx] ?? canonicalStructures[0],
-          L: r.practiceL ?? 0,
-          result:
-            r.stage === "practice_result" && pRec
-              ? {
-                  keep: pRec.keep,
-                  cutoff: pRec.cutoff,
-                  rank: pRec.rank,
-                  points: pRec.points,
-                  ...(r.feedback ? { truthRank: pRec.truthRank } : {}),
-                }
-              : null,
+          round: lastRec.round,
+          period: lastRec.period,
+          blockIndex: lastRec.blockIndex,
+          roundInBlock: lastRec.roundInBlock,
+          format: lastRec.format,
+          marketType: lastRec.marketType,
+          n: lastRec.n,
+          k: lastRec.k,
+          multiplier: lastRec.multiplier,
+          yenPerPoint: lastRec.yenPerPoint,
+          candidates: getBankMarket(lastRec.marketId).candidates.map((c) => ({
+            id: c.id,
+            value: c.value,
+          })),
+          acceptedIds: lastRec.acceptedIds,
+          declinedIds: lastRec.declinedIds,
+          excludedCount: lastRec.excludedCount,
+          rankError: lastRec.rankError,
+          matchedId: lastRec.matchedId,
+          payoff: lastRec.payoff,
+          monotonePayoffAtE: lastRec.monotonePayoffAtE,
+          cfPayoffs: lastRec.cfPayoffs,
         }
       : null;
-
-  const blockHistory =
-    structure && r.records.length
-      ? r.records
-          .filter((row) => {
-            const b = blockInfoAt(r, row.round);
-            return currentBlock && b.blockIndex === currentBlock.blockIndex;
-          })
-          .map((row) => ({
-            round: row.round,
-            L: row.L,
-            keep: row.keep,
-            cutoff: row.cutoff,
-            rank: row.rank,
-            points: row.points,
-            timedOut: Boolean(row.timedOut),
-            ...(r.feedback && row.truthRank !== undefined
-              ? {
-                  truthRank: row.truthRank,
-                  truthPoints: score(row.L, row.truthRank),
-                }
-              : {}),
-          }))
-      : [];
 
   return {
-    protocolVersion,
-    n: r.n,
-    ...(r.company && { company: r.company }),
+    protocolVersion: 3 as const,
     stage: r.stage,
+    openedAt: r.openedAt,
     version: r.version,
+    schedule: r.schedule,
+    context: r.context,
+    baseYenPerPoint: r.baseYenPerPoint,
+    softPromptSec: r.softPromptSec,
+    quizEnabled: r.quizEnabled,
+    practiceEnabled: r.practiceEnabled,
+    period: currentPeriod,
+    periodFormat,
+    period1Format: spec.period1Format,
+    period2Format: spec.period2Format,
     round: r.round,
-    rounds: r.seeds.length,
-    L: r.L,
-    structure,
-    structures: canonicalStructures,
-    surplusPercent: parameters.surplusPercent,
-    listLength: parameters.listLength,
-    feedback: r.feedback,
-    scoring,
-    riskTask,
-    roundTimeLimitSec: resolveTimeLimit(r.roundTimeLimitSec),
-    stageDeadline: r.stageDeadline ?? null,
-    ...(extra?.serverNow !== undefined ? { serverNow: extra.serverNow } : {}),
-    ...(extra?.groupSync ? { groupSync: extra.groupSync } : {}),
-    ...(currentBlock
-      ? {
-          blockIndex: currentBlock.blockIndex,
-          blockCount: currentBlock.blockCount,
-          blockRound: currentBlock.blockRound,
-          blockLength: currentBlock.blockLength,
-        }
-      : {}),
-    ...(upcomingBlock &&
-    (r.stage === "block_intro" || r.stage === "ready" || upcomingBlockChanged)
-      ? {
-          upcomingBlock: {
-            blockIndex: upcomingBlock.blockIndex,
-            blockCount: upcomingBlock.blockCount,
-            blockLength: upcomingBlock.blockLength,
-            structure: upcomingBlock.structure,
-            isNewBlock: upcomingBlockChanged,
-          },
-        }
-      : {}),
-    attempts: r.attempts,
-    quizIndex: r.quizIndex ?? 0,
-    quizCount: protocolVersion === 2 ? 5 : 1,
-    quizWrong: Boolean(r.quizWrong),
-    ...(practiceState ? { practiceState } : {}),
+    totalRounds,
+    period1Rounds,
+    period2Rounds,
     completed: r.records.length,
-    total: r.records.reduce((sum, row) => sum + row.points, 0),
-    blockHistory,
-    result:
-      r.stage === "result" && rec ? participantOutcome(rec, r.feedback) : null,
+    quizIndex: r.quizIndex,
+    quizCount: r.stage === "quiz_p2" ? 2 : 9,
+    quizWrong: r.quizWrong,
+    practice,
+    upcomingBlock,
+    decision,
+    result,
     ...(r.stage === "done" ? { summary: computeFinalSummary(r) } : {}),
   };
 }
@@ -1017,26 +861,18 @@ export type ParticipantState = ReturnType<typeof participantState>;
 
 export type Progress = {
   nickname: string;
-  n: number;
-  group?: number;
-  firm?: number;
-  feedback?: boolean;
+  sequenceId: number;
+  bankId: number;
+  formatOrder: FormatOrder;
+  period: 1 | 2;
   stage: Stage;
   round: number;
   completed: number;
-};
-
-export type HumanGroupSummary = {
-  group: number;
-  size: number;
-  round: number;
-  ready: number;
-  submitted: number;
-  inDecision: number;
-  inResult: number;
-  done: number;
-  deadline: number | null;
-  resultDeadline: number | null;
+  totalRounds: number;
+  quizErrorsTotal: number;
+  quizFirstTryCorrect: number;
+  rankErrors: number;
+  paidYen: number | null;
 };
 
 export type RobotBase = {
@@ -1046,19 +882,16 @@ export type RobotBase = {
   phase: "waiting" | "running" | "finished";
   joined: number;
   capacity: number;
-  config: Omit<RobotConfig, "marketParameters">;
+  config: RobotConfig;
 };
 
 export type RobotView = RobotBase &
   (
-    | { role: "student"; participant: ParticipantState }
+    | { role: "student"; participant: ParticipantState; serverNow?: number }
     | {
         role: "teacher";
-        config: RobotConfig;
         studyLabel: string;
         progress: Progress[];
-        groups?: HumanGroupSummary[];
-        serverNow?: number;
         finished: number;
       }
   );
