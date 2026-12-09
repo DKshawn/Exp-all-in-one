@@ -58,7 +58,7 @@ In Double Auction, EMH and Stochastic Evolutionary Games, click **参加リン�
 
 ![Teacher controls example: room code, attendance, copy participation link, and Dashboard](../images/share-room.png)
 
-Students open the link, check the code, enter their student ID and their own four-digit PIN, and click **入室する**. Enter up to seven characters, including any leading zeros. Judgement under Uncertainty requires a seven-digit student ID (**学生証番号**). The public goods game uses a participation ticket. Students do not select an experiment; the room code identifies it.
+Students open the link, check the code, enter their student ID and their own four-digit PIN, and click **入室する**. Enter up to seven characters. Judgement under Uncertainty requires a seven-digit student ID (**学生証番号**). The public goods game uses a participation ticket. Students do not select an experiment; the room code identifies it.
 
 ![Student entry example: room code, student ID, four-digit PIN, and join button](../images/student-join.png)
 

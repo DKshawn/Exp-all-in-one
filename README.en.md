@@ -51,7 +51,7 @@ flowchart LR
     class B,C shared
 ```
 
-The teacher creates and shares a room, and students join with its code, using their student ID and PIN (a participation ticket for the public goods game). The teacher chooses the experiment, explains the rules, and downloads the results after the session.
+The teacher creates and shares a room, and students join with its code, using their student ID (up to seven characters) and PIN. The public goods game uses a participation ticket. The teacher chooses the experiment, explains the rules, and downloads the results after the session.
 
 In Double Auction, the teacher's student allocation panel collapses after the experiment starts and can be reopened at any time; the demo behaves the same way.
 

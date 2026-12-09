@@ -159,7 +159,7 @@ export function JoinForm({ initialCode = "" }: { initialCode?: string }) {
               : t("学籍番号", "学号", "Student ID")}
             <input
               name="nickname"
-              placeholder={t("例：0012345", "例如：0012345", "e.g. 0012345")}
+              placeholder={t("例：1234567", "例如：1234567", "e.g. 1234567")}
               pattern={judgment ? "[0-9]{7}" : undefined}
               inputMode={judgment ? "numeric" : "text"}
               minLength={judgment ? 7 : undefined}
@@ -170,14 +170,14 @@ export function JoinForm({ initialCode = "" }: { initialCode?: string }) {
             <span className="field-help">
               {judgment
                 ? t(
-                    "先頭の0も含めて入力してください。",
-                    "请保留开头的 0。",
-                    "Include any leading zeros.",
+                    "7桁の数字で入力してください。",
+                    "请输入 7 位数字。",
+                    "Enter seven digits.",
                   )
                 : t(
-                    `先頭の0も含めて${MAX_NICKNAME_LENGTH}文字以内で入力してください。`,
-                    `最多 ${MAX_NICKNAME_LENGTH} 个字符，请保留开头的 0。`,
-                    `Use up to ${MAX_NICKNAME_LENGTH} characters, including any leading zeros.`,
+                    `${MAX_NICKNAME_LENGTH}文字以内で入力してください。`,
+                    `最多 ${MAX_NICKNAME_LENGTH} 个字符。`,
+                    `Use up to ${MAX_NICKNAME_LENGTH} characters.`,
                   )}
             </span>
           </label>

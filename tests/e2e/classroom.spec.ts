@@ -35,7 +35,7 @@ test("Japanese student entry, teacher navigation and mobile layout", async ({
   ).toHaveCount(0);
   await expect(page.locator('input[name="nickname"]')).toHaveAttribute(
     "placeholder",
-    "例：0012345",
+    "例：1234567",
   );
   await expect(
     page.getByText("あなたの条件は、他の学生には非公開です。"),
