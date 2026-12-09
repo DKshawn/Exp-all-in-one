@@ -6,12 +6,6 @@ import { MECHANISMS } from "@/experiments/matching/engine";
 import { MAX_COMPANY_COUNT } from "@/experiments/matching/design";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import { maxMarkets } from "@/experiments/matching/model";
-import { STRUCTURES } from "@/experiments/matching/robot/market";
-import {
-  DEFAULT_ROBOT_ROUNDS,
-  MAX_ROBOT_ROUNDS,
-  MAX_ROUND_TIME_LIMIT_SEC,
-} from "@/experiments/matching/robot/protocol";
 import { matchingService } from "@/experiments/matching/server/service";
 
 const chen = z
@@ -26,71 +20,29 @@ const chen = z
     treatment: z.enum([...MECHANISMS, "balanced", "all"]).optional(),
   })
   .strict();
-const scoringSchema = z.discriminatedUnion("mode", [
-  z.object({ mode: z.literal("all") }).strict(),
-  z
-    .object({
-      mode: z.literal("sample"),
-      perStructure: z.number().int().min(1).max(MAX_ROBOT_ROUNDS),
-    })
-    .strict(),
-]);
+
 const robot = z
   .object({
     variant: z.literal("robot"),
-    humanGroupSize: z.number().int().min(2).max(1000).optional(),
     title: z.string().trim().min(1).max(60),
     password: z.string().min(8).max(128),
-    size: z.union([
-      z.literal("balanced"),
-      z.literal(10),
-      z.literal(50),
-      z.literal(200),
-      z.literal(1000),
-    ]),
-    structures: z
-      .array(z.enum(STRUCTURES))
-      .min(1)
-      .max(STRUCTURES.length)
-      .optional(),
-    feedback: z.boolean(),
-    feedbackMode: z.enum(["actual", "both", "balanced"]).optional(),
-    scoring: scoringSchema.optional(),
-    riskTask: z
-      .object({
-        mode: z.enum(["eg6", "binary", "off"]),
-        scored: z.boolean(),
-      })
-      .strict()
-      .optional(),
-    roundTimeLimitSec: z
-      .number()
-      .int()
-      .min(0)
-      .max(MAX_ROUND_TIME_LIMIT_SEC)
-      .nullable()
-      .optional(),
+    schedule: z.enum(["full", "short", "quick"]).optional(),
+    context: z.enum(["job", "neutral"]).optional(),
+    formatOrder: z.enum(["balanced", "T_first", "L_first"]).optional(),
+    baseYenPerPoint: z.number().int().min(1).max(1000).optional(),
+    softPromptSec: z.number().int().min(10).max(600).nullable().optional(),
+    quizEnabled: z.boolean().optional(),
     practiceEnabled: z.boolean().optional(),
-    marketParameters: z
-      .object({
-        surplusPercent: z.number().nonnegative(),
-        listLength: z.number().int().positive(),
-      })
-      .strict()
-      .optional(),
-    rounds: z
-      .number()
-      .int()
-      .min(1)
-      .max(MAX_ROBOT_ROUNDS)
-      .default(DEFAULT_ROBOT_ROUNDS),
   })
   .strict();
+
 const attendance = chen
   .omit({ groups: true })
   .extend({ grouping: z.literal("attendance") })
   .strict();
+
 const schema = z.union([chen, attendance, robot]);
+
 export async function POST(request: NextRequest) {
   try {
     const key = teacherAccessKey(request);

@@ -1,424 +1,500 @@
 "use client";
+
 import { useState } from "react";
-import type { translator } from "@/lib/ui-language";
-import {
-  marketStructureDetail,
-  marketStructureName,
-} from "../components/labels";
-import type { MarketParameters, Structure } from "./market";
-import type { ScoringConfig } from "./protocol";
-import type { RiskConfig } from "./tasks";
+import { useExperimentLanguage } from "@/components/experiment-language";
+import { translator } from "@/lib/ui-language";
 import styles from "../components/room.module.css";
+import { FOUR_BY_FOUR_DATA, getVocab, type WordingContext } from "./tasks";
 
-type Translate = ReturnType<typeof translator>;
+export function FourByFourReferenceTable({
+  context,
+}: {
+  context: WordingContext;
+}) {
+  const language = useExperimentLanguage();
+  const t = translator(language);
+  const v = getVocab(language, context);
 
-export type RulesProps = {
-  t: Translate;
-  opponents: "students" | "robots" | "simulated";
-  n: number;
-  rounds: number;
-  structures: Structure[];
-  parameters: MarketParameters;
-  scoring: ScoringConfig;
-  riskTask: RiskConfig;
-  roundTimeLimitSec: number | null;
-  next: () => void;
-  busy: boolean;
-};
+  const firmLabel = (id: "YOU" | "B" | "C" | "D") => {
+    if (id === "YOU") return v.myFirm;
+    if (id === "B") return v.firmB;
+    if (id === "C") return v.firmC;
+    return v.firmD;
+  };
 
-export function RulesReference({
-  t,
-  opponents,
-  structures,
-  parameters,
-}: Pick<RulesProps, "t" | "opponents" | "structures" | "parameters">) {
   return (
-    <details className={styles.rulesRef}>
-      <summary className="button secondary small-button">
-        {t("ルール要点を確認", "查看规则要点", "Review rules")}
-      </summary>
-      <ul>
-        <li>
-          {t(
-            "各社の採用枠は1人。応募者は志望順に申し込み、各社は受け入れ範囲内で最も順位の高い1人だけを仮に保留します。",
-            "每家公司只招 1 人。应聘者按志愿顺序申请，每家公司仅暂留接受范围内排名最高的 1 人。",
-            "Each firm has one job. Applicants propose in preference order, and each firm temporarily holds its single highest-ranked acceptable applicant.",
-          )}
-        </li>
-        <li>
-          {t(
-            "範囲外の応募者は、自社が空席でも必ず断ります。断られた応募者は次の志望先へ申し込みます。",
-            "超出接受范围的应聘者即使本公司当前空缺也会被直接拒绝；被拒者转向其下一志愿。",
-            "Applicants outside your cutoff are always rejected even if you are vacant; rejected applicants propose to their next choice.",
-          )}
-        </li>
-        <li>
-          {t(
-            "1位は100点、順位 r は 100 × (L − r + 1) / L 点。空席は0点です。L は自社を志望リストに入れた応募者数で、割合は L に掛けて切り上げます。",
-            "第 1 名得 100 分，第 r 名得 100 × (L − r + 1) / L 分，空缺得 0 分。L 是把本公司列入志愿名单的应聘者数，比例按 L 向上取整。",
-            "Rank 1 earns 100 pts, rank r earns 100 × (L − r + 1) / L pts, and a vacancy earns 0. L is the number of applicants who listed your firm, and percentages round up on L.",
-          )}
-        </li>
-        <li>
-          {opponents === "robots"
-            ? t(
-                "他社はすべてロボットで、常に候補者全員（100%）を受け入れます。選好は毎ラウンド無作為に引き直します。",
-                "其他公司均为机器人，始终接受全部候选人（100%）。每轮偏好完全重新随机抽签。",
-                "Other firms are robots that always accept 100% of their candidates. Preferences are freshly redrawn each round.",
-              )
-            : t(
-                "同じグループの他社も各自で採用範囲を選びます。選好は毎ラウンド無作為に引き直します。",
-                "同组其他公司也会各自选择接受范围。每轮偏好完全重新随机抽签。",
-                "Other firms in your group choose their own cutoffs each round. Preferences are freshly redrawn each round.",
-              )}
-        </li>
-        {structures.includes("short") && (
-          <li>
-            {marketStructureName("short", parameters, t)}:{" "}
-            {marketStructureDetail("short", parameters, t)}
-          </li>
+    <div className={styles.ruleBody}>
+      <div className={styles.exampleTableScroll}>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{v.applicant}</th>
+              <th scope="col">{v.wishList}</th>
+              <th scope="col">
+                {t("あなたの評価点", "您的评分", "Your score")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {FOUR_BY_FOUR_DATA.applicants.map((a) => (
+              <tr key={a.id}>
+                <th scope="row">{a.id}</th>
+                <td>{a.list.map(firmLabel).join(" → ")}</td>
+                <td>{a.myValue}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className={styles.stageNote}>
+        {t(
+          `${v.otherFirms}の評価順：${v.firmB}は P3 > P1、${v.firmC}は P1 > P4 > P2、${v.firmD}は P2 > P4。${v.myFirm}の${v.candidate}は P1（90点）と P3（35点）の2人です。`,
+          `${v.otherFirms}的评价顺序：${v.firmB}为 P3 > P1，${v.firmC}为 P1 > P4 > P2，${v.firmD}为 P2 > P4。${v.myFirm}的${v.candidate}为 P1（90分）与 P3（35分）共 2 人。`,
+          `${v.otherFirms}' order: ${v.firmB} prefers P3 > P1, ${v.firmC} prefers P1 > P4 > P2, ${v.firmD} prefers P2 > P4. Your ${v.candidate}s are P1 (90 pts) and P3 (35 pts).`,
         )}
-      </ul>
-    </details>
+      </p>
+    </div>
   );
 }
 
-export function RulesWalkthrough({
-  t,
-  opponents,
-  n,
-  rounds,
-  structures,
-  parameters,
-  scoring,
-  riskTask,
-  roundTimeLimitSec,
-  next,
-  busy,
-}: RulesProps) {
-  const [step, setStep] = useState(0);
-  const totalSteps = 5;
-  const isLastStep = step + 1 === totalSteps;
-  const stepTitles = [
-    t("役割と得点", "角色与得分", "Role and points"),
-    t("仕組み①：応募と保留", "机制①：申请与暂留", "DA ①: Proposals & holds"),
-    t(
-      "仕組み②：保留の入れ替わり",
-      "机制②：暂留顶替与连锁",
-      "DA ②: Displacement chain",
-    ),
-    t(
-      "仕組み③：採用範囲の効果",
-      "机制③：接受范围的作用",
-      "Cutoff: How range works",
-    ),
-    t(
-      "市場構造と候補者数 L",
-      "市场结构与候选人数 L",
-      "Structures & candidates L",
-    ),
-  ];
+type ExampleCase = "both" | "declineP3" | "declineBoth";
 
-  const scoringNote =
-    scoring.mode === "sample"
-      ? t(
-          `最終得点は、各市場構造から無作為に選んだ${scoring.perStructure}ラウンド分の合計で決まります（終了時に公開）。`,
-          `最终积分将从每种市场结构中随机抽取 ${scoring.perStructure} 轮汇总计算（实验结束时公布抽中轮次）。`,
-          `Your final round score is the sum of ${scoring.perStructure} randomly drawn ${scoring.perStructure === 1 ? "round" : "rounds"} per market structure (revealed at the end).`,
-        )
-      : t(
-          `全${rounds}ラウンドの得点の合計が実験得点になります。`,
-          `全部 ${rounds} 轮的得分总和计入最终实验积分。`,
-          `Your score is the sum of points across all ${rounds} rounds.`,
-        );
+function InteractiveFourByFour({ context }: { context: WordingContext }) {
+  const language = useExperimentLanguage();
+  const t = translator(language);
+  const v = getVocab(language, context);
+  const [selected, setSelected] = useState<ExampleCase>("both");
 
-  const lotteryNote =
-    riskTask.mode === "off"
-      ? null
-      : riskTask.scored
-        ? t(
-            "全ラウンド終了後にくじ選択があり、抽選結果も最終得点に加算されます。",
-            "所有轮次结束后还有一次彩票选择，抽签结果也会计入最终积分。",
-            "After the last round, a lottery choice is drawn and added to your final score.",
-          )
-        : t(
-            "全ラウンド終了後に仮想のくじ選択があります（得点には加算しません）。",
-            "所有轮次结束后有一道假设性彩票选择（不计入实验积分）。",
-            "After the last round, there is a hypothetical lottery choice (not added to your score).",
-          );
+  const stepsByCase: Record<ExampleCase, string[]> = {
+    both: [
+      t(
+        `ステップ1：P1は${v.firmB}、P2は${v.firmC}、P3は${v.myFirm}、P4は${v.firmD}へ応募します。`,
+        `第 1 步：P1 申请${v.firmB}，P2 申请${v.firmC}，P3 申请${v.myFirm}，P4 申请${v.firmD}。`,
+        `Step 1: P1 applies to ${v.firmB}, P2 to ${v.firmC}, P3 to ${v.myFirm}, and P4 to ${v.firmD}.`,
+      ),
+      t(
+        `ステップ2：どの${v.firm}も1人ずつ${v.holdVerb}し、新しい応募がないため終了します。`,
+        `第 2 步：每家${v.firm}各自${v.holdVerb} 1 人，不再有新申请，流程结束。`,
+        `Step 2: Each ${v.firm} holds one ${v.applicant}, and no new applications remain.`,
+      ),
+    ],
+    declineP3: [
+      t(
+        `ステップ1：P1は${v.firmB}、P2は${v.firmC}、P3は${v.myFirm}、P4は${v.firmD}へ応募します。あなたはP3を順位に入れていないため断ります。`,
+        `第 1 步：P1→${v.firmB}、P2→${v.firmC}、P3→${v.myFirm}、P4→${v.firmD}。因您未将 P3 列入顺位，您谢绝了 P3。`,
+        `Step 1: P1→${v.firmB}, P2→${v.firmC}, P3→${v.myFirm}, P4→${v.firmD}. Because P3 is not in your ranking, you decline P3.`,
+      ),
+      t(
+        `ステップ2：P3は次の${v.firmB}へ応募します。${v.firmB}はP3をP1より高く評価するため、P3を${v.holdVerb}してP1を断ります。`,
+        `第 2 步：P3 转向${v.firmB}。${v.firmB}对 P3 的评分高于 P1，于是${v.holdVerb} P3 并谢绝 P1。`,
+        `Step 2: P3 applies next to ${v.firmB}. ${v.firmB} rates P3 above P1, so ${v.firmB} holds P3 and declines P1.`,
+      ),
+      t(
+        `ステップ3：P1は次の${v.myFirm}へ応募します。あなたはP1を${v.holdVerb}し、新しい応募がなくなって終了します。`,
+        `第 3 步：P1 转向${v.myFirm}。您${v.holdVerb} P1，不再有新申请，流程结束。`,
+        `Step 3: P1 applies next to ${v.myFirm}. You hold P1 and the process ends.`,
+      ),
+    ],
+    declineBoth: [
+      t(
+        `ステップ1〜2：P3を断るとP3→${v.firmB}でP1が断られ、P1が${v.myFirm}へ応募します。`,
+        `第 1–2 步：与上一情形相同，谢绝 P3 后 P3→${v.firmB} 导致 P1 转向${v.myFirm}。`,
+        `Steps 1–2: Just as before, declining P3 sends P3→${v.firmB}, which sends P1 to ${v.myFirm}.`,
+      ),
+      t(
+        `ステップ3：あなたはP1も順位に入れていないため断ります。P1は${v.firmC}へ応募し、${v.firmC}はP2を断ります。`,
+        `第 3 步：因您也未将 P1 列入顺位，您谢绝 P1。P1 转向${v.firmC}，${v.firmC}谢绝 P2。`,
+        `Step 3: You also decline P1. P1 applies to ${v.firmC}, and ${v.firmC} declines P2.`,
+      ),
+      t(
+        `ステップ4：P2→${v.firmD}でP4が断られ、P4→${v.firmC}も断られて${v.wishList}が尽きます。あなたは誰も確定できません。`,
+        `第 4 步：P2→${v.firmD} 使 P4 被谢绝，P4→${v.firmC} 再次被谢绝后清单耗尽，您无人确定。`,
+        `Step 4: P2→${v.firmD} displaces P4, ${v.firmC} declines P4, and lists end. Nobody is finalized for you.`,
+      ),
+    ],
+  };
+
+  const outcomeLine: Record<ExampleCase, string> = {
+    both: t(
+      "結果：P3が確定 → 35点",
+      "结果：确定 P3 → 35 分",
+      "Outcome: P3 finalized → 35 points",
+    ),
+    declineP3: t(
+      "結果：P1が確定 → 90点",
+      "结果：确定 P1 → 90 分",
+      "Outcome: P1 finalized → 90 points",
+    ),
+    declineBoth: t(
+      "結果：誰も確定せず → 0点",
+      "结果：无人确定 → 0 分",
+      "Outcome: Nobody finalized → 0 points",
+    ),
+  };
 
   return (
-    <>
-      <div className={styles.walkthroughHeader}>
-        <h2>{stepTitles[step]}</h2>
-        <span className={styles.walkthroughStep}>
-          {t(
-            `手順 ${step + 1} / ${totalSteps}`,
-            `第 ${step + 1} 步（共 ${totalSteps} 步）`,
-            `Step ${step + 1} of ${totalSteps}`,
-          )}
-        </span>
+    <div className={styles.ruleBody}>
+      <FourByFourReferenceTable context={context} />
+      <div
+        className="matching-actions"
+        role="group"
+        aria-label={t("例題のケース", "示例情形", "Example cases")}
+      >
+        <button
+          type="button"
+          className={`button small-button ${selected === "both" ? "primary" : "secondary"}`}
+          onClick={() => setSelected("both")}
+        >
+          {t("2人とも順位に入れる", "2 人都列入顺位", "Include both")}
+        </button>
+        <button
+          type="button"
+          className={`button small-button ${selected === "declineP3" ? "primary" : "secondary"}`}
+          onClick={() => setSelected("declineP3")}
+        >
+          {t("P3を断る", "谢绝 P3", "Decline P3")}
+        </button>
+        <button
+          type="button"
+          className={`button small-button ${selected === "declineBoth" ? "primary" : "secondary"}`}
+          onClick={() => setSelected("declineBoth")}
+        >
+          {t("2人とも断る", "2 人都谢绝", "Decline both")}
+        </button>
       </div>
+      <div className={styles.exampleTrace} aria-live="polite">
+        {stepsByCase[selected].map((line, i) => (
+          <p key={i}>{line}</p>
+        ))}
+        <p className={styles.exampleOutcome}>{outcomeLine[selected]}</p>
+      </div>
+    </div>
+  );
+}
 
-      {step === 0 && (
+export function FormatExplanationBlock({
+  format,
+  context,
+}: {
+  format: "T" | "L";
+  context: WordingContext;
+}) {
+  const language = useExperimentLanguage();
+  const t = translator(language);
+  const v = getVocab(language, context);
+
+  if (format === "T") {
+    return (
+      <div className={styles.ruleBody}>
+        <p>
+          {t(
+            `評価点の高い順に並んだ10枚の${v.candidate}カードの間に、線を1本引きます。`,
+            `10 张${v.candidate}卡片已按评分从高到低排列，您在卡片之间选择 1 个划线位置。`,
+            `10 ${v.candidate} cards are sorted from highest to lowest score. You choose 1 line position.`,
+          )}
+        </p>
+        <ul className={styles.ruleList}>
+          <li>
+            {t(
+              "線より上の候補は、評価点の高い順に順位に入ります。",
+              "线上方的候选人按评分从高到低列入您的顺位名单。",
+              "Candidates above the line are included in your ranking from highest to lowest score.",
+            )}
+          </li>
+          <li>
+            {t(
+              "線より下の候補は断ります（全員を順位に入れる位置から、全員を断る位置まで11か所から選べます）。",
+              "线下方的候选人将被谢绝（共 11 个位置，从全部列入到全部谢绝均可选择）。",
+              "Candidates below the line are declined (11 positions, from including all to declining all).",
+            )}
+          </li>
+          <li>
+            {t(
+              "最初の状態では線は選ばれていません。線の位置を選んでから確定ボタンを押してください。",
+              "初始界面没有默认划线，请先点击选择一个位置后再点确认。",
+              "No line is preselected. Pick a line position, then press Confirm.",
+            )}
+          </li>
+        </ul>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.ruleBody}>
+      <p>
+        {t(
+          `10枚の${v.candidate}カードを1枚ずつ「順位に入れる」欄または「断る」欄に移します。`,
+          `您需要将 10 张${v.candidate}卡片逐一移入“放入顺位”栏或“谢绝”栏。`,
+          `Move each of the 10 ${v.candidate} cards into either the 'Include in ranking' column or the 'Decline' column.`,
+        )}
+      </p>
+      <ul className={styles.ruleList}>
+        <li>
+          {t(
+            "「順位に入れる」欄では、上にある候補ほど順位が高くなります（順番の入れ替えができます）。",
+            "在“放入顺位”栏中，位置越靠上顺位越高（可随时调整先后顺序）。",
+            "In 'Include in ranking', cards placed higher have higher rank (you can reorder them anytime).",
+          )}
+        </li>
+        <li>
+          {t(
+            "最初の状態では、どのカードもどちらの欄にも入っていません。10枚すべてを振り分けると確定ボタンが押せます。",
+            "初始界面所有卡片均未分配，全部 10 张分配完毕后方可点击确认。",
+            "All cards start unassigned. Once all 10 cards are placed in either column, you can press Confirm.",
+          )}
+        </li>
+        <li>
+          {t(
+            "ラウンドによって、最初のカードが無作為な順で並ぶ場合と、評価点の高い順で並ぶ場合があります。",
+            "不同轮次中，初始卡片可能按随机顺序排列，也可能按评分从高到低排列。",
+            "Depending on the round, the initial cards appear either in random order or sorted from highest to lowest score.",
+          )}
+        </li>
+      </ul>
+    </div>
+  );
+}
+
+export function RulesWalkthroughP1({
+  context,
+  period1Format,
+  totalRounds,
+  baseYenPerPoint,
+  quizEnabled,
+  practiceEnabled,
+  busy,
+  onStart,
+}: {
+  context: WordingContext;
+  period1Format: "T" | "L";
+  totalRounds: number;
+  baseYenPerPoint: number;
+  quizEnabled: boolean;
+  practiceEnabled: boolean;
+  busy: boolean;
+  onStart: () => void;
+}) {
+  const language = useExperimentLanguage();
+  const t = translator(language);
+  const v = getVocab(language, context);
+  const [step, setStep] = useState(0);
+  const yen3 = baseYenPerPoint * 3;
+
+  const slides = [
+    {
+      title: t("1. 市場と役割", "1. 市场与角色", "1. Market & role"),
+      body: (
         <div className={styles.ruleBody}>
           <p>
-            {opponents === "simulated"
-              ? t(
-                  `あなたは企業1（採用枠1人・市場全体${n}社）を担当します。他社は自動で範囲を選び、ロボットの応募者が志望順に応募します。`,
-                  `你负责公司 1（只招 1 人，本市场共 ${n} 家公司）。其他公司自动选择接受范围，机器人应聘者按真实志愿申请。`,
-                  `You run Firm 1 (one opening; ${n} firms total). Other firms automatically choose cutoffs, and robot applicants propose in preference order.`,
-                )
-              : opponents === "students"
-                ? t(
-                    `あなたも同じグループの参加者も1人1社（採用枠1人・全${n}社）を担当します。応募者はロボットで、志望順に応募します。`,
-                    `你和同组同学各经营一家只招 1 人的公司（本组共 ${n} 家公司）。应聘者为机器人，按真实志愿顺序申请。`,
-                    `You and each student in your group run one firm with one opening (${n} firms total). Robot applicants propose in preference order.`,
-                  )
-                : t(
-                    `あなたは採用枠1人の企業（市場全体${n}社）を担当します。応募者はロボットで志望順に応募し、他社は常に全候補（100%）を受け入れます。`,
-                    `你代表一家只招 1 人的公司（本市场共 ${n} 家公司）。应聘者为机器人按志愿申请，其他公司始终接受全部候选人（100%）。`,
-                    `You run one firm with one opening (${n} firms total). Robot applicants propose in preference order, and all other firms accept 100% of their candidates.`,
-                  )}
+            {t(
+              `この実験には${v.firm}と${v.applicant}が登場します。あなたは1つの${v.firm}の担当者で、${v.slot}です。${v.otherFirms}とすべての${v.applicant}はロボットで、他の人間の参加者と同じ市場に入ることはありません。`,
+              `本实验包含${v.firm}与${v.applicant}。您担任其中 1 家${v.firm}的负责人，名额为${v.slot}。${v.otherFirms}与全部${v.applicant}均由计算机扮演，您不会与其他人类参与者进入同一市场。`,
+              `This experiment consists of ${v.firm}s and ${v.applicant}s. You act as one ${v.firm} with ${v.slot}. All ${v.otherFirms} and all ${v.applicant}s are computers; no other human participant enters your market.`,
+            )}
           </p>
           <ul className={styles.ruleList}>
             <li>
               {t(
-                "毎ラウンドの選択：自分の順位表（候補者数 L）のうち、上位 100%・75%・50%・25%・10%・5% のどこまで受け入れるかを選びます。",
-                "每轮任务：从 100%、75%、50%、25%、10%、5% 六档中选择接受本公司候选人（共 L 人）的前多少比例。",
-                "Your choice each round: pick what top share (100%, 75%, 50%, 25%, 10%, or 5%) of your L candidates to accept.",
+                `各${v.applicant}には1〜100点の評価点が付きます。評価点はラウンドごとに無作為に決まり、1〜100のすべての整数が同じ確率で出ます。`,
+                `每位${v.applicant}对应 1–100 分的评分。评分在每轮独立随机抽取，1–100 的每个整数等概率出现。`,
+                `Each ${v.applicant} has an evaluation score from 1 to 100, drawn independently and uniformly at random each round.`,
               )}
             </li>
             <li>
               {t(
-                "得点ルール：1位を採用すると100点、順位 r は 100 × (L − r + 1) / L 点（下位ほど低い）。誰も採用できない空席は 0 点です。",
-                "得分规则：录用第 1 名得 100 分，第 r 名得 100 × (L − r + 1) / L 分（名次越靠后越低），空缺得 0 分。",
-                "Scoring: Rank 1 earns 100 pts, rank r earns 100 × (L − r + 1) / L pts (lower ranks earn less), and a vacancy earns 0 pts.",
+                `${v.myFirm}を${v.wishList}に入れている${v.applicant}を「${v.candidate}」と呼びます。本番の市場は小さい市場（10社・全員が10社に応募）と大きい市場（2000社・各応募者が無作為に10社に応募）があり、大きい市場ではちょうど10人が${v.wishList}に入れている席が割り当てられるため、画面の${v.candidate}は毎回10人です。`,
+                `将${v.myFirm}列入${v.wishList}的${v.applicant}称为“${v.candidate}”。正式市场包括小市场（10家、每人填报全部10家）与大市场（2000家、每人随机填报10家）；在大市场中系统为您分配恰好有10人填报的席位，因此屏幕上每轮都显示 10 名${v.candidate}。`,
+                `Those who include ${v.myFirm} on their ${v.wishList} are your '${v.candidate}s'. Main rounds include small markets (10 each, listing all 10) and large markets (2,000 each, each listing 10 at random, where you are assigned a seat listed by 10 applicants), so you always see 10 ${v.candidate}s.`,
               )}
             </li>
-            <li>{scoringNote}</li>
-            {lotteryNote && <li>{lotteryNote}</li>}
-            {roundTimeLimitSec && (
-              <li>
-                {t(
-                  `各ラウンドの制限時間は ${roundTimeLimitSec} 秒です。時間切れになると自動で「100%（全員受け入れ）」として提出されます。`,
-                  `每轮作答限时 ${roundTimeLimitSec} 秒。超时未提交将自动按「100%（全接受）」提交。`,
-                  `Each round has a ${roundTimeLimitSec}-second time limit. If time runs out, 100% (accept all) is submitted automatically.`,
-                )}
-              </li>
-            )}
           </ul>
         </div>
-      )}
-
-      {step === 1 && (
+      ),
+    },
+    {
+      title: t("2. 決定の仕組み", "2. 匹配流程", "2. How matching works"),
+      body: (
         <div className={styles.ruleBody}>
-          <p>
-            {t(
-              "受入保留方式（DA）では、応募者が第1志望から順に応募します。各社は届いた応募の中で最も順位の高い1人だけを仮に「保留」し、残りを断ります。",
-              "在延迟接受机制（DA）下，应聘者从第一志愿起依次申请。每家公司只暂时「留住」收到的申请中排名最高的 1 人，并拒绝其余人。",
-              "Under Deferred Acceptance (DA), applicants propose in preference order. Each firm temporarily holds only its single highest-ranked acceptable offer and rejects the rest.",
-            )}
-          </p>
-          <div className={styles.daDiagram} aria-hidden="true">
-            <div className={styles.daFirm}>
-              <b>{t("企業A", "公司 A", "Firm A")}</b>
-              <span className={styles.daTagKeep}>
-                {t("保留：2号", "暂留：2 号", "Hold: #2")}
-              </span>
-              <span className={styles.daTagReject}>
-                {t("断る：1号", "拒绝：1 号", "Reject: #1")}
-              </span>
-            </div>
-            <div className={styles.daFirm}>
-              <b>{t("企業B", "公司 B", "Firm B")}</b>
-              <span className={styles.daTagKeep}>
-                {t("保留：3号", "暂留：3 号", "Hold: #3")}
-              </span>
-            </div>
-            <div className={styles.daFirm}>
-              <b>{t("企業C", "公司 C", "Firm C")}</b>
-              <span className={styles.daTagEmpty}>
-                {t("応募なし", "暂无申请", "Empty")}
-              </span>
-            </div>
-          </div>
-          <p>
-            {t(
-              "例：1号・2号がAへ、3号がBへ応募。Aは「2号 ＞ 1号」なので2号を保留し、1号を断ります。Bは3号を保留します。",
-              "示例：1、2 号申请 A，3 号申请 B。A 认为「2 号 > 1 号」，于是暂留 2 号、拒绝 1 号；B 暂留 3 号。",
-              "Example: Applicants #1 and #2 apply to A; #3 applies to B. A prefers #2 over #1, so A holds #2 and rejects #1. B holds #3.",
-            )}
-          </p>
-        </div>
-      )}
-
-      {step === 2 && (
-        <div className={styles.ruleBody}>
-          <p>
-            {t(
-              "断られた応募者は次の志望先へ進みます。保留は確定ではないため、より望ましい応募者が後から来ると、それまで保留していた人が押し出されます。",
-              "被拒绝的应聘者会转向下一志愿。由于暂留并非最终录用，如果后来者排名更高，就会顶替原本暂留的人，引发连锁申请。",
-              "Rejected applicants propose to their next choice. Held offers are temporary: if a higher-ranked applicant arrives later, the previously held applicant is displaced.",
-            )}
-          </p>
-          <div className={styles.daDiagram} aria-hidden="true">
-            <div className={styles.daFirm}>
-              <b>{t("企業A", "公司 A", "Firm A")}</b>
-              <span className={styles.daTagKeep}>
-                {t("確定：2号", "确定：2 号", "Final: #2")}
-              </span>
-            </div>
-            <div className={styles.daFirm}>
-              <b>{t("企業B", "公司 B", "Firm B")}</b>
-              <span className={styles.daTagKeep}>
-                {t("1号 → 保留", "1 号 → 改留", "#1 → Held")}
-              </span>
-              <span className={styles.daTagReject}>
-                {t("3号を押し出し", "顶走 3 号", "Displaces #3")}
-              </span>
-            </div>
-            <div className={styles.daFirm}>
-              <b>{t("企業C", "公司 C", "Firm C")}</b>
-              <span className={styles.daTagKeep}>
-                {t("3号 → 確定", "3 号 → 确定", "#3 → Final")}
-              </span>
-            </div>
-          </div>
-          <p>
-            {t(
-              "Aに断られた1号がBへ応募 → Bは「1号 ＞ 3号」なので1号を保留して3号を押し出し → 3号がCへ応募。新しい応募が止まると全員の採用が確定します。",
-              "被 A 拒绝的 1 号转申 B → B 更喜欢 1 号，改为暂留 1 号并顶走 3 号 → 3 号转申 C。直到没有新申请为止，所有暂留变为最终录用。",
-              "#1 applies to B → B prefers #1 over #3, so B holds #1 and displaces #3 → #3 applies to C. When no proposals remain, held offers become final.",
-            )}
-          </p>
-        </div>
-      )}
-
-      {step === 3 && (
-        <div className={styles.ruleBody}>
-          <p>
-            {t(
-              "あなたが選ぶ「受け入れる範囲」より順位が低い応募者は、その時点で自社が空席でも自動で断ります。",
-              "排名在你所选「接受范围」之外的应聘者，即使本公司当前空缺也会被直接拒绝。",
-              "Any applicant ranked below your chosen cutoff is automatically rejected, even if your firm currently holds no one.",
-            )}
-          </p>
-          <div className={styles.cutoffDemo} aria-hidden="true">
-            <div className={styles.cutoffDemoKeep}>
-              <strong>
-                {t("受け入れ（上位50%）", "接受（前 50%）", "Accept (Top 50%)")}
-              </strong>
-              <span>
-                {t(
-                  "1位（100点）・2位（75点）",
-                  "第 1 名（100 分）・第 2 名（75 分）",
-                  "Rank 1 (100) · Rank 2 (75)",
-                )}
-              </span>
-            </div>
-            <div className={styles.cutoffDemoReject}>
-              <strong>
-                {t(
-                  "範囲外（必ず断る）",
-                  "范围外（一律拒绝）",
-                  "Outside (Always reject)",
-                )}
-              </strong>
-              <span>
-                {t(
-                  "3位・4位 → 申し込まれても断る",
-                  "第 3 名・第 4 名 → 申请也拒绝",
-                  "Rank 3 · Rank 4 → Rejected",
-                )}
-              </span>
-            </div>
-          </div>
           <ul className={styles.ruleList}>
             <li>
               {t(
-                "空席のリスク：範囲内の応募者が最後まで来なければ、自社は空席（0点）になります。",
-                "空缺风险：若整轮中没有任何范围内的候选人前来申请，本公司最终将空缺（0 分）。",
-                "Vacancy risk: if no candidate inside your cutoff ever applies, your firm ends up vacant (0 pts).",
+                `各${v.applicant}は、自分の${v.wishList}の上から順に1か所ずつ応募します。断られた${v.firm}には二度と応募せず、次の${v.firm}へ進みます。`,
+                `每位${v.applicant}按其${v.wishList}从上到下依次申请。被谢绝后不会再向同一${v.firm}申请，而是转向下一家。`,
+                `Each ${v.applicant} applies down their ${v.wishList} one by one. Once declined, they never re-apply there and move to the next entry.`,
               )}
             </li>
             <li>
               {t(
-                "連鎖への影響：範囲外の応募者を断ると、その人は次の志望先へ応募し、他社で別の人を押し出すことがあります。",
-                "连锁影响：被你拒绝的应聘者会继续申请其下一志愿，可能会在其他公司顶替出别人、改变后续申请流向。",
-                "Chain effect: rejecting an applicant sends them to their next choice, which may displace someone else elsewhere in the market.",
+                `${v.otherFirms}はどの${v.applicant}も断らず、手元の応募のうち評価点が一番高い1人を${v.holdVerb}し、残りを断ります。`,
+                `${v.otherFirms}不会预先谢绝任何人，总是${v.holdVerb}当前收到申请中评分最高的 1 人，谢绝其余申请。`,
+                `${v.otherFirms} never decline anyone in advance; they always ${v.holdVerb} the highest-evaluated ${v.applicant} so far and decline the rest.`,
+              )}
+            </li>
+            <li>
+              {t(
+                `あなたは、${v.candidate}のうち順位に入れる人とその順位を決めます。順位に入れなかった${v.candidate}からの応募は、誰も${v.holdVerb}していなくても断ります。順位に入れた${v.candidate}の間では、順位の高い方を${v.holdVerb}します。`,
+                `您决定将哪些${v.candidate}列入顺位及其先后顺序。未列入顺位的${v.candidate}即使当前名额空缺也会被谢绝；列入顺位的${v.candidate}之间，顺位更高者会被${v.holdVerb}。`,
+                `You choose which ${v.candidate}s to include in your ranking and in what order. Anyone omitted is always declined even if your slot is empty; among included ${v.candidate}s, you ${v.holdVerb} the higher-ranked one.`,
+              )}
+            </li>
+            <li>
+              {t(
+                `新しい応募がなくなった時点で、${v.holdVerb}している${v.applicant}で${v.confirmVerb}します。確定した${v.applicant}の評価点があなたの得点になり、誰も確定できなければ0点です。`,
+                `当不再有新申请时，当前${v.holdVerb}的${v.applicant}即${v.confirmVerb}。该${v.applicant}的评分即为您的得分；若无人确定则为 0 分。`,
+                `When no new applications remain, the held ${v.applicant} is ${v.confirmVerb}. Their evaluation is your score, or 0 if nobody is finalized.`,
               )}
             </li>
           </ul>
         </div>
-      )}
-
-      {step === 4 && (
+      ),
+    },
+    {
+      title: t("3. 4×4の例題で確認", "3. 4×4 示例演示", "3. 4x4 example"),
+      body: <InteractiveFourByFour context={context} />,
+    },
+    {
+      title: t(
+        "4. 第1期の入力方法と報酬",
+        "4. 第1阶段输入方式与报酬",
+        "4. Period 1 input & payment",
+      ),
+      body: (
         <div className={styles.ruleBody}>
-          <p>
-            {t(
-              "候補者数 L は「自社を志望リストに含めた応募者の人数」です。選んだ割合は常に L に掛けて切り上げます。選好は毎ラウンド無作為に引き直し、他者の順位表は非公開です。",
-              "「本公司候选人数 L」是指把本公司列入志愿名单的应聘者数量。你选的比例始终按 L 向上取整计算。每轮偏好完全重新随机抽签，他人名单保密。",
-              "Your candidate count L is the number of applicants who included your firm on their list. Your cutoff percentage always rounds up on L. Preferences are freshly redrawn every round and other rankings stay private.",
-            )}
-          </p>
-          <table className={styles.ruleStructures}>
-            <thead>
-              <tr>
-                <th scope="col">
-                  {t("市場構造", "市场结构", "Market structure")}
-                </th>
-                <th scope="col">
-                  {t(
-                    "特徴と候補者数 L",
-                    "规则与候选人数 L",
-                    "Rule and candidate count L",
-                  )}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {structures.map((st) => (
-                <tr key={st}>
-                  <th scope="row">{marketStructureName(st, parameters, t)}</th>
-                  <td>{marketStructureDetail(st, parameters, t)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {structures.length > 1 && (
+          <FormatExplanationBlock format={period1Format} context={context} />
+          <div className={styles.marketInfoBanner}>
+            <strong>
+              {t("報酬の決まり方", "报酬计算方式", "Payment rule")}
+            </strong>
             <p>
               {t(
-                `本実験では上記の${structures.length}条件を無作為な順で連続実施します。条件が切り替わる前に案内画面を表示します。`,
-                `本实验将按随机顺序依次连续进行上述 ${structures.length} 种条件，每次切换结构前都会弹出阶段提示页。`,
-                `You will play these ${structures.length} structures in consecutive blocks in random order, with an intro notice before each new stage.`,
+                `練習ラウンドは無報酬です。本番の全${totalRounds}ラウンド（第1期・第2期）から終了時に無作為に1ラウンドが選ばれ、そのラウンドの得点 × 換算率（通常 1点＝${baseYenPerPoint}円、3倍ブロック 1点＝${yen3}円）が成績報酬になります。`,
+                `练习轮不计酬。全部 ${totalRounds} 轮正式实验（第1阶段与第2阶段）结束后，系统随机抽取 1 轮，按该轮得分 × 兑换率（常规 1分＝${baseYenPerPoint}日元，3倍区块 1分＝${yen3}日元）计算绩效报酬。`,
+                `Practice rounds are unpaid. At the end, 1 round is randomly drawn from all ${totalRounds} main rounds (Periods 1 & 2) and paid at ${baseYenPerPoint} JPY/pt in 1x blocks or ${yen3} JPY/pt in 3x blocks.`,
               )}
             </p>
-          )}
+            <p className={styles.stageNote}>
+              {t(
+                "ラウンドごとの制限時間はありませんが、一定時間を過ぎると決定を促す表示が出ます。途中の合計点は表示されません。",
+                "每轮不设强制倒计时，超过一定时间后仅会显示柔和提示。实验过程中不显示累计得分。",
+                "There is no hard countdown timer; a gentle prompt appears if a round runs long. Cumulative points are not shown between rounds.",
+              )}
+            </p>
+          </div>
         </div>
-      )}
+      ),
+    },
+  ];
 
+  const isLast = step === slides.length - 1;
+  const finishLabel = quizEnabled
+    ? t(
+        "確認テスト（9問）へ進む",
+        "进入理解测试（9题）",
+        "Start quiz (9 questions)",
+      )
+    : practiceEnabled
+      ? t("練習ラウンドへ進む", "进入练习轮", "Start practice")
+      : t("本番へ進む", "进入正式实验", "Start main rounds");
+
+  return (
+    <section className="panel matching-card">
+      <div className={styles.walkthroughHeader}>
+        <h2>{slides[step].title}</h2>
+        <span className={styles.walkthroughStep}>
+          {step + 1} / {slides.length}
+        </span>
+      </div>
+      {slides[step].body}
       <div className="matching-actions">
         {step > 0 && (
           <button
             type="button"
             className="button secondary"
-            onClick={() => setStep(step - 1)}
+            disabled={busy}
+            onClick={() => setStep((s) => Math.max(0, s - 1))}
           >
             {t("前へ", "上一步", "Back")}
           </button>
         )}
+        {!isLast ? (
+          <button
+            type="button"
+            className="button primary"
+            disabled={busy}
+            onClick={() => setStep((s) => Math.min(slides.length - 1, s + 1))}
+          >
+            {t("次へ", "下一步", "Next")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="button primary"
+            disabled={busy}
+            onClick={onStart}
+          >
+            {finishLabel}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export function RulesBriefingP2({
+  context,
+  period2Format,
+  quizEnabled,
+  practiceEnabled,
+  busy,
+  onContinue,
+}: {
+  context: WordingContext;
+  period2Format: "T" | "L";
+  quizEnabled: boolean;
+  practiceEnabled: boolean;
+  busy: boolean;
+  onContinue: () => void;
+}) {
+  const language = useExperimentLanguage();
+  const t = translator(language);
+  const nextLabel = quizEnabled
+    ? t(
+        "第2期の確認テスト（2問）へ",
+        "进入第2阶段测试（2题）",
+        "Start Period 2 quiz (2 questions)",
+      )
+    : practiceEnabled
+      ? t("第2期の練習ラウンドへ", "进入第2阶段练习", "Start Period 2 practice")
+      : t("第2期の本番へ進む", "开始第2阶段", "Start Period 2");
+
+  return (
+    <section className="panel matching-card">
+      <h2>
+        {t(
+          "第2期：入力方式の切り替え",
+          "第 2 阶段：输入方式切换",
+          "Period 2: New input format",
+        )}
+      </h2>
+      <p>
+        {t(
+          "ここからは第2期です。市場の仕組み・評価点の決まり方・報酬のルールは第1期とまったく同じで、入力方式だけが変わります。",
+          "接下来进入第 2 阶段。市场机制、评分方式与报酬规则与第 1 阶段完全相同，仅改变输入方式。",
+          "Period 2 begins now. The market mechanism, evaluation scores, and payment rules are unchanged; only the input format changes.",
+        )}
+      </p>
+      <FormatExplanationBlock format={period2Format} context={context} />
+      <div className="matching-actions">
         <button
           type="button"
-          disabled={busy}
           className="button primary"
-          onClick={() => (isLastStep ? next() : setStep(step + 1))}
+          disabled={busy}
+          onClick={onContinue}
         >
-          {isLastStep
-            ? t("理解度を確認", "进入理解测验", "Take quiz")
-            : t("次へ", "下一步", "Next")}
+          {nextLabel}
         </button>
       </div>
-    </>
+    </section>
   );
 }

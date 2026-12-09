@@ -57,51 +57,28 @@ import {
 } from "../design";
 
 import {
-  DEFAULT_ROBOT_ROUNDS,
-  HUMAN_BLOCK_SWITCH_REVIEW_MS,
-  HUMAN_RESULT_REVIEW_MS,
-  MAX_ROBOT_ROUNDS,
-  MAX_ROUND_TIME_LIMIT_SEC,
-  MIN_ROUND_TIME_LIMIT_SEC,
-  companyLiveRecords,
+  assignParticipantPlan,
+  getScheduleCounts,
+  type FormatOrder,
+} from "../robot/bank";
+import {
+  isV3Run,
   newRun,
-  openRound,
+  normalizeRobotConfig,
   participantState,
   ProtocolError,
-  resolveFeedbackMode,
-  resolveRiskTask,
-  resolveScoring,
-  resolveStructures,
-  resolveTimeLimit,
-  structureAt,
   transition,
-  type CompanyDecision,
-  type FeedbackMode,
-  type HumanGroupSummary,
-  type NewRunOptions,
   type ParticipantState,
   type Progress,
   type RobotConfig,
   type RobotEvent,
   type Run,
+  type Stage,
 } from "../robot/protocol";
-import {
-  candidateCount,
-  computeFirmTruthRank,
-  DEFAULT_MARKET_PARAMETERS,
-  marketLimits,
-  SIZES,
-  STRUCTURES,
-  type Keep,
-  type MarketParameters,
-  type Size,
-} from "../robot/market";
-import { DEFAULT_RISK_CONFIG } from "../robot/tasks";
 import { robotCsv } from "../robot/export";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 
 import {
-  companyGroupSizes,
   planGrouping,
   studentsInGroup,
   validGrouping,
@@ -109,51 +86,7 @@ import {
   type GroupingUpdate,
 } from "../grouping";
 
-type RobotRoomSettings = Omit<RobotConfig, "rounds" | "marketParameters"> & {
-  rounds?: number;
-  marketParameters?: MarketParameters;
-  protocolVersion?: 1 | 2;
-};
-// Rooms created before the total was configurable always ran 60 rounds.
-const storedRobotRounds = (config: RobotRoomSettings) => config.rounds ?? 60;
-
-type HumanGroupStore = {
-  round: number;
-  deadline: number | null;
-  resultDeadline: number | null;
-  choices: Record<string, (Keep | null)[]>;
-};
-
-function emptyGroupStore(): HumanGroupStore {
-  return { round: 0, deadline: null, resultDeadline: null, choices: {} };
-}
-
-function parseGroupStore(raw: unknown): HumanGroupStore {
-  if (raw && typeof raw === "object" && "round" in raw) {
-    const obj = raw as Partial<HumanGroupStore>;
-    return {
-      round: typeof obj.round === "number" ? obj.round : 0,
-      deadline: typeof obj.deadline === "number" ? obj.deadline : null,
-      resultDeadline:
-        typeof obj.resultDeadline === "number" ? obj.resultDeadline : null,
-      choices:
-        obj.choices && typeof obj.choices === "object" ? obj.choices : {},
-    };
-  }
-  return emptyGroupStore();
-}
-
-function robotRunOptions(config: RobotRoomSettings): NewRunOptions {
-  const isLegacy = config.protocolVersion !== 2;
-  return {
-    structures: resolveStructures(config.structures),
-    scoring: resolveScoring(config.scoring),
-    riskTask: resolveRiskTask(config.riskTask, isLegacy),
-    roundTimeLimitSec: resolveTimeLimit(config.roundTimeLimitSec),
-    practiceEnabled: config.practiceEnabled ?? true,
-    protocolVersion: isLegacy ? 1 : 2,
-  };
-}
+type RobotRoomSettings = Partial<RobotConfig>;
 
 type RoomSettings = { title: string; password: string } & (
   | ({
@@ -174,12 +107,7 @@ type Room = {
   group_size: number | null;
   company_count: number | null;
   arrival_treatment: Treatment | null;
-  robot_config:
-    | (RobotRoomSettings & {
-        allocation: Size[];
-        feedbackAllocation?: boolean[];
-      })
-    | null;
+  robot_config: RobotConfig | null;
   profile: Profile;
   code: string;
   title: string;
@@ -280,115 +208,6 @@ async function room(tx: Sql, code: string, lock = false) {
   if (!rows[0]) throw new AuctionError("ルームが見つかりません。", 404);
   return rows[0];
 }
-async function regroupCompanies(tx: Sql, r: Room, setting: Grouping) {
-  const config = r.robot_config!;
-  const sizes = companyGroupSizes(r.joined, setting);
-  const parameters = config.marketParameters ?? DEFAULT_MARKET_PARAMETERS;
-  const structures = resolveStructures(config.structures);
-  if (
-    !sizes.length ||
-    (structures.includes("surplus") &&
-      parameters.surplusPercent > marketLimits(sizes[0]).maxSurplusPercent)
-  )
-    throw new AuctionError(
-      "入室人数に合わせてグループ分けを確認してください。",
-      409,
-    );
-  const target = setting.by === "size" ? setting.value : sizes[0];
-  const feedbackMode = resolveFeedbackMode(config);
-  const options = robotRunOptions(config);
-  // Randomly shuffle admitted students into groups so arrival order and seating
-  // do not bias shared-market groupings.
-  const shuffledArrivals = shuffle(
-    Array.from({ length: r.joined }, (_, i) => i + 1),
-  );
-  // Keep every student's credentials while moving the occupied seats. The
-  // room lock prevents admissions and concurrent starts during this transaction.
-  await tx.query(
-    "INSERT INTO matching_markets(room,market,mechanism) VALUES ($1,0,'da') ON CONFLICT DO NOTHING",
-    [r.code],
-  );
-  await tx.query(
-    "UPDATE matching_applicants SET market=0, applicant=admission_order WHERE room=$1 AND market<>0",
-    [r.code],
-  );
-  await tx.query("DELETE FROM matching_markets WHERE room=$1 AND market<>0", [
-    r.code,
-  ]);
-  await insertMarkets(tx, r.code, sizes.length, "da");
-  await tx.query(
-    "UPDATE matching_markets SET result=$2::jsonb WHERE room=$1 AND market>0",
-    [r.code, JSON.stringify(emptyGroupStore())],
-  );
-  let feedbackPool: boolean[] = [];
-  let offset = 0;
-  for (let start = 0; start < sizes.length; start += 32) {
-    const assignments: {
-      arrival: number;
-      group: number;
-      firm: number;
-      state: Run;
-      view: ParticipantState;
-    }[] = [];
-    for (const [i, n] of sizes.slice(start, start + 32).entries()) {
-      const groupId = start + i + 1;
-      if (feedbackMode === "balanced" && !feedbackPool.length) {
-        feedbackPool = shuffle([true, false]);
-      }
-      const groupFeedback =
-        feedbackMode === "balanced"
-          ? feedbackPool.pop()!
-          : feedbackMode === "both";
-      const baseState = newRun(
-        n,
-        storedRobotRounds(config),
-        groupFeedback,
-        randomInt(2 ** 32),
-        { ...parameters, listLength: Math.min(parameters.listLength, n) },
-        options,
-      );
-      for (let f = 0; f < n; f++) {
-        const arrival = shuffledArrivals[offset++];
-        const state: Run = {
-          ...baseState,
-          company: { group: groupId, firm: f + 1, target },
-        };
-        assignments.push({
-          arrival,
-          group: groupId,
-          firm: f + 1,
-          state,
-          view: participantState(state),
-        });
-      }
-    }
-    await tx.query(
-      `UPDATE matching_applicants a SET market=s.group_id, applicant=s.firm,
-        robot_state=s.state, robot_view=s.view
-      FROM jsonb_to_recordset($2::jsonb) AS s(arrival int, group_id int, firm int, state jsonb, view jsonb)
-      WHERE a.room=$1 AND a.market=0 AND a.admission_order=s.arrival`,
-      [
-        r.code,
-        JSON.stringify(
-          assignments.map((a) => ({
-            arrival: a.arrival,
-            group_id: a.group,
-            firm: a.firm,
-            state: a.state,
-            view: a.view,
-          })),
-        ),
-      ],
-    );
-  }
-  await tx.query("DELETE FROM matching_markets WHERE room=$1 AND market=0", [
-    r.code,
-  ]);
-  await tx.query(
-    "UPDATE matching_rooms SET robot_config=jsonb_set(robot_config,'{humanGroupSize}',to_jsonb($2::int)), requested_groups=$3 WHERE code=$1",
-    [r.code, target, setting.by === "count" ? setting.value : null],
-  );
-}
 function roomDesign(r: Room, profile = r.profile) {
   return designFor(
     profile,
@@ -440,265 +259,6 @@ async function saveRun(
     ],
   );
 }
-async function saveGroupRuns(
-  tx: Sql,
-  code: string,
-  group: number,
-  runs: Run[],
-  store: HumanGroupStore,
-) {
-  await tx.query(
-    `UPDATE matching_applicants a SET
-      robot_state = s.state,
-      robot_view = s.view
-     FROM jsonb_to_recordset($3::jsonb) AS s(firm int, state jsonb, view jsonb)
-     WHERE a.room=$1 AND a.market=$2 AND a.applicant=s.firm`,
-    [
-      code,
-      group,
-      JSON.stringify(
-        runs.map((run, idx) => ({
-          firm: idx + 1,
-          state: run,
-          view: participantState(run),
-        })),
-      ),
-    ],
-  );
-  await tx.query(
-    "UPDATE matching_markets SET result=$3::jsonb WHERE room=$1 AND market=$2",
-    [code, group, JSON.stringify(store)],
-  );
-}
-
-// Synchronizes a shared human-firm group across ready barriers, timed or
-// untimed round settlement, timed result review, and teacher force-advance.
-// Caller must already hold FOR UPDATE on matching_markets(code, group).
-async function syncHumanGroup(
-  tx: Sql,
-  code: string,
-  group: number,
-  now: number,
-  force = false,
-): Promise<boolean> {
-  const mRes = await tx.query<{ result: unknown }>(
-    "SELECT result FROM matching_markets WHERE room=$1 AND market=$2",
-    [code, group],
-  );
-  const store = parseGroupStore(mRes.rows[0]?.result);
-  const { rows } = await tx.query<{ applicant: number; robot_state: Run }>(
-    "SELECT applicant,robot_state FROM matching_applicants WHERE room=$1 AND market=$2 ORDER BY applicant FOR UPDATE",
-    [code, group],
-  );
-  if (!rows.length) return false;
-  const runs = rows.map((row) => row.robot_state);
-  const first = runs[0];
-  const totalRounds = first.seeds.length;
-  const timeLimit = resolveTimeLimit(first.roundTimeLimitSec);
-
-  // Phase A: Pre-round 1 sync barrier (all firms ready, or teacher force-starts)
-  const anyStartedRound = runs.some((r) => r.round >= 1);
-  if (store.round === 0 && !anyStartedRound) {
-    const allReady = runs.every((r) => r.stage === "ready");
-    if (allReady || force) {
-      const deadline = timeLimit ? now + timeLimit * 1000 : null;
-      const updated = runs.map((run) =>
-        openRound(
-          {
-            ...run,
-            version: run.version + 1,
-            round: 0,
-            pending: undefined,
-            stageDeadline: null,
-          },
-          now,
-          deadline,
-        ),
-      );
-      await saveGroupRuns(tx, code, group, updated, {
-        ...store,
-        round: 1,
-        deadline,
-        resultDeadline: null,
-      });
-      return true;
-    }
-    return false;
-  }
-
-  // Phase B: Timed result-review barrier -> simultaneously open next round
-  if (
-    timeLimit !== null &&
-    store.round >= 1 &&
-    store.round < totalRounds &&
-    store.resultDeadline !== null
-  ) {
-    const allReady = runs.every((r) => r.stage === "ready");
-    if (allReady || now >= store.resultDeadline || force) {
-      const nextRound = store.round + 1;
-      const deadline = now + timeLimit * 1000;
-      const updated = runs.map((run) => {
-        const records = run.records.slice();
-        const last = records.at(-1);
-        if (
-          run.stage === "result" &&
-          last &&
-          last.resultViewedMs === undefined
-        ) {
-          records[records.length - 1] = {
-            ...last,
-            resultViewedMs: Math.max(
-              0,
-              now - (last.settledAt ?? last.submittedAt),
-            ),
-          };
-        }
-        return openRound(
-          {
-            ...run,
-            version: run.version + 1,
-            round: store.round,
-            records,
-            pending: undefined,
-          },
-          now,
-          deadline,
-        );
-      });
-      await saveGroupRuns(tx, code, group, updated, {
-        ...store,
-        round: nextRound,
-        deadline,
-        resultDeadline: null,
-      });
-      return true;
-    }
-    return false;
-  }
-
-  // Phase C: Settle active decision round
-  let targetRound = 0;
-  if (timeLimit !== null) {
-    if (
-      store.round >= 1 &&
-      store.resultDeadline === null &&
-      !store.choices[String(store.round)]
-    ) {
-      targetRound = store.round;
-    }
-  } else {
-    for (const run of runs) {
-      if (run.stage === "submitted" && run.round > targetRound) {
-        targetRound = run.round;
-      }
-    }
-    if (!targetRound && force) {
-      const activeRounds = runs
-        .filter((r) => r.records.length < totalRounds)
-        .map((r) =>
-          r.stage === "decision" || r.stage === "submitted"
-            ? r.round
-            : r.records.length + 1,
-        );
-      if (activeRounds.length) targetRound = Math.max(...activeRounds);
-    }
-  }
-
-  if (targetRound >= 1 && !store.choices[String(targetRound)]) {
-    const allSubmitted = runs.every(
-      (r) => r.stage === "submitted" && r.round === targetRound && r.pending,
-    );
-    const expired =
-      timeLimit !== null && store.deadline !== null && now >= store.deadline;
-    if (allSubmitted || expired || force) {
-      const targetStructure = structureAt(first, targetRound);
-      const targetSeed = first.seeds[targetRound - 1];
-      const decisions: CompanyDecision[] = runs.map((run, idx) => {
-        if (
-          run.stage === "submitted" &&
-          run.round === targetRound &&
-          run.pending
-        ) {
-          return { ...run.pending, openedAt: run.openedAt };
-        }
-        const L =
-          run.round === targetRound
-            ? run.L
-            : candidateCount(
-                run.n,
-                targetStructure,
-                targetSeed,
-                run.marketParameters,
-                idx,
-              );
-        return {
-          keep: L > 0 ? 100 : null,
-          submittedAt: now,
-          openedAt: run.round === targetRound ? run.openedAt : now,
-          timedOut: true,
-        };
-      });
-      const marketRef: Run = { ...first, round: targetRound };
-      const feedbackFlags = runs.map((r) => r.feedback);
-      const records = companyLiveRecords(
-        marketRef,
-        decisions,
-        now,
-        feedbackFlags,
-      );
-      let resultDeadline: number | null = null;
-      if (timeLimit !== null && targetRound < totalRounds) {
-        const changedBlock =
-          structureAt(first, targetRound + 1) !== targetStructure;
-        resultDeadline =
-          now +
-          (changedBlock
-            ? HUMAN_BLOCK_SWITCH_REVIEW_MS
-            : HUMAN_RESULT_REVIEW_MS);
-      }
-      const updated = runs.map((run, idx) => {
-        const prevRecords = run.records.slice();
-        const prevLast = prevRecords.at(-1);
-        if (
-          run.stage === "result" &&
-          prevLast &&
-          prevLast.resultViewedMs === undefined
-        ) {
-          prevRecords[prevRecords.length - 1] = {
-            ...prevLast,
-            resultViewedMs: Math.max(
-              0,
-              now - (prevLast.settledAt ?? prevLast.submittedAt),
-            ),
-          };
-        }
-        return {
-          ...run,
-          version: run.version + 1,
-          round: targetRound,
-          L: records[idx].L,
-          pending: undefined,
-          stage: "result" as const,
-          stageDeadline: resultDeadline,
-          records: [...prevRecords, records[idx]],
-        };
-      });
-      const nextStore: HumanGroupStore = {
-        round: targetRound,
-        deadline: null,
-        resultDeadline,
-        choices: {
-          ...store.choices,
-          [String(targetRound)]: decisions.map((d) => d.keep),
-        },
-      };
-      await saveGroupRuns(tx, code, group, updated, nextStore);
-      return true;
-    }
-  }
-
-  return false;
-}
 export class MatchingService {
   constructor(private db: Database) {}
   async create(settings: RoomSettings, key: string) {
@@ -714,75 +274,24 @@ export class MatchingService {
       "grouping" in settings && settings.grouping === "attendance";
     let robotConfig: Room["robot_config"] = null;
     if (settings.variant === "robot") {
-      const { size, feedback, rounds = DEFAULT_ROBOT_ROUNDS } = settings;
-      const target = settings.humanGroupSize;
       if (
-        target !== undefined &&
-        (!Number.isInteger(target) || target < 2 || target > 1000)
-      )
-        throw new AuctionError("グループの企業数を確認してください。");
-      if (size !== "balanced" && !SIZES.includes(size))
-        throw new AuctionError("規模を確認してください。");
-      if (!Number.isInteger(rounds) || rounds < 1 || rounds > MAX_ROBOT_ROUNDS)
-        throw new AuctionError("総ラウンド数を確認してください。");
-      const structures = resolveStructures(settings.structures);
+        settings.baseYenPerPoint !== undefined &&
+        (!Number.isInteger(settings.baseYenPerPoint) ||
+          settings.baseYenPerPoint < 1 ||
+          settings.baseYenPerPoint > 1000)
+      ) {
+        throw new AuctionError("換算レートを確認してください。");
+      }
       if (
-        settings.structures !== undefined &&
-        (!settings.structures.length ||
-          settings.structures.some((s) => !STRUCTURES.includes(s)))
-      )
-        throw new AuctionError("市場構造の設定を確認してください。");
-      const feedbackMode: FeedbackMode = resolveFeedbackMode({
-        feedback,
-        feedbackMode: settings.feedbackMode,
-      });
-      const scoring = resolveScoring(settings.scoring);
-      const riskTask = resolveRiskTask(settings.riskTask, false);
-      const rawLimit = settings.roundTimeLimitSec;
-      if (
-        rawLimit !== undefined &&
-        rawLimit !== null &&
-        rawLimit !== 0 &&
-        (!Number.isInteger(rawLimit) ||
-          rawLimit < MIN_ROUND_TIME_LIMIT_SEC ||
-          rawLimit > MAX_ROUND_TIME_LIMIT_SEC)
-      )
-        throw new AuctionError("制限時間を確認してください。");
-      const roundTimeLimitSec = resolveTimeLimit(rawLimit);
-      const practiceEnabled = settings.practiceEnabled ?? true;
-      const marketParameters =
-        settings.marketParameters ?? DEFAULT_MARKET_PARAMETERS;
-      const { surplusPercent, listLength } = marketParameters;
-      const { maxSurplusPercent, maxListLength } = marketLimits(target ?? size);
-      if (
-        (structures.includes("surplus") &&
-          (!Number.isFinite(surplusPercent) ||
-            surplusPercent < 0 ||
-            surplusPercent > maxSurplusPercent)) ||
-        (structures.includes("short") &&
-          (!Number.isInteger(listLength) ||
-            listLength < 1 ||
-            listLength > maxListLength))
-      )
-        throw new AuctionError("市場構造の設定を確認してください。");
-      robotConfig = {
-        ...(target && { humanGroupSize: target }),
-        size,
-        structures,
-        feedback: feedbackMode === "both",
-        feedbackMode,
-        scoring,
-        riskTask: settings.riskTask ? riskTask : DEFAULT_RISK_CONFIG,
-        roundTimeLimitSec,
-        practiceEnabled,
-        protocolVersion: 2,
-        rounds,
-        marketParameters,
-        allocation: shuffle([...SIZES]),
-        ...(feedbackMode === "balanced"
-          ? { feedbackAllocation: shuffle([true, false]) }
-          : {}),
-      };
+        settings.softPromptSec !== undefined &&
+        settings.softPromptSec !== null &&
+        (!Number.isInteger(settings.softPromptSec) ||
+          settings.softPromptSec < 10 ||
+          settings.softPromptSec > 600)
+      ) {
+        throw new AuctionError("促し表示の時間を確認してください。");
+      }
+      robotConfig = normalizeRobotConfig(settings);
     } else {
       const { treatment = "all" } = settings;
       const groups = "groups" in settings ? settings.groups : 0;
@@ -895,13 +404,10 @@ export class MatchingService {
         )
           throw new AuctionError("このルームの受付は終了しました。", 409);
         const order = r.joined + 1;
-        const target = r.robot_config?.humanGroupSize;
-        const group = target ? Math.ceil(order / target) : order;
-        const firm = target ? ((order - 1) % target) + 1 : 1;
-        if (open && r.robot_config && firm === 1) {
+        if (open && r.robot_config) {
           await tx.query(
             "INSERT INTO matching_markets(room,market,mechanism) VALUES ($1,$2,'da')",
-            [code, group],
+            [code, order],
           );
         }
         const {
@@ -910,75 +416,21 @@ export class MatchingService {
           r.arrival_treatment
             ? "INSERT INTO matching_applicants(room,market,applicant,admission_order,nickname,pin_hash,token_hash) VALUES ($1,0,$2,$2,$3,$4,$5) RETURNING market"
             : open
-              ? "INSERT INTO matching_applicants(room,market,applicant,admission_order,nickname,pin_hash,token_hash) VALUES ($1,$6,$7,$2,$3,$4,$5) RETURNING market"
+              ? "INSERT INTO matching_applicants(room,market,applicant,admission_order,nickname,pin_hash,token_hash) VALUES ($1,$2,1,$2,$3,$4,$5) RETURNING market"
               : "UPDATE matching_applicants SET nickname=$3,pin_hash=$4,token_hash=$5 WHERE room=$1 AND admission_order=$2 RETURNING market",
-          [
-            code,
-            order,
-            nickname,
-            passwordHash(pin),
-            digest(token),
-            ...(open && r.robot_config ? [group, firm] : []),
-          ],
+          [code, order, nickname, passwordHash(pin), digest(token)],
         );
         if (r.robot_config) {
-          let configUpdated = false;
-          if (
-            open &&
-            !target &&
-            r.robot_config.size === "balanced" &&
-            r.joined > 0 &&
-            r.joined % SIZES.length === 0
-          ) {
-            r.robot_config.allocation = shuffle([...SIZES]);
-            configUpdated = true;
-          }
-          const feedbackMode = resolveFeedbackMode(r.robot_config);
-          if (
-            open &&
-            !target &&
-            feedbackMode === "balanced" &&
-            (!r.robot_config.feedbackAllocation?.length ||
-              (r.joined > 0 && r.joined % 2 === 0))
-          ) {
-            r.robot_config.feedbackAllocation = shuffle([true, false]);
-            configUpdated = true;
-          }
-          if (configUpdated) {
-            await tx.query(
-              "UPDATE matching_rooms SET robot_config=$2::jsonb WHERE code=$1",
-              [code, JSON.stringify(r.robot_config)],
-            );
-          }
-          const n =
-            r.robot_config.size === "balanced"
-              ? r.robot_config.allocation[(seat.market - 1) % SIZES.length]
-              : r.robot_config.size;
-          const seatFeedback =
-            !target && feedbackMode === "balanced"
-              ? (r.robot_config.feedbackAllocation ?? [true, false])[
-                  (seat.market - 1) % 2
-                ]
-              : feedbackMode === "both";
-          const runOptions = robotRunOptions(r.robot_config);
-          const run =
-            target && firm > 1
-              ? (
-                  await tx.query<{ robot_state: Run }>(
-                    "SELECT robot_state FROM matching_applicants WHERE room=$1 AND market=$2 AND applicant=1",
-                    [code, group],
-                  )
-                ).rows[0].robot_state
-              : newRun(
-                  target ?? n,
-                  storedRobotRounds(r.robot_config),
-                  seatFeedback,
-                  randomInt(2 ** 32),
-                  r.robot_config.marketParameters,
-                  runOptions,
-                );
-          if (target) run.company = { group, firm, target };
-          await saveRun(tx, code, seat.market, run, firm);
+          const cfg = normalizeRobotConfig(r.robot_config);
+          const assigned = assignParticipantPlan(order - 1, cfg.formatOrder);
+          const run = newRun({
+            config: cfg,
+            sequenceId: assigned.sequenceId,
+            bankId: assigned.bankId,
+            swapHalves: assigned.swapHalves,
+            paySeed: randomInt(2 ** 32),
+          });
+          await saveRun(tx, code, seat.market, run, 1);
         }
         await tx.query(
           "UPDATE matching_rooms SET joined=joined+1 WHERE code=$1",
@@ -1018,267 +470,88 @@ export class MatchingService {
       joined: r.joined,
     };
     if (r.robot_config) {
-      const cfg = r.robot_config;
-      const isLegacy = cfg.protocolVersion !== 2;
+      const cfg = normalizeRobotConfig(r.robot_config);
+      const totalRoundsDefault = getScheduleCounts(cfg.schedule).totalRounds;
       const shared = {
         ...base,
         variant: "robot" as const,
-        config: {
-          ...(cfg.humanGroupSize && {
-            humanGroupSize: cfg.humanGroupSize,
-          }),
-          size: cfg.size,
-          structures: resolveStructures(cfg.structures),
-          feedback: cfg.feedback,
-          feedbackMode: resolveFeedbackMode(cfg),
-          scoring: resolveScoring(cfg.scoring),
-          riskTask: resolveRiskTask(cfg.riskTask, isLegacy),
-          roundTimeLimitSec: resolveTimeLimit(cfg.roundTimeLimitSec),
-          practiceEnabled: cfg.practiceEnabled ?? true,
-          rounds: storedRobotRounds(cfg),
-        },
+        config: cfg,
       };
-      const now = Date.now();
       if (role === "teacher") {
         requireTeacher(r, token);
-        // Auto-settle any human groups whose round/review timers have expired.
-        if (cfg.humanGroupSize && r.phase === "running") {
-          const expired = await this.db.query<{ market: number }>(
-            `SELECT market FROM matching_markets WHERE room=$1 AND market>0 AND (
-               (result->>'deadline' IS NOT NULL AND (result->>'deadline')::bigint <= $2) OR
-               (result->>'resultDeadline' IS NOT NULL AND (result->>'resultDeadline')::bigint <= $2)
-             )`,
-            [code, now],
-          );
-          for (const { market } of expired.rows) {
-            await this.db.transaction(async (tx) => {
-              const locked = await room(tx, code, false);
-              if (locked.phase !== "running") return;
-              await tx.query(
-                "SELECT market FROM matching_markets WHERE room=$1 AND market=$2 FOR UPDATE",
-                [code, market],
-              );
-              await syncHumanGroup(tx, code, market, now, false);
-            });
-          }
-        }
-        const { rows } = await this.db.query<Progress>(
-          `SELECT nickname,(robot_view->>'n')::int AS n,robot_view->>'stage' AS stage,
-          (robot_view->>'round')::int AS round,(robot_view->>'completed')::int AS completed,
-          (robot_view->>'feedback')::boolean AS feedback,
-          (robot_view->'company'->>'group')::int AS "group", (robot_view->'company'->>'firm')::int AS firm
-          FROM matching_applicants WHERE room=$1 AND nickname IS NOT NULL ORDER BY admission_order`,
+        const { rows } = await this.db.query<{
+          nickname: string;
+          sequenceId: number | null;
+          bankId: number | null;
+          formatOrder: FormatOrder | null;
+          period: number | null;
+          stage: Stage | null;
+          round: number | null;
+          completed: number | null;
+          totalRounds: number | null;
+          quizErrors: number[] | null;
+          rankErrors: number | null;
+          paidYen: number | null;
+        }>(
+          `SELECT nickname,
+            (robot_state->>'sequenceId')::int AS "sequenceId",
+            (robot_state->>'bankId')::int AS "bankId",
+            robot_state->>'formatOrder' AS "formatOrder",
+            (robot_view->>'period')::int AS period,
+            robot_view->>'stage' AS stage,
+            (robot_view->>'round')::int AS round,
+            (robot_view->>'completed')::int AS completed,
+            (robot_view->>'totalRounds')::int AS "totalRounds",
+            robot_state->'quizErrors' AS "quizErrors",
+            (robot_state->>'rankErrorCount')::int AS "rankErrors",
+            (robot_view->'summary'->>'paidYen')::int AS "paidYen"
+          FROM matching_applicants
+          WHERE room=$1 AND nickname IS NOT NULL
+          ORDER BY admission_order`,
           [code],
         );
-        let groups: HumanGroupSummary[] | undefined;
-        if (cfg.humanGroupSize && r.phase !== "waiting") {
-          const mRows = await this.db.query<{
-            market: number;
-            result: unknown;
-          }>(
-            "SELECT market,result FROM matching_markets WHERE room=$1 AND market>0 ORDER BY market",
-            [code],
-          );
-          const byGroup = new Map<number, Progress[]>();
-          for (const p of rows) {
-            if (!p.group) continue;
-            const list = byGroup.get(p.group) ?? [];
-            list.push(p);
-            byGroup.set(p.group, list);
-          }
-          groups = mRows.rows.map(({ market, result }) => {
-            const members = byGroup.get(market) ?? [];
-            const store = parseGroupStore(result);
-            const activeRound =
-              store.round || Math.max(0, ...members.map((m) => m.round));
-            return {
-              group: market,
-              size: members.length,
-              round: activeRound,
-              ready: members.filter((m) => m.stage === "ready").length,
-              submitted: members.filter((m) => m.stage === "submitted").length,
-              inDecision: members.filter((m) => m.stage === "decision").length,
-              inResult: members.filter((m) => m.stage === "result").length,
-              done: members.filter((m) => m.stage === "done").length,
-              deadline: store.deadline,
-              resultDeadline: store.resultDeadline,
-            };
-          });
-        }
+        const progress: Progress[] = rows.map((row) => {
+          const errs = Array.isArray(row.quizErrors) ? row.quizErrors : [];
+          return {
+            nickname: row.nickname,
+            sequenceId: row.sequenceId ?? 0,
+            bankId: row.bankId ?? 0,
+            formatOrder: row.formatOrder === "L_first" ? "L_first" : "T_first",
+            period: row.period === 2 ? 2 : 1,
+            stage: row.stage ?? "rules_p1",
+            round: row.round ?? 0,
+            completed: row.completed ?? 0,
+            totalRounds: row.totalRounds ?? totalRoundsDefault,
+            quizErrorsTotal: errs.reduce((s, x) => s + (Number(x) || 0), 0),
+            quizFirstTryCorrect:
+              cfg.quizEnabled && errs.length
+                ? errs.filter((x) => Number(x) === 0).length
+                : 0,
+            rankErrors: row.rankErrors ?? 0,
+            paidYen: row.paidYen ?? null,
+          };
+        });
         return {
           ...shared,
           role,
           studyLabel: MATCHING_VARIANT_LABELS.ja.robot,
-          config: {
-            ...shared.config,
-            marketParameters: cfg.marketParameters ?? DEFAULT_MARKET_PARAMETERS,
-          },
-          progress: rows,
-          ...(groups ? { groups } : {}),
-          serverNow: Date.now(),
+          progress,
           finished: r.settled,
         };
       }
       const tokenHash = digest(token ?? "");
       const initial = await this.db.query<{
-        market: number;
-        applicant: number;
         robot_view: ParticipantState;
       }>(
-        "SELECT market,applicant,robot_view FROM matching_applicants WHERE room=$1 AND token_hash=$2",
+        "SELECT robot_view FROM matching_applicants WHERE room=$1 AND token_hash=$2",
         [code, tokenHash],
       );
       if (!initial.rows[0])
         throw new AuctionError("もう一度入室してください。", 401);
-      const { market, applicant: firm } = initial.rows[0];
-      let view = initial.rows[0].robot_view;
-
-      // Auto-advance expired deadlines (human groups or timed robot rounds)
-      if (r.phase === "running") {
-        if (cfg.humanGroupSize) {
-          const mCheck = await this.db.query<{ result: unknown }>(
-            "SELECT result FROM matching_markets WHERE room=$1 AND market=$2",
-            [code, market],
-          );
-          const store = parseGroupStore(mCheck.rows[0]?.result);
-          if (
-            (store.deadline !== null && now >= store.deadline) ||
-            (store.resultDeadline !== null && now >= store.resultDeadline)
-          ) {
-            await this.db.transaction(async (tx) => {
-              const locked = await room(tx, code, false);
-              if (locked.phase !== "running") return;
-              await tx.query(
-                "SELECT market FROM matching_markets WHERE room=$1 AND market=$2 FOR UPDATE",
-                [code, market],
-              );
-              await syncHumanGroup(tx, code, market, now, false);
-            });
-            const refreshed = await this.db.query<{
-              robot_view: ParticipantState;
-            }>(
-              "SELECT robot_view FROM matching_applicants WHERE room=$1 AND token_hash=$2",
-              [code, tokenHash],
-            );
-            if (refreshed.rows[0]) view = refreshed.rows[0].robot_view;
-          }
-        } else if (
-          view.stage === "decision" &&
-          view.stageDeadline &&
-          now >= view.stageDeadline
-        ) {
-          await this.db.transaction(async (tx) => {
-            const { rows: sRows } = await tx.query<{ robot_state: Run }>(
-              "SELECT robot_state FROM matching_applicants WHERE room=$1 AND token_hash=$2 FOR UPDATE",
-              [code, tokenHash],
-            );
-            const cur = sRows[0]?.robot_state;
-            if (
-              cur &&
-              cur.stage === "decision" &&
-              cur.stageDeadline &&
-              now >= cur.stageDeadline
-            ) {
-              const nextRun = transition(
-                cur,
-                cur.version,
-                {
-                  type: "choose",
-                  keep: cur.L > 0 ? 100 : null,
-                  timedOut: true,
-                },
-                now,
-              );
-              await saveRun(tx, code, market, nextRun, firm);
-              view = participantState(nextRun);
-            }
-          });
-        }
-      }
-
-      // Lazy counterfactual truthRank for large human groups with feedback enabled:
-      // runs 1 single DA outside any group lock and caches on this seat only.
-      if (
-        cfg.humanGroupSize &&
-        view.stage === "result" &&
-        view.feedback &&
-        view.L > 0 &&
-        view.result &&
-        !("truthRank" in view.result)
-      ) {
-        const { rows: detail } = await this.db.query<{
-          robot_state: Run;
-          market_result: unknown;
-        }>(
-          `SELECT a.robot_state, m.result AS market_result
-           FROM matching_applicants a JOIN matching_markets m USING(room,market)
-           WHERE a.room=$1 AND a.token_hash=$2`,
-          [code, tokenHash],
-        );
-        const cur = detail[0]?.robot_state;
-        const store = parseGroupStore(detail[0]?.market_result);
-        const lastRec = cur?.records.at(-1);
-        const choices = lastRec
-          ? store.choices[String(lastRec.round)]
-          : undefined;
-        if (cur && lastRec && choices && choices.length === cur.n) {
-          const truthRank = computeFirmTruthRank(
-            cur.n,
-            lastRec.structure,
-            lastRec.seed,
-            choices,
-            firm - 1,
-            cur.marketParameters,
-          );
-          const updatedRecords = cur.records.slice();
-          updatedRecords[updatedRecords.length - 1] = {
-            ...lastRec,
-            truthRank,
-          };
-          const patched: Run = { ...cur, records: updatedRecords };
-          await this.db.transaction(async (tx) => {
-            const { rows: check } = await tx.query<{ robot_state: Run }>(
-              "SELECT robot_state FROM matching_applicants WHERE room=$1 AND market=$2 AND applicant=$3 FOR UPDATE",
-              [code, market, firm],
-            );
-            const live = check[0]?.robot_state;
-            if (live && live.version === cur.version) {
-              await saveRun(tx, code, market, patched, firm);
-              view = participantState(patched);
-            }
-          });
-        }
-      }
-
-      // Attach live group sync progress when waiting on groupmates.
-      let groupSync: { ready: number; total: number } | undefined;
-      if (
-        cfg.humanGroupSize &&
-        r.phase === "running" &&
-        (view.stage === "ready" || view.stage === "submitted")
-      ) {
-        const targetStage = view.stage;
-        const { rows: counts } = await this.db.query<{
-          ready: number;
-          total: number;
-        }>(
-          `SELECT
-             count(*) FILTER (WHERE robot_view->>'stage' = $3 AND (robot_view->>'round')::int = $4)::int AS ready,
-             count(*)::int AS total
-           FROM matching_applicants WHERE room=$1 AND market=$2`,
-          [code, market, targetStage, view.round],
-        );
-        if (counts[0]) groupSync = counts[0];
-      }
-
       return {
         ...shared,
         role,
-        participant: {
-          ...view,
-          serverNow: Date.now(),
-          ...(groupSync ? { groupSync } : {}),
-        },
+        participant: initial.rows[0].robot_view,
       };
     }
     const design = roomDesign(r);
@@ -1393,23 +666,9 @@ export class MatchingService {
     await this.db.transaction(async (tx) => {
       const r = await room(tx, code, true);
       requireTeacher(r, token);
-      if (
-        action === "start" &&
-        (r.arrival_treatment || r.robot_config?.humanGroupSize) &&
-        r.phase === "running"
-      )
+      if (action === "start" && r.arrival_treatment && r.phase === "running")
         return;
-      const sharedStart =
-        action === "start" && !!r.robot_config?.humanGroupSize;
-      if (
-        sharedStart &&
-        (setting?.companyCount !== undefined ||
-          setting?.informationLevel !== undefined ||
-          setting?.condition !== undefined ||
-          setting?.order !== undefined)
-      )
-        throw new AuctionError("グループ分けの設定を確認してください。");
-      if ((setting && !sharedStart) || action === "configure") {
+      if (setting || action === "configure") {
         if (!setting || r.robot_config || r.phase !== "waiting")
           throw new AuctionError("グループ分けを変更できません。", 409);
         // Legacy fixed-capacity rooms already have applicant seats assigned.
@@ -1492,12 +751,6 @@ export class MatchingService {
             plan.size,
             grouping,
             plan.groups,
-          );
-        } else if (r.robot_config?.humanGroupSize) {
-          await regroupCompanies(
-            tx,
-            r,
-            setting ?? { by: "size", value: r.robot_config.humanGroupSize },
           );
         } else if (!r.robot_config) {
           // Older fixed-capacity rooms could already have different assignments while waiting.
@@ -1675,38 +928,16 @@ export class MatchingService {
       }
     });
   }
-  async forceGroup(code: string, token: string | undefined, group: number) {
-    await this.db.transaction(async (tx) => {
-      const r = await room(tx, code, false);
-      requireTeacher(r, token);
-      if (!r.robot_config?.humanGroupSize || r.phase !== "running")
-        throw new AuctionError("現在は操作できません。", 409);
-      const locked = await tx.query<{ market: number }>(
-        "SELECT market FROM matching_markets WHERE room=$1 AND market=$2 FOR UPDATE",
-        [code, group],
-      );
-      if (!locked.rows[0])
-        throw new AuctionError("グループが見つかりません。", 404);
-      await syncHumanGroup(tx, code, group, Date.now(), true);
-    });
-  }
   async robotAction(
     code: string,
     token: string | undefined,
     version: number,
     event: RobotEvent,
   ) {
-    let needsRoomUpdateLock = event.type === "risk";
-    if (event.type === "advance") {
-      const { rows: rmRows } = await this.db.query<{ rm: string | null }>(
-        "SELECT robot_config->'riskTask'->>'mode' AS rm FROM matching_rooms WHERE code=$1",
-        [code],
-      );
-      if (rmRows[0]?.rm === "off") needsRoomUpdateLock = true;
-    }
+    const needsRoomUpdateLock = event.type === "advance";
     await this.db.transaction(async (tx) => {
-      // Independent participants may decide concurrently. Only completion
-      // needs an exclusive room lock to update the number of finished runs.
+      // Independent participants decide concurrently. Only final-round completion
+      // needs an exclusive room lock to increment `settled`.
       const { rows: rooms } = await tx.query<Room>(
         `SELECT * FROM matching_rooms WHERE code=$1 FOR ${needsRoomUpdateLock ? "UPDATE" : "SHARE"}`,
         [code],
@@ -1714,36 +945,24 @@ export class MatchingService {
       const r = rooms[0];
       if (!r?.robot_config)
         throw new AuctionError("実験を確認してください。", 409);
-      const maySyncGroup =
-        Boolean(r.robot_config.humanGroupSize) &&
-        (event.type === "choose" ||
-          event.type === "practice_advance" ||
-          event.type === "advance" ||
-          event.type === "quiz");
-      if (maySyncGroup) {
-        // Take the market lock before any seat lock. Simultaneous final submissions settle once.
-        await tx.query(
-          `SELECT m.market FROM matching_markets m JOIN matching_applicants a USING(room,market)
-          WHERE m.room=$1 AND a.token_hash=$2 FOR UPDATE OF m`,
-          [code, digest(token ?? "")],
-        );
-      }
       const { rows } = await tx.query<{
         market: number;
         applicant: number;
-        robot_state: Run;
+        robot_state: unknown;
       }>(
         "SELECT market,applicant,robot_state FROM matching_applicants WHERE room=$1 AND token_hash=$2 FOR UPDATE",
         [code, digest(token ?? "")],
       );
       if (!rows[0]) throw new AuctionError("もう一度入室してください。", 401);
       const state = rows[0].robot_state;
+      if (!isV3Run(state))
+        throw new AuctionError("旧プロトコルのルームは再開できません。", 409);
       if (
         r.phase !== "running" &&
         !(
           r.phase === "finished" &&
           state.stage === "done" &&
-          (event.type === "risk" || event.type === "advance")
+          event.type === "advance"
         )
       )
         throw new AuctionError("現在は提出できません。", 409);
@@ -1757,14 +976,7 @@ export class MatchingService {
         throw error;
       }
       if (updated === state) return;
-      const group = rows[0].market;
-      await saveRun(tx, code, group, updated, rows[0].applicant);
-      if (
-        r.robot_config.humanGroupSize &&
-        (updated.stage === "submitted" || updated.stage === "ready")
-      ) {
-        await syncHumanGroup(tx, code, group, now, false);
-      }
+      await saveRun(tx, code, rows[0].market, updated, rows[0].applicant);
       if (updated.stage === "done")
         await tx.query(
           "UPDATE matching_rooms SET settled=settled+1,phase=CASE WHEN settled+1=capacity THEN 'finished' ELSE phase END WHERE code=$1",
@@ -1779,12 +991,12 @@ export class MatchingService {
       const { rows } = await this.db.query<{
         market: number;
         nickname: string;
-        robot_state: Run;
+        robot_state: Run | Record<string, unknown>;
       }>(
-        "SELECT CASE WHEN $2::boolean THEN admission_order ELSE market END AS market,nickname,robot_state FROM matching_applicants WHERE room=$1 AND robot_state IS NOT NULL ORDER BY 1",
-        [code, !!r.robot_config.humanGroupSize],
+        "SELECT admission_order AS market,nickname,robot_state FROM matching_applicants WHERE room=$1 AND robot_state IS NOT NULL ORDER BY admission_order",
+        [code],
       );
-      return robotCsv(code, rows, !!r.robot_config.humanGroupSize);
+      return robotCsv(code, rows);
     }
     if (r.chen_study) {
       const { rows } = await this.db.query<StudyExportGroup>(
@@ -1843,7 +1055,8 @@ export class MatchingService {
           ? 0
           : (r.chen_study?.round ?? 1),
       totalRounds: r.robot_config
-        ? storedRobotRounds(r.robot_config)
+        ? getScheduleCounts(normalizeRobotConfig(r.robot_config).schedule)
+            .totalRounds
         : r.chen_study
           ? 3
           : 1,
@@ -1860,10 +1073,7 @@ export class MatchingService {
         (r.robot_config !== null || r.arrival_treatment !== null) &&
         r.capacity === 0,
       marketCount: r.robot_config
-        ? (r.requested_groups ??
-          Math.ceil(
-            (r.capacity || r.joined) / (r.robot_config.humanGroupSize ?? 1),
-          ))
+        ? r.capacity || r.joined
         : r.capacity / (r.group_size ?? defaultGroupSize(r.profile)),
       institutions: [],
     }));

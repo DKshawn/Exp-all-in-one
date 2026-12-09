@@ -14,47 +14,73 @@ import { matchingService } from "@/experiments/matching/server/service";
 import { matchingDecisionView } from "@/experiments/matching/server/ai-context";
 import { INFORMATION_LEVELS } from "@/experiments/matching/information";
 import { CONDITIONS, ORDERS } from "@/experiments/matching/study";
+import { MAX_ACTION_LOG } from "@/experiments/matching/robot/protocol";
+
 type Context = { params: Promise<{ code: string }> };
-const keep = z.union([
-  z.literal(100),
-  z.literal(75),
-  z.literal(50),
-  z.literal(25),
-  z.literal(10),
-  z.literal(5),
-]);
-const riskChoice = z.enum([
-  "eg1",
-  "eg2",
-  "eg3",
-  "eg4",
-  "eg5",
-  "eg6",
-  "certain",
-  "lottery",
-]);
+
+const actionEvent = z
+  .object({
+    t: z.number().nonnegative(),
+    op: z.enum([
+      "cut",
+      "accept",
+      "decline",
+      "unassign",
+      "move_up",
+      "move_down",
+      "reorder",
+    ]),
+    cardId: z.string().max(8).optional(),
+    pos: z.number().int().optional(),
+  })
+  .strict();
+
 const robotEvent = z.discriminatedUnion("type", [
   z
     .object({
-      type: z.enum(["read", "practice_advance", "start_block", "advance"]),
+      type: z.enum([
+        "read_p1",
+        "practice_advance",
+        "start_block",
+        "advance",
+        "read_p2",
+      ]),
     })
     .strict(),
   z
     .object({
-      type: z.literal("quiz"),
+      type: z.literal("quiz_p1"),
+      answer: z.union([
+        z.union([z.literal(0), z.literal(1), z.literal(2)]),
+        z.tuple([z.number().int(), z.number().int(), z.number().int()]),
+      ]),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("quiz_p2"),
       answer: z.union([z.literal(0), z.literal(1), z.literal(2)]),
     })
     .strict(),
-  z.object({ type: z.literal("practice"), keep: keep.nullable() }).strict(),
   z
     .object({
-      type: z.literal("choose"),
-      keep: keep.nullable(),
-      timedOut: z.boolean().optional(),
+      type: z.literal("practice_submit"),
+      acceptedIds: z.array(z.string().min(1).max(8)).max(12),
+      actionLog: z.array(actionEvent).max(MAX_ACTION_LOG).optional(),
+      rtMs: z.number().nonnegative().optional(),
     })
     .strict(),
-  z.object({ type: z.literal("risk"), choice: riskChoice }).strict(),
+  z
+    .object({
+      type: z.literal("submit_decision"),
+      acceptedIds: z.array(z.string().min(1).max(8)).max(12),
+      actionLog: z.array(actionEvent).max(MAX_ACTION_LOG).optional(),
+      rtMs: z.number().nonnegative().optional(),
+      over90s: z.boolean().optional(),
+    })
+    .strict(),
 ]);
+
 const grouping = z
   .object({
     by: z.enum(["size", "count"]),
@@ -70,6 +96,7 @@ const grouping = z
       .optional(),
   })
   .strict();
+
 const action = z.discriminatedUnion("action", [
   z
     .object({
@@ -82,12 +109,6 @@ const action = z.discriminatedUnion("action", [
   z
     .object({ action: z.literal("start"), grouping: grouping.optional() })
     .strict(),
-  z
-    .object({
-      action: z.literal("force_group"),
-      group: z.number().int().positive(),
-    })
-    .strict(),
   z.object({ action: z.literal("finish") }).strict(),
   z
     .object({
@@ -97,6 +118,7 @@ const action = z.discriminatedUnion("action", [
     })
     .strict(),
 ]);
+
 export async function GET(request: NextRequest, ctx: Context) {
   try {
     const code = codeFor((await ctx.params).code),
@@ -118,6 +140,7 @@ export async function GET(request: NextRequest, ctx: Context) {
     return failure(e);
   }
 }
+
 export async function POST(request: NextRequest, ctx: Context) {
   try {
     const code = codeFor((await ctx.params).code),
@@ -132,8 +155,6 @@ export async function POST(request: NextRequest, ctx: Context) {
       await service.submit(code, token, d.report, d.round);
     else if (d.action === "robot")
       await service.robotAction(code, token, d.version, d.event);
-    else if (d.action === "force_group")
-      await service.forceGroup(code, token, d.group);
     else
       await service.command(
         code,

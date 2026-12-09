@@ -1,306 +1,184 @@
 import { csv } from "@/experiments/double-auction/lib/csv";
-import {
-  applicantCount,
-  DEFAULT_MARKET_PARAMETERS,
-  evaluateCompaniesExport,
-  KEEPS,
-  score,
-  type CompanyExportEvaluation,
-  type Keep,
-} from "./market";
-import {
-  computeFinalSummary,
-  resolveRiskTask,
-  resolveScoring,
-  structureAt,
-  type Run,
-} from "./protocol";
+import { getBankMarket, getDisplayCandidates } from "./bank";
+import { computeFinalSummary, isV3Run, type Run } from "./protocol";
 
 export type ExportRobotSeat = {
   market: number;
   nickname: string;
-  robot_state: Run;
+  robot_state: Run | Record<string, unknown>;
 };
 
-export function robotCsv(
-  code: string,
-  seats: ExportRobotSeat[],
-  human = seats.some((seat) => seat.robot_state.company),
-) {
+const CF_HEADERS = Array.from({ length: 11 }, (_, e) => `cf_payoff_${e}`);
+const QUIZ_HEADERS = Array.from(
+  { length: 11 },
+  (_, i) => `quiz_errors_q${i + 1}`,
+);
+
+export function robotCsv(code: string, seats: ExportRobotSeat[]) {
   const headers = [
     "room",
     "participant",
     "nickname",
     "protocol",
-    "N",
-    "block_order",
-    "rounds_per_block",
-    "feedback",
+    "context",
+    "schedule",
+    "sequence_id",
+    "bank_id",
+    "swap_halves",
+    "format_order",
     "stage",
-    "quiz_attempts",
-    "practice_keep",
-    "risk_choice",
+    "period",
     "round",
-    "structure",
+    "block_index",
+    "round_in_block",
+    "format",
+    "market_type",
+    "n",
+    "k",
+    "multiplier",
+    "yen_per_point",
+    "market_id",
     "seed",
-    "L",
-    "keep_pct",
-    "cutoff",
-    "rank",
-    "points",
-    "unmatched",
-    "eligible_for_choice_analysis",
-    "truth_rank",
-    "truth_points",
-    "vacant_firms",
-    "truth_vacant_firms",
-    "changed_firms_vs_proposer_optimal",
-    "changed_firms_vs_receiver_optimal",
+    "seat",
+    "candidate_values",
+    "display_order",
+    "submitted_ranking",
+    "declined_ids",
+    "excluded_count",
+    "truncated",
+    "rank_error",
+    "rank_error_loss",
+    "matched_id",
+    "payoff",
+    "monotone_payoff_at_e",
+    ...CF_HEADERS,
+    "move_count",
+    "action_log",
+    "rt_ms",
+    "over_90s",
+    "result_viewed_ms",
+    ...QUIZ_HEADERS,
+    "total_quiz_errors",
+    "quiz_first_try_correct",
+    "exclude_3plus_errors",
+    "paid_round",
+    "selected_for_payment",
+    "paid_yen",
     "opened_utc",
     "submitted_utc",
-    ...KEEPS.map((k) => "points_keep_" + k),
-    "total_rounds",
-    "surplus_percent",
-    "firms_per_applicant",
-    "applicant_count",
-    ...(human
-      ? [
-          "company_mode",
-          "market_group",
-          "firm_id",
-          "target_group_size",
-          "matched_applicant_id",
-        ]
-      : []),
-    "effective_keep_pct",
-    "has_cutoff_variation",
-    "timed_out",
-    "result_viewed_ms",
-    "core_diff_firms",
-    "quiz_errors_detail",
-    "scoring_mode",
-    "sample_per_structure",
-    "selected_for_payment",
-    "risk_mode",
-    "risk_scored",
-    "risk_outcome",
-    "risk_points",
-    "final_payout_points",
-    "round_time_limit_sec",
   ];
 
-  // For human-firm groups whose live settlement deferred full counterfactuals,
-  // recompute once per (group, round) deterministically from the saved seed
-  // and submitted cutoffs.
-  const humanRoundEvals = new Map<string, CompanyExportEvaluation[]>();
-  if (human) {
-    const grouped = new Map<string, ExportRobotSeat[]>();
-    for (const seat of seats) {
-      const group = seat.robot_state.company?.group;
-      if (group == null) continue;
-      for (const rec of seat.robot_state.records) {
-        const key = `${group}:${rec.round}`;
-        const list = grouped.get(key) ?? [];
-        list.push(seat);
-        grouped.set(key, list);
-      }
-    }
-    for (const [key, groupSeats] of grouped) {
-      const first = groupSeats[0].robot_state;
-      const round = Number(key.split(":")[1]);
-      if (groupSeats.length !== first.n) continue;
-      const ordered = groupSeats
-        .slice()
-        .sort(
-          (a, b) =>
-            (a.robot_state.company?.firm ?? 0) -
-            (b.robot_state.company?.firm ?? 0),
-        );
-      const records = ordered.map((s) =>
-        s.robot_state.records.find((rec) => rec.round === round),
-      );
-      if (records.some((rec) => !rec)) continue;
-      const sample = records[0]!;
-      const needsEval = records.some(
-        (rec) =>
-          rec!.alternatives === undefined ||
-          rec!.proposerDistance === undefined ||
-          rec!.coreDiffFirms === undefined,
-      );
-      if (!needsEval) continue;
-      const choices: (Keep | null)[] = records.map((rec) => rec!.keep);
-      const parameters = first.marketParameters ?? DEFAULT_MARKET_PARAMETERS;
-      humanRoundEvals.set(
-        key,
-        evaluateCompaniesExport(
-          first.n,
-          sample.structure,
-          sample.seed,
-          choices,
-          parameters,
-          first.n <= 200,
-        ),
-      );
-    }
-  }
-
   const rows: unknown[][] = [headers];
-  for (const { market, nickname, robot_state: r } of seats) {
-    const parameters = r.marketParameters ?? DEFAULT_MARKET_PARAMETERS;
-    const protocolVersion = r.protocolVersion ?? 1;
-    const scoring = resolveScoring(r.scoring);
-    const riskTask = resolveRiskTask(r.riskTask, protocolVersion === 1);
-    const paidSet =
-      scoring.mode === "sample" ? new Set(r.paidRounds ?? []) : null;
+
+  for (const { market, nickname, robot_state: raw } of seats) {
+    if (!isV3Run(raw)) {
+      // Safe fallback row for any pre-v3 legacy DB record so export never crashes
+      rows.push([
+        code,
+        market,
+        nickname,
+        "legacy-robot-pre-v3",
+        ...Array(headers.length - 4).fill(null),
+      ]);
+      continue;
+    }
+
+    const r = raw;
     const summary = computeFinalSummary(r);
-    const settings = [
-      r.seeds.length,
-      parameters.surplusPercent,
-      parameters.listLength,
-    ];
-    const protocolName = r.company
-      ? protocolVersion === 2
-        ? "human-firms-da-v2"
-        : "human-firms-da-v1"
-      : protocolVersion === 2
-        ? "robot-da-v2"
-        : "robot-da-v1";
+    const quizCols = Array.from({ length: 11 }, (_, i) => r.quizErrors[i] ?? 0);
     const prefix = [
       code,
       market,
       nickname,
-      protocolName,
-      r.n,
-      r.order.join(">"),
-      r.seeds.length % r.order.length === 0
-        ? r.seeds.length / r.order.length
-        : null,
-      r.feedback,
+      "kojima-list-effort-v3",
+      r.context,
+      r.schedule,
+      r.sequenceId,
+      r.bankId,
+      r.swapHalves ? 1 : 0,
+      r.formatOrder,
       r.stage,
-      r.attempts,
-      r.practice,
-      r.risk,
     ];
-    const company = (applicantId: number | null) =>
-      human
-        ? [
-            "human",
-            r.company?.group,
-            r.company?.firm,
-            r.company?.target,
-            applicantId,
-          ]
-        : [];
-    const runMeta = [
-      r.quizErrors ? r.quizErrors.join("|") : null,
-      scoring.mode,
-      scoring.mode === "sample" ? scoring.perStructure : null,
+    const quizMeta = [
+      ...quizCols,
+      summary.quizErrorsTotal,
+      summary.quizFirstTryCorrect,
+      summary.exclude3PlusErrors ? 1 : 0,
+      r.paidRound,
     ];
-    const riskMeta = [
-      riskTask.mode,
-      riskTask.scored,
-      r.riskOutcome ?? null,
-      riskTask.scored ? (r.riskPoints ?? null) : 0,
-      r.stage === "done" ? summary.finalPayout : null,
-      r.roundTimeLimitSec ?? null,
-    ];
-    for (const row of r.records) {
-      const groupEval =
-        human && r.company
-          ? humanRoundEvals.get(`${r.company.group}:${row.round}`)?.[
-              r.company.firm - 1
-            ]
-          : undefined;
-      const truthRank =
-        row.truthRank !== undefined ? row.truthRank : groupEval?.truthRank;
-      const alternatives = row.alternatives ?? groupEval?.alternatives;
-      const truthVacancies = row.truthVacancies ?? groupEval?.truthVacancies;
-      const proposerDistance =
-        row.proposerDistance ?? groupEval?.proposerDistance ?? null;
-      const receiverDistance =
-        row.receiverDistance ?? groupEval?.receiverDistance ?? null;
-      const coreDiffFirms =
-        row.coreDiffFirms ?? groupEval?.coreDiffFirms ?? null;
-      const effectiveKeepPct =
-        row.L > 0 ? Number(((row.cutoff / row.L) * 100).toFixed(4)) : null;
-      const hasVariation = row.L > 1;
+
+    if (!r.records.length) {
       rows.push([
         ...prefix,
-        row.round,
-        row.structure,
-        row.seed,
-        row.L,
-        row.keep,
-        row.cutoff,
-        row.rank,
-        row.points,
-        row.rank === null,
-        hasVariation,
-        truthRank === undefined ? null : truthRank,
-        truthRank === undefined ? null : score(row.L, truthRank),
-        row.vacancies,
-        truthVacancies ?? null,
-        proposerDistance,
-        receiverDistance,
-        new Date(row.openedAt).toISOString(),
-        new Date(row.submittedAt).toISOString(),
-        ...(alternatives
-          ? alternatives.map((rank) => score(row.L, rank))
-          : KEEPS.map(() => null)),
-        ...settings,
-        applicantCount(r.n, row.structure, parameters.surplusPercent),
-        ...company(row.applicantId ?? null),
-        effectiveKeepPct,
-        hasVariation,
-        Boolean(row.timedOut),
-        row.resultViewedMs ?? null,
-        coreDiffFirms,
-        ...runMeta,
-        paidSet ? paidSet.has(row.round) : true,
-        ...riskMeta,
+        // 40 round-level + cf + telemetry columns before quizMeta
+        ...Array(24 + 11 + 5).fill(null),
+        ...quizMeta,
+        null,
+        r.stage === "done" ? summary.paidYen : null,
+        null,
+        null,
       ]);
+      continue;
     }
-    if (r.pending || !r.records.length) {
-      const cells: unknown[] = Array(headers.indexOf("total_rounds")).fill(
-        null,
-      );
-      cells.splice(0, prefix.length, ...prefix);
-      const structure = r.pending ? structureAt(r, r.round) : null;
-      const pendingCutoff = r.pending
-        ? Math.ceil((r.L * (r.pending.keep ?? 100)) / 100)
-        : null;
-      if (r.pending) {
-        const keep = r.pending.keep;
-        for (const [key, value] of Object.entries({
-          round: r.round,
-          structure,
-          seed: r.seeds[r.round - 1],
-          L: r.L,
-          keep_pct: keep,
-          cutoff: pendingCutoff,
-          eligible_for_choice_analysis: r.L > 1,
-          opened_utc: new Date(r.openedAt).toISOString(),
-          submitted_utc: new Date(r.pending.submittedAt).toISOString(),
-        }))
-          cells[headers.indexOf(key)] = value;
+
+    for (const rec of r.records) {
+      let candidateValues = "";
+      let displayOrder = "";
+      try {
+        const mkt = getBankMarket(rec.marketId);
+        candidateValues = mkt.candidates
+          .map((c) => `${c.id}:${c.value}`)
+          .join("|");
+        displayOrder = getDisplayCandidates(mkt, rec.format)
+          .map((c) => c.id)
+          .join(">");
+      } catch {
+        // Fallback if custom market id
       }
+      const cfCols = Array.from(
+        { length: 11 },
+        (_, e) => rec.cfPayoffs[e] ?? null,
+      );
       rows.push([
-        ...cells,
-        ...settings,
-        structure && applicantCount(r.n, structure, parameters.surplusPercent),
-        ...company(null),
-        r.pending && r.L > 0 && pendingCutoff !== null
-          ? Number(((pendingCutoff / r.L) * 100).toFixed(4))
-          : null,
-        r.pending ? r.L > 1 : null,
-        r.pending ? Boolean(r.pending.timedOut) : null,
-        null,
-        null,
-        ...runMeta,
-        r.pending ? (paidSet ? paidSet.has(r.round) : true) : null,
-        ...riskMeta,
+        ...prefix,
+        rec.period,
+        rec.round,
+        rec.blockIndex,
+        rec.roundInBlock,
+        rec.format,
+        rec.marketType,
+        rec.n,
+        rec.k,
+        rec.multiplier,
+        rec.yenPerPoint,
+        rec.marketId,
+        rec.seed,
+        rec.seat,
+        candidateValues,
+        displayOrder,
+        rec.acceptedIds.join(">"),
+        rec.declinedIds.join("|"),
+        rec.excludedCount,
+        rec.truncated ? 1 : 0,
+        rec.rankError ? 1 : 0,
+        rec.rankErrorLoss,
+        rec.matchedId,
+        rec.payoff,
+        rec.monotonePayoffAtE,
+        ...cfCols,
+        rec.moveCount,
+        JSON.stringify(rec.actionLog),
+        rec.rtMs,
+        rec.over90s ? 1 : 0,
+        rec.resultViewedMs ?? null,
+        ...quizMeta,
+        rec.round === r.paidRound ? 1 : 0,
+        r.stage === "done" ? summary.paidYen : null,
+        new Date(rec.openedAt).toISOString(),
+        new Date(rec.submittedAt).toISOString(),
       ]);
     }
   }
+
   return csv(rows);
 }

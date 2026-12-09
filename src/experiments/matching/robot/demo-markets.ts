@@ -1,143 +1,142 @@
 import { randomInt } from "@/experiments/double-auction/lib/random";
-import { applicantCount, KEEPS, shortCandidateCounts, SIZES } from "./market";
+import {
+  assignParticipantPlan,
+  getBankMarket,
+  getPracticeMarket,
+  getSequenceSpec,
+} from "./bank";
 import {
   newRun,
-  openRound,
-  resolveFeedbackMode,
-  resolveRiskTask,
-  resolveScoring,
-  resolveStructures,
-  resolveTimeLimit,
-  settleCompanies,
-  structureAt,
+  runPlan,
   transition,
-  type NewRunOptions,
   type RobotConfig,
   type RobotEvent,
   type Run,
 } from "./protocol";
+import { getPeriod1Quiz, getPeriod2Quiz } from "./tasks";
 
-export function createDemoMarkets(
-  config: RobotConfig,
-  attendance: number,
-  sizes?: number[],
-): Run[][] {
-  const structures = resolveStructures(config.structures);
-  const feedbackMode = resolveFeedbackMode(config);
-  const options: NewRunOptions = {
-    structures,
-    scoring: resolveScoring(config.scoring),
-    riskTask: resolveRiskTask(config.riskTask),
-    roundTimeLimitSec: resolveTimeLimit(config.roundTimeLimitSec),
-    practiceEnabled: config.practiceEnabled ?? true,
-    protocolVersion: 2,
-  };
-  let feedbackPool: boolean[] = [];
-  const nextFeedback = () => {
-    if (feedbackMode !== "balanced") return feedbackMode === "both";
-    if (!feedbackPool.length) {
-      feedbackPool = randomInt(2) === 0 ? [true, false] : [false, true];
-    }
-    return feedbackPool.pop()!;
-  };
-
-  if (sizes) {
-    const target = Math.max(config.humanGroupSize ?? 1, ...sizes);
-    return sizes.map((n, group) => {
-      const run = newRun(
-        n,
-        config.rounds,
-        nextFeedback(),
-        randomInt(2 ** 32),
-        {
-          ...config.marketParameters,
-          listLength: Math.min(n, config.marketParameters.listLength),
-        },
-        options,
-      );
-      return Array.from({ length: n }, (_, i) => ({
-        ...run,
-        company: { group: group + 1, firm: i + 1, target },
-      }));
+export function createDemoRuns(config: RobotConfig, attendance: number): Run[] {
+  return Array.from({ length: attendance }, (_, idx) => {
+    const assigned = assignParticipantPlan(idx, config.formatOrder);
+    return newRun({
+      config,
+      sequenceId: assigned.sequenceId,
+      bankId: assigned.bankId,
+      swapHalves: assigned.swapHalves,
+      paySeed: randomInt(2 ** 32),
     });
-  }
-  let sizesLeft: number[] = [];
-  return Array.from({ length: attendance }, () => {
-    if (!sizesLeft.length) sizesLeft = [...SIZES];
-    const n =
-      config.size === "balanced"
-        ? sizesLeft.splice(randomInt(sizesLeft.length), 1)[0]
-        : config.size;
-    return [
-      newRun(
-        n,
-        config.rounds,
-        nextFeedback(),
-        randomInt(2 ** 32),
-        config.marketParameters,
-        options,
-      ),
-    ];
   });
 }
 
-// Only the first seat receives student input. Every other seat chooses a
-// cutoff for its own candidate list and settles with firms in its own market.
-export function advanceDemo(markets: Run[][], event: RobotEvent): Run[][] {
-  const now = Date.now();
-  const first = markets[0][0];
-  let student = transition(first, first.version, event, now);
-  // Simulated peers are always ready immediately, so never leave the solo demo
-  // user waiting at a group sync barrier.
-  if (student.stage === "ready") {
-    const nextRound = student.round + 1;
-    const isNewBlock =
-      student.round === 0 ||
-      structureAt(student, nextRound) !== structureAt(student, student.round);
-    student = isNewBlock
-      ? {
-          ...student,
-          version: student.version + 1,
-          stage: "block_intro",
-          stageDeadline: null,
-        }
-      : openRound({ ...student, version: student.version + 1 }, now);
-  }
-  return markets.map((market, index) => {
-    const seats = index === 0 ? [student, ...market.slice(1)] : market;
-    if (student.stage === "decision") {
-      const base = seats[0],
-        round = student.round;
-      const structure = structureAt(base, round);
-      const parameters = base.marketParameters!;
-      const counts =
-        structure === "short"
-          ? shortCandidateCounts(
-              base.n,
-              parameters.listLength,
-              base.seeds[round - 1],
-            )
-          : null;
-      const m = applicantCount(base.n, structure, parameters.surplusPercent);
-      return seats.map((peer, firm) => {
-        if (index === 0 && firm === 0) return student;
-        const L = counts ? counts[firm] : m;
-        const keep = L ? KEEPS[randomInt(KEEPS.length)] : null;
-        return transition(
-          { ...peer, stage: "decision", round, L, openedAt: now },
-          peer.version,
-          { type: "choose", keep },
-          now,
-        );
+function stepSimulatedPeer(peer: Run, now: number): Run {
+  if (peer.stage === "done") return peer;
+  const spec = getSequenceSpec(peer.sequenceId);
+  const plan = runPlan(peer);
+  switch (peer.stage) {
+    case "rules_p1":
+      return transition(peer, peer.version, { type: "read_p1" }, now);
+    case "quiz_p1": {
+      const qs = getPeriod1Quiz({
+        locale: "en",
+        context: peer.context,
+        totalRounds: plan.length,
+        baseYenPerPoint: peer.baseYenPerPoint,
+        periodFormat: spec.period1Format,
       });
-    }
-    if (event.type === "choose" && seats[0].company) {
-      return settleCompanies(seats, now);
-    }
-    if (student.stage === "risk" || student.stage === "done")
-      return seats.map((peer, firm) =>
-        index === 0 && firm === 0 ? student : { ...peer, stage: "done" },
+      const q = qs[peer.quizIndex];
+      if (!q) return peer;
+      const ans =
+        q.kind === "choice"
+          ? q.correct
+          : ([...q.correct] as [number, number, number]);
+      return transition(
+        peer,
+        peer.version,
+        { type: "quiz_p1", answer: ans },
+        now,
       );
-    return seats;
+    }
+    case "practice_p1":
+    case "practice_p2": {
+      const m = getPracticeMarket(peer.stage === "practice_p1" ? 1 : 2);
+      const keep = Math.max(0, m.candidates.length - randomInt(4));
+      return transition(
+        peer,
+        peer.version,
+        {
+          type: "practice_submit",
+          acceptedIds: m.candidates.slice(0, keep).map((c) => c.id),
+          rtMs: 12000,
+        },
+        now,
+      );
+    }
+    case "practice_p1_result":
+    case "practice_p2_result":
+      return transition(peer, peer.version, { type: "practice_advance" }, now);
+    case "block_intro":
+      return transition(peer, peer.version, { type: "start_block" }, now);
+    case "decision": {
+      const entry = plan[peer.round - 1];
+      if (!entry) return peer;
+      const m = getBankMarket(entry.marketId);
+      const e =
+        entry.marketType === "large_1x"
+          ? randomInt(2)
+          : entry.format === "T"
+            ? randomInt(6)
+            : randomInt(3);
+      return transition(
+        peer,
+        peer.version,
+        {
+          type: "submit_decision",
+          acceptedIds: m.candidates
+            .slice(0, m.candidates.length - e)
+            .map((c) => c.id),
+          actionLog: [{ t: 5000, op: "cut", pos: e }],
+          rtMs: 18000 + randomInt(15000),
+          over90s: false,
+        },
+        now,
+      );
+    }
+    case "result":
+      return transition(peer, peer.version, { type: "advance" }, now);
+    case "rules_p2":
+      return transition(peer, peer.version, { type: "read_p2" }, now);
+    case "quiz_p2": {
+      const qs = getPeriod2Quiz({
+        locale: "en",
+        context: peer.context,
+        totalRounds: plan.length,
+        baseYenPerPoint: peer.baseYenPerPoint,
+        periodFormat: spec.period2Format,
+      });
+      const q = qs[peer.quizIndex];
+      if (!q || q.kind !== "choice") return peer;
+      return transition(
+        peer,
+        peer.version,
+        { type: "quiz_p2", answer: q.correct },
+        now,
+      );
+    }
+  }
+}
+
+export function advanceDemoRuns(runs: Run[], event: RobotEvent): Run[] {
+  const now = Date.now();
+  const student = transition(runs[0], runs[0].version, event, now);
+  return runs.map((r, i) => {
+    if (i === 0) return student;
+    let peer = stepSimulatedPeer(r, now);
+    if (student.stage === "done") {
+      let guard = 0;
+      while (peer.stage !== "done" && guard++ < 150) {
+        peer = stepSimulatedPeer(peer, now);
+      }
+    }
+    return peer;
   });
 }
