@@ -1,9 +1,11 @@
 "use client";
+import { useState } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
+import { StudyDetailDialog } from "@/experiments/double-auction/components/study-detail-dialog";
 import { translator } from "@/lib/ui-language";
 import type { Design } from "../design";
 import type { ApplicantView, TeacherView } from "../model";
-import { ORDERS, reportMeasures, tieredDesign, type Study } from "../study";
+import { ORDERS, reportMeasures, studyGroupDesign, type Study } from "../study";
 import { shortName } from "./labels";
 import styles from "./room.module.css";
 
@@ -70,6 +72,12 @@ export function StudyDashboard({
 }) {
   const t = translator(useExperimentLanguage());
   const methods = ORDERS[study.order];
+  const [showStability, setShowStability] = useState(false);
+  const stabilityTitle = t(
+    "安定グループの説明",
+    "稳定组说明",
+    "About stable groups",
+  );
   const hires = t("個別の採用結果", "个人录用结果", "Individual hires");
   const gradedMarkets = view.markets.filter((g) =>
     methods.some((m) => g.grades?.[m]?.rows.length),
@@ -118,10 +126,21 @@ export function StudyDashboard({
                     t("正直申告率", "完整如实申报率", "Full truthful reports"),
                     t("第1志望一致率", "第一志愿一致率", "True first choice"),
                     t("平均点", "均分", "Mean points"),
-                    t("安定グループ", "稳定组", "Stable groups"),
                   ].map((h) => (
                     <th key={h}>{h}</th>
                   ))}
+                  <th scope="col">
+                    {t("安定グループ", "稳定组", "Stable groups")}
+                    <button
+                      type="button"
+                      className={`button secondary ${styles.stabilityHelp}`}
+                      aria-label={stabilityTitle}
+                      aria-haspopup="dialog"
+                      onClick={() => setShowStability(true)}
+                    >
+                      ⓘ
+                    </button>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -139,14 +158,15 @@ export function StudyDashboard({
                     groups++;
                     if (!grade.blockingCount) stable++;
                     const bots = new Set(g.bots);
-                    const groupTruth = tieredDesign(
+                    const groupTruth = studyGroupDesign(
                       design,
+                      study,
                       g.fitSeed ?? null,
-                      study.payoffScale,
+                      g.roleOrder,
                     ).truth;
                     grade.rows.forEach((row, i) => {
                       if (bots.has(i + 1)) return;
-                      const truth = groupTruth[(g.roleOrder?.[i] ?? i + 1) - 1];
+                      const truth = groupTruth[i];
                       const measures = reportMeasures(truth, row.report);
                       count++;
                       length += row.report.length;
@@ -178,6 +198,27 @@ export function StudyDashboard({
               </tbody>
             </table>
           </div>
+          <StudyDetailDialog
+            label={stabilityTitle}
+            className={styles.stabilityDialog}
+            open={showStability}
+            onClose={() => setShowStability(false)}
+          >
+            <p>
+              {t(
+                "分母は、そのアルゴリズムで採用結果が確定したグループ数です。分子は、そのうちブロッキングペアが一つもないグループ数です。",
+                "分母是该算法下已确定录用结果的组数。分子是其中没有阻挡对的组数。",
+                "The denominator counts groups with a completed allocation under this algorithm. The numerator counts those with no blocking pairs.",
+              )}
+            </p>
+            <p>
+              {t(
+                "応募者が真の志望順位で今の採用先より希望する企業を調べます。その企業に空き枠があるか、採用された人よりもその応募者の優先順位が高ければ、この応募者と企業がブロッキングペアになります。未採用の応募者は全企業が対象です。ロボットも判定に含みます。",
+                "如果应聘者按真实偏好更想去另一家公司，而该公司有空缺，或已录用的人中有人比该应聘者优先级低，两者就构成阻挡对。对未被录用的应聘者检查所有公司。判断包括机器人。",
+                "An applicant and a company form a blocking pair if the applicant truly prefers it to their assigned company and it has a vacancy or has hired someone with lower priority. For unmatched applicants, every company is considered. Robot applicants are included.",
+              )}
+            </p>
+          </StudyDetailDialog>
         </>
       )}
       {gradedMarkets.length > 0 && (

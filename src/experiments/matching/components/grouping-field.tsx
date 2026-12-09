@@ -180,18 +180,24 @@ export function GroupingField({
       )}
       {showQuotas && (
         <CompanyHiringLimits
-          showTiers={!!study}
+          study={study}
           companies={designFor("formal", companies, plan.size).companies}
         />
       )}
       {study && (
         <>
           <p>
-            {t(
-              "企業番号順で最初の4分の1（端数切り上げ）が優良企業です。企業の質（優良30、一般10）と応募者ごと・企業ごとに抽選する相性（0〜40）の合計順に、各社に異なる整数の得点を割り当てます。得点表は3ラウンド共通です。",
-              "按企业编号，前四分之一（向上取整）为优秀企业。企业质量（优秀 30、一般 10）与个人契合度（每人对各企业独立抽取 0–40）之和决定排序，每个名次对应不同的整数得分。三轮共用同一张得分表。",
-              "The first quarter of companies by ID, rounded up, are top-tier. For each applicant, company quality (30 for top-tier, 10 for standard) plus a separate random fit value (0–40) for each company determines the true ranking. Each rank pays a different whole number of points in all three rounds.",
-            )}
+            {study.preferenceVersion === 2
+              ? t(
+                  "優良企業はA（技術系）とB（企画系）です。グループ内の応募者番号が奇数ならAが40・Bが20、偶数ならAが20・Bが40、他社は10です。各社との相性（独立に0〜40を抽選）を加えて順位を決め、3ラウンド共通の得点表を作ります。",
+                  "A（技术类）和 B（企划类）为优秀企业。组内应聘者编号为奇数时，A 为 40、B 为 20；偶数时相反。其他企业为 10。每人对每家企业独立抽取 0–40 的契合度，加总后按名次给分，三轮共用同一张表。",
+                  "A (technical) and B (planning) are top-tier. For odd applicant numbers within a group, A has quality 40 and B 20. For even numbers the values are reversed. All other companies have quality 10. An independent fit draw (0–40) per applicant and company is added before ranking. Rank payoffs are fixed for all three rounds.",
+                )
+              : t(
+                  "企業番号順で最初の4分の1（端数切り上げ）が優良企業です。企業の質（優良30、一般10）と応募者ごと・企業ごとに抽選する相性（0〜40）の合計順に、各社に異なる整数の得点を割り当てます。得点表は3ラウンド共通です。",
+                  "按企业编号，前四分之一（向上取整）为优秀企业。企业质量（优秀 30、一般 10）与个人契合度（每人对各企业独立抽取 0–40）之和决定排序，每个名次对应不同的整数得分。三轮共用同一张得分表。",
+                  "The first quarter of companies by ID, rounded up, are top-tier. For each applicant, company quality (30 for top-tier, 10 for standard) plus a separate random fit value (0–40) for each company determines the true ranking. Each rank pays a different whole number of points in all three rounds.",
+                )}
           </p>
           <label className="field">
             {t("アルゴリズムの実施順", "算法进行顺序", "Algorithm order")}

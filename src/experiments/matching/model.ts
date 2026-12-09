@@ -36,7 +36,6 @@ export type Market = {
   | { mechanism: "all"; result: ParallelResult | null }
 );
 type BaseView = {
-  study?: import("./study").Study;
   informationLevel: InformationLevel;
   groupSize: number;
   companyCount: number;
@@ -49,12 +48,20 @@ type BaseView = {
   joined: number;
   byAttendance?: boolean;
 };
+export type AttendanceEntry = {
+  admissionOrder: number;
+  nickname: string | null;
+  submitted: Mechanism[];
+};
 export type TeacherView = BaseView & {
+  study?: import("./study").Study;
   role: "teacher";
   grouping?: import("./grouping").Grouping;
   markets: Market[];
+  attendance?: AttendanceEntry[];
 };
 export type ApplicantView = BaseView & {
+  study?: ReturnType<typeof import("./study").applicantStudy>;
   role: "student";
   market: number;
   bots?: number[];
@@ -74,6 +81,7 @@ export type ApplicantView = BaseView & {
   result: MarketResult["rows"][number] | ParallelResult["rows"][number] | null;
 };
 export type AttendanceLobby = BaseView & {
+  study?: ApplicantView["study"];
   role: "student";
   waitingForGroup: true;
 };

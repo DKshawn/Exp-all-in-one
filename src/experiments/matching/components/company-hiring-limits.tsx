@@ -2,15 +2,15 @@ import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import type { CompanyTerms } from "../design";
 import { tierName } from "./study-labels";
-import { excellent } from "../study";
+import { topTierCount, type Study } from "../study";
 import styles from "./room.module.css";
 
 export function CompanyHiringLimits({
   companies,
-  showTiers = false,
+  study,
 }: {
   companies: readonly CompanyTerms[];
-  showTiers?: boolean;
+  study?: Study;
 }) {
   const t = translator(useExperimentLanguage());
   const title = t(
@@ -37,12 +37,15 @@ export function CompanyHiringLimits({
           </tr>
         </thead>
         <tbody>
-          {showTiers && (
+          {study && (
             <tr>
               <th scope="row">{t("企業区分", "企业类型", "Company type")}</th>
               {companies.map((c, i) => (
                 <td key={c.id}>
-                  {tierName(excellent(i, companies.length), t)}
+                  {tierName(
+                    i < topTierCount(companies.length, study.preferenceVersion),
+                    t,
+                  )}
                 </td>
               ))}
             </tr>

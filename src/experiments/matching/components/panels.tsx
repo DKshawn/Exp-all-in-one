@@ -10,13 +10,14 @@ import { formatApplicantNumbers } from "../information";
 import { designFor, isRanking } from "../design";
 import type { ApplicantView, AttendanceLobby, TeacherView } from "../model";
 import { GroupingField } from "./grouping-field";
+import { AttendanceTable } from "./attendance-table";
 import { CompanyHiringLimits } from "./company-hiring-limits";
 import type { GroupingUpdate } from "../grouping";
 import { informationName, mechanismName, shortName } from "./labels";
 import { GroupResults, MechanismResults } from "./group-results";
 import { FullInformation } from "./full-information";
 
-import { excellent, methodFor, ORDERS } from "../study";
+import { methodFor, ORDERS } from "../study";
 import {
   conditionName,
   mechanismRule,
@@ -181,7 +182,7 @@ export function ApplicantPanel({
                   <tr key={c.id}>
                     <th scope="row">{c.id}</th>
                     {v.study && (
-                      <td>{tierName(excellent(col, v.companyCount), t)}</td>
+                      <td>{tierName(col < v.study.topTierCount, t)}</td>
                     )}
                     <td>{c.points}</td>
                     <td>{c.capacity}</td>
@@ -432,7 +433,7 @@ export function TeacherPanel({
                 )}
               </p>
               <CompanyHiringLimits
-                showTiers={!!v.study}
+                study={v.study}
                 companies={design.companies}
               />
               <p>
@@ -470,6 +471,13 @@ export function TeacherPanel({
           <MechanismResults markets={v.markets} design={design} />
         )}
       </div>
+      {v.study && v.attendance && (
+        <AttendanceTable
+          entries={v.attendance}
+          study={v.study}
+          phase={v.phase}
+        />
+      )}
       <div className={styles.groups}>
         {v.study && v.phase !== "waiting" && (
           <StudyDashboard view={v} study={v.study} design={design} />
