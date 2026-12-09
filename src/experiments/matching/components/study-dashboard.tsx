@@ -1,5 +1,4 @@
 "use client";
-import { useState } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import type { Design } from "../design";
@@ -71,7 +70,10 @@ export function StudyDashboard({
 }) {
   const t = translator(useExperimentLanguage());
   const methods = ORDERS[study.order];
-  const [showHires, setShowHires] = useState(false);
+  const hires = t("個別の採用結果", "个人录用结果", "Individual hires");
+  const gradedMarkets = view.markets.filter((g) =>
+    methods.some((m) => g.grades?.[m]?.rows.length),
+  );
   return (
     <section className="panel matching-card">
       <h2>{t("グループ別の進行状況", "各组进度", "Group progress")}</h2>
@@ -176,50 +178,62 @@ export function StudyDashboard({
               </tbody>
             </table>
           </div>
-          <details onToggle={(event) => setShowHires(event.currentTarget.open)}>
-            <summary className="button secondary small-button">
-              {t("個別の採用結果", "个人录用结果", "Individual hires")}
-            </summary>
-            <div className={styles.dashboardScroll} tabIndex={0}>
-              <table>
-                <thead>
-                  <tr>
-                    {[
-                      t("グループ", "组别", "Group"),
-                      t("応募者", "应聘者", "Applicant"),
-                      t("アルゴリズム", "算法", "Algorithm"),
-                      t("申告順位", "志愿", "Ranking"),
-                      t("採用先", "录用企业", "Hire"),
-                      t("得点", "得分", "Points"),
-                    ].map((h) => (
-                      <th key={h}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {showHires &&
-                    view.markets.flatMap((g) =>
-                      methods.flatMap(
-                        (m) =>
-                          g.grades?.[m]?.rows.map((r, i) => (
-                            <tr key={g.market + "/" + m + "/" + i}>
-                              <td>{g.market}</td>
-                              <th scope="row">{i + 1}</th>
-                              <td>{shortName(m)}</td>
-                              <td>{r.report.join(" › ")}</td>
-                              <td>
-                                {r.company ??
-                                  t("未採用", "未录用", "Unmatched")}
-                              </td>
-                              <td>{r.points}</td>
-                            </tr>
-                          )) ?? [],
-                      ),
-                    )}
-                </tbody>
-              </table>
-            </div>
-          </details>
+        </>
+      )}
+      {gradedMarkets.length > 0 && (
+        <>
+          <h2>{hires}</h2>
+          <div
+            className={styles.dashboardScroll}
+            role="region"
+            aria-label={hires}
+            tabIndex={0}
+          >
+            <table aria-label={hires}>
+              <thead>
+                <tr>
+                  {[
+                    t("グループ", "组别", "Group"),
+                    t("応募者", "应聘者", "Applicant"),
+                    t("ニックネーム", "昵称", "Nickname"),
+                    t("アルゴリズム", "算法", "Algorithm"),
+                    t("申告順位", "志愿", "Ranking"),
+                    t("採用先", "录用企业", "Hire"),
+                    t("得点", "得分", "Points"),
+                  ].map((h) => (
+                    <th key={h} scope="col">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {gradedMarkets.flatMap((g) => {
+                  const bots = new Set(g.bots);
+                  return methods.flatMap(
+                    (m) =>
+                      g.grades?.[m]?.rows.map((r, i) => (
+                        <tr key={g.market + "/" + m + "/" + i}>
+                          <td>{g.market}</td>
+                          <th scope="row">{i + 1}</th>
+                          <td>
+                            {bots.has(i + 1)
+                              ? t("ロボット", "机器人", "Robot")
+                              : (g.nicknameByApplicant?.[i + 1] ?? "—")}
+                          </td>
+                          <td>{shortName(m)}</td>
+                          <td>{r.report.join(" › ")}</td>
+                          <td>
+                            {r.company ?? t("未採用", "未录用", "Unmatched")}
+                          </td>
+                          <td>{r.points}</td>
+                        </tr>
+                      )) ?? [],
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
     </section>

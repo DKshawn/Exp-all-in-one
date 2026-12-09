@@ -1293,9 +1293,12 @@ export class MatchingService {
       requireTeacher(r, token);
       const { rows } = await this.db.query<Market>(
         `SELECT m.market,m.mechanism,m.result,CASE WHEN $2::boolean THEN m.chen_grades END AS grades,m.role_order AS "roleOrder",m.fit_seed AS "fitSeed",count(a.report)::int AS submitted,
+        CASE WHEN $2::boolean AND m.chen_grades <> '{}'::jsonb THEN
+          jsonb_object_agg(a.applicant, a.nickname) FILTER (WHERE NOT a.is_bot AND btrim(a.nickname) <> '')
+        END AS "nicknameByApplicant",
         COALESCE(array_agg(a.applicant ORDER BY a.applicant) FILTER (WHERE a.is_bot), ARRAY[]::int[]) AS bots
         FROM matching_markets m JOIN matching_applicants a USING(room,market) WHERE m.room=$1 AND m.market>0 GROUP BY m.room,m.market ORDER BY m.market`,
-        [code, !!r.chen_study && r.phase === "finished"],
+        [code, !!r.chen_study && r.phase !== "waiting"],
       );
       return {
         ...chenBase,

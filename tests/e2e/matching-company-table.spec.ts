@@ -167,6 +167,11 @@ test("group progress and early completion distinguish finished group-rounds", as
   await expect(
     page.getByRole("heading", { name: "アルゴリズム別の結果" }),
   ).toHaveCount(0);
+  const hires = page.getByRole("table", { name: "個別の採用結果" });
+  await expect(hires.locator("tbody tr")).toHaveCount(3);
+  await expect(
+    hires.getByRole("cell", { name: "ロボット", exact: true }),
+  ).toHaveCount(1);
   await page.getByRole("button", { name: "実験を終了" }).click();
   await page
     .getByRole("dialog")
@@ -175,8 +180,7 @@ test("group progress and early completion distinguish finished group-rounds", as
   await expect(
     page.getByRole("heading", { name: "アルゴリズム別の結果" }),
   ).toBeVisible();
-  await page.getByText("個別の採用結果", { exact: true }).click();
-  await expect(page.locator("details tbody tr")).toHaveCount(3);
+  await expect(hires.locator("tbody tr")).toHaveCount(3);
 });
 test("demo group and applicant selectors show each seat's own data for 100 arrivals in three groups", async ({
   page,

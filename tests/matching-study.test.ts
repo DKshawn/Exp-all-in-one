@@ -18,6 +18,7 @@ import {
   reportMeasures,
 } from "../src/experiments/matching/study";
 import { allocate } from "../src/experiments/matching/engine";
+import type { Market } from "../src/experiments/matching/model";
 
 test("quality and independent fit determine rankings; relative ranks determine the payoff", () => {
   for (const n of [2, 3, 5, 6, 7, 10, 14, 15, 16, 20, 150]) {
@@ -115,10 +116,9 @@ test("classroom collects three distinct reports, synchronizes groups, keeps disc
         process.env.TEACHER_ACCESS_KEY ?? "",
       );
       const { code } = teacher;
+      const nicknames = ["0012345", "桜002", "Uni003", "葵004"];
       const logins = await Promise.all(
-        ["0012345", "002", "003", "004"].map((id) =>
-          service.join(code, id, "1234"),
-        ),
+        nicknames.map((id) => service.join(code, id, "1234")),
       );
       await service.command(code, teacher.token, "start", {
         by: "size",
@@ -137,6 +137,7 @@ test("classroom collects three distinct reports, synchronizes groups, keeps disc
         return v;
       };
       const snapshots = await Promise.all(logins.map((_, i) => view(i)));
+      await assert.rejects(service.view(code, logins[0].token, "teacher"));
       const raw = (
         await db.query<{
           market: number;
@@ -217,6 +218,21 @@ test("classroom collects three distinct reports, synchronizes groups, keeps disc
         }>("SELECT market,chen_grades FROM matching_markets WHERE room=$1", [
           code,
         ]);
+        const progress = await service.view(code, teacher.token, "teacher");
+        assert.ok(progress.role === "teacher" && progress.variant !== "robot");
+        for (const [i, seat] of snapshots.entries()) {
+          const group: Market = progress.markets.find(
+            (g) => g.market === seat.market,
+          )!;
+          assert.ok(group.grades?.[method]);
+          assert.equal(
+            group.nicknameByApplicant?.[seat.applicant],
+            nicknames[i],
+          );
+          const student = JSON.stringify(await view(i));
+          assert.ok(!student.includes("nicknameByApplicant"));
+          assert.ok(nicknames.every((name) => !student.includes(name)));
+        }
         for (const g of data.rows) {
           const index = g.market - 1;
           assert.deepEqual(
@@ -243,7 +259,10 @@ test("classroom collects three distinct reports, synchronizes groups, keeps disc
       assert.ok(
         teacherView.markets.every((g) => Object.keys(g.grades!).length === 3),
       );
-      assert.ok(!JSON.stringify(teacherView).includes("0012345"));
+      for (const group of teacherView.markets) {
+        for (const bot of group.bots ?? [])
+          assert.equal(group.nicknameByApplicant?.[bot], undefined);
+      }
       const lines = (await service.export(code, teacher.token))
         .split("\r\n")
         .map((l) => l.trim().slice(1, -1).split('","'));
@@ -281,6 +300,20 @@ test("classroom collects three distinct reports, synchronizes groups, keeps disc
             row[header.indexOf("true_ranking")],
           );
       }
+      const missing = snapshots[0];
+      await db.query(
+        "UPDATE matching_applicants SET nickname=NULL WHERE room=$1 AND market=$2 AND applicant=$3",
+        [code, missing.market, missing.applicant],
+      );
+      const historical = await service.view(code, teacher.token, "teacher");
+      assert.ok(
+        historical.role === "teacher" && historical.variant !== "robot",
+      );
+      const group = historical.markets.find(
+        (g) => g.market === missing.market,
+      )!;
+      assert.equal(group.nicknameByApplicant?.[missing.applicant], undefined);
+      assert.ok(group.grades?.[order[0]]?.rows[missing.applicant - 1]);
     }
   } finally {
     await pg.close();

@@ -3,6 +3,97 @@ import { readFile } from "node:fs/promises";
 import { CONDITIONS } from "../../src/experiments/matching/study";
 import { signInTeacher } from "./helpers/teacher-login";
 
+test("only the room teacher sees Chen nicknames when a round is graded", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  await signInTeacher(page.request);
+  const created = await page.request.post("/api/matching/rooms", {
+    data: { title: "Chen", password: "study-room", grouping: "attendance" },
+  });
+  await expect(created).toBeOK();
+  const { code } = await created.json();
+  const api = "/api/rooms/" + code + "/matching";
+  const names = ["Sora", "Hana"];
+  const students = [];
+  try {
+    for (const name of names) {
+      const context = await browser.newContext({ baseURL });
+      students.push(context);
+      const joined = await context.request.post(
+        "/api/rooms/" + code + "/join",
+        {
+          data: { nickname: name, pin: "1234" },
+        },
+      );
+      await expect(joined).toBeOK();
+    }
+    await page.goto("/room/" + code + "?entry=teacher");
+    await page
+      .getByRole("spinbutton", { name: "企業数", exact: true })
+      .fill("3");
+    await page.getByLabel("1グループの応募者数").fill("3");
+    await page.getByRole("button", { name: "グループ分けして開始" }).click();
+    await expect(
+      page.getByRole("heading", { name: "進行状況", exact: true }),
+    ).toBeVisible();
+    const hires = page.getByRole("table", { name: "個別の採用結果" });
+    await expect(hires).toHaveCount(0);
+    const applicantIds: number[] = [];
+    for (const context of students) {
+      const view = await context.request.get(api + "?session=student");
+      await expect(view).toBeOK();
+      applicantIds.push((await view.json()).applicant);
+      const submission = await context.request.post(api + "?session=student", {
+        data: { action: "submit", round: 1, report: ["A"] },
+      });
+      await expect(submission).toBeOK();
+    }
+    await expect(hires.locator("tbody tr")).toHaveCount(3);
+    for (const [i, name] of names.entries()) {
+      const row = hires
+        .getByRole("row")
+        .filter({ has: page.getByRole("cell", { name, exact: true }) });
+      await expect(row.getByRole("rowheader")).toHaveText(
+        String(applicantIds[i]),
+      );
+    }
+    await expect(
+      hires.getByRole("cell", { name: "ロボット", exact: true }),
+    ).toHaveCount(1);
+    const student = await students[0].newPage();
+    await student.goto("/room/" + code);
+    await expect(
+      student.getByRole("heading", { name: /ラウンド 2/ }),
+    ).toBeVisible();
+    await expect(student.getByText("Hana", { exact: true })).toHaveCount(0);
+    await expect(
+      student.getByRole("table", { name: "個別の採用結果" }),
+    ).toHaveCount(0);
+    const response = await students[0].request.get(api + "?session=student");
+    await expect(response).toBeOK();
+    const payload = await response.text();
+    expect(payload).not.toContain("Hana");
+    expect(payload).not.toContain("nicknameByApplicant");
+    expect(payload).not.toContain("roundOutcomes");
+    const forbidden = await students[0].request.get(api + "?session=teacher");
+    expect([401, 403]).toContain(forbidden.status());
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await hires.scrollIntoViewIfNeeded();
+    for (const [capture, filename] of [
+      [page, "chen-teacher-hires"],
+      [student, "chen-student-round"],
+    ] as const) {
+      const path = testInfo.outputPath(filename + ".png");
+      await capture.screenshot({ path });
+      await testInfo.attach(filename, { path, contentType: "image/png" });
+    }
+  } finally {
+    await Promise.all(students.map((context) => context.close()));
+  }
+});
+
 async function ensureFits(page: Page) {
   for (const width of [320, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 });
@@ -177,8 +268,19 @@ for (const source of ["classroom", "demo"] as const)
         await expect(
           page.getByRole("heading", { name: "アルゴリズム別の結果" }),
         ).toBeVisible();
-        await page.getByText("個別の採用結果", { exact: true }).click();
-        await expect(page.getByText("0012345", { exact: true })).toHaveCount(0);
+        const hires = page.getByRole("table", { name: "個別の採用結果" });
+        await expect(
+          hires.getByRole("columnheader", { name: "ニックネーム" }),
+        ).toBeVisible();
+        const nick = hires.getByRole("cell", {
+          name: source === "classroom" ? "0012345" : "—",
+          exact: true,
+        });
+        await expect(nick).toHaveCount(3);
+        await expect(
+          hires.getByRole("cell", { name: "ロボット", exact: true }).first(),
+        ).toBeVisible();
+        await ensureFits(page);
         const pending = page.waitForEvent("download");
         await page.getByText("CSVを保存", { exact: true }).click();
         const download = await pending;
