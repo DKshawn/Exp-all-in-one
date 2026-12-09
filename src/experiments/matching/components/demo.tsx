@@ -325,10 +325,7 @@ export function MatchingDemo() {
                   ...base,
                   role: "teacher",
                   grouping: setting,
-                  markets:
-                    phase === "finished"
-                      ? markets
-                      : markets.map((g) => ({ ...g, grades: undefined })),
+                  markets,
                 }}
                 busy={false}
                 command={async (action, grouping) => {

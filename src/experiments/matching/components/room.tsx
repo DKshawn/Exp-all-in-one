@@ -24,9 +24,11 @@ import styles from "./room.module.css";
 export function MatchingRoom({
   code,
   role,
+  teacherTools,
 }: {
   code: string;
   role: RoomSession;
+  teacherTools?: React.ReactNode;
 }) {
   const lang = useExperimentLanguage(),
     t = translator(lang);
@@ -151,6 +153,7 @@ export function MatchingRoom({
             </Link>
           </div>
         )}
+        {view?.role === "teacher" && teacherTools}
         {!view && !error && (
           <p role="status">{t("読み込み中…", "加载中…", "Loading…")}</p>
         )}
