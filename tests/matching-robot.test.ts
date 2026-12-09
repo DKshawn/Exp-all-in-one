@@ -18,6 +18,8 @@ import {
   advanceDemoRuns,
   createDemoRuns,
 } from "../src/experiments/matching/robot/demo-markets";
+import { classroomRobotCsv } from "../src/experiments/matching/server/legacy-robot/export";
+import { createHash } from "node:crypto";
 import { robotCsv } from "../src/experiments/matching/robot/export";
 import {
   analyzeRankingSubmission,
@@ -473,7 +475,11 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
         s1 = await actAs(p1.token, {
           type: "practice_submit",
           acceptedIds: cards.slice(0, 5).map((c) => c.id),
-          actionLog: [{ t: 1000, op: "cut", pos: 3 }],
+          actionLog: Array.from({ length: 258 }, () => ({
+            t: 1000,
+            op: "cut",
+            pos: 3,
+          })),
           rtMs: 1000,
         });
       } else if (
@@ -492,10 +498,14 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
         s1 = await actAs(p1.token, {
           type: "submit_decision",
           acceptedIds: ids,
-          actionLog: [
-            { t: 2200, op: d.format === "T" ? "cut" : "accept", pos: 4 },
-          ],
-          rtMs: 2200,
+          actionLog: Array.from({ length: d.round === 1 ? 257 : 250 }, () => ({
+            t: 2200,
+            op: d.format === "T" ? "cut" : "accept",
+            pos: 4,
+          })),
+          moveCount: d.round === 1 ? undefined : 310,
+          over90s: true, // A stale client flag must never affect the next round.
+          rtMs: d.round === 1 ? 95_000 : 2200,
         });
       } else if (s1.stage === "result") {
         assert.equal(s1.result?.cfPayoffs.length, 11);
@@ -547,12 +557,46 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
       .slice(1)
       .filter((row) => row[header.indexOf("nickname")] === "Alice");
     assert.equal(aliceRows.length, 7);
+    assert.deepEqual(
+      aliceRows.map((row) => row[header.indexOf("over_90s")]),
+      ["1", "0", "0", "0", "0", "0", "0"],
+    );
+    assert.deepEqual(
+      aliceRows.map((row) => Number(row[header.indexOf("move_count")])),
+      [257, 310, 310, 310, 310, 310, 310],
+    );
+    for (const row of aliceRows)
+      assert.equal(JSON.parse(row[header.indexOf("action_log")]).length, 250);
     const selectedRows = aliceRows.filter(
       (row) => row[header.indexOf("selected_for_payment")] === "1",
     );
     assert.equal(selectedRows.length, 1);
     assert.equal(aliceRows[0][header.indexOf("quiz_errors_q1")], "1");
     assert.equal(aliceRows[0][header.indexOf("total_quiz_errors")], "1");
+
+    // Check the real teacher export with archived JSON, including v1 without a version field.
+    for (const human of [false, true]) {
+      await db.query(
+        "UPDATE matching_rooms SET robot_config=$2::jsonb WHERE code=$1",
+        [
+          code,
+          JSON.stringify(
+            human ? { protocolVersion: 2, humanGroupSize: 2 } : {},
+          ),
+        ],
+      );
+      const seats = legacySeats(human);
+      for (const seat of seats) {
+        await db.query(
+          "UPDATE matching_applicants SET robot_state=$3::jsonb, nickname=$4 WHERE room=$1 AND admission_order=$2",
+          [code, seat.market, JSON.stringify(seat.robot_state), seat.nickname],
+        );
+      }
+      assert.equal(
+        await svc.export(code, teacherToken),
+        classroomRobotCsv(code, seats, true, human),
+      );
+    }
   } finally {
     await pg.close();
   }
@@ -600,4 +644,98 @@ test("Full 28-round run, demo simulator, and legacy pre-v3 CSV safety", () => {
   const rows = parseCsv(legacyCsv);
   assert.equal(rows[1][3], "legacy-robot-pre-v3");
   assert.equal(rows[2][3], "kojima-list-effort-v3");
+});
+
+function legacySeats(human: boolean) {
+  const record = {
+    round: 1,
+    structure: "balanced",
+    seed: 15,
+    keep: 50,
+    L: 2,
+    cutoff: 1,
+    rank: 1,
+    points: 100,
+    vacancies: 0,
+    openedAt: 100,
+    submittedAt: 2100,
+  };
+  const run = {
+    n: 2,
+    order: ["balanced", "short"],
+    seeds: [15, 25],
+    feedback: true,
+    stage: "done",
+    attempts: 1,
+    practice: 50,
+    risk: null,
+    round: 2,
+    L: 2,
+    openedAt: 3000,
+    records: [record],
+  };
+  if (!human)
+    return [
+      {
+        market: 1,
+        nickname: "V1",
+        robot_state: {
+          ...run,
+          records: [
+            record,
+            {
+              ...record,
+              round: 2,
+              seed: 25,
+              structure: "short",
+              rank: null,
+              points: 0,
+            },
+          ],
+        },
+      },
+      {
+        market: 2,
+        nickname: "Waiting",
+        robot_state: { ...run, stage: "instructions", records: [] },
+      },
+    ];
+  return [1, 2].map((firm) => ({
+    market: firm,
+    nickname: "Firm " + firm,
+    robot_state: {
+      ...run,
+      protocolVersion: 2,
+      company: { group: 1, firm, target: 2 },
+      stage: firm === 1 ? "waiting" : "done",
+      marketParameters: { listLength: 2, surplusPercent: 10 },
+      scoring: { mode: "sample", perStructure: 1 },
+      paidRounds: [1],
+      riskPoints: 40,
+      ...(firm === 1
+        ? { pending: { keep: 25, submittedAt: 4000, timedOut: true } }
+        : {}),
+    },
+  }));
+}
+
+test("historical v1 and v2 teacher CSVs preserve complete, pending and group counterfactual rows", () => {
+  for (const [human, expected] of [
+    [false, "e5139d7c085539f50313bb8c5940f76a28be21a1ec11bb3d6f250e3b510ecf91"],
+    [true, "a19b16af8acb5f7f31d9d86ffa19d5a22606080ff8ead6ebd15dda3d65f9b2cc"],
+  ] as const) {
+    const exported = classroomRobotCsv(
+      "HISTORY",
+      legacySeats(human),
+      true,
+      human,
+    );
+    const [header, ...rows] = parseCsv(exported);
+    assert.equal(rows.length, 3);
+    assert.ok(rows.every((row) => row.length === header.length));
+    assert.ok(header.includes("points_keep_50"));
+    assert.ok(header.includes("final_payout_points"));
+    // Golden bytes from the exporter on main before the v3 protocol was introduced.
+    assert.equal(createHash("sha256").update(exported).digest("hex"), expected);
+  }
 });

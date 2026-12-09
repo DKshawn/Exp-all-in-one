@@ -14,7 +14,6 @@ import { matchingService } from "@/experiments/matching/server/service";
 import { matchingDecisionView } from "@/experiments/matching/server/ai-context";
 import { INFORMATION_LEVELS } from "@/experiments/matching/information";
 import { CONDITIONS, ORDERS } from "@/experiments/matching/study";
-import { MAX_ACTION_LOG } from "@/experiments/matching/robot/protocol";
 
 type Context = { params: Promise<{ code: string }> };
 
@@ -66,7 +65,8 @@ const robotEvent = z.discriminatedUnion("type", [
     .object({
       type: z.literal("practice_submit"),
       acceptedIds: z.array(z.string().min(1).max(8)).max(12),
-      actionLog: z.array(actionEvent).max(MAX_ACTION_LOG).optional(),
+      actionLog: z.array(actionEvent).optional(),
+      moveCount: z.number().int().nonnegative().optional(),
       rtMs: z.number().nonnegative().optional(),
     })
     .strict(),
@@ -74,7 +74,8 @@ const robotEvent = z.discriminatedUnion("type", [
     .object({
       type: z.literal("submit_decision"),
       acceptedIds: z.array(z.string().min(1).max(8)).max(12),
-      actionLog: z.array(actionEvent).max(MAX_ACTION_LOG).optional(),
+      actionLog: z.array(actionEvent).optional(),
+      moveCount: z.number().int().nonnegative().optional(),
       rtMs: z.number().nonnegative().optional(),
       over90s: z.boolean().optional(),
     })

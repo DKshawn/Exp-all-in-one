@@ -206,17 +206,26 @@ async function passQuizP2Ja(page: Page, period2Format: "T" | "L") {
   }
 }
 
-async function completeLineRoundJa(page: Page, cutIndex = 5) {
+async function completeLineRoundJa(page: Page, cutIndex = 5, extraCuts = 0) {
   const confirm = page.getByRole("button", { name: "この内容で確定する" });
   // Must have NO initial value (confirm disabled before clicking a line)
   await expect(confirm).toBeDisabled();
   const slots = page.locator("button[aria-pressed]");
   await slots.nth(cutIndex).click();
+  if (extraCuts) {
+    await slots.nth(cutIndex).evaluate((button, count) => {
+      for (let i = 0; i < count; i++) (button as HTMLButtonElement).click();
+    }, extraCuts);
+  }
   await expect(confirm).toBeEnabled();
   await confirm.click();
 }
 
-async function completeListRoundJa(page: Page, totalCards: number) {
+async function completeListRoundJa(
+  page: Page,
+  totalCards: number,
+  extraMoves = 0,
+) {
   const confirm = page.getByRole("button", { name: "この内容で確定する" });
   await expect(confirm).toBeDisabled();
   const acceptBtns = page.getByRole("button", { name: "順位へ", exact: true });
@@ -227,6 +236,23 @@ async function completeListRoundJa(page: Page, totalCards: number) {
   }
   for (let i = acceptCount; i < totalCards; i++) {
     await declineBtns.first().click();
+  }
+  if (extraMoves) {
+    // Alternate the top two cards, allowing React to render each new ranking.
+    await page
+      .getByRole("button", { name: "下へ" })
+      .first()
+      .evaluate(async (button, count) => {
+        const panel = button.closest("section")!;
+        for (let i = 0; i < count; i++) {
+          panel
+            .querySelector<HTMLButtonElement>(
+              'button[aria-label="下へ"]:enabled',
+            )!
+            .click();
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+      }, extraMoves);
   }
   await expect(confirm).toBeEnabled();
   await confirm.click();
@@ -246,7 +272,7 @@ test("full 12/9 live room flow covers 4x4 walkthrough, 9+2 quiz with Q5 numeric 
       context: "job",
       formatOrder: "T_first",
       baseYenPerPoint: 20,
-      softPromptSec: 90,
+      softPromptSec: 10,
       quizEnabled: true,
       practiceEnabled: true,
     },
@@ -281,7 +307,7 @@ test("full 12/9 live room flow covers 4x4 walkthrough, 9+2 quiz with Q5 numeric 
   await expect(
     page.getByRole("heading", { name: "第1期 練習ラウンド" }),
   ).toBeVisible();
-  await completeLineRoundJa(page, 5);
+  await completeLineRoundJa(page, 5, 255);
   await expect(
     page.getByRole("heading", { name: "練習ラウンドの結果" }),
   ).toBeVisible();
@@ -291,7 +317,28 @@ test("full 12/9 live room flow covers 4x4 walkthrough, 9+2 quiz with Q5 numeric 
   for (let r = 1; r <= 3; r++) {
     await page.getByRole("button", { name: "このブロックを始める" }).click();
     await expect(page.getByRole("progressbar")).toBeVisible();
-    await completeLineRoundJa(page, 5);
+    const prompt = page
+      .getByRole("status")
+      .filter({ hasText: "決定してください" });
+    if (r === 1) {
+      await expect(prompt).toBeVisible({ timeout: 17_000 });
+      await page.reload();
+      await expect(prompt).toBeVisible({ timeout: 6_000 });
+    } else {
+      await expect(prompt).toHaveCount(0);
+    }
+    const submitted = page.waitForRequest(
+      (req) =>
+        req.method() === "POST" &&
+        req.url().includes("/matching") &&
+        req.postDataJSON()?.event?.type === "submit_decision",
+    );
+    await completeLineRoundJa(page, 5, r === 1 ? 255 : 0);
+    const { event } = (await submitted).postDataJSON();
+    expect(event.moveCount).toBe(r === 1 ? 256 : 1);
+    expect(event.actionLog).toHaveLength(r === 1 ? 250 : 1);
+    if (r === 1) expect(event.rtMs).toBeGreaterThanOrEqual(10_000);
+    else expect(event.rtMs).toBeLessThan(10_000);
     await expect(
       page.getByRole("heading", { name: `ラウンド ${r} の結果` }),
     ).toBeVisible();
@@ -331,7 +378,16 @@ test("full 12/9 live room flow covers 4x4 walkthrough, 9+2 quiz with Q5 numeric 
     if (await startBlock.isVisible()) {
       await startBlock.click();
     }
-    await completeListRoundJa(page, 10);
+    const submitted = page.waitForRequest(
+      (req) =>
+        req.method() === "POST" &&
+        req.url().includes("/matching") &&
+        req.postDataJSON()?.event?.type === "submit_decision",
+    );
+    await completeListRoundJa(page, 10, r <= 5 ? 251 : 0);
+    const { event } = (await submitted).postDataJSON();
+    expect(event.moveCount).toBe(r <= 5 ? 261 : 10);
+    expect(event.actionLog).toHaveLength(r <= 5 ? 250 : 10);
     await expect(
       page.getByRole("heading", { name: `ラウンド ${r} の結果` }),
     ).toBeVisible();
@@ -385,4 +441,39 @@ test("classroom setup presets and solo demo support neutral wording, multi-peer 
     .getByRole("link", { name: "CSVを保存" })
     .getAttribute("href");
   expect(csvHref).toContain("kojima-list-effort-v3");
+});
+
+test("Kojima demo shows the reminder per round and submits more than 250 operations", async ({
+  page,
+}) => {
+  await signInTeacher(page.request);
+  await page.goto("/matching/demo");
+  await page.locator('select[name="variant"]').selectOption("robot");
+  await page.locator('select[name="formatOrder"]').selectOption("T_first");
+  await page.locator('select[name="quizEnabled"]').selectOption("off");
+  await page.locator('select[name="practiceEnabled"]').selectOption("off");
+  await page.locator('input[name="softPromptSec"]').fill("10");
+  await page.getByRole("button", { name: "デモを作成" }).click();
+  await page.getByRole("button", { name: "実験を開始" }).click();
+  for (let slide = 1; slide < 4; slide++) {
+    await page.getByRole("button", { name: "次へ", exact: true }).click();
+  }
+  await page.getByRole("button", { name: "本番へ進む" }).click();
+  const open = page.getByRole("button", { name: "このブロックを始める" });
+  await open.click();
+  const reminder = page
+    .getByRole("status")
+    .filter({ hasText: "決定してください" });
+  await expect(reminder).toBeVisible({ timeout: 17_000 });
+  await completeLineRoundJa(page, 5, 255);
+  await expect(
+    page.getByRole("heading", { name: "ラウンド 1 の結果" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "次へ進む" }).click();
+  await open.click();
+  await expect(reminder).toHaveCount(0);
+  await completeLineRoundJa(page);
+  await expect(
+    page.getByRole("heading", { name: "ラウンド 2 の結果" }),
+  ).toBeVisible();
 });

@@ -15,6 +15,11 @@ const QUIZ_HEADERS = Array.from(
 );
 
 export function robotCsv(code: string, seats: ExportRobotSeat[]) {
+  const { headers, rows } = robotExportRows(code, seats);
+  return csv([headers, ...rows]);
+}
+
+export function robotExportRows(code: string, seats: ExportRobotSeat[]) {
   const headers = [
     "room",
     "participant",
@@ -68,11 +73,11 @@ export function robotCsv(code: string, seats: ExportRobotSeat[]) {
     "submitted_utc",
   ];
 
-  const rows: unknown[][] = [headers];
+  const rows: unknown[][] = [];
 
   for (const { market, nickname, robot_state: raw } of seats) {
     if (!isV3Run(raw)) {
-      // Safe fallback row for any pre-v3 legacy DB record so export never crashes
+      // The server routes complete legacy records to their version-specific exporter.
       rows.push([
         code,
         market,
@@ -180,5 +185,5 @@ export function robotCsv(code: string, seats: ExportRobotSeat[]) {
     }
   }
 
-  return csv(rows);
+  return { headers, rows };
 }

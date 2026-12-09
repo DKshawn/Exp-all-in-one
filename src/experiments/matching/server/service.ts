@@ -75,7 +75,7 @@ import {
   type Run,
   type Stage,
 } from "../robot/protocol";
-import { robotCsv } from "../robot/export";
+import { classroomRobotCsv } from "./legacy-robot/export";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 
 import {
@@ -542,8 +542,9 @@ export class MatchingService {
       const tokenHash = digest(token ?? "");
       const initial = await this.db.query<{
         robot_view: ParticipantState;
+        opened_at: number;
       }>(
-        "SELECT robot_view FROM matching_applicants WHERE room=$1 AND token_hash=$2",
+        "SELECT robot_view, COALESCE((robot_view->>'openedAt')::float8, (robot_state->>'openedAt')::float8, 0) AS opened_at FROM matching_applicants WHERE room=$1 AND token_hash=$2",
         [code, tokenHash],
       );
       if (!initial.rows[0])
@@ -551,7 +552,11 @@ export class MatchingService {
       return {
         ...shared,
         role,
-        participant: initial.rows[0].robot_view,
+        serverNow: Date.now(),
+        participant: {
+          ...initial.rows[0].robot_view,
+          openedAt: initial.rows[0].opened_at,
+        },
       };
     }
     const design = roomDesign(r);
@@ -988,15 +993,18 @@ export class MatchingService {
     const r = await room(this.db, code);
     requireTeacher(r, token);
     if (r.robot_config) {
+      const legacyRoom = r.robot_config.protocolVersion !== 3;
+      const human =
+        "humanGroupSize" in r.robot_config && !!r.robot_config.humanGroupSize;
       const { rows } = await this.db.query<{
         market: number;
         nickname: string;
         robot_state: Run | Record<string, unknown>;
       }>(
-        "SELECT admission_order AS market,nickname,robot_state FROM matching_applicants WHERE room=$1 AND robot_state IS NOT NULL ORDER BY admission_order",
-        [code],
+        "SELECT CASE WHEN $2::boolean THEN admission_order ELSE market END AS market,nickname,robot_state FROM matching_applicants WHERE room=$1 AND robot_state IS NOT NULL ORDER BY 1",
+        [code, !legacyRoom || human],
       );
-      return robotCsv(code, rows);
+      return classroomRobotCsv(code, rows, legacyRoom, human);
     }
     if (r.chen_study) {
       const { rows } = await this.db.query<StudyExportGroup>(

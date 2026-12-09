@@ -1,18 +1,18 @@
 "use client";
 
-import { useEffect, useId, useState, type DragEvent } from "react";
+import { useEffect, useId, useRef, useState, type DragEvent } from "react";
 import { StudentWaitingCard } from "@/components/student-waiting-card";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { formatName, marketTypeName } from "../components/labels";
 import styles from "../components/room.module.css";
 import type { ReportFormat } from "./market";
-import type {
-  ActionEvent,
-  ParticipantState,
-  RobotEvent,
-  RobotView,
-} from "./protocol";
+import {
+  MAX_ACTION_LOG,
+  type ActionEvent,
+  type DecisionTelemetry,
+} from "./telemetry";
+import type { ParticipantState, RobotEvent, RobotView } from "./protocol";
 import {
   getPeriod1Quiz,
   getPeriod2Quiz,
@@ -163,34 +163,79 @@ function CounterfactualChart({
   );
 }
 
-function LineFormatPanel({
-  candidates,
-  busy,
-  onSubmit,
-}: {
+type PanelProps = {
   candidates: readonly CardItem[];
   busy: boolean;
-  onSubmit: (
-    acceptedIds: string[],
-    actionLog: ActionEvent[],
-    rtMs: number,
-  ) => void;
+  recordOp: (op: ActionEvent["op"], cardId?: string, pos?: number) => void;
+  onSubmit: (acceptedIds: string[]) => void;
+};
+
+function DecisionInput({
+  candidates,
+  busy,
+  format,
+  openedAt,
+  serverNow,
+  softPromptSec,
+  onSubmit,
+}: Pick<PanelProps, "candidates" | "busy"> & {
+  format: ReportFormat;
+  openedAt: number;
+  serverNow?: number;
+  softPromptSec?: number | null;
+  onSubmit: (acceptedIds: string[], telemetry: DecisionTelemetry) => void;
 }) {
+  const [startedAt] = useState(() => {
+    const elapsed = openedAt
+      ? Math.max(0, (serverNow ?? Date.now()) - openedAt)
+      : 0;
+    return performance.now() - elapsed;
+  });
+  const telemetry = useRef({ actionLog: [] as ActionEvent[], moveCount: 0 });
+  const elapsedMs = () =>
+    Math.max(0, Math.round(performance.now() - startedAt));
+  const recordOp: PanelProps["recordOp"] = (op, cardId, pos) => {
+    const data = telemetry.current;
+    data.moveCount++;
+    if (data.actionLog.length < MAX_ACTION_LOG) {
+      data.actionLog.push({ t: elapsedMs(), op, cardId, pos });
+    }
+  };
+  const submit = (ids: string[]) =>
+    onSubmit(ids, {
+      ...telemetry.current,
+      actionLog: [...telemetry.current.actionLog],
+      rtMs: elapsedMs(),
+    });
+  const props = { candidates, busy, recordOp, onSubmit: submit };
+  return (
+    <>
+      {softPromptSec != null && (
+        <SoftPromptWatcher
+          softPromptSec={softPromptSec}
+          startedAt={startedAt}
+        />
+      )}
+      {format === "T" ? (
+        <LineFormatPanel {...props} />
+      ) : (
+        <ListFormatPanel {...props} isSorted={format === "LS"} />
+      )}
+    </>
+  );
+}
+
+function LineFormatPanel({ candidates, busy, onSubmit, recordOp }: PanelProps) {
   const language = useExperimentLanguage();
   const t = translator(language);
-  const [openedAt] = useState(() => Date.now());
   const [cutIndex, setCutIndex] = useState<number | null>(null);
   const [hoveredCut, setHoveredCut] = useState<number | null>(null);
-  const [log, setLog] = useState<ActionEvent[]>([]);
   const L = candidates.length;
 
   const chooseCut = (acceptCount: number) => {
     const excludedCount = L - acceptCount;
     setCutIndex(acceptCount);
-    setLog((prev) => [
-      ...prev,
-      { t: Math.max(0, Date.now() - openedAt), op: "cut", pos: excludedCount },
-    ]);
+    recordOp("cut", undefined, excludedCount);
   };
 
   const slotLabel = (acceptCount: number) => {
@@ -215,7 +260,7 @@ function LineFormatPanel({
   const handleConfirm = () => {
     if (cutIndex === null) return;
     const acceptedIds = candidates.slice(0, cutIndex).map((c) => c.id);
-    onSubmit(acceptedIds, log, Math.max(0, Date.now() - openedAt));
+    onSubmit(acceptedIds);
   };
 
   const effectiveCut = hoveredCut ?? cutIndex;
@@ -349,57 +394,30 @@ function ListFormatPanel({
   isSorted,
   busy,
   onSubmit,
-}: {
-  candidates: readonly CardItem[];
-  isSorted: boolean;
-  busy: boolean;
-  onSubmit: (
-    acceptedIds: string[],
-    actionLog: ActionEvent[],
-    rtMs: number,
-  ) => void;
-}) {
+  recordOp,
+}: PanelProps & { isSorted: boolean }) {
   const language = useExperimentLanguage();
   const t = translator(language);
-  const [openedAt] = useState(() => Date.now());
   const [acceptedIds, setAcceptedIds] = useState<string[]>([]);
   const [declinedIds, setDeclinedIds] = useState<string[]>([]);
-  const [log, setLog] = useState<ActionEvent[]>([]);
   const [dragOver, setDragOver] = useState<"accept" | "decline" | null>(null);
 
   const byId = new Map(candidates.map((c) => [c.id, c]));
   const assignedSet = new Set([...acceptedIds, ...declinedIds]);
   const pool = candidates.filter((c) => !assignedSet.has(c.id));
 
-  const recordOp = (op: ActionEvent["op"], cardId?: string, pos?: number) => {
-    setLog((prev) => [
-      ...prev,
-      {
-        t: Math.max(0, Date.now() - openedAt),
-        op,
-        ...(cardId !== undefined ? { cardId } : {}),
-        ...(pos !== undefined ? { pos } : {}),
-      },
-    ]);
-  };
-
   const moveToAccept = (cardId: string) => {
+    if (acceptedIds.includes(cardId)) return;
     setDeclinedIds((prev) => prev.filter((id) => id !== cardId));
-    setAcceptedIds((prev) => {
-      if (prev.includes(cardId)) return prev;
-      const next = [...prev, cardId];
-      recordOp("accept", cardId, next.length);
-      return next;
-    });
+    setAcceptedIds([...acceptedIds, cardId]);
+    recordOp("accept", cardId, acceptedIds.length + 1);
   };
 
   const moveToDecline = (cardId: string) => {
+    if (declinedIds.includes(cardId)) return;
     setAcceptedIds((prev) => prev.filter((id) => id !== cardId));
-    setDeclinedIds((prev) => {
-      if (prev.includes(cardId)) return prev;
-      recordOp("decline", cardId);
-      return [...prev, cardId];
-    });
+    setDeclinedIds([...declinedIds, cardId]);
+    recordOp("decline", cardId);
   };
 
   const unassign = (cardId: string) => {
@@ -410,24 +428,20 @@ function ListFormatPanel({
 
   const moveUp = (index: number) => {
     if (index <= 0) return;
-    setAcceptedIds((prev) => {
-      const next = [...prev];
-      const cardId = next[index];
-      [next[index - 1], next[index]] = [next[index], next[index - 1]];
-      recordOp("move_up", cardId, index);
-      return next;
-    });
+    const next = [...acceptedIds];
+    const cardId = next[index];
+    [next[index - 1], next[index]] = [cardId, next[index - 1]];
+    setAcceptedIds(next);
+    recordOp("move_up", cardId, index);
   };
 
   const moveDown = (index: number) => {
-    setAcceptedIds((prev) => {
-      if (index < 0 || index >= prev.length - 1) return prev;
-      const next = [...prev];
-      const cardId = next[index];
-      [next[index], next[index + 1]] = [next[index + 1], next[index]];
-      recordOp("move_down", cardId, index + 2);
-      return next;
-    });
+    if (index < 0 || index >= acceptedIds.length - 1) return;
+    const next = [...acceptedIds];
+    const cardId = next[index];
+    [next[index], next[index + 1]] = [next[index + 1], cardId];
+    setAcceptedIds(next);
+    recordOp("move_down", cardId, index + 2);
   };
 
   const onDragStart = (e: DragEvent, cardId: string) => {
@@ -451,13 +465,11 @@ function ListFormatPanel({
     const cardId = e.dataTransfer.getData("text/plain");
     if (!cardId || !byId.has(cardId)) return;
     setDeclinedIds((prev) => prev.filter((id) => id !== cardId));
-    setAcceptedIds((prev) => {
-      const filtered = prev.filter((id) => id !== cardId);
-      const insertAt = Math.min(targetIndex, filtered.length);
-      filtered.splice(insertAt, 0, cardId);
-      recordOp("reorder", cardId, insertAt + 1);
-      return filtered;
-    });
+    const next = acceptedIds.filter((id) => id !== cardId);
+    const insertAt = Math.min(targetIndex, next.length);
+    next.splice(insertAt, 0, cardId);
+    setAcceptedIds(next);
+    recordOp("reorder", cardId, insertAt + 1);
   };
 
   const allAssigned = pool.length === 0;
@@ -720,9 +732,7 @@ function ListFormatPanel({
           type="button"
           className="button primary"
           disabled={busy || !allAssigned}
-          onClick={() =>
-            onSubmit(acceptedIds, log, Math.max(0, Date.now() - openedAt))
-          }
+          onClick={() => onSubmit(acceptedIds)}
         >
           {t("この内容で確定する", "确认提交", "Confirm decision")}
         </button>
@@ -865,23 +875,23 @@ function QuizPanel({
 
 function SoftPromptWatcher({
   softPromptSec,
-  onOver,
+  startedAt,
 }: {
-  softPromptSec: number | null;
-  onOver: () => void;
+  softPromptSec: number;
+  startedAt: number;
 }) {
   const language = useExperimentLanguage();
   const t = translator(language);
   const [exceeded, setExceeded] = useState(false);
 
   useEffect(() => {
-    if (!softPromptSec || softPromptSec <= 0) return;
-    const timer = setTimeout(() => {
-      setExceeded(true);
-      onOver();
-    }, softPromptSec * 1000);
+    const remaining = Math.max(
+      0,
+      startedAt + softPromptSec * 1000 - performance.now(),
+    );
+    const timer = setTimeout(() => setExceeded(true), remaining);
     return () => clearTimeout(timer);
-  }, [softPromptSec, onOver]);
+  }, [startedAt, softPromptSec]);
 
   if (!exceeded) return null;
   return (
@@ -1034,7 +1044,6 @@ export function RobotParticipant({
   const t = translator(language);
   const s: ParticipantState = view.participant;
   const v = getVocab(language, s.context);
-  const [over90s, setOver90s] = useState(false);
 
   const send = (event: RobotEvent) => onEvent(s.version, event);
 
@@ -1141,36 +1150,17 @@ export function RobotParticipant({
                 )}
               </p>
             </div>
-            {s.practice.format === "T" ? (
-              <LineFormatPanel
-                key={`practice-${s.practice.period}`}
-                candidates={s.practice.candidates}
-                busy={busy}
-                onSubmit={(acceptedIds, actionLog, rtMs) =>
-                  send({
-                    type: "practice_submit",
-                    acceptedIds,
-                    actionLog,
-                    rtMs,
-                  })
-                }
-              />
-            ) : (
-              <ListFormatPanel
-                key={`practice-${s.practice.period}`}
-                candidates={s.practice.candidates}
-                isSorted={false}
-                busy={busy}
-                onSubmit={(acceptedIds, actionLog, rtMs) =>
-                  send({
-                    type: "practice_submit",
-                    acceptedIds,
-                    actionLog,
-                    rtMs,
-                  })
-                }
-              />
-            )}
+            <DecisionInput
+              key={s.practice.period}
+              format={s.practice.format}
+              candidates={s.practice.candidates}
+              busy={busy}
+              openedAt={s.openedAt}
+              serverNow={view.serverNow}
+              onSubmit={(acceptedIds, telemetry) =>
+                send({ type: "practice_submit", acceptedIds, ...telemetry })
+              }
+            />
           </section>
         )}
 
@@ -1316,10 +1306,7 @@ export function RobotParticipant({
               type="button"
               className="button primary"
               disabled={busy}
-              onClick={() => {
-                setOver90s(false);
-                send({ type: "start_block" });
-              }}
+              onClick={() => send({ type: "start_block" })}
             >
               {t("このブロックを始める", "开始本区块", "Start this block")}
             </button>
@@ -1344,43 +1331,18 @@ export function RobotParticipant({
             format={s.decision.format}
             context={s.context}
           />
-          <SoftPromptWatcher
-            key={`soft-${s.decision.round}`}
+          <DecisionInput
+            key={s.decision.round}
+            format={s.decision.format}
+            candidates={s.decision.candidates}
+            busy={busy}
+            openedAt={s.openedAt}
+            serverNow={view.serverNow}
             softPromptSec={s.softPromptSec}
-            onOver={() => setOver90s(true)}
+            onSubmit={(acceptedIds, telemetry) =>
+              send({ type: "submit_decision", acceptedIds, ...telemetry })
+            }
           />
-          {s.decision.format === "T" ? (
-            <LineFormatPanel
-              key={`dec-${s.decision.round}`}
-              candidates={s.decision.candidates}
-              busy={busy}
-              onSubmit={(acceptedIds, actionLog, rtMs) =>
-                send({
-                  type: "submit_decision",
-                  acceptedIds,
-                  actionLog,
-                  rtMs,
-                  over90s,
-                })
-              }
-            />
-          ) : (
-            <ListFormatPanel
-              key={`dec-${s.decision.round}`}
-              candidates={s.decision.candidates}
-              isSorted={s.decision.format === "LS"}
-              busy={busy}
-              onSubmit={(acceptedIds, actionLog, rtMs) =>
-                send({
-                  type: "submit_decision",
-                  acceptedIds,
-                  actionLog,
-                  rtMs,
-                  over90s,
-                })
-              }
-            />
-          )}
         </section>
       )}
 
@@ -1436,10 +1398,7 @@ export function RobotParticipant({
               type="button"
               className="button primary"
               disabled={busy}
-              onClick={() => {
-                setOver90s(false);
-                send({ type: "advance" });
-              }}
+              onClick={() => send({ type: "advance" })}
             >
               {s.result.round === s.totalRounds
                 ? t("支払い結果を見る", "查看报酬结算", "View payment result")

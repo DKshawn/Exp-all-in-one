@@ -1,3 +1,4 @@
+import { MAX_ACTION_LOG, type ActionEvent } from "./telemetry";
 import { seededRandom } from "@/lib/seeded-random";
 import {
   buildRoundPlan,
@@ -27,7 +28,7 @@ import {
 export const PROTOCOL_VERSION = 3 as const;
 export const DEFAULT_BASE_YEN_PER_POINT = 20;
 export const DEFAULT_SOFT_PROMPT_SEC = 90;
-export const MAX_ACTION_LOG = 250;
+export { MAX_ACTION_LOG, type ActionEvent } from "./telemetry";
 
 export type RobotConfig = {
   protocolVersion?: 3;
@@ -102,20 +103,6 @@ export type Stage =
   | "practice_p2_result"
   | "done";
 
-export type ActionEvent = {
-  t: number;
-  op:
-    | "cut"
-    | "accept"
-    | "decline"
-    | "unassign"
-    | "move_up"
-    | "move_down"
-    | "reorder";
-  cardId?: string;
-  pos?: number;
-};
-
 export type RobotEvent =
   | { type: "read_p1" }
   | { type: "quiz_p1"; answer: number | [number, number, number] }
@@ -123,6 +110,7 @@ export type RobotEvent =
       type: "practice_submit";
       acceptedIds: string[];
       actionLog?: ActionEvent[];
+      moveCount?: number;
       rtMs?: number;
     }
   | { type: "practice_advance" }
@@ -131,6 +119,7 @@ export type RobotEvent =
       type: "submit_decision";
       acceptedIds: string[];
       actionLog?: ActionEvent[];
+      moveCount?: number;
       rtMs?: number;
       over90s?: boolean;
     }
@@ -344,6 +333,18 @@ export function transition(
     throw new ProtocolError("Stale decision");
   }
 
+  if (
+    (event.type === "practice_submit" || event.type === "submit_decision") &&
+    event.actionLog &&
+    event.actionLog.length > MAX_ACTION_LOG
+  ) {
+    // Older clients send every action and omit the separate total.
+    event = {
+      ...event,
+      moveCount: Math.max(event.moveCount ?? 0, event.actionLog.length),
+      actionLog: event.actionLog.slice(0, MAX_ACTION_LOG),
+    };
+  }
   const r: Run = { ...run, version: version + 1, lastEvent: event };
   const spec = getSequenceSpec(r.sequenceId);
   const plan = runPlan(r);
@@ -429,7 +430,7 @@ export function transition(
         matchedId: evalRes.matchedId,
         payoff: evalRes.payoff,
         cfPayoffs: [...market.cfPayoffs],
-        moveCount: log.length,
+        moveCount: Math.max(log.length, event.moveCount ?? 0),
         rtMs,
       };
       return {
@@ -485,7 +486,7 @@ export function transition(
           ? Math.round(event.rtMs)
           : serverRtMs;
       const thresholdMs = (r.softPromptSec ?? DEFAULT_SOFT_PROMPT_SEC) * 1000;
-      const over90s = Boolean(event.over90s) || rtMs >= thresholdMs;
+      const over90s = rtMs >= thresholdMs;
       const yenPerPoint = r.baseYenPerPoint * entry.multiplier;
 
       const record: RoundRecord = {
@@ -512,7 +513,7 @@ export function transition(
         payoff: evalRes.payoff,
         monotonePayoffAtE: evalRes.monotonePayoffAtE,
         cfPayoffs: [...market.cfPayoffs],
-        moveCount: log.length,
+        moveCount: Math.max(log.length, event.moveCount ?? 0),
         actionLog: log,
         rtMs,
         over90s,
@@ -828,6 +829,7 @@ export function participantState(r: Run) {
   return {
     protocolVersion: 3 as const,
     stage: r.stage,
+    openedAt: r.openedAt,
     version: r.version,
     schedule: r.schedule,
     context: r.context,
@@ -885,7 +887,7 @@ export type RobotBase = {
 
 export type RobotView = RobotBase &
   (
-    | { role: "student"; participant: ParticipantState }
+    | { role: "student"; participant: ParticipantState; serverNow?: number }
     | {
         role: "teacher";
         studyLabel: string;
