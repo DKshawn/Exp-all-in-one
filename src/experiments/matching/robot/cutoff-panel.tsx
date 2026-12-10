@@ -85,13 +85,6 @@ export function CutoffPanel({
           "Scores of all 2,000 applicants",
         )}
       </h2>
-      <p>
-        {t(
-          "点線を1本選んでください。線より上の応募者を評価点の高い順に受け入れ、線より下の応募者を断ります。",
-          "请选择一条虚线。线上方的申请者按评分从高到低排列，线下方的申请者将被拒绝。",
-          "Select a dotted line. Applicants above the line are accepted in score order, highest first. Those below it are declined.",
-        )}
-      </p>
       <table className={styles.cutoffTable}>
         <thead>
           <tr>

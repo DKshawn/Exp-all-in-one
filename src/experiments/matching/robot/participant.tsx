@@ -167,6 +167,7 @@ function DecisionInput({
     <>
       {softPromptSec != null && (
         <SoftPromptWatcher
+          format={format}
           softPromptSec={softPromptSec}
           startedAt={startedAt}
         />
@@ -756,9 +757,11 @@ function QuizPanel({
 }
 
 function SoftPromptWatcher({
+  format,
   softPromptSec,
   startedAt,
 }: {
+  format: ReportFormat;
   softPromptSec: number;
   startedAt: number;
 }) {
@@ -778,7 +781,17 @@ function SoftPromptWatcher({
   if (!exceeded) return null;
   return (
     <div className={styles.softPromptBanner} role="status" aria-live="polite">
-      {t("決定してください", "请做出决定", "Please submit your decision")}
+      {format === "T" || format === "cutoff"
+        ? t(
+            "基準点を置く位置を決定してください。",
+            "请选择分数线的位置。",
+            "Choose where to place the cutoff.",
+          )
+        : t(
+            "リストを決定してください",
+            "请确定名单",
+            "Please finalize your list",
+          )}
     </div>
   );
 }
@@ -792,9 +805,10 @@ function MarketDescription({
   n: number;
   k: number;
   context: WordingContext;
-  format?: ReportFormat;
+  format: ReportFormat;
 }) {
   const t = translator(useExperimentLanguage());
+  const lineFormat = format === "T" || format === "cutoff";
   return (
     <>
       <p>
@@ -825,15 +839,30 @@ function MarketDescription({
               )}
         </p>
       )}
-      {format === "T" && (
-        <p>
-          {t(
-            "基準点を置く位置を決定してください。",
-            "请选择分数线的位置。",
-            "Choose where to place the cutoff.",
-          )}
-        </p>
-      )}
+      <p>
+        <span className={`${styles.infoPill} ${styles.infoPillAccent}`}>
+          {lineFormat
+            ? formatName("T", t)
+            : t("リスト方式", "名单方式", "List format")}
+        </span>{" "}
+        {!lineFormat
+          ? t(
+              "受入可能な応募者を、受入可能欄に1位から順番にいれてください。受け入れできない応募者については、お断り欄にいれてください。",
+              "请从第 1 位起，按优先顺序将可以接受的申请者放入「可接受」栏。其余申请者请放入「谢绝」栏。",
+              "Place acceptable applicants in the Accept column in order, starting with your first choice. Place the remaining applicants in Decline.",
+            )
+          : context === "job"
+            ? t(
+                "採用の基準点をどこに置くか選んでください。",
+                "请选择录用分数线的位置。",
+                "Choose where to place the hiring cutoff.",
+              )
+            : t(
+                "受け入れの基準点をどこに置くか選んでください。",
+                "请选择接受申请者的分数线位置。",
+                "Choose where to place the acceptance cutoff.",
+              )}
+      </p>
     </>
   );
 }
