@@ -18,6 +18,18 @@ export function marketTypeName(
         "大市场（2000家・1倍）",
         "Large (2000 · 1x)",
       );
+    case "short2000":
+      return t(
+        "短いリスト（2000社）",
+        "短名单（2000家）",
+        "Short lists (2000)",
+      );
+    case "complete2000":
+      return t(
+        "完全リスト（2000社）",
+        "完整名单（2000家）",
+        "Complete lists (2000)",
+      );
     case "small_3x":
       return t("小市場（10社・3倍）", "小市场（10家・3倍）", "Small (10 · 3x)");
   }
@@ -28,6 +40,8 @@ export function formatName(
   t: ReturnType<typeof translator>,
 ) {
   switch (format) {
+    case "cutoff":
+      return t("基準点方式", "分数线方式", "Score cutoff");
     case "T":
       return t("線引き方式", "划线方式", "Line format");
     case "L":
@@ -51,13 +65,49 @@ export function scheduleName(
   }
 }
 
+export function activityIntroHeading(
+  stage: Stage,
+  t: ReturnType<typeof translator>,
+) {
+  switch (stage) {
+    case "intro_quiz_p1":
+      return t(
+        "次は第1期の確認テストです",
+        "接下来是第 1 阶段确认测试",
+        "Next: Period 1 quiz",
+      );
+    case "intro_practice_p1":
+      return t(
+        "次は第1期の練習です",
+        "接下来是第 1 阶段练习",
+        "Next: Period 1 practice",
+      );
+    case "intro_practice_p2":
+      return t(
+        "次は第2期の練習です",
+        "接下来是第 2 阶段练习",
+        "Next: Period 2 practice",
+      );
+    case "intro_cutoff":
+      return t("基準点の選び方", "如何选择分数线", "How to choose a cutoff");
+    case "intro_payment":
+      return t(
+        "次は報酬の確認です",
+        "接下来查看实验报酬",
+        "Next: Your payment",
+      );
+    default:
+      return null;
+  }
+}
+
 export function robotStageLabel(
   stage: Stage,
   t: ReturnType<typeof translator>,
 ) {
   switch (stage) {
     case "rules_p1":
-      return t("第1期 説明", "第 1 阶段说明", "P1 Rules");
+      return t("開始待ち", "等待开始", "Waiting to start");
     case "quiz_p1":
       return t("第1期 確認テスト", "第 1 阶段测试", "P1 Quiz");
     case "practice_p1":
@@ -78,6 +128,8 @@ export function robotStageLabel(
       return t("第2期 練習", "第 2 阶段练习", "P2 Practice");
     case "done":
       return t("完了", "已完成", "Done");
+    default:
+      return activityIntroHeading(stage, t);
   }
 }
 

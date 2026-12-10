@@ -10,6 +10,7 @@ import styles from "../components/room.module.css";
 import type { FormatOrderSetting, ScheduleMode } from "./bank";
 import {
   DEFAULT_BASE_YEN_PER_POINT,
+  STANDARD_YEN_PER_POINT,
   DEFAULT_ROBOT_CONFIG,
   DEFAULT_SOFT_PROMPT_SEC,
   type RobotConfig,
@@ -49,6 +50,8 @@ export function RobotFields({
   change: (c: RobotConfig) => void;
 }) {
   const t = translator(useExperimentLanguage());
+  const standard = config.schedule === "full";
+  const sequences = standard ? 8 : 12;
   const yen3 = config.baseYenPerPoint * 3;
 
   return (
@@ -67,7 +70,11 @@ export function RobotFields({
             type="button"
             className="button secondary small-button"
             onClick={() =>
-              change({ ...DEFAULT_ROBOT_CONFIG, schedule: "short" })
+              change({
+                ...DEFAULT_ROBOT_CONFIG,
+                schedule: "short",
+                baseYenPerPoint: DEFAULT_BASE_YEN_PER_POINT,
+              })
             }
           >
             {t("短縮（20回）", "缩短（20轮）", "Short (20)")}
@@ -85,7 +92,11 @@ export function RobotFields({
             type="button"
             className="button secondary small-button"
             onClick={() =>
-              change({ ...DEFAULT_ROBOT_CONFIG, schedule: "quick" })
+              change({
+                ...DEFAULT_ROBOT_CONFIG,
+                schedule: "quick",
+                baseYenPerPoint: DEFAULT_BASE_YEN_PER_POINT,
+              })
             }
           >
             {t("簡易（7回）", "快速（7轮）", "Quick (7)")}
@@ -100,7 +111,16 @@ export function RobotFields({
             name="schedule"
             value={config.schedule}
             onChange={(e) =>
-              change({ ...config, schedule: e.target.value as ScheduleMode })
+              change({
+                ...config,
+                schedule: e.target.value as ScheduleMode,
+                baseYenPerPoint:
+                  e.target.value === "full"
+                    ? STANDARD_YEN_PER_POINT
+                    : standard
+                      ? DEFAULT_BASE_YEN_PER_POINT
+                      : config.baseYenPerPoint,
+              })
             }
           >
             <option value="full">{scheduleName("full", t)}</option>
@@ -151,9 +171,9 @@ export function RobotFields({
           >
             <option value="balanced">
               {t(
-                "半数ずつ入替（12系列）",
-                "1:1 对半分（12 序列）",
-                "50/50 balanced (12 sequences)",
+                `半数ずつ入替（${sequences}系列）`,
+                `1:1 对半分（${sequences} 序列）`,
+                `50/50 balanced (${sequences} sequences)`,
               )}
             </option>
             <option value="T_first">
@@ -174,13 +194,16 @@ export function RobotFields({
         </label>
 
         <label className="field">
-          {t(
-            `基本レート（円/点・3倍=${yen3}円）`,
-            `基础汇率（日元/分・3倍=${yen3}日元）`,
-            `Base rate (JPY/pt · 3x=${yen3})`,
-          )}
+          {standard
+            ? t("換算レート（円/点）", "兑换率（日元/分）", "Rate (JPY/point)")
+            : t(
+                `基本レート（円/点・3倍=${yen3}円）`,
+                `基础汇率（日元/分・3倍=${yen3}日元）`,
+                `Base rate (JPY/pt · 3x=${yen3})`,
+              )}
           <input
             type="number"
+            readOnly={standard}
             name="baseYenPerPoint"
             inputMode="numeric"
             min={1}
@@ -188,7 +211,11 @@ export function RobotFields({
             step={1}
             required
             value={
-              Number.isNaN(config.baseYenPerPoint) ? "" : config.baseYenPerPoint
+              standard
+                ? STANDARD_YEN_PER_POINT
+                : Number.isNaN(config.baseYenPerPoint)
+                  ? ""
+                  : config.baseYenPerPoint
             }
             onChange={(e) => {
               const v = e.target.valueAsNumber;
@@ -205,7 +232,7 @@ export function RobotFields({
 
       <div className={styles.inlineFields}>
         <label className="field">
-          {t("確認テスト（9+2問）", "理解测试（9+2题）", "Comprehension quiz")}
+          {t("確認テスト（6+1問）", "理解测试（6+1题）", "Comprehension quiz")}
           <select
             name="quizEnabled"
             value={config.quizEnabled ? "on" : "off"}

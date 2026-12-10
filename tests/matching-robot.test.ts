@@ -23,6 +23,7 @@ import {
 import { classroomRobotCsv } from "../src/experiments/matching/server/legacy-robot/export";
 import { createHash } from "node:crypto";
 import { robotCsv } from "../src/experiments/matching/robot/export";
+import { roundResultMessage } from "../src/experiments/matching/robot/result-message";
 import {
   analyzeRankingSubmission,
   buildSparseMarket,
@@ -36,6 +37,7 @@ import {
 } from "../src/experiments/matching/robot/market";
 import {
   DEFAULT_ROBOT_CONFIG,
+  computeFinalSummary,
   newRun,
   participantState,
   runPlan,
@@ -54,6 +56,42 @@ import type { UiLanguage } from "../src/lib/ui-language";
 
 const TEACHER_KEY = process.env.TEACHER_ACCESS_KEY ?? "";
 
+test("round feedback uses the submitted score boundary and the actual match independently", () => {
+  const cards = [
+    { id: "A", value: 65 },
+    { id: "B", value: 96 },
+    { id: "C", value: 74 },
+    { id: "D", value: 74 },
+  ];
+  const message = (
+    acceptedIds: string[],
+    matchedId: string | null,
+    payoff: number,
+  ) =>
+    roundResultMessage(cards, { acceptedIds, matchedId, payoff }, "job", "ja");
+  assert.equal(
+    message(["D", "B", "C"], "B", 96),
+    "あなたは65～74点の間に基準点を設置し、結果、96点の応募者を採用できました。",
+  );
+  assert.equal(
+    message(["D", "B", "C"], null, 0),
+    "あなたは65～74点の間に基準点を設置し、結果、誰も採用できませんでした。",
+  );
+  assert.match(
+    message(["B", "D"], "D", 74),
+    /^あなたは74点の応募者の一部を受け入れ、/,
+  );
+  assert.match(
+    message(["A", "B"], "A", 65),
+    /^あなたは2人を受入可能欄に入れ、/,
+  );
+  assert.match(message([], null, 0), /^あなたは全員を断り、/);
+  assert.match(
+    message(["B", "D", "A", "C"], null, 0),
+    /^あなたは全員を受け入れ、結果、誰も採用できませんでした/,
+  );
+});
+
 function completeRun(
   initial: Run,
   introduceRankError = false,
@@ -71,7 +109,9 @@ function completeRun(
     const plan = runPlan(robotBank, r);
     if (stopBeforeFinal && r.stage === "decision" && r.round === plan.length)
       break;
-    if (r.stage === "rules_p1") {
+    if (r.stage.startsWith("intro_")) {
+      act({ type: "start_activity" });
+    } else if (r.stage === "rules_p1") {
       act({ type: "read_p1" });
     } else if (r.stage === "quiz_p1") {
       const qs = getPeriod1Quiz({
@@ -102,8 +142,6 @@ function completeRun(
       r.stage === "practice_p2_result"
     ) {
       act({ type: "practice_advance" });
-    } else if (r.stage === "block_intro") {
-      act({ type: "start_block" });
     } else if (r.stage === "decision") {
       const entry = plan[r.round - 1];
       const m = getBankMarket(robotBank, entry.marketId);
@@ -114,6 +152,7 @@ function completeRun(
       }
       act({
         type: "submit_decision",
+        ...(entry.format === "cutoff" ? { cutoff: 45 } : {}),
         acceptedIds,
         actionLog: [
           { t: 2500, op: entry.format === "T" ? "cut" : "accept", pos: 4 },
@@ -467,7 +506,24 @@ test("Proposal §7.1: participant-facing quiz and vocabulary contain zero forbid
             periodFormat,
           }),
         ];
-        assert.equal(qs.length, 11);
+        assert.deepEqual(
+          qs.map((q) => q.id),
+          [1, 2, 3, 4, 5, 6, 7],
+        );
+        const second = qs[6];
+        assert.ok(second.kind === "choice" && second.options.length === 2);
+        assert.equal(second.correct, 0);
+        assert.match(second.options[0], /E.*76/);
+        assert.match(second.options[1], /B.*90/);
+        const firstPeriod = qs.slice(0, 6);
+        assert.deepEqual(
+          firstPeriod.map((q) => q.kind === "choice" && q.options.length),
+          [3, 2, 3, 2, 3, 2],
+        );
+        assert.deepEqual(
+          firstPeriod.map((q) => q.correct),
+          [0, 1, 1, 0, 0, 1],
+        );
         for (const q of qs) {
           const text = [
             q.prompt,
@@ -488,7 +544,295 @@ test("Proposal §7.1: participant-facing quiz and vocabulary contain zero forbid
   }
 });
 
-test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors, hidden paidRound, and CSV export", async () => {
+test("Enabled activities wait for acknowledgement, and retired first-period briefings still resume", () => {
+  for (const quizEnabled of [true, false]) {
+    for (const practiceEnabled of [true, false]) {
+      const config = { ...DEFAULT_ROBOT_CONFIG, quizEnabled, practiceEnabled };
+      const run = newRun({
+        config,
+        sequenceId: 1,
+        bankId: 1,
+        swapHalves: false,
+      });
+      const expected = quizEnabled
+        ? "intro_quiz_p1"
+        : practiceEnabled
+          ? "intro_practice_p1"
+          : "decision";
+      assert.equal(run.stage, expected);
+      const old: Run = { ...run, stage: "rules_p1", round: 0, openedAt: 0 };
+      const view = participantState(robotBank, old);
+      assert.deepEqual(view.taskProgress, {
+        completed: 0,
+        total:
+          view.totalRounds + (quizEnabled ? 7 : 0) + (practiceEnabled ? 2 : 0),
+      });
+      assert.equal(view.stage, expected);
+      assert.equal(view.practice, null);
+      assert.equal(view.decision?.round ?? 0, expected === "decision" ? 1 : 0);
+      const event: RobotEvent = quizEnabled
+        ? { type: "quiz_p1", answer: 0 }
+        : practiceEnabled
+          ? { type: "practice_submit", acceptedIds: [] }
+          : { type: "start_block" };
+      if (quizEnabled || practiceEnabled) {
+        assert.equal(run.openedAt, 0);
+        assert.throws(() =>
+          transition(robotBank, run, run.version, event, 11000),
+        );
+        const enter: RobotEvent = { type: "start_activity" };
+        const started = transition(robotBank, run, run.version, enter, 12000);
+        assert.equal(started.stage, quizEnabled ? "quiz_p1" : "practice_p1");
+        assert.equal(started.openedAt, quizEnabled ? 0 : 12000);
+        assert.equal(
+          transition(robotBank, started, run.version, enter, 13000),
+          started,
+        );
+      }
+      const after = transition(robotBank, old, old.version, event, 12345);
+      assert.equal(
+        after.stage,
+        quizEnabled
+          ? "quiz_p1"
+          : practiceEnabled
+            ? "practice_p1_result"
+            : "decision",
+      );
+      assert.equal(after.quizIndex, quizEnabled ? 1 : 0);
+
+      const secondPeriod: Run = { ...run, stage: "rules_p2" };
+      const afterBriefing = transition(
+        robotBank,
+        secondPeriod,
+        secondPeriod.version,
+        { type: "read_p2" },
+        15000,
+      );
+      assert.equal(
+        afterBriefing.stage,
+        quizEnabled ? "quiz_p2" : practiceEnabled ? "practice_p2" : "decision",
+      );
+      if (!quizEnabled && practiceEnabled)
+        assert.equal(afterBriefing.openedAt, 15000);
+    }
+  }
+});
+
+test("Resumed quizzes preserve their questions, second-period error slots and CSV columns", () => {
+  const initial = newRun({
+    config: DEFAULT_ROBOT_CONFIG,
+    sequenceId: 1,
+    bankId: 1,
+    swapHalves: false,
+  });
+  for (const [firstCount, secondCount] of [
+    [6, 1],
+    [6, 2],
+    [9, 2],
+  ]) {
+    const total = firstCount + secondCount;
+    const errors: number[] = Array(total).fill(0);
+    const params = {
+      locale: "ja",
+      context: "job",
+      totalRounds: 28,
+      baseYenPerPoint: 20,
+      periodFormat: getSequenceSpec(initial.sequenceId).period2Format,
+      firstPeriodCount: firstCount,
+      secondPeriodCount: secondCount,
+    } as const;
+    const first = getPeriod1Quiz(params);
+    assert.equal(first.length, firstCount);
+    const assigned = getPeriod2Quiz(params);
+    assert.equal(assigned.length, secondCount);
+    assert.equal(first[4].kind, total === 11 ? "numeric3" : "choice");
+    const unfinished: Run = {
+      ...initial,
+      stage: "quiz_p1",
+      quizIndex: 4,
+      quizEnabled: true,
+      quizErrors: errors,
+    };
+    const next = transition(
+      robotBank,
+      unfinished,
+      unfinished.version,
+      { type: "quiz_p1", answer: total === 11 ? [35, 90, 0] : 0 },
+      1000,
+    );
+    assert.equal(next.quizIndex, 5);
+    const second: Run = {
+      ...next,
+      stage: "quiz_p2",
+      quizIndex: 0,
+      round: runPlan(robotBank, next).find((entry) => entry.period === 2)!
+        .round,
+    };
+    const wrong = transition(
+      robotBank,
+      second,
+      second.version,
+      { type: "quiz_p2", answer: 2 },
+      2000,
+    );
+    assert.equal(wrong.quizWrong, true);
+    assert.deepEqual(wrong.quizErrors, [
+      ...Array(firstCount).fill(0),
+      1,
+      ...Array(secondCount - 1).fill(0),
+    ]);
+    assert.equal(computeFinalSummary(wrong).totalQuizQuestions, total);
+    const [headers, row] = parseCsv(
+      robotCsv(robotBank, "TEST", [
+        { market: 1, nickname: "Example", robot_state: wrong },
+      ]),
+    );
+    assert.equal(
+      headers.filter((h) => h.startsWith("quiz_errors_q")).length,
+      total,
+    );
+    assert.equal(row[headers.indexOf(`quiz_errors_q${firstCount + 1}`)], "1");
+    if (secondCount === 2)
+      assert.equal(row[headers.indexOf(`quiz_errors_q${total}`)], "");
+    let resumed = wrong;
+    for (const question of assigned) {
+      assert.ok(question.kind === "choice");
+      resumed = transition(
+        robotBank,
+        resumed,
+        resumed.version,
+        { type: "quiz_p2", answer: question.correct },
+        3000,
+      );
+    }
+    assert.equal(resumed.stage, "intro_practice_p2");
+  }
+});
+
+test("Direct classroom entry starts the clock at launch, and a saved block opens exactly once", async () => {
+  const pg = new PGlite();
+  const db = localDatabase(pg);
+  try {
+    await migrate(db);
+    const svc = new MatchingService(db);
+    const { code, token } = await svc.create(
+      {
+        variant: "robot",
+        title: "Block entry",
+        password: "password123",
+        schedule: "quick",
+        quizEnabled: false,
+        practiceEnabled: false,
+        formatOrder: "T_first",
+      },
+      TEACHER_KEY,
+    );
+    const student = await svc.join(code, "LocalStudent", "1234");
+    async function view() {
+      const state = await svc.view(code, student.token, "student");
+      assert.ok(state.variant === "robot" && state.role === "student");
+      return state.participant;
+    }
+    const waiting = await view();
+    assert.equal(waiting.decision, null);
+    assert.equal(waiting.round, 0);
+    assert.equal(waiting.openedAt, 0);
+    const beforeStart = Date.now();
+    await svc.command(code, token, "start");
+    const first = await view();
+    assert.equal(first.decision?.round, 1);
+    assert.ok(first.openedAt >= beforeStart);
+    await svc.robotAction(code, student.token, first.version, {
+      type: "submit_decision",
+      acceptedIds: [],
+    });
+    const result = await view();
+    assert.equal(result.stage, "result");
+    // A pre-change client advanced after round one and stopped at the next block.
+    await db.query(
+      `UPDATE matching_applicants SET
+        robot_state=robot_state || jsonb_build_object('stage','block_intro','version',$2::int),
+        robot_view=robot_view || jsonb_build_object('stage','block_intro','version',$2::int)
+        WHERE room=$1 AND nickname='LocalStudent'`,
+      [code, result.version + 1],
+    );
+    const [resumed, refreshed] = await Promise.all([view(), view()]);
+    assert.equal(resumed.decision?.round, 2);
+    assert.equal(resumed.completed, 1);
+    assert.equal(resumed.version, result.version + 2);
+    assert.deepEqual(refreshed, resumed);
+    await svc.robotAction(code, student.token, result.version + 1, {
+      type: "start_block",
+    });
+    assert.deepEqual(await view(), resumed);
+  } finally {
+    await pg.close();
+  }
+});
+
+test("Reopening a classroom saved on the second cutoff briefing opens the same round once", async () => {
+  const pg = new PGlite();
+  const db = localDatabase(pg);
+  try {
+    await migrate(db);
+    const svc = new MatchingService(db);
+    const config = {
+      ...DEFAULT_ROBOT_CONFIG,
+      quizEnabled: false,
+      practiceEnabled: false,
+    };
+    const { code, token } = await svc.create(
+      {
+        ...config,
+        variant: "robot",
+        title: "Cutoff briefing",
+        password: "password123",
+      },
+      TEACHER_KEY,
+    );
+    const student = await svc.join(code, "LocalStudent", "1234");
+    await svc.command(code, token, "start");
+    // Sequence 3 starts with short lists, then moves to complete lists in round 5.
+    let r = newRun({ config, sequenceId: 3, bankId: 1, swapHalves: false });
+    r = transition(robotBank, r, r.version, { type: "start_activity" }, 100);
+    for (let i = 0; i < 4; i++) {
+      r = transition(
+        robotBank,
+        r,
+        r.version,
+        { type: "submit_decision", acceptedIds: [], cutoff: 50 },
+        200,
+      );
+      r = transition(robotBank, r, r.version, { type: "advance" }, 300);
+    }
+    const saved: Run = { ...r, stage: "intro_cutoff", openedAt: 0 };
+    await db.query(
+      "UPDATE matching_applicants SET robot_state=$2::jsonb, robot_view=$3::jsonb WHERE room=$1",
+      [
+        code,
+        JSON.stringify(saved),
+        JSON.stringify(participantState(robotBank, saved)),
+      ],
+    );
+    const view = async () => {
+      const v = await svc.view(code, student.token, "student");
+      assert.ok(v.variant === "robot" && v.role === "student");
+      return v.participant;
+    };
+    const [a, b] = await Promise.all([view(), view()]);
+    assert.deepEqual(a, b);
+    assert.equal(a.version, saved.version + 1);
+    assert.equal(a.stage, "decision");
+    assert.equal(a.decision?.marketType, "complete2000");
+    assert.equal(a.round, 5);
+    assert.equal(a.completed, 4);
+    assert.ok(a.openedAt > 0);
+  } finally {
+    await pg.close();
+  }
+});
+
+test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors, hidden paidRound, and CSV export", async () => {
   const pg = new PGlite();
   const db = localDatabase(pg);
   try {
@@ -512,12 +856,21 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
 
     const p1 = await svc.join(code, "Alice", "1234");
     await svc.join(code, "Bob", "5678");
+    // Bob joined before activity introductions existed and is still waiting.
+    await db.query(
+      `UPDATE matching_applicants SET
+        robot_state=jsonb_set(robot_state,'{stage}','"quiz_p1"'),
+        robot_view=jsonb_set(robot_view,'{stage}','"quiz_p1"')
+        WHERE room=$1 AND nickname='Bob'`,
+      [code],
+    );
     await svc.command(code, teacherToken, "start");
 
     // Teacher view checks 50/50 balanced assignment across first two arrivals
     const tView = await svc.view(code, teacherToken, "teacher");
     assert.ok(tView.variant === "robot" && tView.role === "teacher");
     assert.equal(tView.progress.length, 2);
+    assert.ok(tView.progress.every((p) => p.stage === "intro_quiz_p1"));
     assert.notEqual(
       tView.progress[0].formatOrder,
       tView.progress[1].formatOrder,
@@ -539,7 +892,7 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
     for (const field of ["paid_round", "selected_for_payment", "paid_yen"])
       assert.equal(untouched[field], "");
 
-    // Student 1 advances through rules -> deliberate wrong Q1 -> Q1..Q9 (including Q5 numeric) -> all 28 rounds -> done
+    // Student 1 starts with deliberate wrong Q1 -> Q1..Q6 -> all 28 rounds -> done
     const actAs = async (tok: string, event: RobotEvent) => {
       const v = await svc.view(code, tok, "student");
       assert.ok(v.variant === "robot" && v.role === "student");
@@ -549,7 +902,11 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
       return next.participant;
     };
 
-    let s1 = await actAs(p1.token, { type: "read_p1" });
+    const first = await svc.view(code, p1.token, "student");
+    assert.ok(first.variant === "robot" && first.role === "student");
+    let s1 = first.participant;
+    assert.equal(s1.stage, "intro_quiz_p1");
+    s1 = await actAs(p1.token, { type: "start_activity" });
     assert.equal(s1.stage, "quiz_p1");
     // Wrong answer on Q1 increments error count and keeps user on Q1
     s1 = await actAs(p1.token, { type: "quiz_p1", answer: 2 });
@@ -571,7 +928,9 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
       assert.equal("paidRound" in s1, false);
       assert.equal("total" in s1, false);
 
-      if (s1.stage === "quiz_p1") {
+      if (s1.stage.startsWith("intro_")) {
+        s1 = await actAs(p1.token, { type: "start_activity" });
+      } else if (s1.stage === "quiz_p1") {
         const qs = getPeriod1Quiz({
           locale: "en",
           context: s1.context,
@@ -604,8 +963,6 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
         s1.stage === "practice_p2_result"
       ) {
         s1 = await actAs(p1.token, { type: "practice_advance" });
-      } else if (s1.stage === "block_intro") {
-        s1 = await actAs(p1.token, { type: "start_block" });
       } else if (s1.stage === "decision") {
         const d = s1.decision!;
         const ids =
@@ -615,6 +972,7 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
         s1 = await actAs(p1.token, {
           type: "submit_decision",
           acceptedIds: ids,
+          ...(d.format === "cutoff" ? { cutoff: 45 } : {}),
           actionLog: Array.from({ length: d.round === 1 ? 257 : 250 }, () => ({
             t: 2200,
             op: d.format === "T" ? "cut" : "accept",
@@ -625,7 +983,19 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
           rtMs: d.round === 1 ? 95_000 : 2200,
         });
       } else if (s1.stage === "result") {
-        assert.equal(s1.result?.cfPayoffs.length, 11);
+        assert.ok(s1.result);
+        assert.ok(!("cfPayoffs" in s1.result));
+        const assignedPlan = assignParticipantPlan(0, "balanced", true);
+        const entry = buildRoundPlan(robotBank, {
+          ...assignedPlan,
+          thresholdDesign: true,
+          schedule: "full",
+        })[s1.result.round - 1];
+        const fullList = getBankMarket(robotBank, entry.marketId).cfPayoffs[0];
+        assert.equal(
+          s1.result.acceptAllPayoff,
+          s1.result.matchedId === null ? fullList : null,
+        );
         if (s1.completed === s1.totalRounds) {
           const summary = s1.summary!;
           const rows = await aliceExport();
@@ -650,6 +1020,7 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
           await svc.robotAction(code, p1.token, s1.version - 1, {
             type: "submit_decision",
             acceptedIds: s1.result!.acceptedIds,
+            cutoff: s1.result!.cutoff,
             rtMs: 0,
           });
           const closed = await svc.view(code, p1.token, "student");
@@ -666,9 +1037,9 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
             1,
           );
           // A v3 room saved by the previous build may have the final record and
-          // original draw, but no cached payment and no reference-list flag.
+          // original draw, but an older format of cached result feedback.
           await db.query(
-            "UPDATE matching_applicants SET robot_view = (robot_view - 'summary') #- '{result,matchesReference}' WHERE room=$1 AND admission_order=1",
+            "UPDATE matching_applicants SET robot_view = (robot_view - 'summary') #- '{result,acceptAllPayoff}' WHERE room=$1 AND admission_order=1",
             [code],
           );
           await db.query("UPDATE matching_rooms SET settled=0 WHERE code=$1", [
@@ -681,8 +1052,8 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
           );
           assert.deepEqual(historicStudent.participant.summary, summary);
           assert.equal(
-            historicStudent.participant.result?.matchesReference,
-            s1.result!.matchesReference,
+            historicStudent.participant.result?.acceptAllPayoff,
+            s1.result!.acceptAllPayoff,
           );
           const historicTeacher = await svc.view(code, teacherToken, "teacher");
           assert.ok(
@@ -723,7 +1094,7 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
     assert.equal(s1.stage, "done");
     assert.ok(s1.summary);
     assert.equal(s1.summary.quizErrorsTotal, 1);
-    assert.equal(s1.summary.quizFirstTryCorrect, 10);
+    assert.equal(s1.summary.quizFirstTryCorrect, 6);
     assert.equal(s1.summary.exclude3PlusErrors, false);
     assert.equal(
       s1.summary.paidYen,
@@ -743,7 +1114,8 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
     assert.ok(header.includes("cf_payoff_10"));
     assert.ok(header.includes("action_log"));
     assert.ok(header.includes("quiz_errors_q1"));
-    assert.ok(header.includes("quiz_errors_q11"));
+    assert.ok(header.includes("quiz_errors_q7"));
+    assert.ok(!header.includes("quiz_errors_q8"));
     assert.ok(header.includes("selected_for_payment"));
     assert.ok(header.includes("paid_yen"));
 
@@ -761,6 +1133,21 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 9+2 quiz errors,
     );
     for (const row of aliceRows)
       assert.equal(JSON.parse(row[header.indexOf("action_log")]).length, 250);
+    assert.ok(
+      aliceRows.every((row) => row[header.indexOf("yen_per_point")] === "30"),
+    );
+    const cutoffRows = aliceRows.filter(
+      (row) => row[header.indexOf("format")] === "cutoff",
+    );
+    assert.equal(cutoffRows.length, 8);
+    for (const row of cutoffRows) {
+      assert.equal(row[header.indexOf("score_cutoff")], "45");
+      assert.equal(
+        row[header.indexOf("cf_cutoff_45")],
+        row[header.indexOf("payoff")],
+      );
+      assert.equal(row[header.indexOf("cf_payoff_0")], "");
+    }
     const selectedRows = aliceRows.filter(
       (row) => row[header.indexOf("selected_for_payment")] === "1",
     );
@@ -821,9 +1208,14 @@ test("Full 28-round run, demo simulator, and legacy pre-v3 CSV safety", () => {
     3,
   );
   assert.equal(demoRuns.length, 3);
-  demoRuns = advanceDemoRuns(robotBank, demoRuns, { type: "read_p1" });
-  assert.equal(demoRuns[0].stage, "block_intro");
-  assert.equal(demoRuns[1].stage, "block_intro");
+  assert.equal(demoRuns[0].stage, "decision");
+  assert.equal(demoRuns[1].stage, "decision");
+  demoRuns = advanceDemoRuns(robotBank, demoRuns, {
+    type: "submit_decision",
+    acceptedIds: [],
+  });
+  assert.equal(demoRuns[0].stage, "result");
+  assert.equal(demoRuns[1].stage, "result");
 
   // Legacy pre-v3 seat in CSV export never throws
   const legacyCsv = robotCsv(robotBank, "OLD", [
@@ -836,7 +1228,7 @@ test("Full 28-round run, demo simulator, and legacy pre-v3 CSV safety", () => {
   ]);
   const rows = parseCsv(legacyCsv);
   assert.equal(rows[1][3], "legacy-robot-pre-v3");
-  assert.equal(rows[2][3], "kojima-list-effort-v3");
+  assert.equal(rows[2][3], "kojima-cutoff-28");
 });
 
 function legacySeats(human: boolean) {
@@ -912,7 +1304,34 @@ function legacySeats(human: boolean) {
   }));
 }
 
-test("S0736 pays for the submitted candidate and highlights only an exact reference list", () => {
+test("An unmatched round can still have no hire when everyone is included", () => {
+  const market = getBankMarket(robotBank, "L0198");
+  assert.equal(market.cfMatchedIds[0], null);
+  const run = newRun({
+    config: DEFAULT_ROBOT_CONFIG,
+    bankId: 1,
+    sequenceId: 1,
+    swapHalves: false,
+  });
+  const first = runPlan(robotBank, run)[0];
+  const dataset = {
+    ...robotBank,
+    markets: { ...robotBank.markets, [first.marketId]: market },
+  };
+  const next = transition(
+    dataset,
+    { ...run, stage: "decision", round: 1 },
+    run.version,
+    { type: "submit_decision", acceptedIds: [] },
+    1000,
+  );
+  const result = participantState(dataset, next).result;
+  assert.ok(result);
+  assert.equal(result.matchedId, null);
+  assert.equal(result.acceptAllPayoff, 0);
+});
+
+test("S0736 pays for the submitted candidate and only gives all-accepted feedback when unmatched", () => {
   const seed = 2026120901 + 735;
   const built = buildSparseMarket(SMALL_N, LIST_K, seed);
   const profile = computeCutoffProfile(built);
@@ -941,9 +1360,9 @@ test("S0736 pays for the submitted candidate and highlights only an exact refere
     markets: { ...robotBank.markets, [first.marketId]: market, S0736: market },
     practice: { ...robotBank.practice, p1: market },
   };
-  for (const [id, payoff, matches] of [
-    ["B", 100, false],
-    ["E", 0, true],
+  for (const [id, payoff] of [
+    ["B", 100],
+    ["E", 0],
   ] as const) {
     const decision = transition(
       dataset,
@@ -964,11 +1383,15 @@ test("S0736 pays for the submitted candidate and highlights only an exact refere
       participantState(dataset, practice).practice?.result,
     ]) {
       assert.ok(result);
-      assert.equal(result.matchesReference, matches);
+      assert.equal(
+        result.acceptAllPayoff,
+        payoff === 0 ? profile.cfPayoffs[0] : null,
+      );
       assert.equal(result.rankError, false);
       assert.equal(result.payoff, payoff);
       assert.equal(result.matchedId, payoff ? id : null);
-      assert.equal(result.cfPayoffs[result.excludedCount], 0);
+      assert.ok(!("cfPayoffs" in result));
+      assert.equal(profile.cfPayoffs[result.excludedCount], 0);
     }
   }
 });
@@ -996,6 +1419,9 @@ test("new and previously drawn 28-round payments settle once on final submission
     assert.equal(lastDecision.records.length, 27);
     const event = {
       type: "submit_decision" as const,
+      ...(runPlan(robotBank, lastDecision).at(-1)?.format === "cutoff"
+        ? { cutoff: 95 }
+        : {}),
       acceptedIds: [],
       rtMs: 100,
     };

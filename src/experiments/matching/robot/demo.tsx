@@ -19,6 +19,8 @@ import {
   hasCompletedDecisions,
   quizProgress,
   DEFAULT_ROBOT_CONFIG,
+  DEFAULT_BASE_YEN_PER_POINT,
+  normalizeRobotConfig,
   participantState,
   type RobotConfig,
   type Run,
@@ -37,6 +39,7 @@ export function RobotDemo({
   const [config, setConfig] = useState<RobotConfig>({
     ...DEFAULT_ROBOT_CONFIG,
     schedule: "quick",
+    baseYenPerPoint: DEFAULT_BASE_YEN_PER_POINT,
   });
   const [runs, setRuns] = useState<Run[]>([]);
   const [created, setCreated] = useState(false);
@@ -107,7 +110,7 @@ export function RobotDemo({
             variant: "robot",
             role: "teacher",
             studyLabel: MATCHING_VARIANT_LABELS[lang].robot,
-            config,
+            config: normalizeRobotConfig(config),
             code: "DEMO",
             title: "Matching",
             phase,
@@ -176,7 +179,7 @@ export function RobotDemo({
             phase,
             joined: runs.length,
             capacity: runs.length,
-            config,
+            config: normalizeRobotConfig(config),
             participant: participantState(dataset, run),
           }}
           busy={false}

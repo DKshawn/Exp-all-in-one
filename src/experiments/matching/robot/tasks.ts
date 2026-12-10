@@ -4,10 +4,10 @@ export type WordingContext = "job" | "neutral";
 
 export type QuizQuestion =
   | {
-      id: number; // 1..11
+      id: number;
       kind: "choice";
       prompt: string;
-      options: readonly [string, string, string];
+      options: readonly [string, string] | readonly [string, string, string];
       correct: 0 | 1 | 2;
       explanation: string;
     }
@@ -27,6 +27,8 @@ export type QuizContextParams = {
   totalRounds: number;
   baseYenPerPoint: number;
   periodFormat: "T" | "L";
+  firstPeriodCount?: number;
+  secondPeriodCount?: number;
 };
 
 type Vocab = {
@@ -140,7 +142,7 @@ export function getVocab(locale: UiLanguage, context: WordingContext): Vocab {
 
 /**
  * Exact 4x4 instructional example from Proposal §7.3.
- * Used both in the interactive walkthrough and inline on Quiz Q5.
+ * Retained for the original numeric quiz question in existing runs.
  */
 export const FOUR_BY_FOUR_DATA = {
   applicants: [
@@ -161,7 +163,236 @@ export const FOUR_BY_FOUR_DATA = {
   },
 } as const;
 
+export const PERIOD1_QUIZ_COUNT = 6;
+export const PERIOD2_QUIZ_COUNT = 1;
+
+// Existing runs have a persisted error slot for every question they were assigned.
+export function firstPeriodQuizCount(quizErrors: readonly number[]) {
+  return quizErrors.length === 11 ? 9 : PERIOD1_QUIZ_COUNT;
+}
+
+export function secondPeriodQuizCount(quizErrors: readonly number[]) {
+  return quizErrors.length === 11 || quizErrors.length === 8
+    ? 2
+    : PERIOD2_QUIZ_COUNT;
+}
+
+type ChoiceQuestion = Extract<QuizQuestion, { kind: "choice" }>;
+function choice(
+  id: number,
+  prompt: string,
+  options: ChoiceQuestion["options"],
+  correct: ChoiceQuestion["correct"],
+  explanation: string,
+): ChoiceQuestion {
+  return { id, kind: "choice", prompt, options, correct, explanation };
+}
+
 export function getPeriod1Quiz(params: QuizContextParams): QuizQuestion[] {
+  if (params.firstPeriodCount === 9) return getOriginalPeriod1Quiz(params);
+  const { locale, context, periodFormat } = params;
+  const v = getVocab(locale, context);
+  const job = context === "job";
+  const line = periodFormat === "T";
+
+  if (locale === "ja") {
+    const hold = job ? "仮採用（キープ）" : "仮に保留";
+    const slot = job ? "仮採用枠" : "保留枠";
+    const list = job ? "就職希望リスト" : v.wishList;
+    const outside = line
+      ? "あなたが設定した基準点を満たさない"
+      : "あなたが受け入れ順位に入れなかった";
+    return [
+      choice(
+        1,
+        job
+          ? "評価点72の応募者を採用した場合と、誰も採用しなかった場合、あなたの得点はそれぞれ何点ですか。"
+          : "評価点72の応募者と成立した場合と、誰とも成立しなかった場合、あなたの得点はそれぞれ何点ですか。",
+        ["72点、0点", "100点、0点", "72点、50点"],
+        0,
+        job
+          ? "採用が確定した応募者の評価点がそのままあなたの得点になり、誰も採用しなかった場合は0点です。"
+          : "確定した応募者の評価点がそのままあなたの得点になり、誰とも成立しなかった場合は0点です。",
+      ),
+      choice(
+        2,
+        `応募者は、一度断られた${v.firm}にもう一度応募できますか。`,
+        ["もう一度応募できる。", "もう一度応募することはできない。"],
+        1,
+        `一度断られた${v.firm}には、もう一度応募することはできません。`,
+      ),
+      choice(
+        3,
+        `この例では、受け入れ順位を評価点順にしています。2位の応募者を${hold}しているときに、1位の応募者から応募がありました。システムはこの2人をどう扱いますか。`,
+        [
+          `2位の人をそのまま${hold}し、1位の人を断る。`,
+          `1位の人を${hold}し、2位の人を断る。`,
+          `2人とも${hold}する。`,
+        ],
+        1,
+        `${slot}は1人分です。この例では受け入れ順位が評価点順なので、評価点の高い1位の人が枠に残ります。`,
+      ),
+      choice(
+        4,
+        `${slot}が空いているときに、${outside}応募者から応募がありました。システムはこの応募者をどう扱いますか。`,
+        [
+          line
+            ? "基準点を満たしていないので断る。"
+            : "受け入れ順位に入っていないので断る。",
+          `枠が空いているので${hold}する。`,
+        ],
+        0,
+        `${outside}応募者は、${slot}が空いていても必ず断ります。`,
+      ),
+      choice(
+        5,
+        job
+          ? "他の企業の採用担当者（ロボット）は、どのように行動しますか。"
+          : "他の受け手（ロボット）は、どのように行動しますか。",
+        [
+          job
+            ? "全員を受け入れ対象とし、最後に仮採用枠に残った1人を採用する。"
+            : "全員を受け入れ対象とし、最後に保留枠に残った1人と組になる。",
+          `${v.firm}ごとに基準点を設定し、あなたと同じように行動する。`,
+          `応募があるたびに、${hold}するかどうかをランダムに決める。`,
+        ],
+        0,
+        `ロボットの基準点は0で、全員が受け入れ対象です。枠が空いていれば最初の応募者をキープし、その後は新たな応募者と比べて評価点の高い方を${hold}します。`,
+      ),
+      choice(
+        6,
+        `10人の応募者が${v.myFirm}を${list}に入れています。それぞれの応募者は、どのような場合に${v.myFirm}に応募しますか。`,
+        [
+          "リストに入れているので、10人全員が必ず応募する。",
+          `第1希望ならすぐに、それ以外なら上位に挙げた${v.firm}すべてに断られたときに応募する。`,
+        ],
+        1,
+        `応募者は自分の${list}の第1希望から順に応募します。上位の${v.firm}に断られて初めて、次の希望先に進みます。`,
+      ),
+    ];
+  }
+  if (locale === "zh-CN") {
+    const outside = line ? "未达到您设定的分数线" : "没有被您列入接收名单";
+    return [
+      choice(
+        1,
+        `如果最终匹配到评分为72的${v.applicant}，或者最终没有匹配到任何人，这两种情况下您分别得多少分？`,
+        ["72分、0分", "100分、0分", "72分、50分"],
+        0,
+        `您的得分等于最终匹配到的${v.applicant}的评分。没有匹配到任何人时得0分。`,
+      ),
+      choice(
+        2,
+        `${v.applicant}被一家${v.firm}拒绝后，还能再次向同一${v.firm}申请吗？`,
+        ["可以再次申请。", "不能再次申请。"],
+        1,
+        `${v.applicant}不能再次向已经拒绝过自己的${v.firm}申请。`,
+      ),
+      choice(
+        3,
+        "假设您的接收顺序与评分排名一致。您暂时保留了评分排第2的人，此时第1名也来申请。系统会怎样处理这两人？",
+        [
+          "继续保留第2名，拒绝第1名。",
+          "改为保留第1名，拒绝第2名。",
+          "同时保留两人。",
+        ],
+        1,
+        "暂时保留的名额只有一个。本例按评分排序，所以评分更高的第1名会留下。",
+      ),
+      choice(
+        4,
+        `暂时保留的名额还空着，此时一位${outside}的${v.applicant}来申请。系统会怎样处理？`,
+        [`因为对方${outside}，所以拒绝。`, "因为名额空着，所以暂时保留。"],
+        0,
+        `只要对方${outside}，即使名额空着，系统也会拒绝。`,
+      ),
+      choice(
+        5,
+        `${v.otherFirms}的机器人如何处理申请？`,
+        [
+          "所有人都有资格被接收，最终与保留到最后的一人匹配。",
+          `每个${v.firm}自行设定分数线，按与您相同的方式处理申请。`,
+          "每收到一份申请，就随机决定是否暂时保留。",
+        ],
+        0,
+        "机器人的分数线为0，所有人都有资格被接收。每次有新申请时，机器人将新人和当前保留的人进行比较，只保留评分更高的一人。",
+      ),
+      choice(
+        6,
+        `有10位${v.applicant}把${v.myFirm}列入了${v.wishList}。他们各自在什么情况下才会向您申请？`,
+        [
+          "只要列入清单，10人就一定都会申请。",
+          `如果您是第一志愿，就直接申请；否则，只有排在您前面的${v.firm}全部拒绝后，才会向您申请。`,
+        ],
+        1,
+        `${v.applicant}从自己的第一志愿开始申请。只有被拒绝后，才会向下一志愿申请。`,
+      ),
+    ];
+  }
+  const outside = line
+    ? "falls below your cutoff"
+    : "is not on your acceptance list";
+  return [
+    choice(
+      1,
+      "How many points do you earn if you match with an applicant worth 72 points? What if you match with nobody?",
+      ["72 points, 0 points", "100 points, 0 points", "72 points, 50 points"],
+      0,
+      "You earn the evaluation score of the applicant you match with. If you match with nobody, you earn 0 points.",
+    ),
+    choice(
+      2,
+      `Can an applicant apply again to a ${v.firm} that has already rejected them?`,
+      ["Yes, they can apply again.", "No, they cannot apply again."],
+      1,
+      `An applicant cannot reapply to a ${v.firm} that has rejected them.`,
+    ),
+    choice(
+      3,
+      "Suppose you ranked applicants by evaluation score. You are holding the second-ranked applicant when the top-ranked applicant applies. What does the system do?",
+      [
+        "Keep the second-ranked applicant and reject the top-ranked one.",
+        "Hold the top-ranked applicant and reject the second-ranked one.",
+        "Hold both applicants.",
+      ],
+      1,
+      "There is one slot. In this example your ranking follows evaluation scores, so the applicant with the higher score takes the slot.",
+    ),
+    choice(
+      4,
+      `Your slot is empty and an applicant who ${outside} applies. What does the system do?`,
+      [
+        "Reject the applicant because they are ineligible.",
+        "Hold the applicant because the slot is empty.",
+      ],
+      0,
+      `An applicant who ${outside} is always rejected, even when the slot is empty.`,
+    ),
+    choice(
+      5,
+      `How do the robots representing the ${v.otherFirms} handle applications?`,
+      [
+        "Consider every applicant eligible and match with the one held at the end.",
+        `Each ${v.firm} sets its own cutoff and uses it as you do.`,
+        "Choose at random whether to hold each new applicant.",
+      ],
+      0,
+      "The robots use a cutoff of 0, so everyone is eligible. With each new application, a robot compares the newcomer with the applicant it currently holds and keeps the one with the higher evaluation score.",
+    ),
+    choice(
+      6,
+      `Ten applicants listed ${v.myFirm}. When does each of them apply to you?`,
+      [
+        "All ten will apply because they listed you.",
+        `They apply immediately if you are their first choice, or after every ${v.firm} they ranked above you has rejected them.`,
+      ],
+      1,
+      "Each applicant starts with their first choice. They move to their next choice only after a rejection.",
+    ),
+  ];
+}
+
+function getOriginalPeriod1Quiz(params: QuizContextParams): QuizQuestion[] {
   const { locale, context, totalRounds, baseYenPerPoint, periodFormat } =
     params;
   const v = getVocab(locale, context);
@@ -280,14 +511,14 @@ export function getPeriod1Quiz(params: QuizContextParams): QuizQuestion[] {
         : {
             id: 9,
             kind: "choice",
-            prompt: `【第1期・リスト作成方式】「順位に入れる」の欄で1位にC、2位にAを置きました。CとAの両方が応募してきたら、どちらを${v.holdVerb}しますか？`,
+            prompt: `【第1期・リスト作成方式】受入可能欄で1位にC、2位にAを置きました。CとAの両方が応募してきたら、どちらを${v.holdVerb}しますか？`,
             options: [
               "記号がアルファベット順で先のA",
-              "「順位に入れる」の欄で上（1位）に置いたC",
+              "受入可能欄で上（1位）に置いたC",
               "先に応募してきた方",
             ],
             correct: 1,
-            explanation: `「順位に入れる」の欄で上にある${v.candidate}ほど順位が高く、順位の高い方（ここでは1位のC）を${v.holdVerb}します。`,
+            explanation: `受入可能欄で上にある${v.candidate}ほど順位が高く、順位の高い方（ここでは1位のC）を${v.holdVerb}します。`,
           };
     return [q1, q2, q3, q4, q5, q6, q7, q8, q9];
   }
@@ -407,14 +638,14 @@ export function getPeriod1Quiz(params: QuizContextParams): QuizQuestion[] {
         : {
             id: 9,
             kind: "choice",
-            prompt: `【第 1 阶段·列表编制方式】若您在“放入顺位”栏中将 C 排在第 1 位、A 排在第 2 位，当 C 和 A 同时申请时，会${v.holdVerb}谁？`,
+            prompt: `【第 1 阶段·列表编制方式】若您在“可接受”栏中将 C 排在第 1 位、A 排在第 2 位，当 C 和 A 同时申请时，会${v.holdVerb}谁？`,
             options: [
               "字母顺序靠前的 A",
-              "在“放入顺位”栏中排在更上方（第 1 位）的 C",
+              "在“可接受”栏中排在更上方（第 1 位）的 C",
               "先提交申请的那一位",
             ],
             correct: 1,
-            explanation: `在“放入顺位”栏中位置越靠上顺位越高，因此会${v.holdVerb}排在第 1 位的 C。`,
+            explanation: `在“可接受”栏中位置越靠上顺位越高，因此会${v.holdVerb}排在第 1 位的 C。`,
           };
     return [q1, q2, q3, q4, q5, q6, q7, q8, q9];
   }
@@ -538,27 +769,93 @@ export function getPeriod1Quiz(params: QuizContextParams): QuizQuestion[] {
       : {
           id: 9,
           kind: "choice",
-          prompt: `[Period 1 · List format] You place C at Rank 1 and A at Rank 2 in 'Include in ranking'. If both C and A apply, who do you ${v.holdVerb}?`,
+          prompt: `[Period 1 · List format] You place C at Rank 1 and A at Rank 2 in 'Accept'. If both C and A apply, who do you ${v.holdVerb}?`,
           options: [
             "A, because A comes earlier alphabetically",
             "C, because C is placed higher (Rank 1) in your ranking column",
             "Whichever one applied earlier",
           ],
           correct: 1,
-          explanation: `Cards higher in the 'Include in ranking' column have higher rank, so you ${v.holdVerb} C (Rank 1).`,
+          explanation: `Cards higher in the 'Accept' column have higher rank, so you ${v.holdVerb} C (Rank 1).`,
         };
   return [q1, q2, q3, q4, q5, q6, q7, q8, q9];
 }
 
 export function getPeriod2Quiz(params: QuizContextParams): QuizQuestion[] {
+  if (params.secondPeriodCount === 2) return getOriginalPeriod2Quiz(params);
+  const id = (params.firstPeriodCount ?? PERIOD1_QUIZ_COUNT) + 1;
+  const job = params.context === "job";
+  if (params.locale === "ja") {
+    const ranking =
+      "受入可能欄で、受入優先順位を1位：E（評価点76）、2位：B（評価点90）と設定しました。";
+    return [
+      choice(
+        id,
+        ranking +
+          (job
+            ? "EとBの2人だけが応募してきた場合、あなたはどちらを採用し、何点を得ますか。"
+            : "EとBの2人だけが申し込んだ場合、あなたはどちらと組になり、何点を得ますか。"),
+        job
+          ? ["Eを採用して76点を得る。", "Bを採用して90点を得る。"]
+          : ["Eと組になり76点を得る。", "Bと組になり90点を得る。"],
+        0,
+        job
+          ? "あなたが設定した順位が最終的な採用基準になります。"
+          : "あなたが設定した順位で、最終的に誰と組になるかが決まります。",
+      ),
+    ];
+  }
+  if (params.locale === "zh-CN") {
+    const ranking =
+      "在“可接受”栏中，您把 E（评分76）排在第1位，把 B（评分90）排在第2位。";
+    return [
+      choice(
+        id,
+        ranking +
+          (job
+            ? "如果只有 E 和 B 两人应聘，您最终会录用谁，得到多少分？"
+            : "如果只有 E 和 B 两人申请，您最终会和谁匹配，得到多少分？"),
+        job
+          ? ["录用 E，得76分。", "录用 B，得90分。"]
+          : ["与 E 匹配，得76分。", "与 B 匹配，得90分。"],
+        0,
+        job ? "您设定的顺位决定最终录用谁。" : "您设定的顺位决定最终与谁匹配。",
+      ),
+    ];
+  }
+  const ranking =
+    "You placed E (76 points) first and B (90 points) second under ‘Accept’. ";
+  return [
+    choice(
+      id,
+      ranking +
+        (job
+          ? "If only E and B apply, who do you hire and how many points do you earn?"
+          : "If only E and B apply, who do you match with and how many points do you earn?"),
+      job
+        ? ["Hire E and earn 76 points.", "Hire B and earn 90 points."]
+        : [
+            "Match with E and earn 76 points.",
+            "Match with B and earn 90 points.",
+          ],
+      0,
+      job
+        ? "The ranking you set determines whom you hire."
+        : "The ranking you set determines whom you match with.",
+    ),
+  ];
+}
+
+function getOriginalPeriod2Quiz(params: QuizContextParams): QuizQuestion[] {
+  const firstCount = params.firstPeriodCount ?? PERIOD1_QUIZ_COUNT;
   const { locale, context, periodFormat } = params;
   const v = getVocab(locale, context);
 
   if (locale === "ja") {
-    const q10: QuizQuestion =
+    const first: QuizQuestion =
       periodFormat === "T"
         ? {
-            id: 10,
+            id: firstCount + 1,
             kind: "choice",
             prompt:
               "【第2期・線引き方式】評価点の高い順に並んだ10枚のカードで、上から4番目と5番目の間に線を引きました。どうなりますか？",
@@ -572,21 +869,21 @@ export function getPeriod2Quiz(params: QuizContextParams): QuizQuestion[] {
               "線より上の4人が評価点の高い順に順位に入り、線より下の6人は断ります。",
           }
         : {
-            id: 10,
+            id: firstCount + 1,
             kind: "choice",
-            prompt: `【第2期・リスト作成方式】「順位に入れる」の欄で1位にE、2位にBを置きました。EとBの両方が応募してきたら、どちらを${v.holdVerb}しますか？`,
+            prompt: `【第2期・リスト作成方式】受入可能欄で1位にE、2位にBを置きました。EとBの両方が応募してきたら、どちらを${v.holdVerb}しますか？`,
             options: [
               "記号が先のB",
-              "「順位に入れる」の欄で1位に置いたE",
+              "受入可能欄で1位に置いたE",
               "評価点が低い方",
             ],
             correct: 1,
-            explanation: `「順位に入れる」の欄で上にある${v.candidate}ほど順位が高いため、1位のEを${v.holdVerb}します。`,
+            explanation: `受入可能欄で上にある${v.candidate}ほど順位が高いため、1位のEを${v.holdVerb}します。`,
           };
-    const q11: QuizQuestion =
+    const second: QuizQuestion =
       periodFormat === "T"
         ? {
-            id: 11,
+            id: firstCount + 2,
             kind: "choice",
             prompt: "第2期の入力方法は、第1期と何が違いますか？",
             options: [
@@ -599,26 +896,26 @@ export function getPeriod2Quiz(params: QuizContextParams): QuizQuestion[] {
               "市場の仕組みや報酬のルールは同じです。入力方法だけが線引き方式（線の位置を1か所選ぶ）に変わります。",
           }
         : {
-            id: 11,
+            id: firstCount + 2,
             kind: "choice",
             prompt: "第2期の入力方法は、第1期と何が違いますか？",
             options: [
-              "10枚すべてを「順位に入れる」か「断る」の欄に移してから確定する（無作為な順のラウンドと高い順のラウンドがある）",
+              "10枚すべてを受入可能欄かお断り欄に移してから確定する（無作為な順のラウンドと高い順のラウンドがある）",
               "市場の仕組みや得点の決まり方も変わる",
               "1枚も移さずに確定できる",
             ],
             correct: 0,
             explanation:
-              "市場の仕組みや報酬のルールは同じです。10枚すべてを2つの欄に振り分け、「順位に入れる」欄の中で順番を決めてから確定します。",
+              "市場の仕組みや報酬のルールは同じです。10枚すべてを2つの欄に振り分け、受入可能欄の中で順番を決めてから確定します。",
           };
-    return [q10, q11];
+    return [first, second];
   }
 
   if (locale === "zh-CN") {
-    const q10: QuizQuestion =
+    const first: QuizQuestion =
       periodFormat === "T"
         ? {
-            id: 10,
+            id: firstCount + 1,
             kind: "choice",
             prompt:
               "【第 2 阶段·划线方式】10 张卡片按评分从高到低排列，您在第 4 张与第 5 张之间划线。结果是？",
@@ -632,17 +929,17 @@ export function getPeriod2Quiz(params: QuizContextParams): QuizQuestion[] {
               "线上方的 4 位候选人按评分从高到低列入顺位名单，线下方的 6 人会被谢绝。",
           }
         : {
-            id: 10,
+            id: firstCount + 1,
             kind: "choice",
-            prompt: `【第 2 阶段·列表编制方式】若在“放入顺位”栏中第 1 位是 E、第 2 位是 B，当 E 和 B 都申请时，会${v.holdVerb}谁？`,
+            prompt: `【第 2 阶段·列表编制方式】若在“可接受”栏中第 1 位是 E、第 2 位是 B，当 E 和 B 都申请时，会${v.holdVerb}谁？`,
             options: ["字母靠前的 B", "排在第 1 位的 E", "评分更低的那一位"],
             correct: 1,
-            explanation: `在“放入顺位”栏中越靠上顺位越高，因此会${v.holdVerb}第 1 位的 E。`,
+            explanation: `在“可接受”栏中越靠上顺位越高，因此会${v.holdVerb}第 1 位的 E。`,
           };
-    const q11: QuizQuestion =
+    const second: QuizQuestion =
       periodFormat === "T"
         ? {
-            id: 11,
+            id: firstCount + 2,
             kind: "choice",
             prompt: "第 2 阶段的输入方式与第 1 阶段有何不同？",
             options: [
@@ -655,25 +952,25 @@ export function getPeriod2Quiz(params: QuizContextParams): QuizQuestion[] {
               "市场机制与报酬规则完全不变，仅输入方式改为划线方式（选择 1 个划线位置）。",
           }
         : {
-            id: 11,
+            id: firstCount + 2,
             kind: "choice",
             prompt: "第 2 阶段的输入方式与第 1 阶段有何不同？",
             options: [
-              "需要将全部 10 张卡片逐一移入“放入顺位”或“谢绝”栏后才能确认（部分轮次乱序、部分轮次按评分降序显示）",
+              "需要将全部 10 张卡片逐一移入“可接受”或“谢绝”栏后才能确认（部分轮次乱序、部分轮次按评分降序显示）",
               "市场规则和得分计算方法也改变了",
               "无需分配卡片即可直接确认",
             ],
             correct: 0,
             explanation:
-              "市场机制与报酬规则完全不变，但您需要把全部 10 张卡片分别移入两栏并在顺位栏排好顺序后才能确认。",
+              "市场机制与报酬规则完全不变，但您需要把全部 10 张卡片分别移入两栏并在“可接受”栏排好顺序后才能确认。",
           };
-    return [q10, q11];
+    return [first, second];
   }
 
-  const q10: QuizQuestion =
+  const first: QuizQuestion =
     periodFormat === "T"
       ? {
-          id: 10,
+          id: firstCount + 1,
           kind: "choice",
           prompt:
             "[Period 2 · Line format] 10 cards are sorted highest to lowest. You place the line between the 4th and 5th cards. What happens?",
@@ -687,21 +984,21 @@ export function getPeriod2Quiz(params: QuizContextParams): QuizQuestion[] {
             "Candidates above the line (top 4) are ranked highest to lowest; the 6 below are declined.",
         }
       : {
-          id: 10,
+          id: firstCount + 1,
           kind: "choice",
-          prompt: `[Period 2 · List format] You place E at Rank 1 and B at Rank 2 in 'Include in ranking'. If both E and B apply, who do you ${v.holdVerb}?`,
+          prompt: `[Period 2 · List format] You place E at Rank 1 and B at Rank 2 in 'Accept'. If both E and B apply, who do you ${v.holdVerb}?`,
           options: [
             "B, because B comes earlier alphabetically",
             "E, because E is placed at Rank 1",
             "Whichever has the lower score",
           ],
           correct: 1,
-          explanation: `Cards higher in 'Include in ranking' have higher priority, so you ${v.holdVerb} E (Rank 1).`,
+          explanation: `Cards higher in 'Accept' have higher priority, so you ${v.holdVerb} E (Rank 1).`,
         };
-  const q11: QuizQuestion =
+  const second: QuizQuestion =
     periodFormat === "T"
       ? {
-          id: 11,
+          id: firstCount + 2,
           kind: "choice",
           prompt: "How does Period 2's input method differ from Period 1?",
           options: [
@@ -714,11 +1011,11 @@ export function getPeriod2Quiz(params: QuizContextParams): QuizQuestion[] {
             "The market rules and payment rules stay identical; only the input changes to selecting a single line position.",
         }
       : {
-          id: 11,
+          id: firstCount + 2,
           kind: "choice",
           prompt: "How does Period 2's input method differ from Period 1?",
           options: [
-            "You assign all 10 cards into either 'Include in ranking' (ordered) or 'Decline' before confirming (some rounds shuffled, some pre-sorted)",
+            "You assign all 10 cards into either 'Accept' (ordered) or 'Decline' before confirming (some rounds shuffled, some pre-sorted)",
             "The market mechanism and payoff rule also change",
             "You can confirm without assigning the cards",
           ],
@@ -726,7 +1023,7 @@ export function getPeriod2Quiz(params: QuizContextParams): QuizQuestion[] {
           explanation:
             "The market rules and payment rules stay identical; you now assign all 10 cards into the two columns and set their order before confirming.",
         };
-  return [q10, q11];
+  return [first, second];
 }
 
 export function isQuizAnswerCorrect(

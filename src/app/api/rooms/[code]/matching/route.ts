@@ -39,6 +39,7 @@ const robotEvent = z.discriminatedUnion("type", [
     .object({
       type: z.enum([
         "read_p1",
+        "start_activity",
         "practice_advance",
         "start_block",
         "advance",
@@ -73,6 +74,7 @@ const robotEvent = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("submit_decision"),
+      cutoff: z.number().int().min(0).max(95).multipleOf(5).optional(),
       acceptedIds: z.array(z.string().min(1).max(8)).max(12),
       actionLog: z.array(actionEvent).optional(),
       moveCount: z.number().int().nonnegative().optional(),

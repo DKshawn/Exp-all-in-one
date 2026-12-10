@@ -86,9 +86,9 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
             <RobotFields config={config} change={setConfig} />
             <p className="field-help">
               {t(
-                "各自が1社を担当し、12系列×10組の事前計算済み問題セットへ均等に割り付けられます。標準は28ラウンド（第1期・第2期）です。",
-                "每人独立担任 1 家接收方，自动均匀分配至 12 个序列与 10 组预计算市场题库。标准方案共 28 轮（第 1、2 阶段）。",
-                "Each participant runs one receiver independently, balanced across 12 sequences and 10 precomputed market banks (28 main rounds by default).",
+                "各自が1社を担当し、10組の事前計算済み問題セットへ均等に割り付けられます。標準は28ラウンド（第1期・第2期）です。",
+                "每人独立担任 1 家接收方，自动均匀分配至 不同序列与 10 组预计算市场题库。标准方案共 28 轮（第 1、2 阶段）。",
+                "Each participant runs one receiver independently, balanced across sequences and 10 precomputed market banks (28 main rounds by default).",
               )}
             </p>
           </>
