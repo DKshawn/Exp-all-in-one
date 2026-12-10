@@ -533,6 +533,8 @@ export class PggService {
       }
       if (op === "export") {
         check(role === "teacher" && r.mode !== "demo", "教員専用です。", 403);
+        const participants = await seats(tx, code);
+        const versions = new Set(participants.map((p) => p.consent));
         return {
           config: {
             ...cfg,
@@ -541,13 +543,16 @@ export class PggService {
             code,
             mode: r.mode,
             seed: Number(r.seed),
-            consentVersion: CONSENT,
+            consentVersion:
+              versions.size > 1
+                ? "mixed"
+                : (participants[0]?.consent ?? CONSENT),
             terms: r.terms,
             prng: "python-random-mt19937-v3",
             answerSeconds: 10,
             feedbackSeconds: 10,
           },
-          participants: (await seats(tx, code)).map((s) => ({
+          participants: participants.map((s) => ({
             ...s,
             ...(s.practiceRounds[0]
               ? {

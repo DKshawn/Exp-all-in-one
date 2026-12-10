@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import {
+  CONSENT,
   assign,
   exchange,
   newSeat,
@@ -326,10 +327,7 @@ test("PGG additive migration preserves legacy room codes and rechecks approval o
       approved: false,
       ...fields,
     });
-    await assert.rejects(
-      service.entry(r.code, r.tickets[0], "ja-draft-2"),
-      /承認/,
-    );
+    await assert.rejects(service.entry(r.code, r.tickets[0], CONSENT), /承認/);
     await assert.rejects(
       service.command(r.code, "teacher", r.token, "advance", { rev: 0 }),
       /承認/,
@@ -339,11 +337,35 @@ test("PGG additive migration preserves legacy room codes and rechecks approval o
       ...fields,
       payment: "CHANGED",
     });
+    await assert.rejects(service.entry(r.code, r.tickets[0], CONSENT), /変更/);
+    assert.equal((await db.query("SELECT * FROM pgg_seats")).rows.length, 0);
+    process.env.PGG_FORMAL_APPROVAL_JSON = JSON.stringify({
+      approved: true,
+      ...fields,
+    });
     await assert.rejects(
       service.entry(r.code, r.tickets[0], "ja-draft-2"),
-      /変更/,
+      /現在の説明/,
     );
-    assert.equal((await db.query("SELECT * FROM pgg_seats")).rows.length, 0);
+    await service.entry(r.code, r.tickets[0], CONSENT);
+    // A participant who joined before the wording revision keeps that consent record.
+    await db.query(
+      "UPDATE pgg_seats SET profile = jsonb_set(profile, '{consent}', to_jsonb($2::text)) WHERE room=$1 AND id=0",
+      [r.code, "ja-draft-2"],
+    );
+    const readExport = async () =>
+      (await service.command(r.code, "teacher", r.token, "export", {})) as {
+        config: { consentVersion: string };
+        participants: Seat[];
+      };
+    assert.equal((await readExport()).config.consentVersion, "ja-draft-2");
+    await service.entry(r.code, r.tickets[1], CONSENT);
+    const mixed = await readExport();
+    assert.equal(mixed.config.consentVersion, "mixed");
+    assert.deepEqual(
+      mixed.participants.map((p) => p.consent),
+      ["ja-draft-2", CONSENT],
+    );
   } finally {
     if (old === undefined) delete process.env.PGG_FORMAL_APPROVAL_JSON;
     else process.env.PGG_FORMAL_APPROVAL_JSON = old;

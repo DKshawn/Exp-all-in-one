@@ -242,6 +242,9 @@
   margin-top: 5px;
 }
 /* The 21 contributions fit in five rows, even on a narrow phone. */
+.pgg-surface .task fieldset > p {
+  grid-column: 1 / -1;
+}
 .pgg-surface .score-field {
   margin: 12px 0;
 }
@@ -746,10 +749,10 @@
   align-items: start;
 }
 .pgg-surface .decision {
-  padding: 22px;
+  padding: clamp(14px, 3vw, 22px);
 }
 .pgg-surface .decision h2 {
-  font-size: 21px;
+  font-size: clamp(16px, 4.4vw, 19px);
 }
 .pgg-surface .decision-formula {
   margin-top: 16px;
