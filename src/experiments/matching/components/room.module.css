@@ -248,9 +248,10 @@
   font-size: 0.82rem;
 }
 .experimentProgress {
-  --half-gap: min(0.1875rem, 12.5%);
+  --max-half-gap: 0.1875rem;
+  --half-gap: min(var(--max-half-gap), 12.5%);
   --track: color-mix(in srgb, var(--muted) 24%, var(--paper));
-  --fill: var(--green);
+  --fill: var(--round-current);
   appearance: none;
   inline-size: 100%;
   block-size: 0.625rem;
@@ -263,6 +264,10 @@
       transparent 0
     )
     left / calc(100% / var(--progress-segments)) 100% round no-repeat;
+  clip-path: inset(
+    0 min(var(--max-half-gap), calc(12.5% / var(--progress-segments))) round
+      0.3125rem
+  );
 }
 .experimentProgress::-webkit-progress-bar {
   background: transparent;
