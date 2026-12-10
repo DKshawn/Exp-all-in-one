@@ -13,6 +13,7 @@ import { COMPANY_IDS, MAX_COMPANY_COUNT } from "@/experiments/matching/design";
 import { matchingService } from "@/experiments/matching/server/service";
 import { matchingDecisionView } from "@/experiments/matching/server/ai-context";
 import { INFORMATION_LEVELS } from "@/experiments/matching/information";
+import { REJECT_ALL } from "@/experiments/matching/robot/market";
 import { CONDITIONS, ORDERS } from "@/experiments/matching/study";
 
 type Context = { params: Promise<{ code: string }> };
@@ -22,6 +23,7 @@ const actionEvent = z
     t: z.number().nonnegative(),
     op: z.enum([
       "cut",
+      "reject_all",
       "accept",
       "decline",
       "unassign",
@@ -74,7 +76,12 @@ const robotEvent = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("submit_decision"),
-      cutoff: z.number().int().min(0).max(95).multipleOf(5).optional(),
+      cutoff: z
+        .union([
+          z.number().int().min(0).max(95).multipleOf(5),
+          z.literal(REJECT_ALL),
+        ])
+        .optional(),
       acceptedIds: z.array(z.string().min(1).max(8)).max(12),
       actionLog: z.array(actionEvent).optional(),
       moveCount: z.number().int().nonnegative().optional(),

@@ -14,7 +14,7 @@ export type ExportRobotSeat = {
   robot_state: Run | Record<string, unknown>;
 };
 
-import { SCORE_CUTOFFS } from "./market";
+import { REJECT_ALL, SCORE_CUTOFFS } from "./market";
 const CF_HEADERS = Array.from({ length: 11 }, (_, e) => `cf_payoff_${e}`);
 export function robotCsv(
   dataset: BankDataset,
@@ -44,7 +44,11 @@ export function robotExportRows(
   const cutoffHeaders = seats.some(
     (s) => isV3Run(s.robot_state) && s.robot_state.thresholdDesign,
   )
-    ? ["score_cutoff", ...SCORE_CUTOFFS.map((c) => `cf_cutoff_${c}`)]
+    ? [
+        "score_cutoff",
+        ...SCORE_CUTOFFS.map((c) => `cf_cutoff_${c}`),
+        "cutoff_reject_all",
+      ]
     : [];
   const headers = [
     "room",
@@ -215,7 +219,11 @@ export function robotExportRows(
         new Date(rec.submittedAt).toISOString(),
         summary.quizQuestionsAnswered,
         ...(rec.format === "cutoff"
-          ? [rec.cutoff, ...rec.cfPayoffs]
+          ? [
+              typeof rec.cutoff === "number" ? rec.cutoff : null,
+              ...rec.cfPayoffs,
+              Number(rec.cutoff === REJECT_ALL),
+            ]
           : Array(cutoffHeaders.length).fill(null)),
       ]);
     }

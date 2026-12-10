@@ -2,7 +2,7 @@
 import { useId, useState } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
-import { SCORE_CUTOFFS } from "./market";
+import { REJECT_ALL, SCORE_CUTOFFS, type CutoffChoice } from "./market";
 import styles from "../components/room.module.css";
 
 export function CutoffPanel({
@@ -13,11 +13,11 @@ export function CutoffPanel({
 }: {
   histogram: readonly number[];
   busy: boolean;
-  onChoose: (cutoff: number) => void;
-  onSubmit: (cutoff: number) => void;
+  onChoose: (cutoff: CutoffChoice) => void;
+  onSubmit: (cutoff: CutoffChoice) => void;
 }) {
   const t = translator(useExperimentLanguage());
-  const [cutoff, setCutoff] = useState<number | null>(null);
+  const [cutoff, setCutoff] = useState<CutoffChoice | null>(null);
   const id = useId();
   const bands = SCORE_CUTOFFS.map((low, i) => {
     const first = Math.max(1, low);
@@ -28,6 +28,54 @@ export function CutoffPanel({
     return { low, first, last, count };
   }).reverse();
   const largest = Math.max(1, ...bands.map((b) => b.count));
+  function boundary(choice: CutoffChoice) {
+    const label =
+      choice === REJECT_ALL
+        ? t("全員を断る", "全部拒绝", "Decline all")
+        : t(
+            `基準点 ${choice}点`,
+            `分数线 ${choice} 分`,
+            `Cutoff ${choice} pts`,
+          );
+    return (
+      <tr>
+        <td colSpan={2} className={styles.cutoffBoundary}>
+          <label
+            className={`${styles.cutSlot} ${choice === cutoff ? styles.cutSlotActive : ""}`}
+          >
+            <input
+              className={styles.cutoffInput}
+              type="radio"
+              name={id}
+              aria-labelledby={`${id}-cutoff-${choice}`}
+              value={choice}
+              checked={choice === cutoff}
+              disabled={busy}
+              onChange={() => {
+                setCutoff(choice);
+                onChoose(choice);
+              }}
+            />
+            <span aria-hidden="true" className={styles.cutLine} />
+            <span className={styles.cutPill}>
+              <span className={styles.cutoffHoverText} aria-hidden="true">
+                {choice === REJECT_ALL && cutoff === REJECT_ALL
+                  ? label
+                  : t("ここに線を引く", "在此划线", "Line here")}
+              </span>
+              <span
+                id={`${id}-cutoff-${choice}`}
+                className={styles.cutoffValue}
+              >
+                {label}
+              </span>
+            </span>
+          </label>
+        </td>
+      </tr>
+    );
+  }
+
   return (
     <div className={styles.ruleBody}>
       <h2>
@@ -39,9 +87,9 @@ export function CutoffPanel({
       </h2>
       <p>
         {t(
-          "基準点を選んでください。それ以上の応募者を評価点の高い順に受け入れ、それより低い応募者を断ります。",
-          "请选择分数线。达到分数线的申请者按评分从高到低排列，低于分数线的人将被拒绝。",
-          "Choose a cutoff. Rank applicants at or above it by score and decline those below it.",
+          "点線を1本選んでください。線より上の応募者を評価点の高い順に受け入れ、線より下の応募者を断ります。",
+          "请选择一条虚线。线上方的申请者按评分从高到低排列，线下方的申请者将被拒绝。",
+          "Select a dotted line. Applicants above the line are accepted in score order, highest first. Those below it are declined.",
         )}
       </p>
       <table className={styles.cutoffTable}>
@@ -49,12 +97,20 @@ export function CutoffPanel({
           <tr>
             <th scope="col">{t("評価点", "评分", "Score")}</th>
             <th scope="col">{t("人数", "人数", "Applicants")}</th>
-            <th scope="col">{t("基準点", "分数线", "Cutoff")}</th>
           </tr>
         </thead>
-        <tbody>
-          {bands.map(({ low, first, last, count }) => (
-            <tr key={low}>
+        <tbody>{boundary(REJECT_ALL)}</tbody>
+        {bands.map(({ low, first, last, count }) => (
+          <tbody key={low}>
+            <tr
+              className={
+                cutoff === null
+                  ? undefined
+                  : cutoff !== REJECT_ALL && first >= cutoff
+                    ? styles.cutAccepted
+                    : styles.cutDeclined
+              }
+            >
               <th scope="row">
                 {first}–{last}
               </th>
@@ -66,25 +122,10 @@ export function CutoffPanel({
                   {count}
                 </span>
               </td>
-              <td>
-                <label>
-                  <input
-                    type="radio"
-                    name={id}
-                    value={low}
-                    checked={low === cutoff}
-                    disabled={busy}
-                    onChange={() => {
-                      setCutoff(low);
-                      onChoose(low);
-                    }}
-                  />
-                  {t(`${low}点`, `${low} 分`, `${low} pts`)}
-                </label>
-              </td>
             </tr>
-          ))}
-        </tbody>
+            {boundary(low)}
+          </tbody>
+        ))}
       </table>
       <div className="matching-actions">
         <button

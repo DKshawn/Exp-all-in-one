@@ -11,7 +11,7 @@ import {
 } from "../components/labels";
 import styles from "../components/room.module.css";
 import { CutoffPanel } from "./cutoff-panel";
-import type { ReportFormat } from "./market";
+import { REJECT_ALL, type CutoffChoice, type ReportFormat } from "./market";
 import { roundResultMessage } from "./result-message";
 import {
   MAX_ACTION_LOG,
@@ -38,7 +38,7 @@ function RoundFeedback({
   result: Pick<
     NonNullable<ParticipantState["result"]>,
     "acceptedIds" | "matchedId" | "payoff" | "acceptAllPayoff"
-  > & { cutoff?: number };
+  > & { cutoff?: CutoffChoice };
   context: WordingContext;
 }) {
   const language = useExperimentLanguage();
@@ -133,7 +133,7 @@ function DecisionInput({
   onSubmit: (
     acceptedIds: string[],
     telemetry: DecisionTelemetry,
-    cutoff?: number,
+    cutoff?: CutoffChoice,
   ) => void;
 }) {
   const [startedAt] = useState(() => {
@@ -152,7 +152,7 @@ function DecisionInput({
       data.actionLog.push({ t: elapsedMs(), op, cardId, pos });
     }
   };
-  const submit = (ids: string[], cutoff?: number) =>
+  const submit = (ids: string[], cutoff?: CutoffChoice) =>
     onSubmit(
       ids,
       {
@@ -175,7 +175,10 @@ function DecisionInput({
         <CutoffPanel
           histogram={histogram}
           busy={busy}
-          onChoose={(c) => recordOp("cut", undefined, c)}
+          onChoose={(choice) => {
+            if (choice === REJECT_ALL) recordOp("reject_all");
+            else recordOp("cut", undefined, choice);
+          }}
           onSubmit={(c) => submit([], c)}
         />
       ) : format === "T" ? (
@@ -191,7 +194,6 @@ function LineFormatPanel({ candidates, busy, onSubmit, recordOp }: PanelProps) {
   const language = useExperimentLanguage();
   const t = translator(language);
   const [cutIndex, setCutIndex] = useState<number | null>(null);
-  const [hoveredCut, setHoveredCut] = useState<number | null>(null);
   const L = candidates.length;
 
   const chooseCut = (acceptCount: number) => {
@@ -216,29 +218,14 @@ function LineFormatPanel({ candidates, busy, onSubmit, recordOp }: PanelProps) {
     onSubmit(acceptedIds);
   };
 
-  const effectiveCut = hoveredCut ?? cutIndex;
-  const hasFocusOrSelection = hoveredCut !== null || cutIndex !== null;
-
   const renderSlot = (pos: number) => {
     const isSelected = cutIndex === pos;
-    const isHovered = hoveredCut === pos;
-    const isLockedVisible = isSelected && hoveredCut === null;
-    const showBox = isHovered || isLockedVisible;
-    const hideGuide = hasFocusOrSelection && !showBox;
     const label = slotLabel(pos);
     const precedingCard = pos > 0 && pos < L ? candidates[pos - 1] : null;
     return (
       <button
         type="button"
-        className={`${styles.cutSlot} ${
-          isLockedVisible || (isSelected && isHovered)
-            ? styles.cutSlotActive
-            : isHovered
-              ? styles.cutSlotPreview
-              : hideGuide
-                ? styles.cutSlotHidden
-                : ""
-        }`}
+        className={`${styles.cutSlot} ${isSelected ? styles.cutSlotActive : ""}`}
         aria-label={
           precedingCard
             ? t(
@@ -250,10 +237,6 @@ function LineFormatPanel({ candidates, busy, onSubmit, recordOp }: PanelProps) {
         }
         aria-pressed={isSelected}
         disabled={busy}
-        onMouseEnter={() => setHoveredCut(pos)}
-        onMouseLeave={() => setHoveredCut((cur) => (cur === pos ? null : cur))}
-        onFocus={() => setHoveredCut(pos)}
-        onBlur={() => setHoveredCut((cur) => (cur === pos ? null : cur))}
         onClick={() => chooseCut(pos)}
       >
         <span className={styles.cutLine} aria-hidden="true" />
@@ -266,23 +249,19 @@ function LineFormatPanel({ candidates, busy, onSubmit, recordOp }: PanelProps) {
 
   return (
     <div className={styles.ruleBody}>
-      <div className={styles.lineDeck} onMouseLeave={() => setHoveredCut(null)}>
+      <div className={styles.lineDeck}>
         {renderSlot(0)}
         {candidates.map((card, i) => {
           const status =
-            effectiveCut === null
-              ? "none"
-              : i < effectiveCut
-                ? "accept"
-                : "decline";
+            cutIndex === null ? "none" : i < cutIndex ? "accept" : "decline";
           return (
             <div key={card.id} className={styles.lineDeckItem}>
               <div
                 className={`${styles.lineCard} ${
                   status === "accept"
-                    ? styles.lineCardAccept
+                    ? styles.cutAccepted
                     : status === "decline"
-                      ? styles.lineCardDecline
+                      ? styles.cutDeclined
                       : ""
                 }`}
               >
@@ -296,15 +275,7 @@ function LineFormatPanel({ candidates, busy, onSubmit, recordOp }: PanelProps) {
                     )}
                   </span>
                 </span>
-                <span
-                  className={`${styles.cardStatus} ${
-                    status === "accept"
-                      ? styles.cardStatusAccept
-                      : status === "decline"
-                        ? styles.cardStatusDecline
-                        : "muted"
-                  }`}
-                >
+                <span className={styles.cardStatus}>
                   {status === "accept"
                     ? t(`順位 ${i + 1}位`, `第 ${i + 1} 位`, `Rank ${i + 1}`)
                     : status === "decline"
@@ -981,25 +952,7 @@ export function RobotParticipant({
       />
       {nextActivity && (
         <section className={styles.activityIntro}>
-          {s.stage === "intro_cutoff" && s.cutoffIntro ? (
-            <div className={`panel ${styles.cutoffIntro}`}>
-              <h2>{nextActivity}</h2>
-              <MarketDescription
-                {...s.cutoffIntro}
-                context={s.context}
-                format="cutoff"
-              />
-              <p>
-                {t(
-                  "次の画面の表は、応募者全員の評価点を点数帯別の人数で示します。基準点を1つ選び、「この内容で確定する」を押してください。基準点以上の人を評価点の高い順に受け入れ、それ未満の人は断ります。",
-                  "下一页的表格按分数段列出全体申请者的人数。请选择一个分数线，然后点击“确认提交”。达到分数线的人按评分从高到低排列，低于分数线的人将被拒绝。",
-                  "The next table shows how many applicants fall in each score range. Choose a cutoff and select “Confirm decision”. Applicants at or above the cutoff are ranked by score, highest first. Those below it are declined.",
-                )}
-              </p>
-            </div>
-          ) : (
-            <h2 className="panel">{nextActivity}</h2>
-          )}
+          <h2 className="panel">{nextActivity}</h2>
           <button
             type="button"
             className="button primary"

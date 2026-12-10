@@ -1,3 +1,4 @@
+import { REJECT_ALL, SCORE_CUTOFFS } from "./market";
 import type { BankDataset } from "./bank";
 import { randomInt } from "@/experiments/double-auction/lib/random";
 import {
@@ -128,7 +129,8 @@ function stepSimulatedPeer(dataset: BankDataset, peer: Run, now: number): Run {
           {
             type: "submit_decision",
             acceptedIds: [],
-            cutoff: 5 * randomInt(20),
+            cutoff:
+              SCORE_CUTOFFS[randomInt(SCORE_CUTOFFS.length + 1)] ?? REJECT_ALL,
           },
           now,
         );
