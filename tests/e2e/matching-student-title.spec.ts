@@ -304,10 +304,9 @@ async function completeListRoundJa(
   await expect(page.getByText(/^(リスト作成方式|整列済みリスト)$/)).toHaveCount(
     0,
   );
-  const instructions = page
-    .getByText(/^市場について：/)
-    .locator("~ p")
-    .last();
+  const instructions = page.getByRole("paragraph").filter({
+    has: page.getByText("リスト方式", { exact: true }),
+  });
   await expect(instructions.locator("span:first-child")).toHaveText(
     "リスト方式",
   );
@@ -436,13 +435,19 @@ test("full 12/9 live room flow introduces the 6+1 quiz and covers T/L/LS formats
   await passQuizP1Ja(page);
 
   // Period 1 practice (8 cards, Line format)
-  const practiceMarket = page.getByText(
-    "市場について：企業数8社、応募者数8人、就職希望リストに書ける会社の数8社。",
-    { exact: true },
-  );
+  const market = page.getByRole("region", { name: "市場情報" });
   await enterActivity(page, "次は第1期の練習です");
-  await expect(practiceMarket).toBeVisible();
-  await expect(practiceMarket.locator("strong")).toHaveText(["8", "8", "8"]);
+  await expect(market.getByRole("term")).toHaveText([
+    "企業数",
+    "応募者数",
+    "就職希望リストの上限",
+  ]);
+  await expect(market.getByRole("definition")).toHaveText([
+    "8社",
+    "8人",
+    "8社",
+  ]);
+  await expect(market.getByText(/円$/)).toHaveCount(0);
   await expect(progress).toHaveAttribute("value", "6");
   await expect(
     page.getByRole("heading", { name: "第1期 練習ラウンド" }),
@@ -468,12 +473,12 @@ test("full 12/9 live room flow introduces the 6+1 quiz and covers T/L/LS formats
   });
   for (let r = 1; r <= 3; r++) {
     const { n, k } = robotBank.markets[plan[r - 1].marketId];
-    const market = page.getByText(
-      `市場について：企業数${n}社、応募者数${n}人、就職希望リストに書ける会社の数${k}社。`,
-      { exact: true },
-    );
-    await expect(market).toBeVisible();
-    await expect(market.locator("strong")).toHaveText([
+    await expect(market.getByRole("definition")).toHaveText([
+      `${n}社`,
+      `${n}人`,
+      `${k}社`,
+    ]);
+    await expect(market.locator("dd strong")).toHaveText([
       String(n),
       String(n),
       String(k),
@@ -489,9 +494,12 @@ test("full 12/9 live room flow introduces the 6+1 quiz and covers T/L/LS formats
         { exact: true },
       ),
     ).toHaveCount(plan[r - 1].marketType === "large_1x" ? 1 : 0);
-    await expect(market.locator("~ p").last()).toHaveText(
-      "線引き方式 採用の基準点をどこに置くか選んでください。",
-    );
+    await expect(market.getByText("線引き方式")).toHaveCount(0);
+    await expect(
+      page.getByRole("paragraph").filter({
+        has: page.getByText("線引き方式", { exact: true }),
+      }),
+    ).toHaveText("線引き方式 採用の基準点をどこに置くか選んでください。");
     await expect(progress).toHaveAttribute("value", String(6 + r));
     await expect(page.getByText(/ブロック内|第\d期 · ブロック/)).toHaveCount(0);
     const prompt = page
@@ -578,7 +586,11 @@ test("full 12/9 live room flow introduces the 6+1 quiz and covers T/L/LS formats
   await expect(progress).toHaveAttribute("value", "11");
 
   await enterActivity(page, "次は第2期の練習です");
-  await expect(practiceMarket).toBeVisible();
+  await expect(market.getByRole("definition")).toHaveText([
+    "8社",
+    "8人",
+    "8社",
+  ]);
   await expect(
     page.getByRole("heading", { name: "第2期 練習ラウンド" }),
   ).toBeVisible();
@@ -841,6 +853,9 @@ test("the short-list cutoff room reveals the number who listed the firm only aft
     page.getByRole("heading", { name: "応募者2000人の評価点の分布" }),
   ).toBeVisible();
   await expect(countNote).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "市場情報" }).getByRole("definition"),
+  ).toHaveText(["2000社", "2000人", "10社"]);
   await expect(page.getByText(/候補がちょうど/)).toHaveCount(0);
   await page.getByRole("radio", { name: "全員を断る", exact: true }).check();
   await page.getByRole("button", { name: "この内容で確定する" }).click();
@@ -902,11 +917,18 @@ test("classroom setup presets and solo demo support neutral wording, multi-peer 
     page.getByRole("heading", { name: "第1期 確認テスト" }),
   ).toBeVisible();
   await passQuizP1Ja(page, true);
-  await expect(
-    page.getByText(
-      /^市場について：受け手の数(10|2000)人、応募者数\1人、申込リストに書ける受け手の数10人。$/,
-    ),
-  ).toBeVisible();
+  const market = page.getByRole("region", { name: "市場情報" });
+  await expect(market.getByRole("term")).toHaveText([
+    "受け手の数",
+    "応募者数",
+    "申込リストの上限",
+  ]);
+  const marketSize = market.getByRole("definition").first();
+  await expect(marketSize).toHaveText(/^(10|2000)人$/);
+  await expect(market.getByRole("definition").nth(1)).toHaveText(
+    (await marketSize.textContent()) ?? "",
+  );
+  await expect(market.getByRole("definition").last()).toHaveText("10人");
   const confirm = page.getByRole("button", { name: "この内容で確定する" });
   for (let round = 1; round <= 4; round++) {
     await expect(confirm).toBeVisible();

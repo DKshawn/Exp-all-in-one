@@ -867,7 +867,7 @@ function SoftPromptWatcher({
 
 function MarketCondition({ children }: { children: string }) {
   return (
-    <p>
+    <p className={styles.marketNote}>
       {children.split(/(\d+)/).map((part, index) =>
         index % 2 === 1 ? (
           <strong className={styles.marketConditionNumber} key={index}>
@@ -887,61 +887,107 @@ function MarketDescription({
   context,
   format,
   marketType,
+  yenPerPoint,
 }: {
   n: number;
   k: number;
   context: WordingContext;
   format: ReportFormat;
   marketType?: MarketType;
+  yenPerPoint?: number;
 }) {
   const t = translator(useExperimentLanguage());
+  const titleId = useId();
+  const job = context === "job";
+  const people = t("人", "人", "");
+  const receiverUnit = job ? t("社", "家", "") : people;
   const lineFormat = format === "T" || format === "cutoff";
   return (
     <>
-      <MarketCondition>
-        {context === "job"
-          ? t(
-              `市場について：企業数${n}社、応募者数${n}人、就職希望リストに書ける会社の数${k}社。`,
-              `市场概况：企业 ${n} 家，应聘者 ${n} 人，每人可在求职志愿表中填报 ${k} 家公司。`,
-              `Market: ${n} firms, ${n} applicants, ${k} firms per applicant’s job preference list.`,
-            )
-          : t(
-              `市場について：受け手の数${n}人、応募者数${n}人、申込リストに書ける受け手の数${k}人。`,
-              `市场概况：接收方 ${n} 人，申请者 ${n} 人，每人可在申请清单中填报 ${k} 个接收方。`,
-              `Market: ${n} receivers, ${n} applicants, ${k} receivers per applicant’s list.`,
+      <div className={styles.marketOverview}>
+        <section className={styles.marketInfoBanner} aria-labelledby={titleId}>
+          <div className={styles.marketInfoHeading}>
+            <h3 id={titleId}>
+              {t("市場情報", "市场信息", "Market information")}
+            </h3>
+            {yenPerPoint !== undefined && (
+              <span className={styles.infoPill}>
+                {t(
+                  `1点＝${yenPerPoint}円`,
+                  `1分＝${yenPerPoint}日元`,
+                  `${yenPerPoint} JPY/pt`,
+                )}
+              </span>
             )}
-      </MarketCondition>
-      {marketType === "large_1x" && (
-        <MarketCondition>
-          {context === "job"
-            ? t(
-                `あなたの会社を就職希望リストに入れている応募者（候補）は、次の${CANDIDATE_COUNT}人です。あなたの会社は、候補がちょうど${CANDIDATE_COUNT}人になる企業の中から選ばれています。`,
-                `下面这 ${CANDIDATE_COUNT} 名应聘者将你的公司列入了求职志愿表。你的公司是从恰好有 ${CANDIDATE_COUNT} 名候选人的企业中随机抽取的。`,
-                `The following ${CANDIDATE_COUNT} applicants listed your firm. Your firm was drawn at random from firms with exactly ${CANDIDATE_COUNT} candidates.`,
-              )
-            : t(
-                `あなたを申込リストに入れている応募者（候補）は、次の${CANDIDATE_COUNT}人です。あなたは、候補がちょうど${CANDIDATE_COUNT}人の受け手の中から選ばれています。`,
-                `下面这 ${CANDIDATE_COUNT} 名申请者将你列入了申请清单。你是从恰好有 ${CANDIDATE_COUNT} 名候选人的接收方中随机抽取的。`,
-                `The following ${CANDIDATE_COUNT} applicants listed you. You were drawn at random from receivers with exactly ${CANDIDATE_COUNT} candidates.`,
-              )}
-        </MarketCondition>
-      )}
-      {format === "cutoff" && (
-        <MarketCondition>
-          {k === n
-            ? t(
-                "全員があなたを希望リストに入れています。",
-                "所有申请者都将你列入志愿表。",
-                "All applicants list you.",
-              )
-            : t(
-                `各応募者が無作為に選んだ${k}か所のうち、誰があなたを希望リストに入れているかは分かりません。`,
-                `每名申请者随机填报 ${k} 个志愿；你看不到哪些人填报了你。`,
-                `Each applicant lists ${k} randomly chosen receivers. You cannot see who listed you.`,
-              )}
-        </MarketCondition>
-      )}
-      <p>
+          </div>
+          <dl className={styles.marketFacts}>
+            <dt>
+              {job
+                ? t("企業数", "企业数", "Firms")
+                : t("受け手の数", "接收方数", "Receivers")}
+            </dt>
+            <dd>
+              <strong>{n}</strong>
+              {receiverUnit}
+            </dd>
+            <dt>
+              {t("応募者数", job ? "应聘者数" : "申请者数", "Applicants")}
+            </dt>
+            <dd>
+              <strong>{n}</strong>
+              {people}
+            </dd>
+            <dt>
+              {job
+                ? t(
+                    "就職希望リストの上限",
+                    "每人可填报的公司数",
+                    "Firms per preference list",
+                  )
+                : t(
+                    "申込リストの上限",
+                    "每人可填报的接收方数",
+                    "Receivers per list",
+                  )}
+            </dt>
+            <dd>
+              <strong>{k}</strong>
+              {receiverUnit}
+            </dd>
+          </dl>
+        </section>
+        {marketType === "large_1x" && (
+          <MarketCondition>
+            {context === "job"
+              ? t(
+                  `あなたの会社を就職希望リストに入れている応募者（候補）は、次の${CANDIDATE_COUNT}人です。あなたの会社は、候補がちょうど${CANDIDATE_COUNT}人になる企業の中から選ばれています。`,
+                  `下面这 ${CANDIDATE_COUNT} 名应聘者将你的公司列入了求职志愿表。你的公司是从恰好有 ${CANDIDATE_COUNT} 名候选人的企业中随机抽取的。`,
+                  `The following ${CANDIDATE_COUNT} applicants listed your firm. Your firm was drawn at random from firms with exactly ${CANDIDATE_COUNT} candidates.`,
+                )
+              : t(
+                  `あなたを申込リストに入れている応募者（候補）は、次の${CANDIDATE_COUNT}人です。あなたは、候補がちょうど${CANDIDATE_COUNT}人の受け手の中から選ばれています。`,
+                  `下面这 ${CANDIDATE_COUNT} 名申请者将你列入了申请清单。你是从恰好有 ${CANDIDATE_COUNT} 名候选人的接收方中随机抽取的。`,
+                  `The following ${CANDIDATE_COUNT} applicants listed you. You were drawn at random from receivers with exactly ${CANDIDATE_COUNT} candidates.`,
+                )}
+          </MarketCondition>
+        )}
+        {format === "cutoff" && (
+          <MarketCondition>
+            {k === n
+              ? t(
+                  "全員があなたを希望リストに入れています。",
+                  "所有申请者都将你列入志愿表。",
+                  "All applicants list you.",
+                )
+              : t(
+                  `各応募者が無作為に選んだ${k}か所のうち、誰があなたを希望リストに入れているかは分かりません。`,
+                  `每名申请者随机填报 ${k} 个志愿；你看不到哪些人填报了你。`,
+                  `Each applicant lists ${k} randomly chosen receivers. You cannot see who listed you.`,
+                )}
+          </MarketCondition>
+        )}
+      </div>
+      <p className={styles.methodInstruction}>
         <span className={`${styles.infoPill} ${styles.infoPillAccent}`}>
           {lineFormat
             ? formatName("T", t)
@@ -994,24 +1040,14 @@ function DecisionHeader({
         </div>
       )}
 
-      <div className={styles.marketInfoBanner}>
-        <MarketDescription
-          n={n}
-          k={k}
-          context={context}
-          format={format}
-          marketType={marketType}
-        />
-        {multiplier !== 3 && (
-          <span className={styles.infoPill}>
-            {t(
-              `1点＝${yenPerPoint}円`,
-              `1分＝${yenPerPoint}日元`,
-              `${yenPerPoint} JPY/pt`,
-            )}
-          </span>
-        )}
-      </div>
+      <MarketDescription
+        n={n}
+        k={k}
+        context={context}
+        format={format}
+        marketType={marketType}
+        yenPerPoint={multiplier === 3 ? undefined : yenPerPoint}
+      />
     </div>
   );
 }
@@ -1142,14 +1178,12 @@ export function RobotParticipant({
                 {t("無報酬・練習", "不计酬・练习", "Unpaid practice")}
               </span>
             </div>
-            <div className={styles.marketInfoBanner}>
-              <MarketDescription
-                n={s.practice.n}
-                k={s.practice.k}
-                context={s.context}
-                format={s.practice.format}
-              />
-            </div>
+            <MarketDescription
+              n={s.practice.n}
+              k={s.practice.k}
+              context={s.context}
+              format={s.practice.format}
+            />
             <DecisionInput
               key={s.practice.period}
               format={s.practice.format}
