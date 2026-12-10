@@ -14,6 +14,7 @@ import { CutoffPanel } from "./cutoff-panel";
 import {
   CANDIDATE_COUNT,
   REJECT_ALL,
+  SCORE_CUTOFFS,
   type CutoffChoice,
   type MarketType,
   type ReportFormat,
@@ -43,7 +44,12 @@ function RoundFeedback({
   candidates: readonly CardItem[];
   result: Pick<
     NonNullable<ParticipantState["result"]>,
-    "acceptedIds" | "matchedId" | "payoff" | "acceptAllPayoff"
+    | "acceptedIds"
+    | "matchedId"
+    | "payoff"
+    | "cfPayoffs"
+    | "selectedReferenceIndex"
+    | "candidateCount"
   > & { cutoff?: CutoffChoice };
   context: WordingContext;
 }) {
@@ -63,54 +69,111 @@ function RoundFeedback({
           {roundResultMessage(candidates, result, context, language)}
         </p>
       </div>
-      <UnmatchedFeedback
-        acceptAllPayoff={result.acceptAllPayoff}
-        context={context}
-      />
+      {result.candidateCount != null && (
+        <p className={styles.stageNote}>
+          {context === "job"
+            ? t(
+                `このラウンドで、あなたの会社を就職希望リストに入れていた応募者は${result.candidateCount}人でした。`,
+                `本轮共有 ${result.candidateCount} 名应聘者将你的公司列入求职志愿表。`,
+                `This round, ${result.candidateCount} of the applicants listed your firm.`,
+              )
+            : t(
+                `このラウンドで、あなたを申込リストに入れていた応募者は${result.candidateCount}人でした。`,
+                `本轮共有 ${result.candidateCount} 名申请者将你列入申请清单。`,
+                `This round, ${result.candidateCount} of the applicants listed you.`,
+              )}
+        </p>
+      )}
+      <CounterfactualChart result={result} />
     </div>
   );
 }
 
-function UnmatchedFeedback({
-  acceptAllPayoff,
-  context,
+function CounterfactualChart({
+  result,
 }: {
-  acceptAllPayoff: number | null;
-  context: WordingContext;
+  result: Pick<
+    NonNullable<ParticipantState["result"]>,
+    "cfPayoffs" | "selectedReferenceIndex" | "payoff"
+  > & { cutoff?: CutoffChoice };
 }) {
   const t = translator(useExperimentLanguage());
-  if (acceptAllPayoff == null) return null;
-
-  const job = context === "job";
+  const cutoffMarket = result.cutoff !== undefined;
+  const choiceLabel = t("今回の選択", "本轮选择", "Your choice");
+  const rows = result.cfPayoffs.map((score, index) => ({
+    score,
+    selected: index === result.selectedReferenceIndex,
+    label: String(cutoffMarket ? SCORE_CUTOFFS[index] : index),
+  }));
+  // A custom ranking and an explicit reject-all cutoff have no equivalent benchmark.
+  if (result.selectedReferenceIndex === null) {
+    rows.unshift({
+      score: result.payoff,
+      selected: true,
+      label: cutoffMarket
+        ? t("全員を断る", "拒绝所有人", "Decline all")
+        : t("提出したリスト", "提交的名单", "Submitted list"),
+    });
+  }
   return (
-    <div className={styles.roundReference}>
-      <span>{t("参考", "参考", "For reference")}</span>
-      <p>
-        {acceptAllPayoff > 0
-          ? t(
-              job
-                ? `もしあなたが全員を断わらなかった場合、${acceptAllPayoff}点の人を採用することができていました。`
-                : `全員を評価点の高い順にリストに入れていれば、評価点が${acceptAllPayoff}点の応募者と組になっていました。`,
-              job
-                ? `如果按评分从高到低把所有人列入名单，您本轮可以录用一位评分为 ${acceptAllPayoff} 分的应聘者。`
-                : `如果按评分从高到低把所有人列入名单，您本轮可以与一位评分为 ${acceptAllPayoff} 分的申请者匹配。`,
-              job
-                ? `If you had listed everyone from highest to lowest score, you would have hired an applicant worth ${acceptAllPayoff} points.`
-                : `If you had listed everyone from highest to lowest score, you would have matched with an applicant worth ${acceptAllPayoff} points.`,
-            )
+    <table className={styles.feedbackChart}>
+      <caption>
+        {cutoffMarket
+          ? t("基準点ごとの得点", "各分数线对应的得分", "Scores by cutoff")
           : t(
-              job
-                ? "全員を評価点の高い順にリストに入れた場合も、採用には至りませんでした。"
-                : "全員を評価点の高い順にリストに入れた場合も、誰とも組になりませんでした。",
-              job
-                ? "即使按评分从高到低把所有人列入名单，本轮也无法录用任何人。"
-                : "即使按评分从高到低把所有人列入名单，本轮也无法与任何人匹配。",
-              job
-                ? "Even if you had listed everyone from highest to lowest score, you would not have hired anyone."
-                : "Even if you had listed everyone from highest to lowest score, you would not have matched with anyone.",
+              "評価点順に断った場合の得点",
+              "按评分从低到高拒绝时的得分",
+              "Scores by number declined",
             )}
-      </p>
-    </div>
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">
+            {cutoffMarket
+              ? t("基準点（点）", "分数线（分）", "Cutoff (pts)")
+              : t(
+                  "下位から断る人数",
+                  "从低分起拒绝的人数",
+                  "Lowest ranks declined",
+                )}
+          </th>
+          <th scope="col">{t("得点", "得分", "Score")}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(({ label, score, selected }) => (
+          <tr key={label} aria-current={selected || undefined}>
+            <th scope="row">
+              {label}
+              {selected && (
+                <span
+                  className={styles.choiceMark}
+                  role="img"
+                  aria-label={choiceLabel}
+                  title={choiceLabel}
+                >
+                  ✓
+                </span>
+              )}
+            </th>
+            <td>
+              <div className={styles.feedbackValue}>
+                <span className={styles.feedbackTrack} aria-hidden="true">
+                  <span style={{ width: `${score}%` }} />
+                </span>
+                <span>
+                  {t(
+                    `${score}点`,
+                    `${score}分`,
+                    `${score} ${score === 1 ? "pt" : "pts"}`,
+                  )}
+                </span>
+              </div>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -852,14 +915,14 @@ function MarketDescription({
         <MarketCondition>
           {context === "job"
             ? t(
-                `あなたの会社は、候補がちょうど${CANDIDATE_COUNT}人になる企業の中から選ばれています。`,
-                `你的公司是从恰好有 ${CANDIDATE_COUNT} 名候选人的企业中随机抽取的。`,
-                `Your firm was drawn at random from firms with exactly ${CANDIDATE_COUNT} candidates.`,
+                `あなたの会社を就職希望リストに入れている応募者（候補）は、次の${CANDIDATE_COUNT}人です。あなたの会社は、候補がちょうど${CANDIDATE_COUNT}人になる企業の中から選ばれています。`,
+                `下面这 ${CANDIDATE_COUNT} 名应聘者将你的公司列入了求职志愿表。你的公司是从恰好有 ${CANDIDATE_COUNT} 名候选人的企业中随机抽取的。`,
+                `The following ${CANDIDATE_COUNT} applicants listed your firm. Your firm was drawn at random from firms with exactly ${CANDIDATE_COUNT} candidates.`,
               )
             : t(
-                `あなたは、候補がちょうど${CANDIDATE_COUNT}人の受け手の中から選ばれています。`,
-                `你是从恰好有 ${CANDIDATE_COUNT} 名候选人的接收方中随机抽取的。`,
-                `You were drawn at random from receivers with exactly ${CANDIDATE_COUNT} candidates.`,
+                `あなたを申込リストに入れている応募者（候補）は、次の${CANDIDATE_COUNT}人です。あなたは、候補がちょうど${CANDIDATE_COUNT}人の受け手の中から選ばれています。`,
+                `下面这 ${CANDIDATE_COUNT} 名申请者将你列入了申请清单。你是从恰好有 ${CANDIDATE_COUNT} 名候选人的接收方中随机抽取的。`,
+                `The following ${CANDIDATE_COUNT} applicants listed you. You were drawn at random from receivers with exactly ${CANDIDATE_COUNT} candidates.`,
               )}
         </MarketCondition>
       )}
@@ -1169,21 +1232,6 @@ export function RobotParticipant({
             result={s.result}
             context={s.context}
           />
-          {s.result.candidateCount != null && (
-            <p className={styles.stageNote}>
-              {s.context === "job"
-                ? t(
-                    `このラウンドで、あなたの会社を就職希望リストに入れていた応募者は${s.result.candidateCount}人でした。`,
-                    `本轮共有 ${s.result.candidateCount} 名应聘者将你的公司列入求职志愿表。`,
-                    `This round, ${s.result.candidateCount} of the applicants listed your firm.`,
-                  )
-                : t(
-                    `このラウンドで、あなたを申込リストに入れていた応募者は${s.result.candidateCount}人でした。`,
-                    `本轮共有 ${s.result.candidateCount} 名申请者将你列入申请清单。`,
-                    `This round, ${s.result.candidateCount} of the applicants listed you.`,
-                  )}
-            </p>
-          )}
 
           <div className="matching-actions">
             <button

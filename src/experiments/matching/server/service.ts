@@ -585,11 +585,11 @@ export class MatchingService {
           CASE WHEN robot_state->>'protocolVersion'='3' AND (
             NOT (robot_view ? 'taskProgress') OR robot_view->>'stage' IN ('rules_p1','block_intro','intro_cutoff') OR
             (robot_view->>'stage'='result' AND (
-              NOT ((robot_view->'result') ? 'acceptAllPayoff') OR
+              NOT ((robot_view->'result') ? 'selectedReferenceIndex') OR
               (robot_view#>>'{result,marketType}'='short2000' AND NOT ((robot_view->'result') ? 'candidateCount'))
             )) OR
             (robot_view->>'stage' IN ('practice_p1_result','practice_p2_result') AND
-             NOT ((robot_view->'practice'->'result') ? 'acceptAllPayoff'))
+             NOT ((robot_view->'practice'->'result') ? 'selectedReferenceIndex'))
           ) THEN robot_state END AS prior_result
           FROM matching_applicants WHERE room=$1 AND token_hash=$2`,
         [code, tokenHash],

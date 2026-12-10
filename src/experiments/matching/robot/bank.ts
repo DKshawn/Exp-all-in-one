@@ -27,7 +27,11 @@ export type BankEntry = {
   large1xB: string[];
 };
 
-export type ScheduleMode = "full" | "short" | "quick";
+export type ScheduleMode = "full" | "short" | "classroom20" | "quick";
+
+export function isResearchSchedule(schedule: ScheduleMode) {
+  return schedule === "full" || schedule === "short";
+}
 export type FormatOrder = "T_first" | "L_first";
 export type FormatOrderSetting = "balanced" | FormatOrder;
 
@@ -221,7 +225,7 @@ export function getAllBankMarkets(dataset: BankDataset): BankMarket[] {
 
 export function getScheduleCounts(
   schedule: ScheduleMode,
-  thresholdDesign = false,
+  thresholdDesign = isResearchSchedule(schedule),
 ): {
   perBlock: number;
   lsCount: number;
@@ -238,8 +242,10 @@ export function getScheduleCounts(
       totalRounds: 7,
     };
   }
-  if (schedule === "short") {
-    // Proposal §5.1 fallback ("遅れたとき"): 3 rounds/block, 2 LS rounds -> 9 + 11 = 20 rounds
+  if (
+    schedule === "classroom20" ||
+    (schedule === "short" && !thresholdDesign)
+  ) {
     return {
       perBlock: 3,
       lsCount: 2,
@@ -248,13 +254,13 @@ export function getScheduleCounts(
       totalRounds: 20,
     };
   }
-  // Both standard designs have four rounds per treatment; the cutoff rounds belong to the line period.
+  const perBlock = schedule === "short" ? 3 : 4;
   return {
-    perBlock: 4,
-    lsCount: 4,
-    tPeriodRounds: thresholdDesign ? 16 : 12,
-    lPeriodRounds: thresholdDesign ? 12 : 16,
-    totalRounds: 28,
+    perBlock,
+    lsCount: perBlock,
+    tPeriodRounds: perBlock * (thresholdDesign ? 4 : 3),
+    lPeriodRounds: perBlock * (thresholdDesign ? 3 : 4),
+    totalRounds: perBlock * 7,
   };
 }
 
@@ -272,9 +278,14 @@ export function buildRoundPlan(
     thresholdDesign?: boolean;
   },
 ): RoundPlanEntry[] {
-  const spec = getSequenceSpec(opts.sequenceId, opts.thresholdDesign);
+  const thresholdDesign =
+    opts.thresholdDesign ?? isResearchSchedule(opts.schedule);
+  const spec = getSequenceSpec(opts.sequenceId, thresholdDesign);
   const bank = getBank(dataset, opts.bankId);
-  const { perBlock, lsCount } = getScheduleCounts(opts.schedule);
+  const { perBlock, lsCount } = getScheduleCounts(
+    opts.schedule,
+    thresholdDesign,
+  );
 
   // Common-random-numbers half assignment (Proposal §5.5 item 4)
   const small1xT = opts.swapHalves ? bank.small1xB : bank.small1xA;

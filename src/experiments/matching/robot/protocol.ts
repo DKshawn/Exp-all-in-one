@@ -7,6 +7,7 @@ import {
   getDisplayCandidates,
   getPracticeMarket,
   getScheduleCounts,
+  isResearchSchedule,
   getSequenceSpec,
   type FormatOrder,
   type FormatOrderSetting,
@@ -15,6 +16,7 @@ import {
 } from "./bank";
 import {
   evaluateSubmission,
+  matchesReferenceList,
   SCORE_CUTOFFS,
   REJECT_ALL,
   type CutoffChoice,
@@ -65,10 +67,20 @@ export const DEFAULT_ROBOT_CONFIG: RobotConfig = {
 
 export function normalizeRobotConfig(raw: unknown): RobotConfig {
   const c = (raw && typeof raw === "object" ? raw : {}) as Partial<RobotConfig>;
-  const schedule: ScheduleMode =
-    c.schedule === "short" || c.schedule === "quick" ? c.schedule : "full";
+  const requestedSchedule =
+    c.schedule === "short" ||
+    c.schedule === "classroom20" ||
+    c.schedule === "quick"
+      ? c.schedule
+      : "full";
   const thresholdDesign =
-    schedule === "full" && (c.thresholdDesign ?? c.protocolVersion !== 3);
+    isResearchSchedule(requestedSchedule) &&
+    (c.thresholdDesign ?? c.protocolVersion !== 3);
+  // Existing short rooms used the classroom bank before the 21-round design.
+  const schedule =
+    requestedSchedule === "short" && !thresholdDesign
+      ? "classroom20"
+      : requestedSchedule;
   const context: WordingContext = c.context === "neutral" ? "neutral" : "job";
   const formatOrder: FormatOrderSetting =
     c.formatOrder === "T_first" || c.formatOrder === "L_first"
@@ -238,7 +250,7 @@ export function runPlan(dataset: BankDataset, r: Run): RoundPlanEntry[] {
     sequenceId: r.sequenceId,
     bankId: r.bankId,
     swapHalves: r.swapHalves,
-    thresholdDesign: r.thresholdDesign,
+    thresholdDesign: Boolean(r.thresholdDesign),
     schedule: r.schedule,
   });
 }
@@ -708,14 +720,14 @@ export function transition(
 export function hasCompletedDecisions(r: Run) {
   return (
     r.records.length ===
-    getScheduleCounts(r.schedule, r.thresholdDesign).totalRounds
+    getScheduleCounts(r.schedule, Boolean(r.thresholdDesign)).totalRounds
   );
 }
 
 function runPeriod(r: Run): 1 | 2 {
   if (r.stage.includes("_p1")) return 1;
   if (r.stage.includes("_p2")) return 2;
-  const counts = getScheduleCounts(r.schedule, r.thresholdDesign);
+  const counts = getScheduleCounts(r.schedule, Boolean(r.thresholdDesign));
   const firstRounds =
     r.formatOrder === "T_first" ? counts.tPeriodRounds : counts.lPeriodRounds;
   return r.round + (r.stage === "block_intro" ? 1 : 0) > firstRounds ? 2 : 1;
@@ -780,13 +792,23 @@ export function computeFinalSummary(r: Run) {
   };
 }
 
-// Both lookup tables start with everyone accepted in score order (e = 0 or c = 0).
-function acceptAllPayoffIfUnmatched(
-  record: Pick<RoundRecord, "matchedId" | "payoff" | "cfPayoffs">,
+function referenceFeedback(
+  candidates: readonly CandidateCard[],
+  record: Pick<
+    RoundRecord,
+    "cutoff" | "acceptedIds" | "excludedCount" | "cfPayoffs"
+  >,
 ) {
-  return record.matchedId === null && record.payoff === 0
-    ? (record.cfPayoffs[0] ?? null)
-    : null;
+  let selectedReferenceIndex: number | null = null;
+  if (typeof record.cutoff === "number") {
+    selectedReferenceIndex = SCORE_CUTOFFS.indexOf(record.cutoff);
+  } else if (
+    record.cutoff === undefined &&
+    matchesReferenceList(candidates, record.acceptedIds)
+  ) {
+    selectedReferenceIndex = record.excludedCount;
+  }
+  return { cfPayoffs: record.cfPayoffs, selectedReferenceIndex };
 }
 
 /**
@@ -821,7 +843,8 @@ export function participantState(dataset: BankDataset, r: Run) {
       declinedIds: string[];
       excludedCount: number;
       rankError: boolean;
-      acceptAllPayoff: number | null;
+      cfPayoffs: number[];
+      selectedReferenceIndex: number | null;
       matchedId: string | null;
       payoff: number;
     } | null;
@@ -856,7 +879,7 @@ export function participantState(dataset: BankDataset, r: Run) {
               declinedIds: lastPractice.declinedIds,
               excludedCount: lastPractice.excludedCount,
               rankError: lastPractice.rankError,
-              acceptAllPayoff: acceptAllPayoffIfUnmatched(lastPractice),
+              ...referenceFeedback(pMarket.candidates, lastPractice),
               matchedId: lastPractice.matchedId,
               payoff: lastPractice.payoff,
             }
@@ -933,7 +956,7 @@ export function participantState(dataset: BankDataset, r: Run) {
           declinedIds: lastRec.declinedIds,
           excludedCount: lastRec.excludedCount,
           rankError: lastRec.rankError,
-          acceptAllPayoff: acceptAllPayoffIfUnmatched(lastRec),
+          ...referenceFeedback(resultMarket.candidates, lastRec),
           matchedId: lastRec.matchedId,
           payoff: lastRec.payoff,
         }

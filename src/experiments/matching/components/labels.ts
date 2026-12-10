@@ -59,9 +59,15 @@ export function scheduleName(
     case "full":
       return t("標準（28ラウンド）", "标准（28轮）", "Standard (28 rounds)");
     case "short":
-      return t("短縮（20ラウンド）", "缩短（20轮）", "Short (20 rounds)");
+      return t("短縮（21ラウンド）", "缩短（21轮）", "Short (21 rounds)");
+    case "classroom20":
+      return t(
+        "授業用（20ラウンド）",
+        "教学用（20轮）",
+        "Classroom (20 rounds)",
+      );
     case "quick":
-      return t("簡易デモ（7ラウンド）", "快速演示（7轮）", "Quick (7 rounds)");
+      return t("授業用（7ラウンド）", "教学用（7轮）", "Classroom (7 rounds)");
   }
 }
 

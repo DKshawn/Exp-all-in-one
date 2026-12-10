@@ -4,6 +4,7 @@ import {
   assignParticipantPlan,
   buildRoundPlan,
   getBankMarket,
+  getScheduleCounts,
 } from "../src/experiments/matching/robot/bank";
 import { robotExportRows } from "../src/experiments/matching/robot/export";
 import {
@@ -73,6 +74,85 @@ test("Eight sequences cross ten banks and both halves with the same seven four-r
     runPlan(robotBank, oldRun).filter((r) => r.multiplier === 3).length,
     8,
   );
+});
+
+test("The 21-round fallback draws the first three markets per treatment across all assignments", () => {
+  const config = normalizeRobotConfig({
+    ...DEFAULT_ROBOT_CONFIG,
+    schedule: "short",
+    baseYenPerPoint: 20,
+  });
+  assert.equal(config.baseYenPerPoint, 30);
+  assert.equal(config.thresholdDesign, true);
+  for (let seat = 0; seat < 160; seat++) {
+    const assignment = assignParticipantPlan(seat, "balanced", true);
+    const plan = runPlan(robotBank, newRun({ config, ...assignment }));
+    const bank = robotBank.banks[assignment.bankId - 1];
+    const thresholds = robotBank.threshold!.banks[assignment.bankId - 1];
+    const expected = [
+      bank.small1xA,
+      bank.small1xB,
+      bank.small1xLS,
+      bank.large1xA,
+      bank.large1xB,
+      thresholds.short2000,
+      thresholds.complete2000,
+    ].flatMap((ids) => ids.slice(0, 3));
+    assert.equal(plan.length, 21);
+    assert.deepEqual(plan.map((r) => r.marketId).sort(), expected.sort());
+    assert.ok(plan.every((r) => r.multiplier === 1));
+    const lines = plan.filter((r) => r.format === "T" || r.format === "cutoff");
+    assert.equal(lines.length, 12);
+    assert.ok(
+      lines.every(
+        (r) => r.period === (assignment.formatOrder === "T_first" ? 1 : 2),
+      ),
+    );
+    const full = buildRoundPlan(robotBank, {
+      ...assignment,
+      schedule: "full",
+      thresholdDesign: true,
+    });
+    const blockOrder = (rounds: typeof plan) => [
+      ...new Set(rounds.map((r) => r.period + ":" + r.marketType)),
+    ];
+    assert.deepEqual(blockOrder(plan), blockOrder(full));
+  }
+});
+
+test("Teaching presets and saved short runs retain their legacy markets and rates", () => {
+  const opts = { bankId: 2, sequenceId: 10, swapHalves: false };
+  const saved = normalizeRobotConfig({
+    protocolVersion: 3,
+    schedule: "short",
+    baseYenPerPoint: 27,
+  });
+  assert.equal(saved.schedule, "classroom20");
+  assert.equal(saved.baseYenPerPoint, 27);
+  const teaching = newRun({ config: saved, ...opts });
+  const savedRun = {
+    ...teaching,
+    schedule: "short" as const,
+    thresholdDesign: undefined,
+  };
+  assert.deepEqual(runPlan(robotBank, teaching), runPlan(robotBank, savedRun));
+  assert.equal(participantState(robotBank, savedRun).totalRounds, 20);
+  for (const [schedule, rounds] of [
+    ["classroom20", 20],
+    ["quick", 7],
+  ] as const) {
+    const config = normalizeRobotConfig({
+      ...DEFAULT_ROBOT_CONFIG,
+      schedule,
+      baseYenPerPoint: 22,
+    });
+    assert.equal(config.baseYenPerPoint, 22);
+    assert.equal(config.thresholdDesign, false);
+    const plan = runPlan(robotBank, newRun({ config, ...opts }));
+    assert.equal(plan.length, rounds);
+    assert.ok(plan.some((r) => r.multiplier === 3));
+    assert.ok(plan.every((r) => r.format !== "cutoff"));
+  }
 });
 
 test("A threshold decision exposes the full score distribution and validates and records a single numeric choice", () => {
@@ -146,10 +226,8 @@ test("A threshold decision exposes the full score distribution and validates and
       result.candidateCount,
       getBankMarket(robotBank, record.marketId).candidateCount,
     );
-    assert.equal(
-      result.acceptAllPayoff,
-      result.matchedId === null ? record.cfPayoffs[0] : null,
-    );
+    assert.deepEqual(result.cfPayoffs, record.cfPayoffs);
+    assert.equal(result.selectedReferenceIndex, cutoff / 5);
     assert.equal(transition(robotBank, end, start.version, event, 102), end);
     assert.throws(() =>
       transition(
@@ -206,7 +284,8 @@ test("Both 2,000-applicant markets record an explicit decline-all separately and
     assert.deepEqual(record.actionLog, submit.actionLog);
     const result = participantState(robotBank, run).result!;
     assert.equal(result.cutoff, REJECT_ALL);
-    assert.equal(result.acceptAllPayoff, record.cfPayoffs[0]);
+    assert.deepEqual(result.cfPayoffs, record.cfPayoffs);
+    assert.equal(result.selectedReferenceIndex, null);
     assert.equal(transition(robotBank, run, first.version, submit, 3), run);
     assert.throws(() =>
       transition(robotBank, run, first.version, { ...submit, cutoff: 95 }, 3),
@@ -257,60 +336,90 @@ test("Both 2,000-applicant markets record an explicit decline-all separately and
   }
 });
 
-test("Every standard sequence opens both cutoff markets directly on the decision", () => {
-  for (let sequenceId = 1; sequenceId <= 8; sequenceId++) {
-    let r = newRun({
-      config: {
-        ...DEFAULT_ROBOT_CONFIG,
-        quizEnabled: false,
-        practiceEnabled: false,
-      },
-      sequenceId,
-      bankId: 1,
-      swapHalves: false,
-      now: 1,
-    });
-    const plan = runPlan(robotBank, r);
-    for (const entry of plan) {
-      if (r.stage === "rules_p2")
-        r = transition(robotBank, r, r.version, { type: "read_p2" }, 1);
-      if (entry.format === "cutoff") {
-        const view = participantState(robotBank, r);
-        assert.equal(
-          view.decision?.k,
-          entry.marketType === "short2000" ? 10 : 2000,
-        );
-        assert.equal(view.taskProgress.completed, entry.round - 1);
-        assert.ok(view.openedAt > 0);
-      }
-      assert.equal(r.stage, "decision");
-      assert.equal(r.round, entry.round);
-      r = transition(
-        robotBank,
-        r,
-        r.version,
-        {
-          type: "submit_decision",
-          acceptedIds: [],
-          ...(entry.format === "cutoff" && { cutoff: 50 }),
+for (const schedule of ["full", "short"] as const) {
+  test(`Every ${schedule} sequence shows feedback after each decision and settles the actual draw`, () => {
+    for (let sequenceId = 1; sequenceId <= 8; sequenceId++) {
+      let r = newRun({
+        config: {
+          ...DEFAULT_ROBOT_CONFIG,
+          schedule,
+          quizEnabled: false,
+          practiceEnabled: false,
         },
-        150,
-      );
-      assert.equal(r.stage, "result");
-      const result = participantState(robotBank, r).result!;
-      if (entry.marketType === "short2000") {
-        assert.equal(
-          result.candidateCount,
-          getBankMarket(robotBank, entry.marketId).candidateCount,
+        sequenceId,
+        bankId: 1,
+        swapHalves: false,
+        now: 1,
+      });
+      const plan = runPlan(robotBank, r);
+      for (const entry of plan) {
+        if (r.stage === "rules_p2")
+          r = transition(robotBank, r, r.version, { type: "read_p2" }, 1);
+        if (entry.format === "cutoff") {
+          const view = participantState(robotBank, r);
+          assert.equal(
+            view.decision?.k,
+            entry.marketType === "short2000" ? 10 : 2000,
+          );
+          assert.equal(view.taskProgress.completed, entry.round - 1);
+          assert.ok(view.openedAt > 0);
+        }
+        assert.equal(r.stage, "decision");
+        assert.equal(r.round, entry.round);
+        r = transition(
+          robotBank,
+          r,
+          r.version,
+          {
+            type: "submit_decision",
+            acceptedIds: [],
+            ...(entry.format === "cutoff" && { cutoff: 50 }),
+          },
+          150,
         );
-      } else {
-        assert.ok(!("candidateCount" in result));
+        assert.equal(r.stage, "result");
+        const result = participantState(robotBank, r).result!;
+        assert.deepEqual(
+          result.cfPayoffs,
+          getBankMarket(robotBank, entry.marketId).cfPayoffs,
+        );
+        const selected =
+          entry.format === "cutoff"
+            ? SCORE_CUTOFFS.indexOf(50)
+            : result.candidates.length;
+        assert.equal(result.selectedReferenceIndex, selected);
+        assert.equal(result.cfPayoffs[selected], result.payoff);
+        if (entry.marketType === "short2000") {
+          assert.equal(
+            result.candidateCount,
+            getBankMarket(robotBank, entry.marketId).candidateCount,
+          );
+        } else {
+          assert.ok(!("candidateCount" in result));
+        }
+        r = transition(robotBank, r, r.version, { type: "advance" }, 160);
       }
-      r = transition(robotBank, r, r.version, { type: "advance" }, 160);
+      assert.equal(r.stage, "intro_payment");
+      const summary = computeFinalSummary(r);
+      const total = getScheduleCounts(schedule).totalRounds;
+      assert.ok(summary.paidRound! >= 1 && summary.paidRound! <= total);
+      assert.equal(
+        summary.paidYen,
+        r.records[summary.paidRound! - 1].payoff * 30,
+      );
+      const csv = robotExportRows(robotBank, "QA", [
+        { market: 1, nickname: "QA", robot_state: r },
+      ]);
+      assert.equal(csv.rows.length, total);
+      assert.ok(
+        csv.rows.every(
+          (row) =>
+            row[csv.headers.indexOf("protocol")] === `kojima-cutoff-${total}`,
+        ),
+      );
     }
-    assert.equal(r.stage, "intro_payment");
-  }
-});
+  });
+}
 
 // Check the bundled answers with a separate, batched implementation of DA:
 // all free applicants propose simultaneously before the next wave.
