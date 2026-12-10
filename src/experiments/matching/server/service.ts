@@ -584,7 +584,10 @@ export class MatchingService {
         `SELECT robot_view, COALESCE((robot_view->>'openedAt')::float8, (robot_state->>'openedAt')::float8, 0) AS opened_at,
           CASE WHEN robot_state->>'protocolVersion'='3' AND (
             NOT (robot_view ? 'taskProgress') OR robot_view->>'stage' IN ('rules_p1','block_intro','intro_cutoff') OR
-            (robot_view->>'stage'='result' AND NOT ((robot_view->'result') ? 'acceptAllPayoff')) OR
+            (robot_view->>'stage'='result' AND (
+              NOT ((robot_view->'result') ? 'acceptAllPayoff') OR
+              (robot_view#>>'{result,marketType}'='short2000' AND NOT ((robot_view->'result') ? 'candidateCount'))
+            )) OR
             (robot_view->>'stage' IN ('practice_p1_result','practice_p2_result') AND
              NOT ((robot_view->'practice'->'result') ? 'acceptAllPayoff'))
           ) THEN robot_state END AS prior_result

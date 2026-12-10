@@ -11,7 +11,13 @@ import {
 } from "../components/labels";
 import styles from "../components/room.module.css";
 import { CutoffPanel } from "./cutoff-panel";
-import { REJECT_ALL, type CutoffChoice, type ReportFormat } from "./market";
+import {
+  CANDIDATE_COUNT,
+  REJECT_ALL,
+  type CutoffChoice,
+  type MarketType,
+  type ReportFormat,
+} from "./market";
 import { roundResultMessage } from "./result-message";
 import {
   MAX_ACTION_LOG,
@@ -796,22 +802,40 @@ function SoftPromptWatcher({
   );
 }
 
+function MarketCondition({ children }: { children: string }) {
+  return (
+    <p>
+      {children.split(/(\d+)/).map((part, index) =>
+        index % 2 === 1 ? (
+          <strong className={styles.marketConditionNumber} key={index}>
+            {part}
+          </strong>
+        ) : (
+          part
+        ),
+      )}
+    </p>
+  );
+}
+
 function MarketDescription({
   n,
   k,
   context,
   format,
+  marketType,
 }: {
   n: number;
   k: number;
   context: WordingContext;
   format: ReportFormat;
+  marketType?: MarketType;
 }) {
   const t = translator(useExperimentLanguage());
   const lineFormat = format === "T" || format === "cutoff";
   return (
     <>
-      <p>
+      <MarketCondition>
         {context === "job"
           ? t(
               `市場について：企業数${n}社、応募者数${n}人、就職希望リストに書ける会社の数${k}社。`,
@@ -823,9 +847,24 @@ function MarketDescription({
               `市场概况：接收方 ${n} 人，申请者 ${n} 人，每人可在申请清单中填报 ${k} 个接收方。`,
               `Market: ${n} receivers, ${n} applicants, ${k} receivers per applicant’s list.`,
             )}
-      </p>
+      </MarketCondition>
+      {marketType === "large_1x" && (
+        <MarketCondition>
+          {context === "job"
+            ? t(
+                `あなたの会社は、候補がちょうど${CANDIDATE_COUNT}人になる企業の中から選ばれています。`,
+                `你的公司是从恰好有 ${CANDIDATE_COUNT} 名候选人的企业中随机抽取的。`,
+                `Your firm was drawn at random from firms with exactly ${CANDIDATE_COUNT} candidates.`,
+              )
+            : t(
+                `あなたは、候補がちょうど${CANDIDATE_COUNT}人の受け手の中から選ばれています。`,
+                `你是从恰好有 ${CANDIDATE_COUNT} 名候选人的接收方中随机抽取的。`,
+                `You were drawn at random from receivers with exactly ${CANDIDATE_COUNT} candidates.`,
+              )}
+        </MarketCondition>
+      )}
       {format === "cutoff" && (
-        <p>
+        <MarketCondition>
           {k === n
             ? t(
                 "全員があなたを希望リストに入れています。",
@@ -833,11 +872,11 @@ function MarketDescription({
                 "All applicants list you.",
               )
             : t(
-                "各応募者が無作為に選んだ10か所のうち、誰があなたを希望リストに入れているかは分かりません。",
-                "每名申请者随机填报 10 个志愿；你看不到哪些人填报了你。",
-                "Each applicant lists ten randomly chosen receivers. You cannot see who listed you.",
+                `各応募者が無作為に選んだ${k}か所のうち、誰があなたを希望リストに入れているかは分かりません。`,
+                `每名申请者随机填报 ${k} 个志愿；你看不到哪些人填报了你。`,
+                `Each applicant lists ${k} randomly chosen receivers. You cannot see who listed you.`,
               )}
-        </p>
+        </MarketCondition>
       )}
       <p>
         <span className={`${styles.infoPill} ${styles.infoPillAccent}`}>
@@ -868,20 +907,13 @@ function MarketDescription({
 }
 
 function DecisionHeader({
-  n,
-  k,
-  format,
-  multiplier,
-  yenPerPoint,
+  decision,
   context,
 }: {
-  n: number;
-  k: number;
-  format: ReportFormat;
-  multiplier: 1 | 3;
-  yenPerPoint: number;
+  decision: NonNullable<ParticipantState["decision"]>;
   context: WordingContext;
 }) {
+  const { n, k, format, marketType, multiplier, yenPerPoint } = decision;
   const language = useExperimentLanguage();
   const t = translator(language);
 
@@ -900,7 +932,13 @@ function DecisionHeader({
       )}
 
       <div className={styles.marketInfoBanner}>
-        <MarketDescription n={n} k={k} context={context} format={format} />
+        <MarketDescription
+          n={n}
+          k={k}
+          context={context}
+          format={format}
+          marketType={marketType}
+        />
         {multiplier !== 3 && (
           <span className={styles.infoPill}>
             {t(
@@ -1094,14 +1132,7 @@ export function RobotParticipant({
 
       {s.stage === "decision" && s.decision && (
         <section className="panel matching-card">
-          <DecisionHeader
-            n={s.decision.n}
-            k={s.decision.k}
-            format={s.decision.format}
-            multiplier={s.decision.multiplier}
-            yenPerPoint={s.decision.yenPerPoint}
-            context={s.context}
-          />
+          <DecisionHeader decision={s.decision} context={s.context} />
           <DecisionInput
             key={s.decision.round}
             histogram={s.decision.histogram}
@@ -1138,6 +1169,21 @@ export function RobotParticipant({
             result={s.result}
             context={s.context}
           />
+          {s.result.candidateCount != null && (
+            <p className={styles.stageNote}>
+              {s.context === "job"
+                ? t(
+                    `このラウンドで、あなたの会社を就職希望リストに入れていた応募者は${s.result.candidateCount}人でした。`,
+                    `本轮共有 ${s.result.candidateCount} 名应聘者将你的公司列入求职志愿表。`,
+                    `This round, ${s.result.candidateCount} of the applicants listed your firm.`,
+                  )
+                : t(
+                    `このラウンドで、あなたを申込リストに入れていた応募者は${s.result.candidateCount}人でした。`,
+                    `本轮共有 ${s.result.candidateCount} 名申请者将你列入申请清单。`,
+                    `This round, ${s.result.candidateCount} of the applicants listed you.`,
+                  )}
+            </p>
+          )}
 
           <div className="matching-actions">
             <button

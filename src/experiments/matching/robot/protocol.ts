@@ -917,6 +917,9 @@ export function participantState(dataset: BankDataset, r: Run) {
           roundInBlock: lastRec.roundInBlock,
           format: lastRec.format,
           marketType: lastRec.marketType,
+          ...(lastRec.marketType === "short2000" && {
+            candidateCount: resultMarket.candidateCount,
+          }),
           n: lastRec.n,
           k: lastRec.k,
           multiplier: lastRec.multiplier,

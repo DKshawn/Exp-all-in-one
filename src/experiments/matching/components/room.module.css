@@ -1199,6 +1199,10 @@
 .marketInfoBanner > p + p {
   grid-column: 1 / -1;
 }
+.marketConditionNumber {
+  color: var(--red);
+  font-weight: 700;
+}
 .marketInfoBanner > .infoPill {
   grid-area: 1 / 2;
   margin-inline-start: 0.75rem;

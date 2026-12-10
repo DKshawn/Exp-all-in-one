@@ -12,6 +12,8 @@ export type BankMarket = {
   cfPayoffs: number[];
   cfMatchedIds: (string | null)[];
   histogram?: number[];
+  /** In a short-list cutoff market, applicants whose preference list contains the participant's seat. */
+  candidateCount?: number;
 };
 
 export type BankEntry = {

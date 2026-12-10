@@ -821,6 +821,19 @@ test("Reopening a classroom saved on either cutoff briefing opens the same round
       assert.equal(a.completed, round - 1);
       assert.ok(a.openedAt > 0);
       if (round === 1) {
+        await svc.robotAction(code, student.token, a.version, {
+          type: "submit_decision",
+          acceptedIds: [],
+          cutoff: 50,
+        });
+        const submitted = await view();
+        assert.equal(typeof submitted.result?.candidateCount, "number");
+        // Results cached before the count was added must reopen with the same score and count.
+        await db.query(
+          "UPDATE matching_applicants SET robot_view = robot_view #- '{result,candidateCount}' WHERE room=$1",
+          [code],
+        );
+        assert.deepEqual(await view(), submitted);
         for (let i = 0; i < 4; i++) {
           r = transition(
             robotBank,

@@ -105,6 +105,7 @@ test("A threshold decision exposes the full score distribution and validates and
     "cfMatchedIds",
     "preferences",
     "eligibleIds",
+    "candidateCount",
   ])
     assert.ok(!(key in decision));
   for (const cutoff of [undefined, -5, 4, 100])
@@ -141,6 +142,10 @@ test("A threshold decision exposes the full score distribution and validates and
     assert.equal(record.payoff, record.cfPayoffs[cutoff / 5]);
     const result = participantState(robotBank, end).result!;
     assert.equal(result.cutoff, cutoff);
+    assert.equal(
+      result.candidateCount,
+      getBankMarket(robotBank, record.marketId).candidateCount,
+    );
     assert.equal(
       result.acceptAllPayoff,
       result.matchedId === null ? record.cfPayoffs[0] : null,
@@ -292,6 +297,15 @@ test("Every standard sequence opens both cutoff markets directly on the decision
         150,
       );
       assert.equal(r.stage, "result");
+      const result = participantState(robotBank, r).result!;
+      if (entry.marketType === "short2000") {
+        assert.equal(
+          result.candidateCount,
+          getBankMarket(robotBank, entry.marketId).candidateCount,
+        );
+      } else {
+        assert.ok(!("candidateCount" in result));
+      }
       r = transition(robotBank, r, r.version, { type: "advance" }, 160);
     }
     assert.equal(r.stage, "intro_payment");
@@ -310,6 +324,16 @@ test("All 1,600 saved cutoff outcomes match independent applicant-proposing DA",
       market.seed,
     );
     assert.equal(market.seat, seat);
+    if (k < n) {
+      let listedFirm = 0;
+      for (let applicant = 0; applicant < n; applicant++) {
+        const list = preferences.subarray(applicant * k, (applicant + 1) * k);
+        if (list.includes(seat)) listedFirm++;
+      }
+      assert.equal(market.candidateCount, listedFirm, market.id);
+    } else {
+      assert.ok(!("candidateCount" in market));
+    }
     const histogram = Array<number>(100).fill(0);
     for (const score of scores) histogram[score - 1]++;
     assert.deepEqual(market.histogram, histogram);
