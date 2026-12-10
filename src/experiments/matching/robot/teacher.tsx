@@ -23,12 +23,14 @@ export function RobotTeacher({
   const t = translator(useExperimentLanguage());
   const [confirm, setConfirm] = useState(false);
   const openAdmission = v.phase === "waiting" && v.capacity === 0;
-  const counts = getScheduleCounts(v.config.schedule);
+  const counts = getScheduleCounts(v.config.schedule, v.config.thresholdDesign);
   const yen3 = v.config.baseYenPerPoint * 3;
 
   const orderLabel =
     v.config.formatOrder === "balanced"
-      ? t("半数入替（12系列）", "对半平衡（12序列）", "50/50 (12 seq)")
+      ? v.config.thresholdDesign
+        ? t("半数入替（8系列）", "对半平衡（8序列）", "50/50 (8 seq)")
+        : t("半数入替（12系列）", "对半平衡（12序列）", "50/50 (12 seq)")
       : v.config.formatOrder === "T_first"
         ? t("線引き先行", "先划线后列表", "Line first")
         : t("リスト作成先行", "先列表后划线", "List first");
@@ -54,11 +56,13 @@ export function RobotTeacher({
         <span className={styles.infoPill}>{contextLabel}</span>
         <span className={styles.infoPill}>{orderLabel}</span>
         <span className={styles.infoPill}>
-          {t(
-            `1倍=${v.config.baseYenPerPoint}円 / 3倍=${yen3}円`,
-            `1倍=${v.config.baseYenPerPoint}日元 / 3倍=${yen3}日元`,
-            `1x=${v.config.baseYenPerPoint} / 3x=${yen3} JPY`,
-          )}
+          {v.config.thresholdDesign
+            ? t("1点＝30円", "1 分＝30 日元", "30 JPY/point")
+            : t(
+                `1倍=${v.config.baseYenPerPoint}円 / 3倍=${yen3}円`,
+                `1倍=${v.config.baseYenPerPoint}日元 / 3倍=${yen3}日元`,
+                `1x=${v.config.baseYenPerPoint} / 3x=${yen3} JPY`,
+              )}
         </span>
         {v.config.softPromptSec && (
           <span className={styles.infoPill}>
@@ -81,11 +85,17 @@ export function RobotTeacher({
           </>
         )}
         {" · "}
-        {t(
-          `T=${counts.tPeriodRounds}回 / L+LS=${counts.lPeriodRounds}回`,
-          `T=${counts.tPeriodRounds}轮 / L+LS=${counts.lPeriodRounds}轮`,
-          `T=${counts.tPeriodRounds} / L+LS=${counts.lPeriodRounds}`,
-        )}
+        {v.config.thresholdDesign
+          ? t(
+              "線引き 8回・基準点 8回・リスト 12回",
+              "划线 8 轮、分数线 8 轮、列表 12 轮",
+              "8 line, 8 score-cutoff and 12 list rounds",
+            )
+          : t(
+              `T=${counts.tPeriodRounds}回 / L+LS=${counts.lPeriodRounds}回`,
+              `T=${counts.tPeriodRounds}轮 / L+LS=${counts.lPeriodRounds}轮`,
+              `T=${counts.tPeriodRounds} / L+LS=${counts.lPeriodRounds}`,
+            )}
       </p>
 
       <p className={styles.stageNote}>

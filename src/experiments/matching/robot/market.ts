@@ -7,10 +7,17 @@ export const LIST_K = 10;
 export const PRACTICE_N = 8;
 export const PRACTICE_K = 8;
 
-export const FORMATS = ["T", "L", "LS"] as const;
+export const SCORE_CUTOFFS = Array.from({ length: 20 }, (_, i) => i * 5);
+export const FORMATS = ["T", "L", "LS", "cutoff"] as const;
 export type ReportFormat = (typeof FORMATS)[number];
 
-export const MARKET_TYPES = ["small_1x", "large_1x", "small_3x"] as const;
+export const MARKET_TYPES = [
+  "small_1x",
+  "large_1x",
+  "small_3x",
+  "short2000",
+  "complete2000",
+] as const;
 export type MarketType = (typeof MARKET_TYPES)[number];
 
 export type CandidateCard = {

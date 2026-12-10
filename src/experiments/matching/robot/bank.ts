@@ -11,6 +11,7 @@ export type BankMarket = {
   displayOrderL: string[];
   cfPayoffs: number[];
   cfMatchedIds: (string | null)[];
+  histogram?: number[];
 };
 
 export type BankEntry = {
@@ -32,8 +33,8 @@ export type RoundPlanEntry = {
   /** 1-based global round index across Period 1 & Period 2 */
   round: number;
   period: 1 | 2;
-  /** 1-based block index within the period (1..3) */
-  blockIndex: 1 | 2 | 3;
+  /** 1-based block index within this period */
+  blockIndex: number;
   /** 1-based round index inside the current block */
   roundInBlock: number;
   /** Total rounds inside the current block */
@@ -52,6 +53,10 @@ export type BankDataset = {
   };
   banks: BankEntry[];
   markets: Record<string, BankMarket>;
+  threshold?: {
+    banks: { short2000: string[]; complete2000: string[] }[];
+    markets: Record<string, BankMarket>;
+  };
 };
 
 export const BANK_COUNT = 10;
@@ -76,11 +81,39 @@ export type SequenceSpec = {
   formatOrder: FormatOrder;
   period1Format: "T" | "L";
   period2Format: "T" | "L";
-  period1Markets: readonly [MarketType, MarketType, MarketType];
-  period2Markets: readonly [MarketType, MarketType, MarketType];
+  period1Markets: readonly MarketType[];
+  period2Markets: readonly MarketType[];
 };
 
-export function getSequenceSpec(sequenceId: number): SequenceSpec {
+// Williams design: every ordered pair of different markets occurs once
+// in adjacent positions across the four sequences.
+const FULL_MARKET_ORDERS: MarketType[][] = [
+  ["small_1x", "large_1x", "complete2000", "short2000"],
+  ["large_1x", "short2000", "small_1x", "complete2000"],
+  ["short2000", "complete2000", "large_1x", "small_1x"],
+  ["complete2000", "small_1x", "short2000", "large_1x"],
+];
+
+export function getSequenceSpec(
+  sequenceId: number,
+  thresholdDesign = false,
+): SequenceSpec {
+  if (thresholdDesign) {
+    const index = (((sequenceId - 1) % 8) + 8) % 8;
+    const line = FULL_MARKET_ORDERS[index % 4];
+    const list = line
+      .filter((m) => m === "small_1x" || m === "large_1x")
+      .reverse();
+    const lineFirst = index < 4;
+    return {
+      sequenceId: index + 1,
+      formatOrder: lineFirst ? "T_first" : "L_first",
+      period1Format: lineFirst ? "T" : "L",
+      period2Format: lineFirst ? "L" : "T",
+      period1Markets: lineFirst ? line : list,
+      period2Markets: lineFirst ? list : line,
+    };
+  }
   const clamped = (((Math.floor(sequenceId) - 1) % 12) + 12) % 12; // 0..11
   const formatOrder: FormatOrder = clamped < 6 ? "T_first" : "L_first";
   const perm = MARKET_PERMUTATIONS[clamped % 6];
@@ -105,6 +138,7 @@ const INTERLEAVED_SEQUENCES = [1, 7, 2, 8, 3, 9, 4, 10, 5, 11, 6, 12] as const;
 export function assignParticipantPlan(
   arrivalIndex: number,
   formatOrderMode: FormatOrderSetting = "balanced",
+  thresholdDesign = false,
 ): {
   sequenceId: number;
   bankId: number;
@@ -112,6 +146,20 @@ export function assignParticipantPlan(
   formatOrder: FormatOrder;
 } {
   const idx = Math.max(0, Math.floor(arrivalIndex));
+  if (thresholdDesign) {
+    const balanced = formatOrderMode === "balanced";
+    const pos = idx % (balanced ? 8 : 4);
+    const cycle = Math.floor(idx / (balanced ? 8 : 4));
+    const order = balanced ? Math.floor(pos / 2) : pos;
+    const lineFirst = balanced ? pos % 2 === 0 : formatOrderMode === "T_first";
+    return {
+      sequenceId: order + (lineFirst ? 1 : 5),
+      bankId: ((pos + cycle * 3) % BANK_COUNT) + 1,
+      // Flip the two card sets when a sequence revisits a bank.
+      swapHalves: (order + cycle + Math.floor(cycle / BANK_COUNT)) % 2 === 1,
+      formatOrder: lineFirst ? "T_first" : "L_first",
+    };
+  }
   if (formatOrderMode === "balanced") {
     const pos = idx % 12;
     const cycle = Math.floor(idx / 12);
@@ -152,7 +200,8 @@ export function getBankMarket(
 ): BankMarket {
   if (marketId === "P1") return dataset.practice.p1;
   if (marketId === "P2") return dataset.practice.p2;
-  const found = dataset.markets[marketId];
+  const found =
+    dataset.markets[marketId] ?? dataset.threshold?.markets[marketId];
   if (!found) throw new Error(`Unknown market id: ${marketId}`);
   return found;
 }
@@ -168,7 +217,10 @@ export function getAllBankMarkets(dataset: BankDataset): BankMarket[] {
   return Object.values(dataset.markets);
 }
 
-export function getScheduleCounts(schedule: ScheduleMode): {
+export function getScheduleCounts(
+  schedule: ScheduleMode,
+  thresholdDesign = false,
+): {
   perBlock: number;
   lsCount: number;
   tPeriodRounds: number;
@@ -194,12 +246,12 @@ export function getScheduleCounts(schedule: ScheduleMode): {
       totalRounds: 20,
     };
   }
-  // Standard Proposal §5.1: 4 rounds/block, 4 LS rounds -> 12 + 16 = 28 rounds
+  // Both standard designs have four rounds per treatment; the cutoff rounds belong to the line period.
   return {
     perBlock: 4,
     lsCount: 4,
-    tPeriodRounds: 12,
-    lPeriodRounds: 16,
+    tPeriodRounds: thresholdDesign ? 16 : 12,
+    lPeriodRounds: thresholdDesign ? 12 : 16,
     totalRounds: 28,
   };
 }
@@ -215,9 +267,10 @@ export function buildRoundPlan(
     bankId: number;
     swapHalves: boolean;
     schedule: ScheduleMode;
+    thresholdDesign?: boolean;
   },
 ): RoundPlanEntry[] {
-  const spec = getSequenceSpec(opts.sequenceId);
+  const spec = getSequenceSpec(opts.sequenceId, opts.thresholdDesign);
   const bank = getBank(dataset, opts.bankId);
   const { perBlock, lsCount } = getScheduleCounts(opts.schedule);
 
@@ -250,14 +303,21 @@ export function buildRoundPlan(
   const appendPeriod = (
     period: 1 | 2,
     periodFormat: "T" | "L",
-    marketOrder: readonly [MarketType, MarketType, MarketType],
+    marketOrder: readonly MarketType[],
   ) => {
     marketOrder.forEach((marketType, bIdx) => {
-      const blockIndex = (bIdx + 1) as 1 | 2 | 3;
+      const blockIndex = bIdx + 1;
       const multiplier: 1 | 3 = marketType === "small_3x" ? 3 : 1;
 
       let items: Array<{ format: ReportFormat; marketId: string }>;
-      if (periodFormat === "T") {
+      if (marketType === "short2000" || marketType === "complete2000") {
+        const ids = dataset.threshold?.banks[bank.bankId - 1][marketType];
+        if (!ids) throw new Error("Threshold market bank unavailable");
+        items = scheduledMarkets(ids, perBlock).map((marketId) => ({
+          marketId,
+          format: "cutoff",
+        }));
+      } else if (periodFormat === "T") {
         const ids =
           marketType === "small_1x"
             ? small1xT

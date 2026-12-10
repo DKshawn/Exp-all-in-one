@@ -1,3 +1,4 @@
+import { PERIOD1_QUIZ_COUNT, PERIOD2_QUIZ_COUNT } from "./tasks";
 import { csv } from "@/experiments/double-auction/lib/csv";
 import { type BankDataset, getBankMarket, getDisplayCandidates } from "./bank";
 import {
@@ -13,12 +14,8 @@ export type ExportRobotSeat = {
   robot_state: Run | Record<string, unknown>;
 };
 
+import { SCORE_CUTOFFS } from "./market";
 const CF_HEADERS = Array.from({ length: 11 }, (_, e) => `cf_payoff_${e}`);
-const QUIZ_HEADERS = Array.from(
-  { length: 11 },
-  (_, i) => `quiz_errors_q${i + 1}`,
-);
-
 export function robotCsv(
   dataset: BankDataset,
   code: string,
@@ -33,6 +30,22 @@ export function robotExportRows(
   code: string,
   seats: ExportRobotSeat[],
 ) {
+  const questionCount = seats.reduce(
+    (count, { robot_state }) =>
+      isV3Run(robot_state)
+        ? Math.max(count, robot_state.quizErrors.length)
+        : count,
+    PERIOD1_QUIZ_COUNT + PERIOD2_QUIZ_COUNT,
+  );
+  const quizHeaders = Array.from(
+    { length: questionCount },
+    (_, i) => `quiz_errors_q${i + 1}`,
+  );
+  const cutoffHeaders = seats.some(
+    (s) => isV3Run(s.robot_state) && s.robot_state.thresholdDesign,
+  )
+    ? ["score_cutoff", ...SCORE_CUTOFFS.map((c) => `cf_cutoff_${c}`)]
+    : [];
   const headers = [
     "room",
     "participant",
@@ -75,7 +88,7 @@ export function robotExportRows(
     "rt_ms",
     "over_90s",
     "result_viewed_ms",
-    ...QUIZ_HEADERS,
+    ...quizHeaders,
     "total_quiz_errors",
     "quiz_first_try_correct",
     "exclude_3plus_errors",
@@ -85,6 +98,7 @@ export function robotExportRows(
     "opened_utc",
     "submitted_utc",
     "quiz_questions_answered",
+    ...cutoffHeaders,
   ];
 
   const rows: unknown[][] = [];
@@ -105,14 +119,14 @@ export function robotExportRows(
     const r = raw;
     const summary = computeFinalSummary(r);
     const settled = hasCompletedDecisions(r);
-    const quizCols = Array.from({ length: 11 }, (_, i) =>
+    const quizCols = quizHeaders.map((_, i) =>
       i < summary.quizQuestionsAnswered ? r.quizErrors[i] : null,
     );
     const prefix = [
       code,
       market,
       nickname,
-      "kojima-list-effort-v3",
+      r.thresholdDesign ? "kojima-cutoff-28" : "kojima-list-effort-v3",
       r.context,
       r.schedule,
       r.sequenceId,
@@ -140,6 +154,7 @@ export function robotExportRows(
         null,
         null,
         summary.quizQuestionsAnswered,
+        ...Array(cutoffHeaders.length).fill(null),
       ]);
       continue;
     }
@@ -158,9 +173,8 @@ export function robotExportRows(
       } catch {
         // Fallback if custom market id
       }
-      const cfCols = Array.from(
-        { length: 11 },
-        (_, e) => rec.cfPayoffs[e] ?? null,
+      const cfCols = Array.from({ length: 11 }, (_, e) =>
+        rec.format === "cutoff" ? null : (rec.cfPayoffs[e] ?? null),
       );
       rows.push([
         ...prefix,
@@ -187,7 +201,7 @@ export function robotExportRows(
         rec.rankErrorLoss,
         rec.matchedId,
         rec.payoff,
-        rec.monotonePayoffAtE,
+        rec.format === "cutoff" ? null : rec.monotonePayoffAtE,
         ...cfCols,
         rec.moveCount,
         JSON.stringify(rec.actionLog),
@@ -200,6 +214,9 @@ export function robotExportRows(
         new Date(rec.openedAt).toISOString(),
         new Date(rec.submittedAt).toISOString(),
         summary.quizQuestionsAnswered,
+        ...(rec.format === "cutoff"
+          ? [rec.cutoff, ...rec.cfPayoffs]
+          : Array(cutoffHeaders.length).fill(null)),
       ]);
     }
   }

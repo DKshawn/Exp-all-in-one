@@ -60,6 +60,11 @@ export const matchingAdapter = {
     const { stage, protocolVersion } = state.participant;
     const navigation = {
       rules: "read",
+      intro_quiz_p1: "start_activity",
+      intro_practice_p1: "start_activity",
+      intro_practice_p2: "start_activity",
+      intro_payment: "start_activity",
+      intro_cutoff: "start_activity",
       practice_result: "practice_advance",
       block_intro: "start_block",
       result: "advance",

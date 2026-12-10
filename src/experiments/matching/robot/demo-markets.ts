@@ -8,17 +8,27 @@ import {
 } from "./bank";
 import {
   newRun,
+  normalizeRobotConfig,
   runPlan,
   transition,
   type RobotConfig,
   type RobotEvent,
   type Run,
 } from "./protocol";
-import { getPeriod1Quiz, getPeriod2Quiz } from "./tasks";
+import {
+  firstPeriodQuizCount,
+  secondPeriodQuizCount,
+  getPeriod1Quiz,
+  getPeriod2Quiz,
+} from "./tasks";
 
 export function createDemoRuns(config: RobotConfig, attendance: number): Run[] {
   return Array.from({ length: attendance }, (_, idx) => {
-    const assigned = assignParticipantPlan(idx, config.formatOrder);
+    const assigned = assignParticipantPlan(
+      idx,
+      config.formatOrder,
+      normalizeRobotConfig(config).thresholdDesign,
+    );
     return newRun({
       config,
       sequenceId: assigned.sequenceId,
@@ -30,15 +40,28 @@ export function createDemoRuns(config: RobotConfig, attendance: number): Run[] {
 
 function stepSimulatedPeer(dataset: BankDataset, peer: Run, now: number): Run {
   if (peer.stage === "done") return peer;
-  const spec = getSequenceSpec(peer.sequenceId);
+  const spec = getSequenceSpec(peer.sequenceId, peer.thresholdDesign);
   const plan = runPlan(dataset, peer);
   switch (peer.stage) {
     case "rules_p1":
       return transition(dataset, peer, peer.version, { type: "read_p1" }, now);
+    case "intro_quiz_p1":
+    case "intro_practice_p1":
+    case "intro_practice_p2":
+    case "intro_cutoff":
+    case "intro_payment":
+      return transition(
+        dataset,
+        peer,
+        peer.version,
+        { type: "start_activity" },
+        now,
+      );
     case "quiz_p1": {
       const qs = getPeriod1Quiz({
         locale: "en",
         context: peer.context,
+        firstPeriodCount: firstPeriodQuizCount(peer.quizErrors),
         totalRounds: plan.length,
         baseYenPerPoint: peer.baseYenPerPoint,
         periodFormat: spec.period1Format,
@@ -97,6 +120,18 @@ function stepSimulatedPeer(dataset: BankDataset, peer: Run, now: number): Run {
       const entry = plan[peer.round - 1];
       if (!entry) return peer;
       const m = getBankMarket(dataset, entry.marketId);
+      if (entry.format === "cutoff")
+        return transition(
+          dataset,
+          peer,
+          peer.version,
+          {
+            type: "submit_decision",
+            acceptedIds: [],
+            cutoff: 5 * randomInt(20),
+          },
+          now,
+        );
       const e =
         entry.marketType === "large_1x"
           ? randomInt(2)
@@ -125,8 +160,10 @@ function stepSimulatedPeer(dataset: BankDataset, peer: Run, now: number): Run {
       return transition(dataset, peer, peer.version, { type: "read_p2" }, now);
     case "quiz_p2": {
       const qs = getPeriod2Quiz({
+        secondPeriodCount: secondPeriodQuizCount(peer.quizErrors),
         locale: "en",
         context: peer.context,
+        firstPeriodCount: firstPeriodQuizCount(peer.quizErrors),
         totalRounds: plan.length,
         baseYenPerPoint: peer.baseYenPerPoint,
         periodFormat: spec.period2Format,

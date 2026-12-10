@@ -14,14 +14,17 @@ export function matchingDecisionView(view: View) {
             totalRounds: p.totalRounds,
             baseYenPerPoint: p.baseYenPerPoint,
             periodFormat: p.period1Format,
+            firstPeriodCount: p.quizCount,
           })[p.quizIndex]
         : p.stage === "quiz_p2"
           ? getPeriod2Quiz({
+              secondPeriodCount: p.quizCount,
               locale: "en",
               context: p.context,
               totalRounds: p.totalRounds,
               baseYenPerPoint: p.baseYenPerPoint,
               periodFormat: p.period2Format,
+              firstPeriodCount: p.firstPeriodQuizCount ?? 9,
             })[p.quizIndex]
           : undefined;
     return {

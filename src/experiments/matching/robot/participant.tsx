@@ -4,9 +4,15 @@ import { useEffect, useId, useRef, useState, type DragEvent } from "react";
 import { StudentWaitingCard } from "@/components/student-waiting-card";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
-import { formatName, marketTypeName } from "../components/labels";
+import {
+  activityIntroHeading,
+  formatName,
+  marketTypeName,
+} from "../components/labels";
 import styles from "../components/room.module.css";
+import { CutoffPanel } from "./cutoff-panel";
 import type { ReportFormat } from "./market";
+import { roundResultMessage } from "./result-message";
 import {
   MAX_ACTION_LOG,
   type ActionEvent,
@@ -16,150 +22,88 @@ import type { ParticipantState, RobotEvent, RobotView } from "./protocol";
 import {
   getPeriod1Quiz,
   getPeriod2Quiz,
-  getVocab,
   type QuizQuestion,
   type WordingContext,
 } from "./tasks";
-import {
-  FourByFourReferenceTable,
-  RulesBriefingP2,
-  RulesWalkthroughP1,
-} from "./walkthrough";
+import { FourByFourReferenceTable, RulesBriefingP2 } from "./walkthrough";
 
 type CardItem = { id: string; value: number };
 
-function SubmissionSummary({
+function RoundFeedback({
   candidates,
-  acceptedIds,
-  declinedIds,
+  result,
+  context,
 }: {
   candidates: readonly CardItem[];
-  acceptedIds: readonly string[];
-  declinedIds: readonly string[];
+  result: Pick<
+    NonNullable<ParticipantState["result"]>,
+    "acceptedIds" | "matchedId" | "payoff" | "acceptAllPayoff"
+  > & { cutoff?: number };
+  context: WordingContext;
 }) {
   const language = useExperimentLanguage();
   const t = translator(language);
-  const valOf = new Map(candidates.map((c) => [c.id, c.value]));
-  const fmt = (id: string) => {
-    const v = valOf.get(id);
-    return v !== undefined ? `${id}(${v})` : id;
-  };
   return (
-    <div className={styles.submissionRecap}>
-      <p className={styles.stageNote}>
-        <strong>{t("順位に入れた候補：", "放入顺位：", "Included: ")}</strong>
-        {acceptedIds.length > 0
-          ? acceptedIds.map(fmt).join(" › ")
-          : t("なし", "无", "None")}
-      </p>
-      <p className={styles.stageNote}>
-        <strong>{t("断った候補：", "谢绝：", "Declined: ")}</strong>
-        {declinedIds.length > 0
-          ? declinedIds.map(fmt).join("、")
-          : t("なし", "无", "None")}
-      </p>
+    <div className={styles.roundFeedback}>
+      <div className={styles.roundOutcome}>
+        <dl className={styles.roundScore}>
+          <dt>{t("今回の得点", "本轮得分", "Round score")}</dt>
+          <dd>
+            {result.payoff}
+            <small>{t("点", "分", result.payoff === 1 ? "pt" : "pts")}</small>
+          </dd>
+        </dl>
+        <p className={styles.roundOutcomeText}>
+          {roundResultMessage(candidates, result, context, language)}
+        </p>
+      </div>
+      <UnmatchedFeedback
+        acceptAllPayoff={result.acceptAllPayoff}
+        context={context}
+      />
     </div>
   );
 }
 
-function CounterfactualChart({
-  cfPayoffs,
-  excludedCount,
-  matchesReference,
-  realizedPayoff,
+function UnmatchedFeedback({
+  acceptAllPayoff,
+  context,
 }: {
-  cfPayoffs: readonly number[];
-  excludedCount: number;
-  matchesReference: boolean;
-  realizedPayoff: number;
+  acceptAllPayoff: number | null;
+  context: WordingContext;
 }) {
-  const language = useExperimentLanguage();
-  const t = translator(language);
-  const L = cfPayoffs.length - 1;
+  const t = translator(useExperimentLanguage());
+  if (acceptAllPayoff == null) return null;
 
-  const rows = Array.from({ length: L + 1 }, (_, acceptCount) => {
-    const e = L - acceptCount;
-    return { acceptCount, e, pts: cfPayoffs[e] ?? 0 };
-  });
-
+  const job = context === "job";
   return (
-    <div className={styles.ruleBody}>
-      {!matchesReference && (
-        <>
-          <div className={`${styles.cfRow} ${styles.cfRowActual}`}>
-            <span className={styles.cfRowLabel}>
-              {t("今回の提出（実際）", "您的实际提交", "Your actual list")}
-            </span>
-            <span className={styles.cfBarTrack} aria-hidden="true">
-              <span
-                className={styles.cfBarFill}
-                style={{
-                  width: `${Math.min(100, Math.max(0, realizedPayoff))}%`,
-                }}
-              />
-            </span>
-            <span className={styles.cfRowValue}>
-              {t(
-                `${realizedPayoff}点`,
-                `${realizedPayoff}分`,
-                `${realizedPayoff} pts`,
-              )}
-            </span>
-          </div>
-          <p className={styles.stageNote}>
-            {t(
-              "上の棒は提出したリストの結果です。下の棒は、同点の並び順を固定した評価点順の参考リストの結果です。",
-              "上方显示所提交名单的实际结果。下方参考名单按评分排列，同分候选人的顺序固定。",
-              "The top bar shows the outcome of your submitted list. The reference bars use score order with a fixed order for tied candidates.",
+    <div className={styles.roundReference}>
+      <span>{t("参考", "参考", "For reference")}</span>
+      <p>
+        {acceptAllPayoff > 0
+          ? t(
+              job
+                ? `もしあなたが全員を断わらなかった場合、${acceptAllPayoff}点の人を採用することができていました。`
+                : `全員を評価点の高い順にリストに入れていれば、評価点が${acceptAllPayoff}点の応募者と組になっていました。`,
+              job
+                ? `如果按评分从高到低把所有人列入名单，您本轮可以录用一位评分为 ${acceptAllPayoff} 分的应聘者。`
+                : `如果按评分从高到低把所有人列入名单，您本轮可以与一位评分为 ${acceptAllPayoff} 分的申请者匹配。`,
+              job
+                ? `If you had listed everyone from highest to lowest score, you would have hired an applicant worth ${acceptAllPayoff} points.`
+                : `If you had listed everyone from highest to lowest score, you would have matched with an applicant worth ${acceptAllPayoff} points.`,
+            )
+          : t(
+              job
+                ? "全員を評価点の高い順にリストに入れた場合も、採用には至りませんでした。"
+                : "全員を評価点の高い順にリストに入れた場合も、誰とも組になりませんでした。",
+              job
+                ? "即使按评分从高到低把所有人列入名单，本轮也无法录用任何人。"
+                : "即使按评分从高到低把所有人列入名单，本轮也无法与任何人匹配。",
+              job
+                ? "Even if you had listed everyone from highest to lowest score, you would not have hired anyone."
+                : "Even if you had listed everyone from highest to lowest score, you would not have matched with anyone.",
             )}
-          </p>
-        </>
-      )}
-      <h3>
-        {t(
-          "評価点の高い順に並べた場合の結果（参考）",
-          "按评分从高到低依次保留的结果（参考）",
-          "Reference: outcomes if ranked by score",
-        )}
-      </h3>
-      <div className={styles.cfChart} role="list">
-        {rows.map(({ acceptCount, e, pts }) => {
-          const isChosen = matchesReference && e === excludedCount;
-          const label =
-            acceptCount === 0
-              ? t("全員断る（0人）", "全部谢绝（0人）", "Decline all (0)")
-              : acceptCount === L
-                ? t(
-                    `全員入れる（${L}人）`,
-                    `全部放入（${L}人）`,
-                    `Include all (${L})`,
-                  )
-                : t(
-                    `上 ${acceptCount}人 / 下 ${e}人`,
-                    `上 ${acceptCount}人 / 下 ${e}人`,
-                    `Top ${acceptCount} / decline ${e}`,
-                  );
-          return (
-            <div
-              key={acceptCount}
-              role="listitem"
-              aria-current={isChosen ? "true" : undefined}
-              className={`${styles.cfRow} ${isChosen ? styles.cfRowChosen : ""}`}
-            >
-              <span className={styles.cfRowLabel}>{label}</span>
-              <span className={styles.cfBarTrack} aria-hidden="true">
-                <span
-                  className={styles.cfBarFill}
-                  style={{ width: `${Math.min(100, Math.max(0, pts))}%` }}
-                />
-              </span>
-              <span className={styles.cfRowValue}>
-                {t(`${pts}点`, `${pts}分`, `${pts} pts`)}
-              </span>
-            </div>
-          );
-        })}
-      </div>
+      </p>
     </div>
   );
 }
@@ -172,6 +116,7 @@ type PanelProps = {
 };
 
 function DecisionInput({
+  histogram,
   candidates,
   busy,
   format,
@@ -180,11 +125,16 @@ function DecisionInput({
   softPromptSec,
   onSubmit,
 }: Pick<PanelProps, "candidates" | "busy"> & {
+  histogram?: number[];
   format: ReportFormat;
   openedAt: number;
   serverNow?: number;
   softPromptSec?: number | null;
-  onSubmit: (acceptedIds: string[], telemetry: DecisionTelemetry) => void;
+  onSubmit: (
+    acceptedIds: string[],
+    telemetry: DecisionTelemetry,
+    cutoff?: number,
+  ) => void;
 }) {
   const [startedAt] = useState(() => {
     const elapsed = openedAt
@@ -202,12 +152,16 @@ function DecisionInput({
       data.actionLog.push({ t: elapsedMs(), op, cardId, pos });
     }
   };
-  const submit = (ids: string[]) =>
-    onSubmit(ids, {
-      ...telemetry.current,
-      actionLog: [...telemetry.current.actionLog],
-      rtMs: elapsedMs(),
-    });
+  const submit = (ids: string[], cutoff?: number) =>
+    onSubmit(
+      ids,
+      {
+        ...telemetry.current,
+        actionLog: [...telemetry.current.actionLog],
+        rtMs: elapsedMs(),
+      },
+      cutoff,
+    );
   const props = { candidates, busy, recordOp, onSubmit: submit };
   return (
     <>
@@ -217,10 +171,17 @@ function DecisionInput({
           startedAt={startedAt}
         />
       )}
-      {format === "T" ? (
+      {format === "cutoff" && histogram ? (
+        <CutoffPanel
+          histogram={histogram}
+          busy={busy}
+          onChoose={(c) => recordOp("cut", undefined, c)}
+          onSubmit={(c) => submit([], c)}
+        />
+      ) : format === "T" ? (
         <LineFormatPanel {...props} />
       ) : (
-        <ListFormatPanel {...props} isSorted={format === "LS"} />
+        <ListFormatPanel {...props} />
       )}
     </>
   );
@@ -240,22 +201,13 @@ function LineFormatPanel({ candidates, busy, onSubmit, recordOp }: PanelProps) {
   };
 
   const slotLabel = (acceptCount: number) => {
-    const declineCount = L - acceptCount;
     if (acceptCount === 0) {
-      return t("▲ 全員を断る（0人）", "▲ 全部谢绝（0人）", "▲ Decline all (0)");
+      return t("▲ 全員を断る", "▲ 全部谢绝", "▲ Decline all");
     }
-    if (declineCount === 0) {
-      return t(
-        `▼ 全員を順位に入れる（${L}人）`,
-        `▼ 全部放入顺位（${L}人）`,
-        `▼ Include all (${L})`,
-      );
+    if (acceptCount === L) {
+      return t("▼ 全員を順位に入れる", "▼ 全部放入顺位", "▼ Include all");
     }
-    return t(
-      `ここに線を引く（上 ${acceptCount}人 / 下 ${declineCount}人）`,
-      `在此划线（上 ${acceptCount}人 / 下 ${declineCount}人）`,
-      `Line here (top ${acceptCount} / bottom ${declineCount})`,
-    );
+    return t("ここに線を引く", "在此划线", "Line here");
   };
 
   const handleConfirm = () => {
@@ -274,6 +226,7 @@ function LineFormatPanel({ candidates, busy, onSubmit, recordOp }: PanelProps) {
     const showBox = isHovered || isLockedVisible;
     const hideGuide = hasFocusOrSelection && !showBox;
     const label = slotLabel(pos);
+    const precedingCard = pos > 0 && pos < L ? candidates[pos - 1] : null;
     return (
       <button
         type="button"
@@ -286,7 +239,15 @@ function LineFormatPanel({ candidates, busy, onSubmit, recordOp }: PanelProps) {
                 ? styles.cutSlotHidden
                 : ""
         }`}
-        aria-label={label}
+        aria-label={
+          precedingCard
+            ? t(
+                `${label}、${precedingCard.id}の下`,
+                `${label}，位于 ${precedingCard.id} 下方`,
+                `${label}, below ${precedingCard.id}`,
+              )
+            : label
+        }
         aria-pressed={isSelected}
         disabled={busy}
         onMouseEnter={() => setHoveredCut(pos)}
@@ -305,13 +266,6 @@ function LineFormatPanel({ candidates, busy, onSubmit, recordOp }: PanelProps) {
 
   return (
     <div className={styles.ruleBody}>
-      <p className={styles.stageNote}>
-        {t(
-          "カードの間や上下の点線にカーソルを合わせてクリックし、線を1本選んで確定してください（初期位置はありません）。",
-          "将鼠标移至卡片之间或上下的虚线处并点击，选择 1 个划线位置后确认（无默认位置）。",
-          "Hover any dashed line above, between, or below cards and click to place 1 line before confirming (no default).",
-        )}
-      </p>
       <div className={styles.lineDeck} onMouseLeave={() => setHoveredCut(null)}>
         {renderSlot(0)}
         {candidates.map((card, i) => {
@@ -364,18 +318,6 @@ function LineFormatPanel({ candidates, busy, onSubmit, recordOp }: PanelProps) {
         })}
       </div>
 
-      {cutIndex !== null && (
-        <div className={styles.selectionSummaryBar} role="status">
-          <span>
-            {t(
-              `上の ${cutIndex} 人を順位に入れ、下の ${L - cutIndex} 人を断ります`,
-              `上方 ${cutIndex} 人放入顺位，下方 ${L - cutIndex} 人谢绝`,
-              `Include top ${cutIndex}, decline bottom ${L - cutIndex}`,
-            )}
-          </span>
-        </div>
-      )}
-
       <div className="matching-actions">
         <button
           type="button"
@@ -390,13 +332,7 @@ function LineFormatPanel({ candidates, busy, onSubmit, recordOp }: PanelProps) {
   );
 }
 
-function ListFormatPanel({
-  candidates,
-  isSorted,
-  busy,
-  onSubmit,
-  recordOp,
-}: PanelProps & { isSorted: boolean }) {
+function ListFormatPanel({ candidates, busy, onSubmit, recordOp }: PanelProps) {
   const language = useExperimentLanguage();
   const t = translator(language);
   const [acceptedIds, setAcceptedIds] = useState<string[]>([]);
@@ -477,25 +413,9 @@ function ListFormatPanel({
 
   return (
     <div className={styles.ruleBody}>
-      <p className={styles.stageNote}>
-        {isSorted
-          ? t(
-              "カードは評価点の高い順に並んでいます。すべてのカードを「順位に入れる」か「断る」の欄に移すと確定できます。",
-              "卡片已按评分从高到低排列。将全部卡片移入“放入顺位”或“谢绝”栏后即可确认。",
-              "Cards are pre-sorted highest to lowest. Place all cards into 'Include in ranking' or 'Decline' to confirm.",
-            )
-          : t(
-              "カードは無作為な順に並んでいます。すべてを「順位に入れる」か「断る」の欄に移し、順位を決めてから確定してください。",
-              "卡片按随机顺序排列。请将全部卡片移入“放入顺位”或“谢绝”栏并排好顺序后确认。",
-              "Cards are shown in random order. Place all cards into 'Include in ranking' (ordered) or 'Decline' before confirming.",
-            )}
-      </p>
-
       <div className={styles.poolSection}>
         <div className={styles.sectionHeaderRow}>
-          <h3>
-            {t("未振り分けの候補", "未分配候选人", "Unassigned candidates")}
-          </h3>
+          <h3>{t("応募者の候補", "候选人", "Applicants")}</h3>
           <span className={styles.sectionCount}>
             {t(
               `残り ${pool.length} 人`,
@@ -568,7 +488,7 @@ function ListFormatPanel({
           onDrop={(e) => onDropColumn(e, "accept")}
         >
           <div className={styles.sectionHeaderRow}>
-            <h3>{t("順位に入れる", "放入顺位", "Include in ranking")}</h3>
+            <h3>{t("受入可能欄", "可接受", "Accept")}</h3>
             <span className={styles.sectionCount}>
               {t(
                 `${acceptedIds.length} 人`,
@@ -660,7 +580,7 @@ function ListFormatPanel({
           onDrop={(e) => onDropColumn(e, "decline")}
         >
           <div className={styles.sectionHeaderRow}>
-            <h3>{t("断る", "谢绝", "Decline")}</h3>
+            <h3>{t("お断り欄", "谢绝", "Decline")}</h3>
             <span className={styles.sectionCount}>
               {t(
                 `${declinedIds.length} 人`,
@@ -716,16 +636,6 @@ function ListFormatPanel({
             })
           )}
         </div>
-      </div>
-
-      <div className={styles.selectionSummaryBar} role="status">
-        <span>
-          {t(
-            `順位に入れる: ${acceptedIds.length} 人 ／ 断る: ${declinedIds.length} 人 ／ 未振り分け: ${pool.length} 人`,
-            `放入顺位：${acceptedIds.length} 人 ／ 谢绝：${declinedIds.length} 人 ／ 未分配：${pool.length} 人`,
-            `Include: ${acceptedIds.length} / Decline: ${declinedIds.length} / Left: ${pool.length}`,
-          )}
-        </span>
       </div>
 
       <div className="matching-actions">
@@ -902,66 +812,81 @@ function SoftPromptWatcher({
   );
 }
 
-function DecisionHeader({
-  period,
-  blockIndex,
-  roundInBlock,
-  blockSize,
-  round,
-  totalRounds,
+function MarketDescription({
   n,
   k,
-  candidateCount,
-  multiplier,
-  yenPerPoint,
-  format,
   context,
+  format,
 }: {
-  period: 1 | 2;
-  blockIndex: 1 | 2 | 3;
-  roundInBlock: number;
-  blockSize: number;
-  round: number;
-  totalRounds: number;
   n: number;
   k: number;
-  candidateCount: number;
+  context: WordingContext;
+  format?: ReportFormat;
+}) {
+  const t = translator(useExperimentLanguage());
+  return (
+    <>
+      <p>
+        {context === "job"
+          ? t(
+              `市場について：企業数${n}社、応募者数${n}人、就職希望リストに書ける会社の数${k}社。`,
+              `市场概况：企业 ${n} 家，应聘者 ${n} 人，每人可在求职志愿表中填报 ${k} 家公司。`,
+              `Market: ${n} firms, ${n} applicants, ${k} firms per applicant’s job preference list.`,
+            )
+          : t(
+              `市場について：受け手の数${n}人、応募者数${n}人、申込リストに書ける受け手の数${k}人。`,
+              `市场概况：接收方 ${n} 人，申请者 ${n} 人，每人可在申请清单中填报 ${k} 个接收方。`,
+              `Market: ${n} receivers, ${n} applicants, ${k} receivers per applicant’s list.`,
+            )}
+      </p>
+      {format === "cutoff" && (
+        <p>
+          {k === n
+            ? t(
+                "全員があなたを希望リストに入れています。",
+                "所有申请者都将你列入志愿表。",
+                "All applicants list you.",
+              )
+            : t(
+                "各応募者が無作為に選んだ10か所のうち、誰があなたを希望リストに入れているかは分かりません。",
+                "每名申请者随机填报 10 个志愿；你看不到哪些人填报了你。",
+                "Each applicant lists ten randomly chosen receivers. You cannot see who listed you.",
+              )}
+        </p>
+      )}
+      {format === "T" && (
+        <p>
+          {t(
+            "基準点を置く位置を決定してください。",
+            "请选择分数线的位置。",
+            "Choose where to place the cutoff.",
+          )}
+        </p>
+      )}
+    </>
+  );
+}
+
+function DecisionHeader({
+  n,
+  k,
+  format,
+  multiplier,
+  yenPerPoint,
+  context,
+}: {
+  n: number;
+  k: number;
+  format: ReportFormat;
   multiplier: 1 | 3;
   yenPerPoint: number;
-  format: ReportFormat;
   context: WordingContext;
 }) {
   const language = useExperimentLanguage();
   const t = translator(language);
-  const v = getVocab(language, context);
 
   return (
     <div className={styles.ruleBody}>
-      <div className={styles.roundProgress}>
-        <div className={styles.roundProgressHeader}>
-          <label htmlFor="kojima-progress">
-            {t(
-              `第${period}期 · ブロック ${blockIndex}/3 · ラウンド ${round}/${totalRounds}`,
-              `第 ${period} 阶段 · 区块 ${blockIndex}/3 · 第 ${round}/${totalRounds} 轮`,
-              `Period ${period} · Block ${blockIndex}/3 · Round ${round}/${totalRounds}`,
-            )}
-          </label>
-          <span className={styles.sectionCount}>
-            {t(
-              `ブロック内 ${roundInBlock}/${blockSize}`,
-              `区块内 ${roundInBlock}/${blockSize}`,
-              `In block ${roundInBlock}/${blockSize}`,
-            )}
-          </span>
-        </div>
-        <progress
-          id="kojima-progress"
-          value={round}
-          max={totalRounds}
-          style={{ ["--round-segments" as string]: totalRounds }}
-        />
-      </div>
-
       {multiplier === 3 && (
         <div className={styles.multiplierBand} role="status">
           <span>
@@ -971,46 +896,20 @@ function DecisionHeader({
               `This block pays ${yenPerPoint} JPY/pt (3x rate)`,
             )}
           </span>
-          <span>3×</span>
         </div>
       )}
 
       <div className={styles.marketInfoBanner}>
-        <div className={styles.marketInfoPills}>
-          <span className={`${styles.infoPill} ${styles.infoPillAccent}`}>
-            {formatName(format, t)}
-          </span>
-          <span
-            className={`${styles.infoPill} ${multiplier === 3 ? styles.infoPillSell : ""}`}
-          >
+        <MarketDescription n={n} k={k} context={context} format={format} />
+        {multiplier !== 3 && (
+          <span className={styles.infoPill}>
             {t(
               `1点＝${yenPerPoint}円`,
               `1分＝${yenPerPoint}日元`,
               `${yenPerPoint} JPY/pt`,
             )}
           </span>
-          <span className={styles.infoPill}>
-            {t(
-              `${v.firm} ${n}・${v.applicant} ${n}人`,
-              `${v.firm} ${n}・${v.applicant} ${n}人`,
-              `${n} ${v.firm}s · ${n} ${v.applicant}s`,
-            )}
-          </span>
-          <span className={styles.infoPill}>
-            {t(
-              `${v.wishList} ${k}`,
-              `${v.wishList} ${k}${context === "job" ? "家" : "个"}`,
-              `List length ${k}`,
-            )}
-          </span>
-        </div>
-        <p>
-          {t(
-            `${v.firm}${n}・${v.applicant}${n}人。各${v.applicant}は${k}か所を${v.wishList}に入れて応募します。${v.myFirm}を${v.wishList}に入れている${v.applicant}（${v.candidate}）は次の${candidateCount}人です。${v.slot}です。`,
-            `${v.firm} ${n} ${context === "job" ? "家" : "个"}、${v.applicant} ${n} 人。每位${v.applicant}在${v.wishList}中填报 ${k} ${context === "job" ? "家" : "个"}。将${v.myFirm}列入${v.wishList}的${v.candidate}为以下 ${candidateCount} 人，名额为${v.slot}。`,
-            `${n} ${v.firm}s and ${n} ${v.applicant}s; each lists ${k}. Your ${candidateCount} ${v.candidate}s are shown below (${v.slot}).`,
-          )}
-        </p>
+        )}
       </div>
     </div>
   );
@@ -1044,7 +943,6 @@ export function RobotParticipant({
   const language = useExperimentLanguage();
   const t = translator(language);
   const s: ParticipantState = view.participant;
-  const v = getVocab(language, s.context);
 
   const send = (event: RobotEvent) => onEvent(s.version, event);
 
@@ -1067,21 +965,51 @@ export function RobotParticipant({
     );
   }
 
+  const nextActivity = activityIntroHeading(s.stage, t);
   return (
     <div className={styles.kojimaWorkspace}>
-      {s.stage === "rules_p1" && (
-        <RulesWalkthroughP1
-          context={s.context}
-          period1Format={s.period1Format}
-          totalRounds={s.totalRounds}
-          baseYenPerPoint={s.baseYenPerPoint}
-          quizEnabled={s.quizEnabled}
-          practiceEnabled={s.practiceEnabled}
-          busy={busy}
-          onStart={() => send({ type: "read_p1" })}
-        />
+      <progress
+        className={styles.experimentProgress}
+        aria-label={t(
+          "実験全体の進捗",
+          "实验整体进度",
+          "Overall experiment progress",
+        )}
+        value={s.taskProgress.completed}
+        max={s.taskProgress.total}
+        style={{ ["--progress-segments" as string]: s.taskProgress.total }}
+      />
+      {nextActivity && (
+        <section className={styles.activityIntro}>
+          {s.stage === "intro_cutoff" && s.cutoffIntro ? (
+            <div className={`panel ${styles.cutoffIntro}`}>
+              <h2>{nextActivity}</h2>
+              <MarketDescription
+                {...s.cutoffIntro}
+                context={s.context}
+                format="cutoff"
+              />
+              <p>
+                {t(
+                  "次の画面の表は、応募者全員の評価点を点数帯別の人数で示します。基準点を1つ選び、「この内容で確定する」を押してください。基準点以上の人を評価点の高い順に受け入れ、それ未満の人は断ります。",
+                  "下一页的表格按分数段列出全体申请者的人数。请选择一个分数线，然后点击“确认提交”。达到分数线的人按评分从高到低排列，低于分数线的人将被拒绝。",
+                  "The next table shows how many applicants fall in each score range. Choose a cutoff and select “Confirm decision”. Applicants at or above the cutoff are ranked by score, highest first. Those below it are declined.",
+                )}
+              </p>
+            </div>
+          ) : (
+            <h2 className="panel">{nextActivity}</h2>
+          )}
+          <button
+            type="button"
+            className="button primary"
+            disabled={busy}
+            onClick={() => send({ type: "start_activity" })}
+          >
+            {t("次へ", "下一步", "Next")}
+          </button>
+        </section>
       )}
-
       {s.stage === "quiz_p1" &&
         (() => {
           const questions = getPeriod1Quiz({
@@ -1090,6 +1018,7 @@ export function RobotParticipant({
             totalRounds: s.totalRounds,
             baseYenPerPoint: s.baseYenPerPoint,
             periodFormat: s.period1Format,
+            firstPeriodCount: s.quizCount,
           });
           const q = questions[s.quizIndex];
           if (!q) return null;
@@ -1131,25 +1060,12 @@ export function RobotParticipant({
               </span>
             </div>
             <div className={styles.marketInfoBanner}>
-              <div className={styles.marketInfoPills}>
-                <span className={`${styles.infoPill} ${styles.infoPillAccent}`}>
-                  {formatName(s.practice.format, t)}
-                </span>
-                <span className={styles.infoPill}>
-                  {t(
-                    `${v.firm} ${s.practice.n}・${v.applicant} ${s.practice.n}人（練習用）`,
-                    `${v.firm} ${s.practice.n}・${v.applicant} ${s.practice.n}人（练习用）`,
-                    `${s.practice.n} ${v.firm}s · ${s.practice.n} ${v.applicant}s (practice)`,
-                  )}
-                </span>
-              </div>
-              <p className={styles.stageNote}>
-                {t(
-                  "本番と異なる8人の練習市場です。操作手順を確認してください（報酬には使われません）。",
-                  "这是 8 人练习市场，用于熟悉输入操作（不计入报酬）。",
-                  "This is an 8-candidate practice market to try the input controls (unpaid).",
-                )}
-              </p>
+              <MarketDescription
+                n={s.practice.n}
+                k={s.practice.k}
+                context={s.context}
+                format={s.practice.format}
+              />
             </div>
             <DecisionInput
               key={s.practice.period}
@@ -1176,31 +1092,10 @@ export function RobotParticipant({
                 {t("無報酬・練習", "不计酬・练习", "Unpaid practice")}
               </span>
             </div>
-            <div className={styles.marketInfoBanner}>
-              <p className={styles.cardScore}>
-                {s.practice.result.matchedId
-                  ? t(
-                      `評価点 ${s.practice.result.payoff} 点の${v.applicant}（記号 ${s.practice.result.matchedId}）で${v.confirmVerb}しました。`,
-                      `已最终确定评分为 ${s.practice.result.payoff} 分的${v.applicant}（编号 ${s.practice.result.matchedId}）。`,
-                      `Finalized with ${v.applicant} ${s.practice.result.matchedId} (${s.practice.result.payoff} points).`,
-                    )
-                  : t(
-                      `誰も確定できませんでした（0点）。`,
-                      `无人最终确定（0 分）。`,
-                      `Nobody was finalized (0 points).`,
-                    )}
-              </p>
-              <SubmissionSummary
-                candidates={s.practice.candidates}
-                acceptedIds={s.practice.result.acceptedIds}
-                declinedIds={s.practice.result.declinedIds}
-              />
-            </div>
-            <CounterfactualChart
-              cfPayoffs={s.practice.result.cfPayoffs}
-              excludedCount={s.practice.result.excludedCount}
-              matchesReference={s.practice.result.matchesReference}
-              realizedPayoff={s.practice.result.payoff}
+            <RoundFeedback
+              candidates={s.practice.candidates}
+              result={s.practice.result}
+              context={s.context}
             />
             <div className="matching-actions">
               <button
@@ -1215,133 +1110,32 @@ export function RobotParticipant({
           </section>
         )}
 
-      {s.stage === "block_intro" && s.upcomingBlock && (
-        <section className="panel matching-card">
-          <div className={styles.walkthroughHeader}>
-            <h2>
-              {t(
-                `第${s.upcomingBlock.period}期 ブロック ${s.upcomingBlock.blockIndex}/3`,
-                `第 ${s.upcomingBlock.period} 阶段 区块 ${s.upcomingBlock.blockIndex}/3`,
-                `Period ${s.upcomingBlock.period} · Block ${s.upcomingBlock.blockIndex}/3`,
-              )}
-            </h2>
-            <span className={styles.blockIntroBadge}>
-              {formatName(s.upcomingBlock.periodFormat, t)}
-            </span>
-          </div>
-
-          {s.upcomingBlock.multiplier === 3 && (
-            <div className={styles.multiplierBand} role="status">
-              <span>
-                {t(
-                  `このブロックは 1点＝${s.upcomingBlock.yenPerPoint}円（通常の3倍）`,
-                  `本区块 1 分＝${s.upcomingBlock.yenPerPoint} 日元（常规的 3 倍）`,
-                  `This block pays ${s.upcomingBlock.yenPerPoint} JPY/pt (3x rate)`,
-                )}
-              </span>
-              <span>3×</span>
-            </div>
-          )}
-
-          <div className={styles.blockIntroCard}>
-            <div className={styles.marketInfoPills}>
-              <span className={styles.infoPill}>
-                {t(
-                  `${v.firm} ${s.upcomingBlock.n}・${v.applicant} ${s.upcomingBlock.n}人`,
-                  `${v.firm} ${s.upcomingBlock.n}・${v.applicant} ${s.upcomingBlock.n}人`,
-                  `${s.upcomingBlock.n} ${v.firm}s · ${s.upcomingBlock.n} ${v.applicant}s`,
-                )}
-              </span>
-              <span className={styles.infoPill}>
-                {t(
-                  `${v.wishList} ${s.upcomingBlock.k}`,
-                  `${v.wishList} ${s.upcomingBlock.k}家`,
-                  `List length ${s.upcomingBlock.k}`,
-                )}
-              </span>
-              <span className={styles.infoPill}>
-                {t(
-                  `全 ${s.upcomingBlock.blockSize} ラウンド`,
-                  `共 ${s.upcomingBlock.blockSize} 轮`,
-                  `${s.upcomingBlock.blockSize} rounds`,
-                )}
-              </span>
-              <span
-                className={`${styles.infoPill} ${
-                  s.upcomingBlock.multiplier === 3 ? styles.infoPillSell : ""
-                }`}
-              >
-                {t(
-                  `1点＝${s.upcomingBlock.yenPerPoint}円`,
-                  `1分＝${s.upcomingBlock.yenPerPoint}日元`,
-                  `${s.upcomingBlock.yenPerPoint} JPY/pt`,
-                )}
-              </span>
-            </div>
-            <p>
-              {s.upcomingBlock.marketType === "large_1x"
-                ? t(
-                    `次の${s.upcomingBlock.blockSize}ラウンドは大きな市場（${v.firm}2000・${v.applicant}2000人、各${v.applicant}は無作為に10か所へ応募）です。画面に表示される${v.candidate}は毎回10人です。`,
-                    `接下来的 ${s.upcomingBlock.blockSize} 轮为大市场（2000 ${s.context === "job" ? "家" : "个"}${v.firm}、2000 名${v.applicant}，每人随机填报 10 ${s.context === "job" ? "家" : "个"}）。每轮屏幕显示 10 名${v.candidate}。`,
-                    `The next ${s.upcomingBlock.blockSize} rounds are large markets (2,000 each, each listing 10 at random). You will see 10 ${v.candidate}s each round.`,
-                  )
-                : t(
-                    `次の${s.upcomingBlock.blockSize}ラウンドは小さな市場（${v.firm}10・${v.applicant}10人、各${v.applicant}が全員に応募）です。画面に表示される${v.candidate}は毎回10人です。`,
-                    `接下来的 ${s.upcomingBlock.blockSize} 轮为小市场（10 ${s.context === "job" ? "家" : "个"}${v.firm}、10 名${v.applicant}，每人填报全部 10 ${s.context === "job" ? "家" : "个"}）。每轮屏幕显示 10 名${v.candidate}。`,
-                    `The next ${s.upcomingBlock.blockSize} rounds are small markets (10 each, each listing all 10). You will see 10 ${v.candidate}s each round.`,
-                  )}
-            </p>
-            {s.upcomingBlock.hasMixedLS && (
-              <p className={styles.stageNote}>
-                {t(
-                  "このブロックでは、最初のカードが無作為な順で並ぶラウンドと、評価点の高い順で並ぶラウンドの両方があります。",
-                  "本区块中既包含初始卡片乱序排列的轮次，也包含初始卡片按评分降序排列的轮次。",
-                  "This block mixes rounds where cards start in random order and rounds where cards start sorted highest to lowest.",
-                )}
-              </p>
-            )}
-          </div>
-
-          <div className="matching-actions">
-            <button
-              type="button"
-              className="button primary"
-              disabled={busy}
-              onClick={() => send({ type: "start_block" })}
-            >
-              {t("このブロックを始める", "开始本区块", "Start this block")}
-            </button>
-          </div>
-        </section>
-      )}
-
       {s.stage === "decision" && s.decision && (
         <section className="panel matching-card">
           <DecisionHeader
-            period={s.decision.period}
-            blockIndex={s.decision.blockIndex}
-            roundInBlock={s.decision.roundInBlock}
-            blockSize={s.decision.blockSize}
-            round={s.decision.round}
-            totalRounds={s.totalRounds}
             n={s.decision.n}
             k={s.decision.k}
-            candidateCount={s.decision.candidates.length}
+            format={s.decision.format}
             multiplier={s.decision.multiplier}
             yenPerPoint={s.decision.yenPerPoint}
-            format={s.decision.format}
             context={s.context}
           />
           <DecisionInput
             key={s.decision.round}
+            histogram={s.decision.histogram}
             format={s.decision.format}
             candidates={s.decision.candidates}
             busy={busy}
             openedAt={s.openedAt}
             serverNow={view.serverNow}
             softPromptSec={s.softPromptSec}
-            onSubmit={(acceptedIds, telemetry) =>
-              send({ type: "submit_decision", acceptedIds, ...telemetry })
+            onSubmit={(acceptedIds, telemetry, cutoff) =>
+              send({
+                type: "submit_decision",
+                acceptedIds,
+                cutoff,
+                ...telemetry,
+              })
             }
           />
         </section>
@@ -1349,49 +1143,18 @@ export function RobotParticipant({
 
       {s.stage === "result" && s.result && (
         <section className="panel matching-card">
-          <div className={styles.walkthroughHeader}>
-            <h2>
-              {t(
-                `ラウンド ${s.result.round} の結果`,
-                `第 ${s.result.round} 轮结果`,
-                `Round ${s.result.round} result`,
-              )}
-            </h2>
-            <span className={styles.infoPill}>
-              {t(
-                `1点＝${s.result.yenPerPoint}円`,
-                `1分＝${s.result.yenPerPoint}日元`,
-                `${s.result.yenPerPoint} JPY/pt`,
-              )}
-            </span>
-          </div>
+          <h2>
+            {t(
+              `ラウンド ${s.result.round} の結果`,
+              `第 ${s.result.round} 轮结果`,
+              `Round ${s.result.round} result`,
+            )}
+          </h2>
 
-          <div className={styles.marketInfoBanner}>
-            <p className={styles.cardScore}>
-              {s.result.matchedId
-                ? t(
-                    `評価点 ${s.result.payoff} 点の${v.applicant}（記号 ${s.result.matchedId}）で${v.confirmVerb}しました`,
-                    `评分为 ${s.result.payoff} 分的${v.applicant}（编号 ${s.result.matchedId}）已${v.confirmVerb}`,
-                    `Finalized with ${v.applicant} ${s.result.matchedId} (${s.result.payoff} points)`,
-                  )
-                : t(
-                    "誰も確定できませんでした（0点）",
-                    "无人最终确定（0 分）",
-                    "Nobody was finalized (0 points)",
-                  )}
-            </p>
-            <SubmissionSummary
-              candidates={s.result.candidates}
-              acceptedIds={s.result.acceptedIds}
-              declinedIds={s.result.declinedIds}
-            />
-          </div>
-
-          <CounterfactualChart
-            cfPayoffs={s.result.cfPayoffs}
-            excludedCount={s.result.excludedCount}
-            matchesReference={s.result.matchesReference}
-            realizedPayoff={s.result.payoff}
+          <RoundFeedback
+            candidates={s.result.candidates}
+            result={s.result}
+            context={s.context}
           />
 
           <div className="matching-actions">
@@ -1401,9 +1164,7 @@ export function RobotParticipant({
               disabled={busy}
               onClick={() => send({ type: "advance" })}
             >
-              {s.result.round === s.totalRounds
-                ? t("支払い結果を見る", "查看报酬结算", "View payment result")
-                : t("次へ進む", "继续下一轮", "Next")}
+              {t("次へ進む", "继续", "Continue")}
             </button>
           </div>
         </section>
@@ -1411,6 +1172,8 @@ export function RobotParticipant({
 
       {s.stage === "rules_p2" && (
         <RulesBriefingP2
+          // Older briefing snapshots stored the first period count here.
+          quizCount={s.quizCount > 2 ? 2 : s.quizCount}
           context={s.context}
           period2Format={s.period2Format}
           quizEnabled={s.quizEnabled}
@@ -1423,11 +1186,13 @@ export function RobotParticipant({
       {s.stage === "quiz_p2" &&
         (() => {
           const questions = getPeriod2Quiz({
+            secondPeriodCount: s.quizCount,
             locale: language,
             context: s.context,
             totalRounds: s.totalRounds,
             baseYenPerPoint: s.baseYenPerPoint,
             periodFormat: s.period2Format,
+            firstPeriodCount: s.firstPeriodQuizCount ?? 9,
           });
           const q = questions[s.quizIndex];
           if (!q) return null;
@@ -1497,26 +1262,6 @@ export function RobotParticipant({
                 )}
               </strong>
             </div>
-            <div className={styles.summaryRow}>
-              <span>{t("換算レート", "兑换率", "Exchange rate")}</span>
-              <strong>
-                {t(
-                  `1点 ＝ ${s.summary.yenPerPoint} 円${s.summary.paidMultiplier === 3 ? "（3倍）" : ""}`,
-                  `1分 ＝ ${s.summary.yenPerPoint} 日元${s.summary.paidMultiplier === 3 ? "（3倍）" : ""}`,
-                  `${s.summary.yenPerPoint} JPY/pt${s.summary.paidMultiplier === 3 ? " (3x)" : ""}`,
-                )}
-              </strong>
-            </div>
-            <div className={`${styles.summaryRow} ${styles.summaryTotal}`}>
-              <span>{t("成績報酬", "绩效报酬", "Performance payment")}</span>
-              <strong>
-                {t(
-                  `${s.summary.paidYen.toLocaleString()} 円`,
-                  `${s.summary.paidYen.toLocaleString()} 日元`,
-                  `${s.summary.paidYen.toLocaleString()} JPY`,
-                )}
-              </strong>
-            </div>
             {s.summary.totalQuizQuestions > 0 && (
               <div className={styles.summaryRow}>
                 <span>
@@ -1533,7 +1278,7 @@ export function RobotParticipant({
               </div>
             )}
           </div>
-          <p className={styles.stageNote}>
+          <p className={styles.completionNotice}>
             {t(
               "この画面のまま、担当教員の案内をお待ちください。",
               "请保持当前页面，等待主试老师进一步指示。",

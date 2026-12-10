@@ -68,6 +68,7 @@ import {
   computeFinalSummary,
   quizProgress,
   newRun,
+  firstPeriodStage,
   normalizeRobotConfig,
   participantState,
   ProtocolError,
@@ -244,6 +245,18 @@ async function applicant(
   if (!rows[0]) throw new AuctionError("もう一度入室してください。", 401);
   return rows[0];
 }
+function retiredIntroEvent(run: Run): RobotEvent | null {
+  if (run.stage === "block_intro") return { type: "start_block" };
+  if (run.stage === "rules_p1" && firstPeriodStage(run) === "decision")
+    return { type: "read_p1" };
+  if (
+    run.stage === "intro_cutoff" &&
+    run.records.some((r) => r.format === "cutoff")
+  )
+    return { type: "start_activity" };
+  return null;
+}
+
 // Polling reads the small public view. The replayable history stays server-side.
 async function saveRun(
   tx: Sql,
@@ -252,16 +265,12 @@ async function saveRun(
   run: Run,
   firm = 1,
 ) {
+  const view = participantState(robotBank, run);
   await tx.query(
     "UPDATE matching_applicants SET robot_state=$3::jsonb,robot_view=$4::jsonb WHERE room=$1 AND market=$2 AND applicant=$5",
-    [
-      code,
-      market,
-      JSON.stringify(run),
-      JSON.stringify(participantState(robotBank, run)),
-      firm,
-    ],
+    [code, market, JSON.stringify(run), JSON.stringify(view), firm],
   );
+  return view;
 }
 export class MatchingService {
   constructor(private db: Database) {}
@@ -295,7 +304,10 @@ export class MatchingService {
       ) {
         throw new AuctionError("促し表示の時間を確認してください。");
       }
-      robotConfig = normalizeRobotConfig(settings);
+      robotConfig = normalizeRobotConfig({
+        ...settings,
+        thresholdDesign: true,
+      });
     } else {
       const { treatment = "all" } = settings;
       const groups = "groups" in settings ? settings.groups : 0;
@@ -426,8 +438,13 @@ export class MatchingService {
         );
         if (r.robot_config) {
           const cfg = normalizeRobotConfig(r.robot_config);
-          const assigned = assignParticipantPlan(order - 1, cfg.formatOrder);
+          const assigned = assignParticipantPlan(
+            order - 1,
+            cfg.formatOrder,
+            cfg.thresholdDesign,
+          );
           const run = newRun({
+            now: 0, // The classroom clock starts when the teacher opens the room.
             config: cfg,
             sequenceId: assigned.sequenceId,
             bankId: assigned.bankId,
@@ -521,20 +538,26 @@ export class MatchingService {
         );
         const progress: Progress[] = rows.map((row) => {
           const errs = Array.isArray(row.quizErrors) ? row.quizErrors : [];
+          const stage =
+            r.phase === "waiting"
+              ? "rules_p1"
+              : !row.stage || row.stage === "rules_p1"
+                ? firstPeriodStage(cfg)
+                : row.stage;
           return {
             nickname: row.nickname,
             sequenceId: row.sequenceId ?? 0,
             bankId: row.bankId ?? 0,
             formatOrder: row.formatOrder === "L_first" ? "L_first" : "T_first",
             period: row.period === 2 ? 2 : 1,
-            stage: row.stage ?? "rules_p1",
+            stage,
             round: row.round ?? 0,
             completed: row.completed ?? 0,
             totalRounds: row.totalRounds ?? totalRoundsDefault,
             ...quizProgress(
               {
                 quizEnabled: cfg.quizEnabled,
-                stage: row.stage ?? "rules_p1",
+                stage,
                 quizIndex: row.quizIndex ?? 0,
                 quizErrors: errs,
               },
@@ -564,24 +587,66 @@ export class MatchingService {
       }>(
         `SELECT robot_view, COALESCE((robot_view->>'openedAt')::float8, (robot_state->>'openedAt')::float8, 0) AS opened_at,
           CASE WHEN robot_state->>'protocolVersion'='3' AND (
-            (robot_view->>'stage'='result' AND NOT ((robot_view->'result') ? 'matchesReference')) OR
+            NOT (robot_view ? 'taskProgress') OR robot_view->>'stage' IN ('rules_p1','block_intro') OR
+            (robot_view->>'stage'='intro_cutoff' AND robot_state->'records' @> '[{"format":"cutoff"}]'::jsonb) OR
+            (robot_view->>'stage'='result' AND NOT ((robot_view->'result') ? 'acceptAllPayoff')) OR
             (robot_view->>'stage' IN ('practice_p1_result','practice_p2_result') AND
-             NOT ((robot_view->'practice'->'result') ? 'matchesReference'))
+             NOT ((robot_view->'practice'->'result') ? 'acceptAllPayoff'))
           ) THEN robot_state END AS prior_result
           FROM matching_applicants WHERE room=$1 AND token_hash=$2`,
         [code, tokenHash],
       );
       if (!initial.rows[0])
         throw new AuctionError("もう一度入室してください。", 401);
+      const seat = initial.rows[0];
+      let participant = seat.prior_result
+        ? participantState(robotBank, seat.prior_result)
+        : { ...seat.robot_view, openedAt: seat.opened_at };
+      // Resume rooms saved on a retired introduction. Only the first reader
+      // opens the question, so concurrent refreshes share its clock and version.
+      if (
+        r.phase === "running" &&
+        seat.prior_result &&
+        retiredIntroEvent(seat.prior_result)
+      ) {
+        participant = await this.db.transaction(async (tx) => {
+          const {
+            rows: [saved],
+          } = await tx.query<{
+            market: number;
+            applicant: number;
+            robot_state: Run;
+          }>(
+            "SELECT market,applicant,robot_state FROM matching_applicants WHERE room=$1 AND token_hash=$2 FOR UPDATE",
+            [code, tokenHash],
+          );
+          if (!saved) throw new AuctionError("もう一度入室してください。", 401);
+          const run = saved.robot_state;
+          const event = retiredIntroEvent(run);
+          if (!event) return participantState(robotBank, run);
+          return saveRun(
+            tx,
+            code,
+            saved.market,
+            transition(robotBank, run, run.version, event, Date.now()),
+            saved.applicant,
+          );
+        });
+      }
       return {
         ...shared,
         role,
         serverNow: Date.now(),
         participant: {
-          ...(initial.rows[0].prior_result
-            ? participantState(robotBank, initial.rows[0].prior_result)
-            : initial.rows[0].robot_view),
-          openedAt: initial.rows[0].opened_at,
+          ...participant,
+          ...(r.phase === "waiting" && {
+            stage: "rules_p1" as const,
+            cutoffIntro: undefined,
+            round: 0,
+            openedAt: 0,
+            practice: null,
+            decision: null,
+          }),
         },
       };
     }
@@ -837,6 +902,28 @@ export class MatchingService {
             );
           }
         }
+        if (r.robot_config?.protocolVersion === 3) {
+          // Participants who joined before activity introductions were added
+          // may have a cached first question or practice deck in a waiting room.
+          const entry = firstPeriodStage(normalizeRobotConfig(r.robot_config));
+          if (entry === "decision") {
+            await tx.query(
+              `UPDATE matching_applicants
+               SET robot_state=robot_state || jsonb_build_object('openedAt',$2::bigint),
+                   robot_view=robot_view || jsonb_build_object('openedAt',$2::bigint)
+               WHERE room=$1 AND robot_state->>'stage'='decision' AND robot_state->>'version'='0'`,
+              [code, Date.now()],
+            );
+          } else
+            await tx.query(
+              `UPDATE matching_applicants
+             SET robot_state=robot_state || jsonb_build_object('stage',$2::text,'openedAt',0),
+                 robot_view=robot_view || jsonb_build_object('stage',$2::text,'openedAt',0,'practice',null)
+             WHERE room=$1 AND robot_state->>'version'='0'
+               AND robot_state->>'stage' IN ('rules_p1','quiz_p1','practice_p1')`,
+              [code, entry],
+            );
+        }
         if (r.chen_study)
           await recordRobotReports(tx, code, methodFor(r.chen_study));
         await tx.query(
@@ -993,7 +1080,9 @@ export class MatchingService {
         !(
           r.phase === "finished" &&
           hasCompletedDecisions(state) &&
-          (event.type === "advance" || event.type === "submit_decision")
+          (event.type === "advance" ||
+            event.type === "submit_decision" ||
+            event.type === "start_activity")
         )
       )
         throw new AuctionError("現在は提出できません。", 409);

@@ -247,25 +247,8 @@
   background: var(--bg);
   font-size: 0.82rem;
 }
-.roundProgress {
-  display: grid;
-  gap: 0.25rem;
-}
-.roundProgressHeader {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.125rem 0.75rem;
-}
-.roundProgressHeader label {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.roundProgress progress {
+.experimentProgress {
   --half-gap: min(0.1875rem, 12.5%);
-  --min-fill: min(0.25rem, calc(100% / var(--round-segments)));
   --track: color-mix(in srgb, var(--muted) 24%, var(--paper));
   --fill: var(--green);
   appearance: none;
@@ -279,21 +262,19 @@
       black var(--half-gap) calc(100% - var(--half-gap)),
       transparent 0
     )
-    left / calc(100% / var(--round-segments)) 100% round no-repeat;
+    left / calc(100% / var(--progress-segments)) 100% round no-repeat;
 }
-.roundProgress progress::-webkit-progress-bar {
+.experimentProgress::-webkit-progress-bar {
   background: transparent;
 }
-.roundProgress progress::-webkit-progress-value {
-  min-inline-size: var(--min-fill);
+.experimentProgress::-webkit-progress-value {
   background: var(--fill);
 }
-.roundProgress progress::-moz-progress-bar {
-  min-inline-size: var(--min-fill);
+.experimentProgress::-moz-progress-bar {
   background: var(--fill);
 }
 @media (forced-colors: active) {
-  .roundProgress progress {
+  .experimentProgress {
     forced-color-adjust: none;
     --track: GrayText;
     --fill: Highlight;
@@ -889,23 +870,6 @@
   font-size: 0.85rem;
   color: var(--muted);
 }
-.blockIntroCard {
-  display: grid;
-  gap: 0.65rem;
-  padding: 0.85rem;
-  border-radius: 0.55rem;
-  border: 1px solid var(--line);
-  background: var(--bg);
-}
-.blockIntroBadge {
-  justify-self: start;
-  padding: 0.25rem 0.65rem;
-  border-radius: 0.4rem;
-  background: var(--lavender);
-  color: var(--accent);
-  font-weight: 700;
-  white-space: nowrap;
-}
 .waitingRow {
   display: flex;
   flex-wrap: wrap;
@@ -1024,10 +988,11 @@
   color: var(--muted);
   padding-inline: 0.7rem;
 }
-.summaryTotal {
-  background: var(--lavender);
-  border: 1px solid var(--accent);
+.completionNotice {
+  color: var(--red);
+  font-size: 1.25rem;
   font-weight: 700;
+  text-wrap: balance;
 }
 .presetBar {
   display: flex;
@@ -1100,6 +1065,116 @@
   gap: 0.9rem;
   min-width: 0;
 }
+.kojimaWorkspace :global(.matching-actions) {
+  justify-content: flex-end;
+}
+.kojimaWorkspace :global(.matching-card),
+.kojimaWorkspace .ruleBody {
+  grid-template-columns: minmax(0, 1fr);
+}
+.roundFeedback {
+  container-type: inline-size;
+}
+.roundOutcome {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 1.5rem;
+  padding-block: 1.25rem;
+  border-block-start: 1px solid var(--line);
+}
+.roundScore {
+  margin: 0;
+  padding-inline-end: 1.5rem;
+  border-inline-end: 1px solid var(--line);
+}
+.roundScore dt,
+.roundReference > span {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.roundScore dd {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  margin: 0.25rem 0 0;
+  color: var(--ink);
+  font-size: 2.75rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.roundScore small {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.roundOutcomeText {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.7;
+}
+.roundReference {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.8rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--bg);
+}
+.roundReference p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.65;
+}
+@container (max-width: 28rem) {
+  .roundOutcome,
+  .roundReference {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .roundOutcome {
+    gap: 0.75rem;
+    padding-block: 1rem;
+  }
+  .roundScore {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    padding: 0;
+    border: 0;
+  }
+  .roundScore dd {
+    margin: 0;
+  }
+  .roundReference {
+    gap: 0.25rem;
+  }
+}
+.activityIntro {
+  display: grid;
+  justify-self: center;
+  gap: 0.75rem;
+  max-inline-size: 100%;
+}
+.activityIntro h2 {
+  padding: 0.75rem clamp(0.75rem, 4vw, 2rem);
+  text-align: center;
+}
+.cutoffIntro {
+  max-inline-size: 38rem;
+  display: grid;
+  gap: 0.65rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+}
+.cutoffIntro h2 {
+  padding: 0;
+}
+.activityIntro button {
+  justify-self: end;
+}
 .multiplierBand {
   display: flex;
   align-items: center;
@@ -1115,7 +1190,9 @@
 }
 .marketInfoBanner {
   display: grid;
-  gap: 0.35rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  row-gap: 0.35rem;
   padding: 0.7rem 0.9rem;
   border-radius: 0.55rem;
   background: var(--bg);
@@ -1127,6 +1204,13 @@
   flex-wrap: wrap;
   gap: 0.35rem 0.5rem;
   align-items: center;
+}
+.marketInfoBanner > p + p {
+  grid-column: 1 / -1;
+}
+.marketInfoBanner > .infoPill {
+  grid-area: 1 / 2;
+  margin-inline-start: 0.75rem;
 }
 .infoPill {
   display: inline-flex;
@@ -1145,19 +1229,36 @@
   border-color: var(--accent);
   color: var(--accent);
 }
-.infoPillSell {
-  background: var(--sell-bg);
-  border-color: var(--sell);
-  color: var(--sell);
-}
 .softPromptBanner {
+  position: relative;
+  inline-size: fit-content;
+  margin-inline: auto;
   padding: 0.5rem 0.8rem;
   border-radius: 0.5rem;
   background: var(--sell-bg);
-  border-inline-start: 3px solid var(--sell);
+  border: 1px solid var(--sell);
   color: var(--sell);
   font-weight: 700;
   font-size: 0.9rem;
+  text-align: center;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .softPromptBanner::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    box-shadow: 0 0 0 3px var(--sell);
+    pointer-events: none;
+    opacity: 0;
+    animation: reminderPulse 1.4s ease-in-out 3;
+  }
+}
+@keyframes reminderPulse {
+  50% {
+    opacity: 0.65;
+  }
 }
 
 /* Format T (Line-cut) */
@@ -1309,19 +1410,6 @@
 .cardStatusDecline {
   color: var(--sell);
 }
-.selectionSummaryBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 0.75rem;
-  padding: 0.65rem 0.85rem;
-  border-radius: 0.5rem;
-  background: var(--lavender);
-  border: 1px solid var(--accent);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
 
 /* Format L & LS (List-building two-column workspace) */
 .poolSection {
@@ -1442,6 +1530,7 @@
 }
 .assignedCard {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.4rem;
@@ -1465,66 +1554,7 @@
   white-space: nowrap;
 }
 
-/* 11-bar counterfactual chart (Proposal §5.3) */
-.cfChart {
-  display: grid;
-  gap: 0.3rem;
-  font-size: 0.84rem;
-  font-variant-numeric: tabular-nums;
-}
-.cfRow {
-  display: grid;
-  grid-template-columns: 8.6rem minmax(0, 1fr) 4.2rem;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.25rem 0.45rem;
-  border-radius: 0.35rem;
-}
-.cfRowChosen {
-  background: var(--lavender);
-  box-shadow: inset 3px 0 var(--accent);
-  font-weight: 700;
-}
-.cfRowActual {
-  background: var(--buy-bg);
-  box-shadow: inset 3px 0 var(--buy);
-  font-weight: 700;
-}
-.cfRowActual .cfBarFill {
-  background: var(--buy);
-}
-.submissionRecap {
-  display: grid;
-  gap: 0.2rem;
-  padding-top: 0.2rem;
-  border-top: 1px solid var(--line);
-}
-.cfRowLabel {
-  white-space: nowrap;
-  color: var(--ink);
-}
-.cfBarTrack {
-  position: relative;
-  block-size: 0.85rem;
-  border-radius: 0.25rem;
-  background: var(--bg);
-  overflow: hidden;
-}
-.cfBarFill {
-  display: block;
-  block-size: 100%;
-  border-radius: 0.25rem;
-  background: color-mix(in srgb, var(--accent) 55%, var(--paper));
-}
-.cfRowChosen .cfBarFill {
-  background: var(--accent);
-}
-.cfRowValue {
-  text-align: right;
-  white-space: nowrap;
-}
-
-/* 4x4 Interactive Example & Q5 Numeric Inputs */
+/* Reference table and numeric inputs for the original quiz. */
 .exampleTableScroll {
   overflow-x: auto;
   border: 1px solid var(--line);
@@ -1536,19 +1566,6 @@
 .exampleTableScroll :is(th, td) {
   padding: 0.45rem 0.6rem;
   text-align: start;
-}
-.exampleTrace {
-  display: grid;
-  gap: 0.35rem;
-  padding: 0.7rem 0.85rem;
-  border-radius: 0.5rem;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  font-size: 0.88rem;
-}
-.exampleOutcome {
-  font-weight: 700;
-  color: var(--accent);
 }
 .numericQuizGrid {
   display: grid;
@@ -1575,11 +1592,42 @@
   font-weight: 600;
 }
 @media (max-width: 30rem) {
-  .cfRow {
-    grid-template-columns: 7.2rem minmax(0, 1fr) 3.6rem;
-    font-size: 0.78rem;
-  }
   .numericQuizRow {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+.cutoffTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.cutoffTable th,
+.cutoffTable td {
+  padding: 0.15rem 0.6rem;
+  text-align: start;
+  border-bottom: 1px solid var(--line);
+}
+.cutoffTable td:nth-child(2) {
+  width: 52%;
+}
+.cutoffTable label {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.histogramCount {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.histogramCount > span {
+  width: 70%;
+}
+.histogramCount i {
+  display: block;
+  height: 0.55rem;
+  background: var(--buy);
+  border-radius: 0.15rem;
 }
