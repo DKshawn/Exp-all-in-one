@@ -129,7 +129,9 @@ export function assignParticipantPlan(
   const cycle = Math.floor(idx / 6);
   const sequenceId = formatOrderMode === "T_first" ? pos + 1 : pos + 7;
   const bankId = ((pos + cycle * 3) % BANK_COUNT) + 1;
-  const swapHalves = (pos + cycle) % 2 === 1;
+  // A sequence revisits the same bank every ten cycles. Flip halves on
+  // that visit as well, so forcing the first format still crosses both halves.
+  const swapHalves = (pos + Math.floor(cycle / 2)) % 2 === 1;
   return {
     sequenceId,
     bankId,
@@ -227,6 +229,14 @@ export function buildRoundPlan(
   const large1xT = opts.swapHalves ? bank.large1xB : bank.large1xA;
   const large1xL = opts.swapHalves ? bank.large1xA : bank.large1xB;
 
+  // The generator balances the prefixes used in quick and short runs. Rotate
+  // within each chosen prefix to vary presentation order across sequences.
+  function scheduledMarkets(ids: readonly string[], count: number): string[] {
+    const block = ids.slice(0, count);
+    const offset = (spec.sequenceId + bank.bankId - 2) % block.length;
+    return [...block.slice(offset), ...block.slice(0, offset)];
+  }
+
   const mixRng = seededRandom(
     ((opts.bankId * 9973) ^
       (opts.sequenceId * 1009) ^
@@ -254,20 +264,22 @@ export function buildRoundPlan(
             : marketType === "small_3x"
               ? small3xT
               : large1xT;
-        items = ids.slice(0, perBlock).map((marketId) => ({
+        items = scheduledMarkets(ids, perBlock).map((marketId) => ({
           format: "T" as const,
           marketId,
         }));
       } else if (marketType === "small_1x") {
         // Proposal §5.4: mix L and LS randomly within the same small_1x block
-        const lItems = small1xL.slice(0, perBlock).map((marketId) => ({
+        const lItems = scheduledMarkets(small1xL, perBlock).map((marketId) => ({
           format: "L" as const,
           marketId,
         }));
-        const lsItems = bank.small1xLS.slice(0, lsCount).map((marketId) => ({
-          format: "LS" as const,
-          marketId,
-        }));
+        const lsItems = scheduledMarkets(bank.small1xLS, lsCount).map(
+          (marketId) => ({
+            format: "LS" as const,
+            marketId,
+          }),
+        );
         items = [...lItems, ...lsItems];
         for (let i = items.length - 1; i > 0; i--) {
           const j = Math.floor(mixRng() * (i + 1));
@@ -275,7 +287,7 @@ export function buildRoundPlan(
         }
       } else {
         const ids = marketType === "small_3x" ? small3xL : large1xL;
-        items = ids.slice(0, perBlock).map((marketId) => ({
+        items = scheduledMarkets(ids, perBlock).map((marketId) => ({
           format: "L" as const,
           marketId,
         }));

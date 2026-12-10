@@ -26,8 +26,10 @@ import { robotCsv } from "../src/experiments/matching/robot/export";
 import {
   analyzeRankingSubmission,
   buildSparseMarket,
+  computeCutoffProfile,
   evaluateSubmission,
   LARGE_N,
+  LIST_K,
   runSparseDA,
   SMALL_N,
   verifyFourByFourExample,
@@ -164,6 +166,10 @@ test("Proposal §6.4: all 280 bank markets + 2 practice markets match from-scrat
         .slice(0, m.candidates.length - e)
         .map((c) => c.applicant);
       const brute = runSparseDA(sparse, apps);
+      const matched = m.candidates.find(
+        (candidate) => candidate.applicant === brute.seatApplicant,
+      );
+      assert.equal(matched?.id ?? null, m.cfMatchedIds[e], m.id + " e=" + e);
       assert.equal(
         brute.seatPayoff,
         m.cfPayoffs[e],
@@ -172,16 +178,140 @@ test("Proposal §6.4: all 280 bank markets + 2 practice markets match from-scrat
     }
   }
 
-  // Verify population incentive curves: small optimal e=5 (+4..+7), large optimal e=0 (0.0)
+  // Verify population incentive curves match Proposal §3.1 / Figure 1 without template collapse:
+  // - Small: rises smoothly over e=1..5 with peak at e=5 (~+4.9 pts) and ~39% positive-gain rate
+  // - Large: strictly non-increasing with genuine early-e drops (e=1..4) and ~1-2% unmatched@e=0
   const meanAt = (list: typeof smallMarkets, e: number) =>
     list.reduce((s, m) => s + m.cfPayoffs[e], 0) / list.length;
-  const smallGain = meanAt(smallMarkets, 5) - meanAt(smallMarkets, 0);
-  assert.ok(smallGain > 4.0 && smallGain < 7.0, `small gain=${smallGain}`);
+  const smallGain1 = meanAt(smallMarkets, 1) - meanAt(smallMarkets, 0);
+  const smallGain3 = meanAt(smallMarkets, 3) - meanAt(smallMarkets, 0);
+  const smallGain5 = meanAt(smallMarkets, 5) - meanAt(smallMarkets, 0);
+  assert.ok(smallGain1 > 0.7 && smallGain1 < 2.0, `small gain@1=${smallGain1}`);
+  assert.ok(smallGain3 > 2.8 && smallGain3 < 4.5, `small gain@3=${smallGain3}`);
+  assert.ok(smallGain5 > 4.2 && smallGain5 < 5.8, `small gain@5=${smallGain5}`);
+  assert.ok(smallGain5 >= meanAt(smallMarkets, 4) - meanAt(smallMarkets, 0));
+
   for (let e = 1; e <= 10; e++) {
     assert.ok(
-      meanAt(largeMarkets, e) <= meanAt(largeMarkets, 0) + 0.01,
-      `large gain should be <= 0 at e=${e}`,
+      meanAt(largeMarkets, e) <= meanAt(largeMarkets, e - 1) + 0.01,
+      `large curve should be non-increasing at e=${e}`,
     );
+  }
+  // Finite-bank tolerances around the independent Monte Carlo reference.
+  // An unchanged curve at even one of e=1..4 must fail this check.
+  const shallowBounds = [
+    { e: 1, minLosses: 1, maxLosses: 3, minDrop: 0.01, maxDrop: 0.5 },
+    { e: 2, minLosses: 2, maxLosses: 5, minDrop: 0.05, maxDrop: 1 },
+    { e: 3, minLosses: 3, maxLosses: 7, minDrop: 0.2, maxDrop: 2 },
+    { e: 4, minLosses: 4, maxLosses: 9, minDrop: 1, maxDrop: 3.5 },
+  ];
+  for (const { e, minLosses, maxLosses, minDrop, maxDrop } of shallowBounds) {
+    const losses = largeMarkets.filter(
+      (m) => m.cfPayoffs[e] < m.cfPayoffs[0],
+    ).length;
+    const drop = meanAt(largeMarkets, 0) - meanAt(largeMarkets, e);
+    assert.ok(
+      losses >= minLosses && losses <= maxLosses,
+      "loss count at e=" + e + ": " + losses,
+    );
+    assert.ok(
+      drop >= minDrop && drop <= maxDrop,
+      "mean loss at e=" + e + ": " + drop,
+    );
+  }
+});
+
+test("The scheduled 1x and 3x questions offer comparable raw-point gains across presets, formats and positions", () => {
+  type Rounds = ReturnType<typeof buildRoundPlan>;
+  const gain = (rounds: Rounds, e: number) => {
+    assert.ok(rounds.length > 0);
+    return (
+      rounds.reduce((sum, r) => {
+        const curve = robotBank.markets[r.marketId].cfPayoffs;
+        return sum + curve[e] - curve[0];
+      }, 0) / rounds.length
+    );
+  };
+  for (const schedule of ["quick", "short", "full"] as const) {
+    for (const order of ["balanced", "T_first", "L_first"] as const) {
+      // 120 arrivals covers all ten banks and the sequence counterbalancing cycle.
+      const schedules = Array.from({ length: 120 }, (_, i) =>
+        buildRoundPlan(robotBank, {
+          ...assignParticipantPlan(i, order),
+          schedule,
+        }),
+      );
+      for (const plan of schedules) {
+        assert.equal(new Set(plan.map((r) => r.marketId)).size, plan.length);
+      }
+      const rounds = schedules.flat();
+      const distinctMarkets = new Set(rounds.map((r) => r.marketId));
+      assert.equal(
+        distinctMarkets.size,
+        { quick: 70, short: 200, full: 280 }[schedule],
+      );
+      // The proposal also anticipates a class of about 100; check this incomplete cycle.
+      const firstHundred = schedules.slice(0, 100).flat();
+      for (const format of ["T", "L"] as const) {
+        const rawGain = (marketType: "small_1x" | "small_3x") =>
+          gain(
+            firstHundred.filter(
+              (r) => r.marketType === marketType && r.format === format,
+            ),
+            5,
+          );
+        const one = rawGain("small_1x");
+        const three = rawGain("small_3x");
+        assert.ok(
+          one > 0 && three > 0 && Math.abs(one - three) < 2.5,
+          [schedule, order, format, one, three].join(" / "),
+        );
+      }
+      for (const format of ["T", "L"] as const) {
+        const one = rounds.filter(
+          (r) => r.format === format && r.marketType === "small_1x",
+        );
+        const three = rounds.filter(
+          (r) => r.format === format && r.marketType === "small_3x",
+        );
+        for (let e = 0; e <= LIST_K; e++) {
+          const gap = Math.abs(gain(one, e) - gain(three, e));
+          const bound = { full: 1, short: 2.5, quick: 4 }[schedule];
+          assert.ok(
+            gap <= bound,
+            [schedule, order, format, e, gap].join(" / "),
+          );
+        }
+        for (const sample of [one, three]) {
+          assert.ok(Math.abs(gain(sample, 5) - 5) < 1.5);
+        }
+        const large = rounds.filter(
+          (r) => r.format === format && r.marketType === "large_1x",
+        );
+        for (const e of [1, 2, 3, 4]) assert.ok(gain(large, e) < 0);
+      }
+      const sortedLists = rounds.filter((r) => r.format === "LS");
+      assert.ok(Math.abs(gain(sortedLists, 5) - 5) < 1.5);
+      // Gain by actual display position within each format, including interleaved L/LS.
+      for (const type of ["small_1x", "small_3x"]) {
+        for (const format of ["T", "L", "LS"]) {
+          if (type === "small_3x" && format === "LS") continue;
+          const byParticipant = schedules.map((plan) =>
+            plan.filter((r) => r.marketType === type && r.format === format),
+          );
+          for (let pos = 0; pos < byParticipant[0].length; pos++) {
+            const atPosition = gain(
+              byParticipant.map((plan) => plan[pos]),
+              5,
+            );
+            assert.ok(
+              Math.abs(atPosition - 5) < 4,
+              [schedule, order, type, format, pos, atPosition].join(" / "),
+            );
+          }
+        }
+      }
+    }
   }
 });
 
@@ -783,7 +913,20 @@ function legacySeats(human: boolean) {
 }
 
 test("S0736 pays for the submitted candidate and highlights only an exact reference list", () => {
-  const market = getBankMarket(robotBank, "S0736");
+  const seed = 2026120901 + 735;
+  const built = buildSparseMarket(SMALL_N, LIST_K, seed);
+  const profile = computeCutoffProfile(built);
+  const market = {
+    id: "S0736",
+    n: SMALL_N,
+    k: LIST_K,
+    seed,
+    seat: built.seat,
+    candidates: built.candidates,
+    displayOrderL: built.candidates.map((c) => c.id),
+    cfPayoffs: profile.cfPayoffs,
+    cfMatchedIds: profile.cfMatchedIds,
+  };
   // Exercise this exact bank market in a list-format decision and a practice view.
   const run = newRun({
     config: DEFAULT_ROBOT_CONFIG,
@@ -795,7 +938,7 @@ test("S0736 pays for the submitted candidate and highlights only an exact refere
   assert.equal(first.format, "L");
   const dataset = {
     ...robotBank,
-    markets: { ...robotBank.markets, [first.marketId]: market },
+    markets: { ...robotBank.markets, [first.marketId]: market, S0736: market },
     practice: { ...robotBank.practice, p1: market },
   };
   for (const [id, payoff, matches] of [

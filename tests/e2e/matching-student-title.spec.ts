@@ -1,3 +1,8 @@
+import {
+  assignParticipantPlan,
+  buildRoundPlan,
+} from "@/experiments/matching/robot/bank";
+import { robotBank } from "@/experiments/matching/server/robot-bank";
 import { parseCsv } from "../helpers/parse-csv";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signInTeacher } from "./helpers/teacher-login";
@@ -297,7 +302,13 @@ test("full 12/9 live room flow covers 4x4 walkthrough, 9+2 quiz with Q5 numeric 
   await expect(page.getByText(/実験が始まるまで/)).toBeVisible();
   const guestDemo = await page.request.get("/matching/demo");
   expect(new URL(guestDemo.url()).pathname).toBe("/teacher/login");
-  expect((await guestDemo.text()).includes("S0736")).toBe(false);
+  const marketIds = Object.keys(robotBank.markets);
+  expect(marketIds).toHaveLength(280);
+  const privateMarketId = new RegExp(marketIds.join("|"));
+  const teacherDemo = await request.get("/matching/demo");
+  await expect(teacherDemo).toBeOK();
+  expect(privateMarketId.test(await teacherDemo.text())).toBe(true);
+  expect((await guestDemo.text()).match(privateMarketId)?.[0]).toBeUndefined();
   const scripts = await page
     .locator("script[src]")
     .evaluateAll((nodes) =>
@@ -312,7 +323,7 @@ test("full 12/9 live room flow covers 4x4 walkthrough, 9+2 quiz with Q5 numeric 
     }),
   );
   for (const payload of publicPayloads)
-    expect(payload.match(/S0736|S1953|S1293/)?.[0]).toBeUndefined();
+    expect(payload.match(privateMarketId)?.[0]).toBeUndefined();
   await expectStudentPage(page);
 
   await expect(
@@ -355,7 +366,9 @@ test("full 12/9 live room flow covers 4x4 walkthrough, 9+2 quiz with Q5 numeric 
     if (r === 1) {
       const state = await page.request.get(api + "/matching?session=student");
       await expect(state).toBeOK();
-      const participant = (await state.json()).participant;
+      const response = await state.json();
+      expect(privateMarketId.test(JSON.stringify(response))).toBe(false);
+      const participant = response.participant;
       expect(participant.stage).toBe("decision");
       expect(participant.result).toBeNull();
       expect(participant.decision.candidates).toHaveLength(10);
@@ -459,7 +472,7 @@ test("full 12/9 live room flow covers 4x4 walkthrough, 9+2 quiz with Q5 numeric 
   await expectStudentPage(page);
 });
 
-test("S0736 shows 100 actual points alongside the zero-point reference for one retained candidate", async ({
+test("L0426 shows 71 actual points alongside the zero-point reference for a tied cutoff choice", async ({
   page,
   request,
 }) => {
@@ -478,10 +491,17 @@ test("S0736 shows 100 actual points alongside the zero-point reference for one r
   await expect(created).toBeOK();
   const { code } = await created.json();
   const api = "/api/rooms/" + code;
-  for (const [client, nickname] of [
-    [request, "First"],
-    [page.request, "Second"],
-  ] as const) {
+  const seat = Array.from({ length: 120 }, (_, i) => i).find(
+    (i) =>
+      buildRoundPlan(robotBank, {
+        ...assignParticipantPlan(i, "L_first"),
+        schedule: "full",
+      })[0].marketId === "L0426",
+  );
+  expect(seat).toBeDefined();
+  for (let i = 0; i <= seat!; i++) {
+    const client = i === seat ? page.request : request;
+    const nickname = "Tie" + i;
     await expect(
       await client.post(api + "/join", { data: { nickname, pin: "1234" } }),
     ).toBeOK();
@@ -496,16 +516,20 @@ test("S0736 shows 100 actual points alongside the zero-point reference for one r
     await page.getByRole("button", { name: "次へ", exact: true }).click();
   await page.getByRole("button", { name: "本番へ進む" }).click();
   await page.getByRole("button", { name: "このブロックを始める" }).click();
-  for (let r = 1; r < 4; r++) {
-    await completeListRoundJa(page, 10);
-    await page.getByRole("button", { name: "次へ進む" }).click();
+  // Round 1 is L0426 (n=2000, tied 71-pt candidates J and H). Include G, E, F, H (skipping tied J).
+  for (const [id, pts] of [
+    ["G", "95 点"],
+    ["E", "89 点"],
+    ["F", "88 点"],
+    ["H", "71 点"],
+  ] as const) {
+    const card = page
+      .locator('[draggable="true"]')
+      .filter({ has: page.getByText(id, { exact: true }) });
+    await expect(card).toContainText(pts);
+    await card.getByRole("button", { name: "順位へ" }).click();
   }
-  const cardB = page
-    .locator('[draggable="true"]')
-    .filter({ has: page.getByText("B", { exact: true }) });
-  await expect(cardB).toContainText("100 点");
-  await cardB.getByRole("button", { name: "順位へ" }).click();
-  for (let i = 0; i < 9; i++)
+  for (let i = 0; i < 6; i++)
     await page
       .getByRole("button", { name: "断る", exact: true })
       .first()
@@ -514,8 +538,10 @@ test("S0736 shows 100 actual points alongside the zero-point reference for one r
   const actual = page
     .getByText("今回の提出（実際）", { exact: true })
     .locator("..");
-  await expect(actual).toContainText("100点");
-  await expect(page.getByRole("listitem").nth(1)).toContainText("0点");
+  await expect(actual).toContainText("71点");
+  await expect(
+    page.getByRole("listitem").nth(4).getByText("0点", { exact: true }),
+  ).toBeVisible();
   await expect(page.locator('[role="listitem"][aria-current]')).toHaveCount(0);
 });
 
