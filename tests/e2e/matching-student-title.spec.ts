@@ -272,12 +272,9 @@ async function passQuizP2Ja(page: Page, context: "job" | "neutral") {
 async function completeLineRoundJa(page: Page, cutIndex = 5, extraCuts = 0) {
   const confirm = page.getByRole("button", { name: "この内容で確定する" });
   await expectActionOnRight(confirm);
-  await expect(
-    page.getByText("基準点を置く位置を決定してください。", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("線引き方式", { exact: true })).toBeVisible();
   // Must have NO initial value (confirm disabled before clicking a line)
   await expect(confirm).toBeDisabled();
-  await expect(page.getByText("線引き方式", { exact: true })).toHaveCount(0);
   const slots = page.locator("button[aria-pressed]");
   await expect(slots.first()).toHaveText("▲ 全員を断る");
   await expect(slots.nth(1)).toHaveText("ここに線を引く");
@@ -307,12 +304,13 @@ async function completeListRoundJa(
   await expect(page.getByText(/^(リスト作成方式|整列済みリスト)$/)).toHaveCount(
     0,
   );
-  await expect(
-    page.getByText(
-      "受入可能な応募者を、受入可能欄に1位から順番にいれてください。受け入れできない応募者については、お断り欄にいれてください。",
-      { exact: true },
-    ),
-  ).toHaveCount(0);
+  const instructions = page.getByText(/^市場について：/).locator("+ p");
+  await expect(instructions.locator("span:first-child")).toHaveText(
+    "リスト方式",
+  );
+  await expect(instructions).toHaveText(
+    "リスト方式 受入可能な応募者を、受入可能欄に1位から順番にいれてください。受け入れできない応募者については、お断り欄にいれてください。",
+  );
   for (const name of ["応募者の候補", "受入可能欄", "お断り欄"]) {
     await expect(
       page.getByRole("heading", { name, exact: true }),
@@ -477,13 +475,13 @@ test("full 12/9 live room flow introduces the 6+1 quiz and covers T/L/LS formats
     await expect(page.getByText(/^企業 (10|2000)・応募者/)).toHaveCount(0);
     await expect(page.getByText(/^志望リスト 10$/)).toHaveCount(0);
     await expect(market.locator("+ p")).toHaveText(
-      "基準点を置く位置を決定してください。",
+      "線引き方式 採用の基準点をどこに置くか選んでください。",
     );
     await expect(progress).toHaveAttribute("value", String(6 + r));
     await expect(page.getByText(/ブロック内|第\d期 · ブロック/)).toHaveCount(0);
     const prompt = page
       .getByRole("status")
-      .filter({ hasText: "決定してください" });
+      .filter({ hasText: "基準点を置く位置を決定してください。" });
     if (r === 1) {
       await expect(prompt).toBeVisible({ timeout: 17_000 });
       await page.reload();
@@ -823,7 +821,7 @@ test("Kojima demo shows the reminder per round and submits more than 250 operati
   await page.getByRole("button", { name: "実験を開始" }).click();
   const reminder = page
     .getByRole("status")
-    .filter({ hasText: "決定してください" });
+    .filter({ hasText: "基準点を置く位置を決定してください。" });
   await expect(reminder).toBeVisible({ timeout: 17_000 });
   const progress = page.getByRole("progressbar", { name: "実験全体の進捗" });
   await expect(progress).toHaveAttribute("max", "7");
@@ -836,9 +834,19 @@ test("Kojima demo shows the reminder per round and submits more than 250 operati
     const centeredAndCompact = await reminder.evaluate((element) => {
       const panel = element.closest("section")!.getBoundingClientRect();
       const box = element.getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      const style = getComputedStyle(element);
+      const padding =
+        parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
       return (
         Math.abs(box.left + box.right - panel.left - panel.right) < 2 &&
-        box.width < panel.width * 0.7
+        box.left >= panel.left &&
+        box.right <= panel.right &&
+        text.getClientRects().length === 1 &&
+        Math.abs(
+          element.clientWidth - padding - text.getBoundingClientRect().width,
+        ) < 2
       );
     });
     expect(centeredAndCompact).toBe(true);
@@ -877,6 +885,13 @@ test("Kojima demo shows the reminder per round and submits more than 250 operati
     const confirm = page.getByRole("button", { name: "この内容で確定する" });
     await expect(confirm).toBeVisible();
     await expect(progress).toHaveAttribute("value", String(round - 1));
+    if (round === 4) {
+      await expect(
+        page
+          .getByRole("status")
+          .filter({ hasText: "リストを決定してください" }),
+      ).toHaveText("リストを決定してください", { timeout: 17_000 });
+    }
     await completeListRoundJa(page, 10);
     if (round < 7) await page.getByRole("button", { name: "次へ進む" }).click();
   }

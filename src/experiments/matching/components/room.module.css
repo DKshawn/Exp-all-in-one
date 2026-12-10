@@ -1230,9 +1230,8 @@
   border: 1px solid var(--sell);
   color: var(--sell);
   font-weight: 700;
-  font-size: 0.9rem;
+  font-size: clamp(0.8125rem, 0.68rem + 0.7vw, 0.9rem);
   text-align: center;
-  white-space: nowrap;
 }
 @media (prefers-reduced-motion: no-preference) {
   .softPromptBanner::after {
