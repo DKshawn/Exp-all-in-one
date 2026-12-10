@@ -10,11 +10,11 @@ import {
   marketTypeName,
 } from "../components/labels";
 import styles from "../components/room.module.css";
+import { CounterfactualChart } from "./counterfactual-chart";
 import { CutoffPanel } from "./cutoff-panel";
 import {
   CANDIDATE_COUNT,
   REJECT_ALL,
-  SCORE_CUTOFFS,
   type CutoffChoice,
   type MarketType,
   type ReportFormat,
@@ -84,96 +84,8 @@ function RoundFeedback({
               )}
         </p>
       )}
-      <CounterfactualChart result={result} />
+      <CounterfactualChart candidates={candidates} result={result} />
     </div>
-  );
-}
-
-function CounterfactualChart({
-  result,
-}: {
-  result: Pick<
-    NonNullable<ParticipantState["result"]>,
-    "cfPayoffs" | "selectedReferenceIndex" | "payoff"
-  > & { cutoff?: CutoffChoice };
-}) {
-  const t = translator(useExperimentLanguage());
-  const cutoffMarket = result.cutoff !== undefined;
-  const choiceLabel = t("今回の選択", "本轮选择", "Your choice");
-  const rows = result.cfPayoffs.map((score, index) => ({
-    score,
-    selected: index === result.selectedReferenceIndex,
-    label: String(cutoffMarket ? SCORE_CUTOFFS[index] : index),
-  }));
-  // A custom ranking and an explicit reject-all cutoff have no equivalent benchmark.
-  if (result.selectedReferenceIndex === null) {
-    rows.unshift({
-      score: result.payoff,
-      selected: true,
-      label: cutoffMarket
-        ? t("全員を断る", "拒绝所有人", "Decline all")
-        : t("提出したリスト", "提交的名单", "Submitted list"),
-    });
-  }
-  return (
-    <table className={styles.feedbackChart}>
-      <caption>
-        {cutoffMarket
-          ? t("基準点ごとの得点", "各分数线对应的得分", "Scores by cutoff")
-          : t(
-              "評価点順に断った場合の得点",
-              "按评分从低到高拒绝时的得分",
-              "Scores by number declined",
-            )}
-      </caption>
-      <thead>
-        <tr>
-          <th scope="col">
-            {cutoffMarket
-              ? t("基準点（点）", "分数线（分）", "Cutoff (pts)")
-              : t(
-                  "下位から断る人数",
-                  "从低分起拒绝的人数",
-                  "Lowest ranks declined",
-                )}
-          </th>
-          <th scope="col">{t("得点", "得分", "Score")}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(({ label, score, selected }) => (
-          <tr key={label} aria-current={selected || undefined}>
-            <th scope="row">
-              {label}
-              {selected && (
-                <span
-                  className={styles.choiceMark}
-                  role="img"
-                  aria-label={choiceLabel}
-                  title={choiceLabel}
-                >
-                  ✓
-                </span>
-              )}
-            </th>
-            <td>
-              <div className={styles.feedbackValue}>
-                <span className={styles.feedbackTrack} aria-hidden="true">
-                  <span style={{ width: `${score}%` }} />
-                </span>
-                <span>
-                  {t(
-                    `${score}点`,
-                    `${score}分`,
-                    `${score} ${score === 1 ? "pt" : "pts"}`,
-                  )}
-                </span>
-              </div>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
   );
 }
 
@@ -1221,7 +1133,9 @@ export function RobotParticipant({
                 disabled={busy}
                 onClick={() => send({ type: "practice_advance" })}
               >
-                {t("本番へ進む", "进入正式实验", "Continue to main rounds")}
+                {s.practiceFirst && s.quizEnabled
+                  ? t("確認テストへ進む", "进入理解测试", "Continue to quiz")
+                  : t("本番へ進む", "进入正式实验", "Continue to main rounds")}
               </button>
             </div>
           </section>
@@ -1282,12 +1196,7 @@ export function RobotParticipant({
 
       {s.stage === "rules_p2" && (
         <RulesBriefingP2
-          // Older briefing snapshots stored the first period count here.
-          quizCount={s.quizCount > 2 ? 2 : s.quizCount}
-          context={s.context}
-          period2Format={s.period2Format}
-          quizEnabled={s.quizEnabled}
-          practiceEnabled={s.practiceEnabled}
+          participant={s}
           busy={busy}
           onContinue={() => send({ type: "read_p2" })}
         />

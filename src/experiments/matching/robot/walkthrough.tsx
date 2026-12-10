@@ -3,6 +3,7 @@
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import styles from "../components/room.module.css";
+import { periodEntryStage, type ParticipantState } from "./protocol";
 import { FOUR_BY_FOUR_DATA, getVocab, type WordingContext } from "./tasks";
 
 export function FourByFourReferenceTable({
@@ -141,41 +142,38 @@ function FormatExplanationBlock({
 }
 
 export function RulesBriefingP2({
-  context,
-  period2Format,
-  quizEnabled,
-  quizCount,
-  practiceEnabled,
+  participant,
   busy,
   onContinue,
 }: {
-  context: WordingContext;
-  period2Format: "T" | "L";
-  quizEnabled: boolean;
-  quizCount: number;
-  practiceEnabled: boolean;
+  participant: ParticipantState;
   busy: boolean;
   onContinue: () => void;
 }) {
   const language = useExperimentLanguage();
   const t = translator(language);
-  const nextActivity = quizEnabled
-    ? t(
-        `次は第2期の確認テスト（全${quizCount}問）です。`,
-        `接下来是第 2 阶段确认测试（共 ${quizCount} 题）。`,
-        `Next is the Period 2 quiz (${quizCount} ${quizCount === 1 ? "question" : "questions"}).`,
-      )
-    : practiceEnabled
+  const { context, period2Format } = participant;
+  // Older briefing snapshots stored the first period's question count here.
+  const quizCount = participant.quizCount > 2 ? 2 : participant.quizCount;
+  const nextStage = periodEntryStage(participant, 2);
+  const nextActivity =
+    nextStage === "quiz_p2"
       ? t(
-          "次は第2期の練習です。",
-          "接下来是第 2 阶段练习。",
-          "Next is Period 2 practice.",
+          `次は第2期の確認テスト（全${quizCount}問）です。`,
+          `接下来是第 2 阶段确认测试（共 ${quizCount} 题）。`,
+          `Next is the Period 2 quiz (${quizCount} ${quizCount === 1 ? "question" : "questions"}).`,
         )
-      : t(
-          "次は第2期の本番ラウンドです。",
-          "接下来进入第 2 阶段的正式轮次。",
-          "Next are the Period 2 main rounds.",
-        );
+      : nextStage === "practice_p2"
+        ? t(
+            "次は第2期の練習です。",
+            "接下来是第 2 阶段练习。",
+            "Next is Period 2 practice.",
+          )
+        : t(
+            "次は第2期の本番ラウンドです。",
+            "接下来进入第 2 阶段的正式轮次。",
+            "Next are the Period 2 main rounds.",
+          );
 
   return (
     <section className="panel matching-card">

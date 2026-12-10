@@ -68,7 +68,7 @@ import {
   computeFinalSummary,
   quizProgress,
   newRun,
-  firstPeriodStage,
+  periodEntryStage,
   normalizeRobotConfig,
   participantState,
   ProtocolError,
@@ -247,7 +247,7 @@ async function applicant(
 }
 function retiredIntroEvent(run: Run): RobotEvent | null {
   if (run.stage === "block_intro") return { type: "start_block" };
-  if (run.stage === "rules_p1" && firstPeriodStage(run) === "decision")
+  if (run.stage === "rules_p1" && periodEntryStage(run, 1) === "decision")
     return { type: "read_p1" };
   if (run.stage === "intro_cutoff") return { type: "start_activity" };
   return null;
@@ -303,6 +303,7 @@ export class MatchingService {
       robotConfig = normalizeRobotConfig({
         ...settings,
         thresholdDesign: true,
+        practiceFirst: true,
       });
     } else {
       const { treatment = "all" } = settings;
@@ -538,7 +539,7 @@ export class MatchingService {
             r.phase === "waiting"
               ? "rules_p1"
               : !row.stage || row.stage === "rules_p1"
-                ? firstPeriodStage(cfg)
+                ? periodEntryStage(cfg, 1)
                 : row.stage;
           return {
             nickname: row.nickname,
@@ -553,6 +554,7 @@ export class MatchingService {
             ...quizProgress(
               {
                 quizEnabled: cfg.quizEnabled,
+                practiceFirst: cfg.practiceFirst,
                 stage,
                 quizIndex: row.quizIndex ?? 0,
                 quizErrors: errs,
@@ -902,7 +904,10 @@ export class MatchingService {
         if (r.robot_config?.protocolVersion === 3) {
           // Participants who joined before activity introductions were added
           // may have a cached first question or practice deck in a waiting room.
-          const entry = firstPeriodStage(normalizeRobotConfig(r.robot_config));
+          const entry = periodEntryStage(
+            normalizeRobotConfig(r.robot_config),
+            1,
+          );
           if (entry === "decision") {
             await tx.query(
               `UPDATE matching_applicants

@@ -557,20 +557,26 @@ test("Enabled activities wait for acknowledgement, and retired first-period brie
         bankId: 1,
         swapHalves: false,
       });
-      const expected = quizEnabled
-        ? "intro_quiz_p1"
-        : practiceEnabled
-          ? "intro_practice_p1"
+      const expected = practiceEnabled
+        ? "intro_practice_p1"
+        : quizEnabled
+          ? "intro_quiz_p1"
           : "decision";
       assert.equal(run.stage, expected);
-      const old: Run = { ...run, stage: "rules_p1", round: 0, openedAt: 0 };
+      const old: Run = {
+        ...run,
+        practiceFirst: undefined,
+        stage: "rules_p1",
+        round: 0,
+        openedAt: 0,
+      };
       const view = participantState(robotBank, old);
       assert.deepEqual(view.taskProgress, {
         completed: 0,
         total:
           view.totalRounds + (quizEnabled ? 7 : 0) + (practiceEnabled ? 2 : 0),
       });
-      assert.equal(view.stage, expected);
+      assert.equal(view.stage, quizEnabled ? "intro_quiz_p1" : expected);
       assert.equal(view.practice, null);
       assert.equal(view.decision?.round ?? 0, expected === "decision" ? 1 : 0);
       const event: RobotEvent = quizEnabled
@@ -585,8 +591,11 @@ test("Enabled activities wait for acknowledgement, and retired first-period brie
         );
         const enter: RobotEvent = { type: "start_activity" };
         const started = transition(robotBank, run, run.version, enter, 12000);
-        assert.equal(started.stage, quizEnabled ? "quiz_p1" : "practice_p1");
-        assert.equal(started.openedAt, quizEnabled ? 0 : 12000);
+        assert.equal(
+          started.stage,
+          practiceEnabled ? "practice_p1" : "quiz_p1",
+        );
+        assert.equal(started.openedAt, practiceEnabled ? 12000 : 0);
         assert.equal(
           transition(robotBank, started, run.version, enter, 13000),
           started,
@@ -613,10 +622,9 @@ test("Enabled activities wait for acknowledgement, and retired first-period brie
       );
       assert.equal(
         afterBriefing.stage,
-        quizEnabled ? "quiz_p2" : practiceEnabled ? "practice_p2" : "decision",
+        practiceEnabled ? "practice_p2" : quizEnabled ? "quiz_p2" : "decision",
       );
-      if (!quizEnabled && practiceEnabled)
-        assert.equal(afterBriefing.openedAt, 15000);
+      if (practiceEnabled) assert.equal(afterBriefing.openedAt, 15000);
     }
   }
 });
@@ -651,6 +659,7 @@ test("Resumed quizzes preserve their questions, second-period error slots and CS
     assert.equal(first[4].kind, total === 11 ? "numeric3" : "choice");
     const unfinished: Run = {
       ...initial,
+      practiceFirst: undefined,
       stage: "quiz_p1",
       quizIndex: 4,
       quizEnabled: true,
@@ -878,7 +887,7 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
 
     const p1 = await svc.join(code, "Alice", "1234");
     await svc.join(code, "Bob", "5678");
-    // Bob joined before activity introductions existed and is still waiting.
+    // A waiting seat with a cached activity opens on the room's first introduction.
     await db.query(
       `UPDATE matching_applicants SET
         robot_state=jsonb_set(robot_state,'{stage}','"quiz_p1"'),
@@ -892,7 +901,7 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
     const tView = await svc.view(code, teacherToken, "teacher");
     assert.ok(tView.variant === "robot" && tView.role === "teacher");
     assert.equal(tView.progress.length, 2);
-    assert.ok(tView.progress.every((p) => p.stage === "intro_quiz_p1"));
+    assert.ok(tView.progress.every((p) => p.stage === "intro_practice_p1"));
     assert.notEqual(
       tView.progress[0].formatOrder,
       tView.progress[1].formatOrder,
@@ -914,7 +923,6 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
     for (const field of ["paid_round", "selected_for_payment", "paid_yen"])
       assert.equal(untouched[field], "");
 
-    // Student 1 starts with deliberate wrong Q1 -> Q1..Q6 -> all 28 rounds -> done
     const actAs = async (tok: string, event: RobotEvent) => {
       const v = await svc.view(code, tok, "student");
       assert.ok(v.variant === "robot" && v.role === "student");
@@ -927,6 +935,14 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
     const first = await svc.view(code, p1.token, "student");
     assert.ok(first.variant === "robot" && first.role === "student");
     let s1 = first.participant;
+    assert.equal(s1.stage, "intro_practice_p1");
+    s1 = await actAs(p1.token, { type: "start_activity" });
+    assert.equal(s1.stage, "practice_p1");
+    s1 = await actAs(p1.token, { type: "practice_submit", acceptedIds: [] });
+    assert.equal(s1.stage, "practice_p1_result");
+    assert.equal(s1.taskProgress.completed, 1);
+    assert.equal((await aliceExport())[0].quiz_questions_answered, "0");
+    s1 = await actAs(p1.token, { type: "practice_advance" });
     assert.equal(s1.stage, "intro_quiz_p1");
     s1 = await actAs(p1.token, { type: "start_activity" });
     assert.equal(s1.stage, "quiz_p1");
@@ -935,6 +951,7 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
     assert.equal(s1.stage, "quiz_p1");
     assert.equal(s1.quizIndex, 0);
     assert.equal(s1.quizWrong, true);
+    assert.equal(s1.taskProgress.completed, 1);
 
     const [partial] = await aliceExport();
     assert.equal(partial.quiz_first_try_correct, "0");

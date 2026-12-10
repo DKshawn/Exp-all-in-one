@@ -82,6 +82,12 @@ export function activityIntroHeading(
         "接下来是第 1 阶段确认测试",
         "Next: Period 1 quiz",
       );
+    case "intro_quiz_p2":
+      return t(
+        "次は第2期の確認テストです",
+        "接下来是第 2 阶段确认测试",
+        "Next: Period 2 quiz",
+      );
     case "intro_practice_p1":
       return t(
         "次は第1期の練習です",

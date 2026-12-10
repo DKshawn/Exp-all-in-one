@@ -47,6 +47,7 @@ function stepSimulatedPeer(dataset: BankDataset, peer: Run, now: number): Run {
     case "rules_p1":
       return transition(dataset, peer, peer.version, { type: "read_p1" }, now);
     case "intro_quiz_p1":
+    case "intro_quiz_p2":
     case "intro_practice_p1":
     case "intro_practice_p2":
     case "intro_cutoff":
