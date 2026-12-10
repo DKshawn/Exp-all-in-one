@@ -448,7 +448,9 @@ test("memo v3 service stores server feedback delivery and restricts eligibility 
     const game = roster.rows[0].game;
     const tokens = new Map([[game.seats[0].id, player.token]]);
     for (let n = 1; n < 150; n++) {
-      const id = randomUUID();
+      // An anonymous seat ID may contain the same four digits as a login PIN.
+      const id =
+        n === 1 ? "00000000-6521-4000-8000-000000000001" : randomUUID();
       game.seats.push(newSeat(id));
       const studentToken = randomUUID();
       tokens.set(id, studentToken);
@@ -510,7 +512,17 @@ test("memo v3 service stores server feedback delivery and restricts eligibility 
       observed[1].feedbackHare,
       second.current?.memo?.feedback[0].hare,
     );
-    assert.doesNotMatch(JSON.stringify(data), /Synthetic|6521|room-password/);
+    // Room codes and seat IDs are public identifiers in the export. Inspect
+    // everything else, including field names and credentials embedded in text.
+    const privacyCheck = JSON.stringify(data, (_key, value: unknown) =>
+      typeof value === "string" && (value === code || tokens.has(value))
+        ? "[public ID]"
+        : value,
+    );
+    assert.doesNotMatch(
+      privacyCheck,
+      /Synthetic|"Demo"|6521|room-password|"(?:nickname|pin|pin_hash|password|password_hash|token_hash)":/,
+    );
     const csv = await svc.export(code, token, "csv");
     assert.match(csv, /feedbackServedAt/);
     assert.match(
