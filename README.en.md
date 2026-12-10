@@ -96,6 +96,8 @@ In Chen–Sönmez (Experiment 1), the same applicants submit a fresh list under 
 
 Experiment 2 offers presets (**Standard (28)**, **Short (20)**, **Neutral wording**, **Quick (7)**) and controls for round schedule, wording context (**Job** vs. **Neutral**), format order (**50/50 balanced**, **Line first**, **List first**), base rate (default 20 JPY/pt; 3x blocks pay 60 JPY/pt), comprehension quiz (9 + 2 questions), unpaid practice (n=k=8), and soft prompt timing (default 90s). Participants complete instructions, the comprehension quiz and practice before the main rounds. The final submission draws one main round with equal probability and fixes the payout at that round’s score times its exchange rate. The finish screen shows the payout and the number of quiz questions answered correctly on the first attempt. A round’s reminder and elapsed time start when that round opens. The CSV counts every move and keeps details for the first 250. Classroom rooms created under v1 or v2 retain the original CSV columns, decisions and payoffs for each round.
 
+Kojima classroom rooms and demos use the same 280 main markets. The 1× and 3× small-market sets are balanced on raw points before conversion to yen, including in the 7- and 20-round schedules.
+
 ## Development and materials
 
 Built with Next.js / React / TypeScript, deployed on Vercel + Neon PostgreSQL, and run with Node.js 24.x. Released experiments are independent modules maintained together on `main`.
