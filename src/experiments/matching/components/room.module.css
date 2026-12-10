@@ -248,9 +248,10 @@
   font-size: 0.82rem;
 }
 .experimentProgress {
-  --half-gap: min(0.1875rem, 12.5%);
+  --max-half-gap: 0.1875rem;
+  --half-gap: min(var(--max-half-gap), 12.5%);
   --track: color-mix(in srgb, var(--muted) 24%, var(--paper));
-  --fill: var(--green);
+  --fill: var(--round-current);
   appearance: none;
   inline-size: 100%;
   block-size: 0.625rem;
@@ -263,6 +264,10 @@
       transparent 0
     )
     left / calc(100% / var(--progress-segments)) 100% round no-repeat;
+  clip-path: inset(
+    0 min(var(--max-half-gap), calc(12.5% / var(--progress-segments))) round
+      0.3125rem
+  );
 }
 .experimentProgress::-webkit-progress-bar {
   background: transparent;
@@ -1210,15 +1215,67 @@
   color: var(--sell);
   font-weight: 700;
 }
-.marketInfoBanner {
+.marketOverview {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  row-gap: 0.35rem;
-  padding: 0.7rem 0.9rem;
+  gap: 0.65rem;
+}
+@media (min-width: 42rem) {
+  .marketOverview:has(> .marketNote) {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+}
+.marketInfoBanner,
+.marketNote {
+  padding: 0.75rem 0.9rem;
   border-radius: 0.55rem;
   background: var(--bg);
   border: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+.marketInfoBanner {
+  display: grid;
+  gap: 0.65rem;
+}
+.marketNote {
+  align-content: center;
+}
+.marketInfoHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+.marketFacts {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  align-items: baseline;
+  gap: 0.25rem clamp(0.5rem, 2vw, 1rem);
+}
+.marketFacts dt {
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.25rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.marketFacts dt,
+.marketInfoHeading .infoPill {
+  background: var(--lavender);
+}
+.marketFacts dd {
+  display: flex;
+  align-items: baseline;
+  gap: 0.2em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.marketFacts strong {
+  font-size: 1.15rem;
+  line-height: 1.25;
+}
+.marketNote .marketConditionNumber {
+  font-size: 1rem;
+}
+.methodInstruction {
   font-size: 0.9rem;
 }
 .marketInfoPills {
@@ -1227,16 +1284,10 @@
   gap: 0.35rem 0.5rem;
   align-items: center;
 }
-.marketInfoBanner > p + p {
-  grid-column: 1 / -1;
-}
+.marketFacts strong,
 .marketConditionNumber {
   color: var(--red);
   font-weight: 700;
-}
-.marketInfoBanner > .infoPill {
-  grid-area: 1 / 2;
-  margin-inline-start: 0.75rem;
 }
 .infoPill {
   display: inline-flex;
