@@ -4,6 +4,7 @@ export type ActionEvent = {
   t: number;
   op:
     | "cut"
+    | "reject_all"
     | "accept"
     | "decline"
     | "unassign"

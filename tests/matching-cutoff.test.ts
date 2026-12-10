@@ -5,11 +5,16 @@ import {
   buildRoundPlan,
   getBankMarket,
 } from "../src/experiments/matching/robot/bank";
-import { SCORE_CUTOFFS } from "../src/experiments/matching/robot/market";
+import { robotExportRows } from "../src/experiments/matching/robot/export";
+import {
+  REJECT_ALL,
+  SCORE_CUTOFFS,
+} from "../src/experiments/matching/robot/market";
 import { buildThresholdProfile } from "../src/experiments/matching/robot/threshold-market";
 import { robotBank } from "../src/experiments/matching/server/robot-bank";
 import {
   DEFAULT_ROBOT_CONFIG,
+  computeFinalSummary,
   newRun,
   normalizeRobotConfig,
   participantState,
@@ -71,7 +76,7 @@ test("Eight sequences cross ten banks and both halves with the same seven four-r
 });
 
 test("A threshold decision exposes the full score distribution and validates and records a single numeric choice", () => {
-  const intro = newRun({
+  const start = newRun({
     now: 100,
     config: {
       ...DEFAULT_ROBOT_CONFIG,
@@ -82,19 +87,8 @@ test("A threshold decision exposes the full score distribution and validates and
     bankId: 1,
     swapHalves: false,
   });
-  assert.equal(intro.stage, "intro_cutoff");
-  assert.equal(intro.openedAt, 0);
-  const firstView = participantState(robotBank, intro);
-  assert.deepEqual(firstView.cutoffIntro, { n: 2000, k: 10 });
-  assert.equal(firstView.decision, null);
-  const start = transition(
-    robotBank,
-    intro,
-    intro.version,
-    { type: "start_activity" },
-    100,
-  );
-  assert.equal(start.round, intro.round);
+  assert.equal(start.stage, "decision");
+  assert.equal(start.round, 1);
   assert.equal(start.openedAt, 100);
   const decision = participantState(robotBank, start).decision!;
   assert.equal(decision.format, "cutoff");
@@ -164,7 +158,101 @@ test("A threshold decision exposes the full score distribution and validates and
   }
 });
 
-test("Every standard sequence introduces the cutoff only before its first cutoff decision", () => {
+test("Both 2,000-applicant markets record an explicit decline-all separately and settle it at zero", () => {
+  for (const [sequenceId, k] of [
+    [3, 10],
+    [4, 2000],
+  ]) {
+    let run = newRun({
+      config: {
+        ...DEFAULT_ROBOT_CONFIG,
+        quizEnabled: false,
+        practiceEnabled: false,
+      },
+      sequenceId,
+      bankId: 1,
+      swapHalves: false,
+      now: 1,
+    });
+    const first = run;
+    const submit = {
+      type: "submit_decision" as const,
+      acceptedIds: [],
+      cutoff: REJECT_ALL,
+      actionLog: [{ t: 1, op: "reject_all" as const }],
+    } satisfies Parameters<typeof transition>[3];
+    assert.throws(() =>
+      transition(
+        robotBank,
+        first,
+        first.version,
+        { ...submit, acceptedIds: ["A"] },
+        2,
+      ),
+    );
+    run = transition(robotBank, first, first.version, submit, 2);
+    const record = run.records[0];
+    assert.equal(record.k, k);
+    assert.equal(record.cutoff, REJECT_ALL);
+    assert.equal(record.matchedId, null);
+    assert.equal(record.payoff, 0);
+    assert.equal(record.excludedCount, 2000);
+    assert.equal(record.truncated, true);
+    assert.deepEqual(record.actionLog, submit.actionLog);
+    const result = participantState(robotBank, run).result!;
+    assert.equal(result.cutoff, REJECT_ALL);
+    assert.equal(result.acceptAllPayoff, record.cfPayoffs[0]);
+    assert.equal(transition(robotBank, run, first.version, submit, 3), run);
+    assert.throws(() =>
+      transition(robotBank, run, first.version, { ...submit, cutoff: 95 }, 3),
+    );
+
+    // Fix the payment draw so the completed experiment settles this exact decision.
+    run = { ...run, paidRound: 1 };
+    for (const entry of runPlan(robotBank, run).slice(1)) {
+      run = transition(robotBank, run, run.version, { type: "advance" }, 4);
+      if (run.stage === "rules_p2")
+        run = transition(robotBank, run, run.version, { type: "read_p2" }, 4);
+      run = transition(
+        robotBank,
+        run,
+        run.version,
+        {
+          type: "submit_decision",
+          acceptedIds: [],
+          ...(entry.format === "cutoff" && { cutoff: 95 }),
+        },
+        5,
+      );
+    }
+    const summary = computeFinalSummary(run);
+    assert.equal(summary.paidRound, 1);
+    assert.equal(summary.paidPoints, 0);
+    assert.equal(summary.paidYen, 0);
+    const { headers, rows } = robotExportRows(robotBank, "TEST", [
+      { market: 1, nickname: "test", robot_state: run },
+    ]);
+    const col = (r: unknown[], name: string) => {
+      assert.ok(headers.includes(name));
+      return r[headers.indexOf(name)];
+    };
+    assert.equal(col(rows[0], "cutoff_reject_all"), 1);
+    assert.equal(col(rows[0], "score_cutoff"), null);
+    assert.equal(col(rows[0], "paid_yen"), 0);
+    assert.equal(col(rows[0], "selected_for_payment"), 1);
+    assert.equal(col(rows[1], "cutoff_reject_all"), 0);
+    assert.equal(col(rows[1], "score_cutoff"), 95);
+    assert.equal(
+      col(
+        rows.find((row) => col(row, "format") !== "cutoff")!,
+        "cutoff_reject_all",
+      ),
+      null,
+    );
+  }
+});
+
+test("Every standard sequence opens both cutoff markets directly on the decision", () => {
   for (let sequenceId = 1; sequenceId <= 8; sequenceId++) {
     let r = newRun({
       config: {
@@ -178,27 +266,17 @@ test("Every standard sequence introduces the cutoff only before its first cutoff
       now: 1,
     });
     const plan = runPlan(robotBank, r);
-    const firstCutoff = plan.find((entry) => entry.format === "cutoff")!;
     for (const entry of plan) {
       if (r.stage === "rules_p2")
         r = transition(robotBank, r, r.version, { type: "read_p2" }, 1);
-      if (entry.round === firstCutoff.round) {
-        const s = participantState(robotBank, r);
-        assert.equal(s.stage, "intro_cutoff");
-        assert.equal(s.period, entry.period);
-        assert.equal(s.taskProgress.completed, entry.round - 1);
+      if (entry.format === "cutoff") {
+        const view = participantState(robotBank, r);
         assert.equal(
-          s.cutoffIntro?.k,
+          view.decision?.k,
           entry.marketType === "short2000" ? 10 : 2000,
         );
-        const next = { type: "start_activity" } as const;
-        const opened = transition(robotBank, r, r.version, next, 100);
-        assert.equal(
-          transition(robotBank, opened, r.version, next, 101),
-          opened,
-        );
-        assert.equal(opened.openedAt, 100);
-        r = opened;
+        assert.equal(view.taskProgress.completed, entry.round - 1);
+        assert.ok(view.openedAt > 0);
       }
       assert.equal(r.stage, "decision");
       assert.equal(r.round, entry.round);

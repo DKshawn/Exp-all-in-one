@@ -249,11 +249,7 @@ function retiredIntroEvent(run: Run): RobotEvent | null {
   if (run.stage === "block_intro") return { type: "start_block" };
   if (run.stage === "rules_p1" && firstPeriodStage(run) === "decision")
     return { type: "read_p1" };
-  if (
-    run.stage === "intro_cutoff" &&
-    run.records.some((r) => r.format === "cutoff")
-  )
-    return { type: "start_activity" };
+  if (run.stage === "intro_cutoff") return { type: "start_activity" };
   return null;
 }
 
@@ -587,8 +583,7 @@ export class MatchingService {
       }>(
         `SELECT robot_view, COALESCE((robot_view->>'openedAt')::float8, (robot_state->>'openedAt')::float8, 0) AS opened_at,
           CASE WHEN robot_state->>'protocolVersion'='3' AND (
-            NOT (robot_view ? 'taskProgress') OR robot_view->>'stage' IN ('rules_p1','block_intro') OR
-            (robot_view->>'stage'='intro_cutoff' AND robot_state->'records' @> '[{"format":"cutoff"}]'::jsonb) OR
+            NOT (robot_view ? 'taskProgress') OR robot_view->>'stage' IN ('rules_p1','block_intro','intro_cutoff') OR
             (robot_view->>'stage'='result' AND NOT ((robot_view->'result') ? 'acceptAllPayoff')) OR
             (robot_view->>'stage' IN ('practice_p1_result','practice_p2_result') AND
              NOT ((robot_view->'practice'->'result') ? 'acceptAllPayoff'))
@@ -641,7 +636,6 @@ export class MatchingService {
           ...participant,
           ...(r.phase === "waiting" && {
             stage: "rules_p1" as const,
-            cutoffIntro: undefined,
             round: 0,
             openedAt: 0,
             practice: null,

@@ -7,6 +7,8 @@ export const LIST_K = 10;
 export const PRACTICE_N = 8;
 export const PRACTICE_K = 8;
 
+export const REJECT_ALL = "reject_all";
+export type CutoffChoice = number | typeof REJECT_ALL;
 export const SCORE_CUTOFFS = Array.from({ length: 20 }, (_, i) => i * 5);
 export const FORMATS = ["T", "L", "LS", "cutoff"] as const;
 export type ReportFormat = (typeof FORMATS)[number];

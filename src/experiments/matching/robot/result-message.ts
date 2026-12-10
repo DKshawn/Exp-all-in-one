@@ -1,5 +1,5 @@
 import { translator, type UiLanguage } from "@/lib/ui-language";
-import type { CandidateCard } from "./market";
+import type { CandidateCard, CutoffChoice } from "./market";
 import type { WordingContext } from "./tasks";
 
 type RoundChoice = {
@@ -60,7 +60,7 @@ export function roundResultMessage(
     acceptedIds: readonly string[];
     matchedId: string | null;
     payoff: number;
-    cutoff?: number;
+    cutoff?: CutoffChoice;
   },
   context: WordingContext,
   language: UiLanguage,
@@ -89,7 +89,7 @@ export function roundResultMessage(
             : `matched with an applicant with a score of ${payoff}.`,
         );
   return (
-    (result.cutoff !== undefined
+    (typeof result.cutoff === "number"
       ? t(
           `あなたは基準点を${result.cutoff}点に設定し、`,
           `您把分数线设为 ${result.cutoff} 分，`,

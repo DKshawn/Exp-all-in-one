@@ -770,7 +770,7 @@ test("Direct classroom entry starts the clock at launch, and a saved block opens
   }
 });
 
-test("Reopening a classroom saved on the second cutoff briefing opens the same round once", async () => {
+test("Reopening a classroom saved on either cutoff briefing opens the same round once", async () => {
   const pg = new PGlite();
   const db = localDatabase(pg);
   try {
@@ -794,39 +794,45 @@ test("Reopening a classroom saved on the second cutoff briefing opens the same r
     await svc.command(code, token, "start");
     // Sequence 3 starts with short lists, then moves to complete lists in round 5.
     let r = newRun({ config, sequenceId: 3, bankId: 1, swapHalves: false });
-    r = transition(robotBank, r, r.version, { type: "start_activity" }, 100);
-    for (let i = 0; i < 4; i++) {
-      r = transition(
-        robotBank,
-        r,
-        r.version,
-        { type: "submit_decision", acceptedIds: [], cutoff: 50 },
-        200,
+    for (const round of [1, 5]) {
+      const saved: Run = { ...r, stage: "intro_cutoff", openedAt: 0 };
+      await db.query(
+        "UPDATE matching_applicants SET robot_state=$2::jsonb, robot_view=$3::jsonb WHERE room=$1",
+        [
+          code,
+          JSON.stringify(saved),
+          JSON.stringify(participantState(robotBank, saved)),
+        ],
       );
-      r = transition(robotBank, r, r.version, { type: "advance" }, 300);
+      const view = async () => {
+        const v = await svc.view(code, student.token, "student");
+        assert.ok(v.variant === "robot" && v.role === "student");
+        return v.participant;
+      };
+      const [a, b] = await Promise.all([view(), view()]);
+      assert.deepEqual(a, b);
+      assert.equal(a.version, saved.version + 1);
+      assert.equal(a.stage, "decision");
+      assert.equal(
+        a.decision?.marketType,
+        round === 1 ? "short2000" : "complete2000",
+      );
+      assert.equal(a.round, round);
+      assert.equal(a.completed, round - 1);
+      assert.ok(a.openedAt > 0);
+      if (round === 1) {
+        for (let i = 0; i < 4; i++) {
+          r = transition(
+            robotBank,
+            r,
+            r.version,
+            { type: "submit_decision", acceptedIds: [], cutoff: 50 },
+            200,
+          );
+          r = transition(robotBank, r, r.version, { type: "advance" }, 300);
+        }
+      }
     }
-    const saved: Run = { ...r, stage: "intro_cutoff", openedAt: 0 };
-    await db.query(
-      "UPDATE matching_applicants SET robot_state=$2::jsonb, robot_view=$3::jsonb WHERE room=$1",
-      [
-        code,
-        JSON.stringify(saved),
-        JSON.stringify(participantState(robotBank, saved)),
-      ],
-    );
-    const view = async () => {
-      const v = await svc.view(code, student.token, "student");
-      assert.ok(v.variant === "robot" && v.role === "student");
-      return v.participant;
-    };
-    const [a, b] = await Promise.all([view(), view()]);
-    assert.deepEqual(a, b);
-    assert.equal(a.version, saved.version + 1);
-    assert.equal(a.stage, "decision");
-    assert.equal(a.decision?.marketType, "complete2000");
-    assert.equal(a.round, 5);
-    assert.equal(a.completed, 4);
-    assert.ok(a.openedAt > 0);
   } finally {
     await pg.close();
   }
