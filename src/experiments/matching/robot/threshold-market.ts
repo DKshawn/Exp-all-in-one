@@ -65,7 +65,7 @@ export function thresholdMarket(
   id: string,
   seed: number,
 ): BankMarket {
-  const { n, k, seat, scores } = profile;
+  const { n, k, seat, scores, preferences } = profile;
   const histogram = Array<number>(100).fill(0);
   for (const score of scores) histogram[score - 1]++;
   const matches = SCORE_CUTOFFS.map((c) => matchAtCutoff(profile, c));
@@ -78,6 +78,12 @@ export function thresholdMarket(
     candidates: [],
     displayOrderL: [],
     histogram,
+    ...(k < n && {
+      candidateCount: preferences.reduce(
+        (count, firm) => count + Number(firm === seat),
+        0,
+      ),
+    }),
     cfPayoffs: matches.map((a) => (a < 0 ? 0 : scores[a])),
     cfMatchedIds: matches.map((a) => (a < 0 ? null : String(a + 1))),
   };

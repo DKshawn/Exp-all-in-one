@@ -277,6 +277,7 @@ test("The scheduled 1x and 3x questions offer comparable raw-point gains across 
       const schedules = Array.from({ length: 120 }, (_, i) =>
         buildRoundPlan(robotBank, {
           ...assignParticipantPlan(i, order),
+          thresholdDesign: false,
           schedule,
         }),
       );
@@ -403,10 +404,11 @@ test("Proposal §5.1 & §5.4: 12 sequences, 10 banks, half-swapping, and schedul
 
   // Check schedules
   assert.equal(getScheduleCounts("full").totalRounds, 28);
-  assert.equal(getScheduleCounts("short").totalRounds, 20);
+  assert.equal(getScheduleCounts("short").totalRounds, 21);
   assert.equal(getScheduleCounts("quick").totalRounds, 7);
 
   const fullPlan = buildRoundPlan(robotBank, {
+    thresholdDesign: false,
     sequenceId: 1,
     bankId: 1,
     swapHalves: false,
@@ -420,6 +422,7 @@ test("Proposal §5.1 & §5.4: 12 sequences, 10 banks, half-swapping, and schedul
   assert.equal(fullPlan.filter((r) => r.marketType === "large_1x").length, 8);
 
   const shortPlan = buildRoundPlan(robotBank, {
+    thresholdDesign: false,
     sequenceId: 7,
     bankId: 2,
     swapHalves: true,
@@ -821,6 +824,19 @@ test("Reopening a classroom saved on either cutoff briefing opens the same round
       assert.equal(a.completed, round - 1);
       assert.ok(a.openedAt > 0);
       if (round === 1) {
+        await svc.robotAction(code, student.token, a.version, {
+          type: "submit_decision",
+          acceptedIds: [],
+          cutoff: 50,
+        });
+        const submitted = await view();
+        assert.equal(typeof submitted.result?.candidateCount, "number");
+        // Results cached before the count was added must reopen with the same score and count.
+        await db.query(
+          "UPDATE matching_applicants SET robot_view = robot_view #- '{result,candidateCount}' WHERE room=$1",
+          [code],
+        );
+        assert.deepEqual(await view(), submitted);
         for (let i = 0; i < 4; i++) {
           r = transition(
             robotBank,
@@ -990,17 +1006,15 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
         });
       } else if (s1.stage === "result") {
         assert.ok(s1.result);
-        assert.ok(!("cfPayoffs" in s1.result));
         const assignedPlan = assignParticipantPlan(0, "balanced", true);
         const entry = buildRoundPlan(robotBank, {
           ...assignedPlan,
           thresholdDesign: true,
           schedule: "full",
         })[s1.result.round - 1];
-        const fullList = getBankMarket(robotBank, entry.marketId).cfPayoffs[0];
-        assert.equal(
-          s1.result.acceptAllPayoff,
-          s1.result.matchedId === null ? fullList : null,
+        assert.deepEqual(
+          s1.result.cfPayoffs,
+          getBankMarket(robotBank, entry.marketId).cfPayoffs,
         );
         if (s1.completed === s1.totalRounds) {
           const summary = s1.summary!;
@@ -1045,7 +1059,7 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
           // A v3 room saved by the previous build may have the final record and
           // original draw, but an older format of cached result feedback.
           await db.query(
-            "UPDATE matching_applicants SET robot_view = (robot_view - 'summary') #- '{result,acceptAllPayoff}' WHERE room=$1 AND admission_order=1",
+            "UPDATE matching_applicants SET robot_view = ((robot_view - 'summary') #- '{result,cfPayoffs}') #- '{result,selectedReferenceIndex}' WHERE room=$1 AND admission_order=1",
             [code],
           );
           await db.query("UPDATE matching_rooms SET settled=0 WHERE code=$1", [
@@ -1057,9 +1071,13 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
               historicStudent.role === "student",
           );
           assert.deepEqual(historicStudent.participant.summary, summary);
+          assert.deepEqual(
+            historicStudent.participant.result?.cfPayoffs,
+            s1.result.cfPayoffs,
+          );
           assert.equal(
-            historicStudent.participant.result?.acceptAllPayoff,
-            s1.result!.acceptAllPayoff,
+            historicStudent.participant.result?.selectedReferenceIndex,
+            s1.result.selectedReferenceIndex,
           );
           const historicTeacher = await svc.view(code, teacherToken, "teacher");
           assert.ok(
@@ -1334,10 +1352,12 @@ test("An unmatched round can still have no hire when everyone is included", () =
   const result = participantState(dataset, next).result;
   assert.ok(result);
   assert.equal(result.matchedId, null);
-  assert.equal(result.acceptAllPayoff, 0);
+  assert.deepEqual(result.cfPayoffs, market.cfPayoffs);
+  assert.equal(result.cfPayoffs[0], 0);
+  assert.equal(result.selectedReferenceIndex, market.candidates.length);
 });
 
-test("S0736 pays for the submitted candidate and only gives all-accepted feedback when unmatched", () => {
+test("S0736 separates a non-reference ranking from reference payoffs in practice and paid rounds", () => {
   const seed = 2026120901 + 735;
   const built = buildSparseMarket(SMALL_N, LIST_K, seed);
   const profile = computeCutoffProfile(built);
@@ -1389,14 +1409,14 @@ test("S0736 pays for the submitted candidate and only gives all-accepted feedbac
       participantState(dataset, practice).practice?.result,
     ]) {
       assert.ok(result);
+      assert.deepEqual(result.cfPayoffs, profile.cfPayoffs);
       assert.equal(
-        result.acceptAllPayoff,
-        payoff === 0 ? profile.cfPayoffs[0] : null,
+        result.selectedReferenceIndex,
+        built.candidates[0].id === id ? result.excludedCount : null,
       );
       assert.equal(result.rankError, false);
       assert.equal(result.payoff, payoff);
       assert.equal(result.matchedId, payoff ? id : null);
-      assert.ok(!("cfPayoffs" in result));
       assert.equal(profile.cfPayoffs[result.excludedCount], 0);
     }
   }
