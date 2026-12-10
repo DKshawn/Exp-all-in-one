@@ -1,3 +1,4 @@
+import { CONSENT } from "../consent";
 import { syncGridPicker } from "./grid-picker";
 import { api as platformApi } from "@/lib/client";
 // The participant tasks and instructor dashboard follow the two-practice review.
@@ -61,7 +62,7 @@ export function mountPgg(root, { code, role }) {
     (required ? " required" : "") +
     "></label>";
   const payoffFormula =
-    '<p class="decision-formula"><span>得点 ＝ 20 − 自分の拠出</span> <span>＋ 0.4 × 5人の拠出合計</span></p>';
+    '<p class="decision-formula"><span>得点 ＝ 個人口座の点数</span> <span>＋ グループ口座の合計 × 0.4</span></p>';
   const scoreSelect = (id, title) =>
     `<div class="score-field"><label for="${id}" id="${id}-label">${title}</label>
      <select class="grid-select" id="${id}" required><option value="" data-wide>選択してください</option>
@@ -128,7 +129,7 @@ export function mountPgg(root, { code, role }) {
     if (op === "demo")
       return platformApi(
         "/api/pgg/rooms",
-        { mode: "demo", agree: true, version: "ja-draft-2" },
+        { mode: "demo", agree: true, version: CONSENT },
         signal,
       );
     const code = data.code || session.code;
@@ -174,9 +175,9 @@ export function mountPgg(root, { code, role }) {
  <div class="facts"><span>1組 5 人</span><span>持ち点 20 点</span><span id="roundCount">${demo ? "24 回" : ""}</span></div></div>
  <div class="coins" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></section>
  <div class="columns"><section class="panel reading"><h2>研究参加の同意書</h2>
- <p>この研究では、組の構成が拠出額にどう影響するかを調べます。実験中に組が変わる場合があります。</p>
+ <p>毎回、持ち点20点を個人口座とグループ口座に配分します。グループ口座に配分する点数を選ぶと、残りは個人口座に入ります。この研究では、組の構成が点数の配分にどう影響するかを調べます。実験中に組が変わる場合があります。</p>
  <h3>負担と中止</h3><p>意思決定に疲労や心理的負担を感じることがあります。参加は任意で、いつでも中止できます。不参加による不利益はありません。</p>
- <h3>記録</h3><p>回答、所要時間、組構成、得点は匿名の参加番号で記録します。各回の締切後、同じ組の拠出額と自分の得点が表示されます。</p>
+ <h3>記録</h3><p>回答、所要時間、組構成、得点は匿名の参加番号で記録します。各回の締切後、同じ組の各メンバーがグループ口座に配分した点数と、自分の得点が表示されます。</p>
  <div id="roomTerms">${demo ? consentTerms() : ""}</div>
  </section>
  <section class="panel entry"><h2>${demo ? "参加の確認" : "ルームに参加"}</h2>
@@ -249,7 +250,7 @@ export function mountPgg(root, { code, role }) {
             code,
             ticket,
             agree: true,
-            version: "ja-draft-2",
+            version: CONSENT,
           });
         }
         session.code = code;
@@ -338,15 +339,15 @@ export function mountPgg(root, { code, role }) {
    <dl><dt>あなたの得点</dt><dd>${points(f.score)}
     <p class="score-formula">${f.score == null ? "組内に未回答があります。" : `20 − ${f.own} ＋ 0.4 × ${f.total} ＝ ${f.score}`}</p>
    </dd></dl>
-   <div class="score-detail"><span>あなたの拠出</span><strong>${points(f.own, "欠測")}</strong></div>
-  </div><div class="group-result"><h3>組の拠出</h3>
+   <div class="score-detail"><span>グループ口座への配分</span><strong>${points(f.own, "欠測")}</strong></div>
+  </div><div class="group-result"><h3>グループ口座の内訳</h3>
    <dl class="group-stats"><div><dt>合計</dt><dd>${points(f.total)}</dd></div><div><dt>平均</dt><dd>${points(f.mean)}</dd></div></dl>
-   ${rows ? '<ul class="member-chart" aria-label="メンバー別の拠出">' + rows + "</ul>" : ""}
+   ${rows ? '<ul class="member-chart" aria-label="各メンバーのグループ口座への配分">' + rows + "</ul>" : ""}
   </div></div><section id="personalHistory" class="personal-history"><h3 id="historyTitle">自分の記録</h3><div class="history-content" role="region" tabindex="0" aria-labelledby="historyTitle"></div></section></section>`;
   }
   function historyTable(rows) {
     return (
-      '<table aria-labelledby="historyTitle"><thead><tr><th scope="col">回</th><th scope="col">あなたの拠出</th><th scope="col">得点</th></tr></thead><tbody>' +
+      '<table aria-labelledby="historyTitle"><thead><tr><th scope="col">回</th><th scope="col">グループ口座への配分</th><th scope="col">得点</th></tr></thead><tbody>' +
       rows
         .map(
           (r) =>
@@ -569,10 +570,10 @@ export function mountPgg(root, { code, role }) {
   }
   function decisionPanel(s) {
     const practice = s.stage === "practice";
-    return `<section class="panel decision"><h2>何点拠出しますか？</h2>
-  ${practice ? `<p>練習では他の4人の拠出は合計${s.practiceOthers}点です。${s.practiceRound === 1 ? "練習の得点は本実験に含めません。" : ""}</p>` : ""}
-  <p>${s.submitted ? `${s.submittedValue} 点を送信しました。` : "点数を選ぶと送信されます。"}</p>
-  <form class="grid" aria-label="拠出点" id="picker"></form>
+    return `<section class="panel decision"><h2>グループ口座に何点配分しますか？</h2>
+  ${practice ? `<p>練習では、他の4人がグループ口座に配分する点数は合わせて${s.practiceOthers}点です。${s.practiceRound === 1 ? "練習の得点は本実験に含めません。" : ""}</p>` : ""}
+  <p>${s.submitted ? `${s.submittedValue} 点を送信しました。` : "選んだ点数が送信され、残りは個人口座に入ります。"}</p>
+  <form class="grid" aria-label="グループ口座に配分する点数" id="picker"></form>
   ${payoffFormula}</section>`;
   }
   function practiceWorkspace(s) {
@@ -610,14 +611,23 @@ export function mountPgg(root, { code, role }) {
   function preparation(s) {
     if (s.stage === "quiz")
       return `<h1>理解問題</h1>
+ <p>個人口座には、持ち点20点から自分がグループ口座に配分した点数を引いた分が残ります。</p>
  ${payoffFormula}
  <form>
- ${s.quizCases.map(({ own, others }, i) => field("q" + (i + 1), `あなたの拠出額は${own}点、他の4人の拠出額は合わせて${others}点です。この回のあなたの得点は何点ですか？`, "number", true)).join("")}
+ ${s.quizCases
+   .map(
+     (
+       { own, others },
+       i,
+     ) => `<p id="case${i + 1}">グループ口座に、あなたは${own}点、他の4人は合わせて${others}点を配分しました。</p>
+ <label for="q${i + 1}">問${i + 1}　あなたの得点（点）<input id="q${i + 1}" type="number" aria-describedby="case${i + 1}" required></label>`,
+   )
+   .join("")}
  <button type="submit" id="checkQuiz">回答を確認</button></form>
  ${demo ? btn("skipQuiz", "理解問題をスキップする") : ""}`;
-    return `<h1>事前の選択</h1><form>
- ${s.single ? scoreSelect("pre", "1回だけプレイするとしたら、あなたは何点拠出しますか？") : ""}
- ${s.conditional ? "<fieldset><legend>他の4人の平均拠出額が次の値なら、あなたは何点拠出しますか？</legend>" + Array.from({ length: 11 }, (_, i) => scoreSelect("c" + i, "平均 " + 2 * i + " 点")).join("") + "</fieldset>" : ""}
+    return `<h1>事前の選択</h1><p>グループ口座に何点配分するかを選んでください。残りは個人口座に入ります。</p><form>
+ ${s.single ? scoreSelect("pre", "1回だけ行う場合の配分") : ""}
+ ${s.conditional ? "<fieldset><legend>他の4人の配分に応じた選択</legend><p>各欄の「平均」は、他の4人がグループ口座に配分する点数の平均です。</p>" + Array.from({ length: 11 }, (_, i) => scoreSelect("c" + i, "平均 " + 2 * i + " 点")).join("") + "</fieldset>" : ""}
  <button type="submit" id="ready">回答を確定</button></form>`;
   }
   function demoToolbar(s) {
@@ -687,7 +697,7 @@ export function mountPgg(root, { code, role }) {
           s.phase === "open" &&
           !(await confirmAction(
             "この回を締め切る",
-            "あなたの拠出は欠測として記録されます。",
+            "この回の配分は未回答（欠測）として記録されます。",
             "この回を締め切る",
           ))
         )
@@ -697,7 +707,7 @@ export function mountPgg(root, { code, role }) {
     click("demoEnd", async () => {
       const detail =
         s.phase === "open"
-          ? "現在の回を締め切ります。未回答の拠出は欠測になります。"
+          ? "現在の回を締め切ります。未回答の配分は欠測になります。"
           : "このデモの進行を終了します。";
       if (await confirmAction("実験を終了", detail, "実験を終了"))
         await command("demoEnd");

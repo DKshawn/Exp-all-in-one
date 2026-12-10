@@ -5,6 +5,7 @@ import {
   teacherAccessKey,
   requireDemoTeacher,
 } from "@/lib/server/teacher-session";
+import { CONSENT } from "@/experiments/pgg/consent";
 import { pggService } from "@/experiments/pgg/server/service";
 const common = z
   .object({
@@ -21,7 +22,7 @@ const create = z.discriminatedUnion("mode", [
     .object({
       mode: z.literal("demo"),
       agree: z.literal(true),
-      version: z.literal("ja-draft-2"),
+      version: z.literal(CONSENT),
     })
     .strict(),
   z

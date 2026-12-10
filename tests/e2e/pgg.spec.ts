@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { enterTeacherPage } from "./helpers/teacher-login";
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
+import { CONSENT } from "../../src/experiments/pgg/consent";
 import { randomUUID } from "node:crypto";
 import type { Row, Seat } from "../../src/experiments/pgg/rules";
 
@@ -36,7 +37,7 @@ async function checkConsentPage(page: Page, demo: boolean) {
     page.getByRole("heading", { name: "研究参加の同意書" }),
   ).toBeVisible();
   await expect(page.locator(".reading")).toContainText(
-    "組の構成が拠出額にどう影響するか",
+    "持ち点20点を個人口座とグループ口座に配分します",
   );
   await expect(page.locator(".reading")).toContainText(
     "不参加による不利益はありません",
@@ -61,6 +62,33 @@ async function checkConsentPage(page: Page, demo: boolean) {
   if (demo)
     await expect(page.locator("#roomTerms")).toContainText("記入項目の見本");
   else await expect(page.locator("#roomTerms")).not.toContainText("見本");
+}
+async function checkAllocationQuestion(page: Page) {
+  const question = page.getByRole("heading", {
+    name: "グループ口座に何点配分しますか？",
+  });
+  await expect(question).toBeVisible();
+  await expect(page.locator("#picker")).toHaveAccessibleName(
+    "グループ口座に配分する点数",
+  );
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 740 });
+    expect(
+      await question.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const lines = range.getClientRects();
+        const box = el.getBoundingClientRect();
+        return (
+          lines.length === 1 &&
+          lines[0].left >= box.left - 1 &&
+          lines[0].right <= box.right + 1
+        );
+      }),
+      `question fits at ${width}px`,
+    ).toBe(true);
+  }
+  await page.setViewportSize({ width: 390, height: 740 });
 }
 async function checkParameterRow(page: Page) {
   const facts = page.locator(".facts > span");
@@ -163,6 +191,7 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
     ).toBeVisible();
     const zero = page.locator('#picker button[value="0"]');
     if (round === 1) {
+      await checkAllocationQuestion(page);
       await zero.focus();
       await page.keyboard.press("Enter");
     } else await zero.click();
@@ -182,7 +211,7 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
     await page.locator("#practiceNext").click();
   }
   await expect(page.locator(".task .decision-formula")).toContainText(
-    "0.4 × 5人の拠出合計",
+    "グループ口座の合計 × 0.4",
   );
   let releaseQuiz!: () => void;
   const delayed = new Promise<void>((resolve) => {
@@ -424,6 +453,9 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
     expect((await tc("host")).joined).toBe(0);
     await student.locator("#agree").check();
     await student.locator("#enter").click();
+    await expect(
+      student.getByRole("heading", { name: "練習 1 / 2" }),
+    ).toBeVisible();
     await expect(student.locator("#demoArm")).toHaveCount(0);
     expect(
       (
@@ -436,6 +468,7 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
       await expect(
         student.getByRole("heading", { name: `練習 ${n} / 2` }),
       ).toBeVisible();
+      if (n === 1) await checkAllocationQuestion(student);
       await student.locator('#picker button[value="20"]').click();
       await expect(
         student.locator(".result-score dd .score-formula"),
@@ -446,7 +479,7 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
       await student.locator("#practiceNext").click();
     }
     await expect(student.locator(".task .decision-formula")).toContainText(
-      "得点 ＝ 20 − 自分の拠出",
+      "得点 ＝ 個人口座の点数",
     );
     await student.locator("#q1").fill("19");
     await student.locator("#q2").fill("28");
@@ -508,13 +541,13 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
     }
     await call(
       "join",
-      { agree: false, version: "ja-draft-2", ticket: tickets[1] },
+      { agree: false, version: CONSENT, ticket: tickets[1] },
       "",
       400,
     );
     await call(
       "join",
-      { agree: true, version: "ja-draft-2", ticket: tickets[0] },
+      { agree: true, version: CONSENT, ticket: tickets[0] },
       "",
       403,
     );
@@ -522,7 +555,7 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
     // Join in seat order so each real browser can resume the intended participant.
     for (const ticket of tickets.slice(1)) {
       cookies.push(
-        await call("join", { agree: true, version: "ja-draft-2", ticket }),
+        await call("join", { agree: true, version: CONSENT, ticket }),
       );
     }
     await pool(cookies.slice(1), 12, async (ck, i) => {
@@ -758,16 +791,17 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
       rounds: Row[];
       participants: Seat[];
       allocation: { arm: string; X: number; Y: number; movers: number[] }[];
-      config: { mode: string };
+      config: { mode: string; consentVersion: string };
     };
     expect(data.config.mode).toBe(formal ? "formal" : "practice");
+    expect(data.config.consentVersion).toBe(CONSENT);
     expect(data.participants).toHaveLength(150);
     expect(data.rounds).toHaveLength(3600);
     expect(data.allocation).toHaveLength(15);
     expect(
       data.participants.every(
         (p) =>
-          p.consent === "ja-draft-2" &&
+          p.consent === CONSENT &&
           p.practiceReviewed === 2 &&
           p.practiceRounds.length === 2,
       ),

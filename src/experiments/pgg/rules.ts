@@ -1,8 +1,9 @@
+import { CONSENT } from "./consent";
 import { StudyRandom } from "./random";
 import { AuctionError } from "@/lib/server/errors";
 import { randomBytes } from "node:crypto";
 
-export const CONSENT = "ja-draft-2";
+export { CONSENT } from "./consent";
 export type Config = {
   size: number;
   rounds: number;
@@ -112,7 +113,7 @@ export function prepare(
     check(amount(d.value), "0〜20の整数を選んでください。");
     const existing = p.practiceRounds[n - 1];
     if (existing) {
-      check(existing.own === d.value, "練習の拠出は確定済みです。");
+      check(existing.own === d.value, "練習で配分した点数は確定済みです。");
       return;
     }
     check(
@@ -139,7 +140,7 @@ export function prepare(
               v ===
               payoff(quizCases[i].own, quizCases[i].own + quizCases[i].others),
           )),
-      "自分の拠出額を20点から引き、5人の拠出合計の0.4倍を足して、もう一度回答してください。",
+      "個人口座に残る点数に、グループ口座の合計の0.4倍を足して、もう一度回答してください。",
     );
     check(
       p.quiz === undefined || JSON.stringify(p.quiz) === JSON.stringify(q),
