@@ -52,6 +52,15 @@ test("paired preset through teacher creation, consent, quiz and synchronized pre
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
+    expect(
+      await student
+        .locator(".quiz-question")
+        .first()
+        .evaluate((question) => {
+          const select = question.querySelector("select")!;
+          return select.offsetWidth / question.clientWidth;
+        }),
+    ).toBeGreaterThan(0.8);
     for (let i = 0; i < 6; i++)
       await student.locator("#sq" + i).selectOption("0");
     await student.locator("#checkQuiz").click();
@@ -79,10 +88,19 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
   page,
 }) => {
   test.setTimeout(180000);
-  await page.goto("/demo/select");
+  await page.goto("/pgg/demo?preset=" + seniorProtocol);
   await enterTeacherPage(page);
-  await page.getByRole("link", { name: /Public Goods Games/ }).click();
+  await expect(page.locator("#preset")).toHaveValue(seniorProtocol);
+  await page.locator("#preset").selectOption("abc-150");
+  await expect(page).toHaveURL(/preset=abc-150/);
   await page.locator("#preset").selectOption(seniorProtocol);
+  await expect(page).toHaveURL(/preset=paired-100/);
+  await page.setViewportSize({ width: 320, height: 740 });
+  const presetBox = await page.locator("#preset").boundingBox();
+  const banner = await page.locator(".hero").boundingBox();
+  expect(banner!.y - presetBox!.y - presetBox!.height).toBeGreaterThanOrEqual(
+    12,
+  );
   await expect(page.locator("#protocolTerms")).toContainText("1点5円");
   await page.locator("#agree").check();
   await page.locator("#enter").click();
@@ -91,6 +109,26 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
   for (let i = 0; i < 6; i++)
     await page.locator("#sq" + i).selectOption(String(seniorQuiz[i].correct));
   await page.locator("#checkQuiz").click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.locator("#pre-trigger").click();
+  await page.setViewportSize({ width: 320, height: 740 });
+  expect(
+    await page
+      .locator(".grid-dialog[open] .grid-options button")
+      .evaluateAll((options) =>
+        options.every((option) => {
+          const rect = option.getBoundingClientRect();
+          return (
+            rect.left >= 0 &&
+            rect.right <= innerWidth &&
+            rect.top >= 0 &&
+            rect.bottom <= innerHeight
+          );
+        }),
+      ),
+  ).toBe(true);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 740 });
   for (const field of [
     "pre",
     ...Array.from({ length: 11 }, (_, i) => "c" + i),
@@ -107,6 +145,10 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
       await page.locator("#next").click();
     }
     if ([8, 9, 12, 16, 17, 20].includes(round)) {
+      await expect(page.locator("#prediction")).toBeVisible();
+      const input = await page.locator("#prediction").boundingBox();
+      const submit = await page.locator("#forecastSubmit").boundingBox();
+      expect(submit!.y - input!.y - input!.height).toBeGreaterThanOrEqual(16);
       await page.locator("#prediction").fill("7.5");
       await page.locator("#forecastSubmit").click();
       await expect(page.locator("#view")).toContainText(
@@ -117,6 +159,15 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
         await expect(page.locator("#view")).toContainText("7.5 点");
       }
       await page.locator("#next").click();
+    }
+    if (round === 2) {
+      const prior = page.locator(".previous-results");
+      await expect(prior.locator(".member-row")).toHaveCount(5);
+      const priorBox = await prior.boundingBox();
+      const decision = await page.locator(".decision").boundingBox();
+      expect(
+        decision!.y - priorBox!.y - priorBox!.height,
+      ).toBeGreaterThanOrEqual(12);
     }
     await page.locator('#picker button[value="0"]').click();
     await expect(page.locator("#picker button").first()).toBeDisabled();

@@ -1,0 +1,86 @@
+.setup {
+  padding: clamp(16px, 4vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+}
+
+.setup h1 {
+  margin: 0 0 20px;
+}
+
+.form,
+.pair {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.form :global(.field) {
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+}
+
+.form :is(input:not([type="checkbox"]), select, button) {
+  min-height: 44px;
+}
+
+.form :is(select, button, summary, legend) {
+  white-space: nowrap;
+}
+
+.form :global(.field-help) {
+  font-size: 12px;
+}
+
+.presetSummary {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--lavender);
+}
+
+.measurements {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 8px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.measurements legend {
+  padding-inline: 5px;
+}
+
+.measurements label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+  margin-inline-end: 16px;
+  white-space: nowrap;
+}
+.measurements input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--formal-accent);
+}
+
+.form details p {
+  margin: 12px 0 0;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+
+@media (min-width: 640px) {
+  .pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

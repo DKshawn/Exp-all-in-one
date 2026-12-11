@@ -8,6 +8,7 @@ import {
 import { useState } from "react";
 import { api, errorMessage } from "@/lib/client";
 import { teacherRoomHref } from "@/lib/room-navigation";
+import styles from "./setup.module.css";
 import { TeacherPasswordHelp } from "@/components/teacher-password-help";
 export function PggSetup({ ready }: { ready: boolean }) {
   const [busy, setBusy] = useState(false),
@@ -52,9 +53,9 @@ export function PggSetup({ ready }: { ready: boolean }) {
     }
   }
   return (
-    <section className="card">
+    <section className={styles.setup}>
       <h1>公共財ゲーム</h1>
-      <form className="join-form" onSubmit={submit}>
+      <form className={styles.form} onSubmit={submit}>
         <label className="field">
           ルーム名
           <input
@@ -76,76 +77,80 @@ export function PggSetup({ ready }: { ready: boolean }) {
           />
           <TeacherPasswordHelp />
         </label>
-        <label className="field">
-          用途
-          <select
-            name="mode"
-            value={mode}
-            onChange={(e) => setMode(e.target.value)}
-          >
-            <option value="practice">予備実験用</option>
-            <option value="formal">研究用（承認必須）</option>
-          </select>
-        </label>
-        <label className="field">
-          実験プリセット
-          <select
-            value={protocol}
-            onChange={(e) => setProtocol(e.target.value as Protocol)}
-          >
-            {Object.entries(protocolNames).map(([key, name]) => (
-              <option key={key} value={key}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className={styles.pair}>
+          <label className="field">
+            用途
+            <select
+              name="mode"
+              value={mode}
+              onChange={(e) => setMode(e.target.value)}
+            >
+              <option value="practice">予備実験用</option>
+              <option value="formal">研究用（承認必須）</option>
+            </select>
+          </label>
+          <label className="field">
+            実験プリセット
+            <select
+              value={protocol}
+              onChange={(e) => setProtocol(e.target.value as Protocol)}
+            >
+              {Object.entries(protocolNames).map(([key, name]) => (
+                <option key={key} value={key}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         {senior ? (
-          <p>
-            100人（5人×20組）・24回。第9・17回に各組で1人を交換します。予想は6回、配分は30秒です。
+          <p className={styles.presetSummary}>
+            100人（5人×20組）・24回・第9・17回に交換
           </p>
         ) : (
           <>
-            <label className="field">
-              定員
-              <select
-                name="size"
-                key={mode}
-                defaultValue="150"
-                disabled={mode === "formal"}
-              >
-                {[30, 60, 90, 120, 150].map((n) => (
-                  <option key={n}>{n}</option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              ラウンド数
-              <input
-                type="number"
-                name="rounds"
-                min={1}
-                max={24}
-                defaultValue={24}
-                required
-              />
-            </label>
-            <label className="field">
-              割付（暫定）
-              <select name="arms">
-                {["ABC", "AAA", "BBB", "CCC"].map((a) => (
-                  <option key={a}>{a}</option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              層別集計期間（暫定）
-              <select name="window">
-                <option value="6">R1–6</option>
-                <option value="8">R1–8</option>
-              </select>
-            </label>
-            <fieldset>
+            <div className={styles.pair}>
+              <label className="field">
+                定員
+                <select
+                  name="size"
+                  key={mode}
+                  defaultValue="150"
+                  disabled={mode === "formal"}
+                >
+                  {[30, 60, 90, 120, 150].map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                ラウンド数
+                <input
+                  type="number"
+                  name="rounds"
+                  min={1}
+                  max={24}
+                  defaultValue={24}
+                  required
+                />
+              </label>
+              <label className="field">
+                割付（暫定）
+                <select name="arms">
+                  {["ABC", "AAA", "BBB", "CCC"].map((a) => (
+                    <option key={a}>{a}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                層別集計期間（暫定）
+                <select name="window">
+                  <option value="6">R1–6</option>
+                  <option value="8">R1–8</option>
+                </select>
+              </label>
+            </div>
+            <fieldset className={styles.measurements}>
               <legend>事前測定</legend>
               <label>
                 <input type="checkbox" name="single" defaultChecked /> 単発拠出
@@ -156,7 +161,9 @@ export function PggSetup({ ready }: { ready: boolean }) {
               </label>
             </fieldset>
             <details>
-              <summary>暫定設定と研究用の承認</summary>
+              <summary className="button secondary">
+                暫定設定と研究用の承認
+              </summary>
               <p>
                 5人組を6組ずつ島に分け、第9回の前に一度だけ組を再編成します。事前拠出が4点以下なら低タイプ、16点以上なら高タイプです。各組の保護席と参加を中止した席は移動しません。
               </p>
@@ -174,9 +181,11 @@ export function PggSetup({ ready }: { ready: boolean }) {
             {error}
           </p>
         )}
-        <button className="button primary" disabled={!ready || busy}>
-          ルームを作成
-        </button>
+        <div className={styles.actions}>
+          <button className="button primary" disabled={!ready || busy}>
+            ルームを作成
+          </button>
+        </div>
       </form>
     </section>
   );

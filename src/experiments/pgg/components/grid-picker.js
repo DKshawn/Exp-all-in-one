@@ -52,19 +52,6 @@ export function syncGridPicker(select) {
     dialog.addEventListener("close", () => dialog.remove(), { once: true });
     trigger.after(dialog);
     dialog.showModal();
-    const anchor = trigger.getBoundingClientRect();
-    const { width, height } = dialog.getBoundingClientRect();
-    const left = Math.max(
-      8,
-      Math.min(anchor.left, document.documentElement.clientWidth - width - 8),
-    );
-    const below = anchor.bottom + 4;
-    const above = anchor.top - height - 4;
-    let top = (innerHeight - height) / 2;
-    if (below + height <= innerHeight - 8) top = below;
-    else if (above >= 8) top = above;
-    dialog.style.left = left + "px";
-    dialog.style.top = Math.max(8, top) + "px";
   };
   select.addEventListener("invalid", (event) => {
     event.preventDefault();

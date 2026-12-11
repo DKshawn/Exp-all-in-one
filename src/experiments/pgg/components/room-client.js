@@ -79,7 +79,7 @@ export function mountPgg(root, { code, role }) {
     '<p class="decision-formula"><span>得点 ＝ 個人口座の点数</span> <span>＋ グループ口座の合計 × 0.4</span></p>';
   const scoreSelect = (id, title) =>
     `<div class="score-field"><label for="${id}" id="${id}-label">${title}</label>
-     <select class="grid-select" id="${id}" required><option value="" data-wide>選択してください</option>
+     <select class="grid-select" id="${id}" required><option value="" data-wide>選択</option>
      ${Array.from({ length: 21 }, (_, n) => `<option value="${n}">${n}</option>`).join("")}</select></div>`;
   // One in-flight action per view. The toolbar and task share a room revision.
   function busy(value) {
@@ -171,7 +171,13 @@ export function mountPgg(root, { code, role }) {
     $("participation").hidden = true;
     sessionStorage.removeItem(storeKey);
     view.innerHTML =
-      "<h1>" + esc(message) + '</h1><a href="' + href + '">' + label + "</a>";
+      "<h1>" +
+      esc(message) +
+      '</h1><a class="button secondary return-link" href="' +
+      href +
+      '">' +
+      label +
+      "</a>";
   }
   function banner() {
     root.dataset.mode = mode;
@@ -187,7 +193,7 @@ export function mountPgg(root, { code, role }) {
     view.innerHTML = `
  ${
    demo
-     ? `<label class="demo-arm">実験プリセット<select id="preset">${Object.entries(
+     ? `<label class="demo-arm demo-preset">実験プリセット<select id="preset">${Object.entries(
          protocolNames,
        )
          .map(
@@ -376,6 +382,10 @@ export function mountPgg(root, { code, role }) {
    <strong>${points(value, "欠測")}</strong></li>`;
       })
       .join("");
+    if (s.protocol === seniorProtocol && s.phase === "open")
+      return `<section class="round-results previous-results" aria-label="${title}"><div class="result-heading"><h2>${title}</h2></div>
+      <dl class="group-stats"><div><dt>あなたの得点</dt><dd>${points(f.score)}</dd></div><div><dt>グループ合計</dt><dd>${points(f.total)}</dd></div></dl>
+      <ul class="member-chart" aria-label="各メンバーのグループ口座への配分">${rows}</ul></section>`;
     return `<section class="round-results" aria-label="${title}">
   <div class="result-heading"><h2>${title}</h2></div>
   <div class="result-columns"><div class="result-score">
@@ -673,36 +683,35 @@ export function mountPgg(root, { code, role }) {
   }
   function preparation(s) {
     if (s.stage === "quiz" && s.protocol === seniorProtocol)
-      return `<h1>理解問題</h1>${payoffFormula}<form>${s.questions.map((q, i) => `<fieldset><legend>問${i + 1}</legend><p id="question${i}">${q.question}</p><select required id="sq${i}" aria-labelledby="question${i}"><option value="">選択してください</option>${q.options.map((v, n) => `<option value="${n}">${v}</option>`).join("")}</select></fieldset>`).join("")}<button id="checkQuiz">回答を確認</button></form>`;
+      return `<h1>理解問題</h1>${clockMarkup(s)}${payoffFormula}<form class="task-form">${s.questions.map((q, i) => `<fieldset class="quiz-question"><legend>問${i + 1}</legend><p id="question${i}">${q.question}</p><select required id="sq${i}" aria-labelledby="question${i}"><option value="">選択してください</option>${q.options.map((v, n) => `<option value="${n}">${v}</option>`).join("")}</select></fieldset>`).join("")}<div class="task-actions"><button id="checkQuiz">回答を確認</button></div></form>`;
     if (s.stage === "quiz")
       return `<h1>理解問題</h1>
  <p>個人口座には、持ち点20点から自分がグループ口座に配分した点数を引いた分が残ります。</p>
  ${payoffFormula}
- <form>
+ <form class="task-form">
  ${s.quizCases
    .map(
      (
        { own, others },
        i,
-     ) => `<p id="case${i + 1}">グループ口座に、あなたは${own}点、他の4人は合わせて${others}点を配分しました。</p>
- <label for="q${i + 1}">問${i + 1}　あなたの得点（点）<input id="q${i + 1}" type="number" aria-describedby="case${i + 1}" required></label>`,
+     ) => `<fieldset class="quiz-question"><legend>問${i + 1}</legend><p id="case${i + 1}">グループ口座に、あなたは${own}点、他の4人は合わせて${others}点を配分しました。</p>
+ <label for="q${i + 1}">あなたの得点（点）<input id="q${i + 1}" type="number" aria-describedby="case${i + 1}" required></label></fieldset>`,
    )
    .join("")}
- <button type="submit" id="checkQuiz">回答を確認</button></form>
- ${demo ? btn("skipQuiz", "理解問題をスキップする") : ""}`;
-    return `<h1>事前の選択</h1><p>グループ口座に何点配分するかを選んでください。残りは個人口座に入ります。</p><form>
+ <div class="task-actions"><button type="submit" id="checkQuiz">回答を確認</button>
+ ${demo ? '<button type="button" class="secondary" id="skipQuiz">理解問題をスキップする</button>' : ""}</div></form>`;
+    return `<h1>事前の選択</h1>${clockMarkup(s)}<p>グループ口座に何点配分するかを選んでください。残りは個人口座に入ります。</p><form class="task-form">
  ${s.single ? scoreSelect("pre", "1回だけ行う場合の配分") : ""}
- ${s.conditional ? "<fieldset><legend>他の4人の配分に応じた選択</legend><p>各欄の「平均」は、他の4人がグループ口座に配分する点数の平均です。</p>" + Array.from({ length: 11 }, (_, i) => scoreSelect("c" + i, "平均 " + 2 * i + " 点")).join("") + "</fieldset>" : ""}
- <button type="submit" id="ready">回答を確定</button></form>`;
+ ${s.conditional ? '<fieldset class="conditional-fields"><legend>他の4人の配分に応じた選択</legend><p>各欄の「平均」は、他の4人がグループ口座に配分する点数の平均です。</p>' + Array.from({ length: 11 }, (_, i) => scoreSelect("c" + i, "平均 " + 2 * i + " 点")).join("") + "</fieldset>" : ""}
+ <div class="task-actions"><button type="submit" id="ready">回答を確定</button></div></form>`;
   }
   function demoToolbar(s) {
     const finished = s.phase === "done";
     const switchScreen = demoOverview ? "学生画面" : "教員画面";
     let step;
-    if (s.phase === "lobby")
-      step = [s.ready ? "next" : "demoSkip", "確認して開始"];
+    if (s.phase === "lobby") step = [s.ready ? "next" : "demoSkip", "開始"];
     else if (s.phase === "open")
-      step = [s.submitted ? "next" : "demoSkip", "この回を締め切る"];
+      step = [s.submitted ? "next" : "demoSkip", "締め切る"];
     else if (s.phase === "forecast" || s.phase === "notice")
       step = ["next", s.phase === "forecast" ? "配分へ進む" : "予想へ進む"];
     else if (s.phase === "feedback")
@@ -848,7 +857,7 @@ export function mountPgg(root, { code, role }) {
     notice.classList.add("regroup-intro");
   }
   function paymentInfo(payment, debrief) {
-    return `<section class="panel"><h2>この実験の報酬</h2><dl class="terms">${[
+    return `<section class="panel payment"><h2>この実験の報酬</h2><dl class="terms">${[
       ["事前課題", payment.preYen],
       ["本番", payment.roundYen],
       ["予想", payment.forecastYen],
@@ -877,10 +886,13 @@ export function mountPgg(root, { code, role }) {
       if (s.phase === "forecast")
         return (
           sessionHeader(s) +
-          `<section class="panel task"><h2>他の4人の予想</h2><p>この回、他の4人がグループ口座に配分する点数の平均を予想してください。</p>${s.forecastValue != null ? `<p>予想を送信しました（${s.forecastValue} 点）。</p>` : `<form><label for="prediction">予想（0〜20点）</label><input type="number" inputmode="decimal" id="prediction" min="0" max="20" step="any" required><button id="forecastSubmit">予想を送信</button></form>`}</section>`
+          `<section class="panel task forecast"><h2>他の4人の予想</h2><p>この回、他の4人がグループ口座に配分する点数の平均を予想してください。</p>${s.forecastValue != null ? `<p>予想を送信しました（${s.forecastValue} 点）。</p>` : `<form class="task-form"><label for="prediction">予想（0〜20点）<input type="number" inputmode="decimal" id="prediction" min="0" max="20" step="any" required></label><div class="task-actions"><button id="forecastSubmit">予想を送信</button></div></form>`}</section>`
         );
       if (s.phase === "open")
-        return sessionHeader(s) + feedback(s) + decisionPanel(s);
+        return (
+          sessionHeader(s) +
+          `<div class="decision-workspace paired-workspace">${feedback(s)}${decisionPanel(s)}</div>`
+        );
     }
     if (s.phase === "done" || s.phase === "feedback")
       return sessionHeader(s) + feedback(s);
@@ -965,17 +977,16 @@ export function mountPgg(root, { code, role }) {
     else if (s.stage === "practice" || s.stage === "practiceFeedback")
       body = "<div data-draft>" + practiceWorkspace(s) + "</div>";
     else if (s.stage === "waitingReview")
-      body = `<section class="panel"><h1>全体解説をお待ちください</h1>${demo ? btn("demoReview", "全体解説を完了") : ""}</section>`;
+      body = `<section class="panel task pgg-waiting"><h1>全体解説をお待ちください</h1>${demo ? btn("demoReview", "全体解説を完了") : ""}</section>`;
     else if (s.stage === "waitingPre")
       body =
-        '<section class="panel"><h1>事前課題の開始をお待ちください</h1></section>';
+        '<section class="panel task pgg-waiting"><h1>事前課題の開始をお待ちください</h1></section>';
     else if (s.stage === "waitingQuiz")
       body =
-        '<section class="panel"><h1>理解問題の開始をお待ちください</h1></section>';
+        '<section class="panel task pgg-waiting"><h1>理解問題の開始をお待ちください</h1></section>';
     else if (!s.ready)
       body =
         '<section class="panel task" data-draft>' +
-        clockMarkup(s) +
         preparation(s) +
         "</section>";
     else if (s.phase === "lobby")
@@ -1113,7 +1124,7 @@ export function mountPgg(root, { code, role }) {
       clockMarkup(s) +
       "</p>" +
       (s.phase === "lobby"
-        ? '<button type="button" id="copyJoin">参加リンクをコピー</button> <span role="status" id="copyStatus"></span><input id="joinLink" aria-label="参加リンク" readonly hidden>'
+        ? '<div class="join-tools"><button type="button" class="secondary" id="copyJoin">参加リンクをコピー</button> <span role="status" id="copyStatus"></span><input id="joinLink" aria-label="参加リンク" readonly hidden></div>'
         : "") +
       (s.phase === "lobby" && session.tickets
         ? '<details><summary id="ticketsLabel">個別参加券（各1回限り）</summary><textarea aria-labelledby="ticketsLabel" readonly rows="6">' +
@@ -1123,6 +1134,7 @@ export function mountPgg(root, { code, role }) {
       (s.solutions
         ? `<details><summary>理解問題の解説</summary><ol>${s.solutions.map((text) => `<li>${esc(text)}</li>`).join("")}</ol></details>`
         : "") +
+      '<div class="host-actions">' +
       (s.protocol === seniorProtocol && s.phase === "lobby" && !s.quizStarted
         ? btn("beginQuiz", "理解問題を開始")
         : s.protocol === seniorProtocol && s.phase === "lobby" && !s.preStarted
@@ -1148,7 +1160,7 @@ export function mountPgg(root, { code, role }) {
       (["countdown", "open", "feedback", "notice", "forecast"].includes(s.phase)
         ? btn("pause", s.paused ? "再開" : "一時停止")
         : "") +
-      '</section><footer class="tools">' +
+      '</div></section><footer class="tools">' +
       btn("export", "研究データ JSON") +
       '<a class="button secondary" href="/teacher">戻る</a>' +
       "</footer>";
