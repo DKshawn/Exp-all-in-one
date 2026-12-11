@@ -14,7 +14,7 @@ import {
   teacherAccessKey,
 } from "@/lib/server/teacher-session";
 import { pggService } from "@/experiments/pgg/server/service";
-import { check, CONSENT } from "@/experiments/pgg/rules";
+import { check } from "@/experiments/pgg/rules";
 const schema = z.object({ op: z.string().max(30) }).catchall(z.unknown());
 export async function POST(
   request: NextRequest,
@@ -43,10 +43,10 @@ export async function POST(
       );
       if (d.op === "entry") return json(await s.entry(code, d.ticket));
       check(
-        d.agree === true && d.version === CONSENT,
+        d.agree === true && typeof d.version === "string",
         "説明を確認し、同意してください。",
       );
-      const result = await s.entry(code, d.ticket, CONSENT);
+      const result = await s.entry(code, d.ticket, d.version);
       check(typeof result.token === "string", "入室できません。");
       return loginResponse(request, { code, token: result.token }, "student");
     }

@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 
 export { CONSENT } from "./consent";
 export type Config = {
+  protocol?: typeof import("./protocol").professorProtocol;
   size: number;
   rounds: number;
   arms: "ABC" | "AAA" | "BBB" | "CCC";
@@ -14,9 +15,20 @@ export type Config = {
 };
 export type Mode = "formal" | "practice" | "demo";
 export type Clock = {
-  phase: "lobby" | "countdown" | "open" | "feedback" | "done";
+  phase:
+    | "lobby"
+    | "countdown"
+    | "notice"
+    | "forecast"
+    | "open"
+    | "feedback"
+    | "done";
   round: number;
   rev: number;
+  released?: boolean;
+  quizReleased?: boolean;
+  quizStarted?: number;
+  preStarted?: number;
   paused: boolean;
   deadline: number | null;
   remaining: number | null;
@@ -48,6 +60,21 @@ export type Seat = {
   role?: string;
   demoArmPreference?: "A" | "B" | "C";
   demoSkippedPreparation?: boolean;
+  preSubmittedAt?: number;
+  preLate?: boolean;
+  quizAttempts?: number[][];
+  scheduleSummary?: {
+    slope: number;
+    category: "zero" | "conditional" | "hump" | "other";
+  };
+  collectiveReview?: boolean;
+  pregame?: { conditional: boolean; amount: number; payoff: number };
+  seenRound?: number;
+  offlineRounds?: number;
+  autoFrom?: number;
+  returnRound?: number;
+  leftAfter?: number;
+  forecast?: { round: number; value: number; elapsed: number };
 };
 export type Vote = { id: number; amount: number; elapsed: number };
 export type Row = {
@@ -55,13 +82,20 @@ export type Row = {
   round: number;
   group: number;
   origin: number;
-  island: number;
+  island: number | null;
   moved: boolean;
   arm: string | null;
   role: string | null;
   label: string;
   amount: number | null;
-  status: "active" | "missing" | "withdrawn";
+  status: "active" | "missing" | "withdrawn" | "timeout" | "automatic";
+  connected?: boolean;
+  forecast?: {
+    value: number | null;
+    elapsed: number | null;
+    otherMean: number;
+    bonus: number;
+  };
   peers: number[];
   elapsed: number | null;
   feedback: {

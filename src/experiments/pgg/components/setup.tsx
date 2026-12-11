@@ -1,4 +1,10 @@
 "use client";
+import {
+  protocolNames,
+  professorProtocol,
+  seniorProtocol,
+  type Protocol,
+} from "../protocol";
 import { useState } from "react";
 import { api, errorMessage } from "@/lib/client";
 import { teacherRoomHref } from "@/lib/room-navigation";
@@ -7,6 +13,8 @@ export function PggSetup({ ready }: { ready: boolean }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [mode, setMode] = useState("practice");
+  const [protocol, setProtocol] = useState<Protocol>(professorProtocol);
+  const senior = protocol === seniorProtocol;
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
@@ -20,14 +28,17 @@ export function PggSetup({ ready }: { ready: boolean }) {
           title: f.get("title"),
           password: f.get("password"),
           mode,
-          config: {
-            size: mode === "formal" ? 150 : Number(f.get("size")),
-            rounds: Number(f.get("rounds")),
-            arms: f.get("arms"),
-            window: Number(f.get("window")),
-            single: f.has("single"),
-            conditional: f.has("conditional"),
-          },
+          config: senior
+            ? { protocol }
+            : {
+                protocol,
+                size: mode === "formal" ? 150 : Number(f.get("size")),
+                rounds: Number(f.get("rounds")),
+                arms: f.get("arms"),
+                window: Number(f.get("window")),
+                single: f.has("single"),
+                conditional: f.has("conditional"),
+              },
         },
       );
       sessionStorage.setItem(
@@ -77,66 +88,87 @@ export function PggSetup({ ready }: { ready: boolean }) {
           </select>
         </label>
         <label className="field">
-          定員
+          実験プリセット
           <select
-            name="size"
-            key={mode}
-            defaultValue="150"
-            disabled={mode === "formal"}
+            value={protocol}
+            onChange={(e) => setProtocol(e.target.value as Protocol)}
           >
-            {[30, 60, 90, 120, 150].map((n) => (
-              <option key={n}>{n}</option>
+            {Object.entries(protocolNames).map(([key, name]) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
             ))}
           </select>
         </label>
-        <label className="field">
-          ラウンド数
-          <input
-            type="number"
-            name="rounds"
-            min={1}
-            max={24}
-            defaultValue={24}
-            required
-          />
-        </label>
-        <label className="field">
-          割付（暫定）
-          <select name="arms">
-            {["ABC", "AAA", "BBB", "CCC"].map((a) => (
-              <option key={a}>{a}</option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          層別集計期間（暫定）
-          <select name="window">
-            <option value="6">R1–6</option>
-            <option value="8">R1–8</option>
-          </select>
-        </label>
-        <fieldset>
-          <legend>事前測定</legend>
-          <label>
-            <input type="checkbox" name="single" defaultChecked /> 単発拠出
-          </label>{" "}
-          <label>
-            <input type="checkbox" name="conditional" defaultChecked />{" "}
-            条件付き拠出表
-          </label>
-        </fieldset>
-        <details>
-          <summary>暫定設定と研究用の承認</summary>
+        {senior ? (
           <p>
-            5人組を6組ずつ島に分け、第9回の前に一度だけ組を再編成します。事前拠出が4点以下なら低タイプ、16点以上なら高タイプです。各組の保護席と参加を中止した席は移動しません。
+            100人（5人×20組）・24回。第9・17回に各組で1人を交換します。予想は6回、配分は30秒です。
           </p>
-          <p>
-            AはXの低タイプとYの高タイプを交換し、Bは対象者から無作為に交換、Cは固定です。必要な候補がいなければ両組とも元の割付を維持します。
-          </p>
-          <p>
-            研究用は150席です。責任者、倫理審査、報酬、連絡先、保管、撤回後の扱いの承認が必要です。
-          </p>
-        </details>
+        ) : (
+          <>
+            <label className="field">
+              定員
+              <select
+                name="size"
+                key={mode}
+                defaultValue="150"
+                disabled={mode === "formal"}
+              >
+                {[30, 60, 90, 120, 150].map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              ラウンド数
+              <input
+                type="number"
+                name="rounds"
+                min={1}
+                max={24}
+                defaultValue={24}
+                required
+              />
+            </label>
+            <label className="field">
+              割付（暫定）
+              <select name="arms">
+                {["ABC", "AAA", "BBB", "CCC"].map((a) => (
+                  <option key={a}>{a}</option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              層別集計期間（暫定）
+              <select name="window">
+                <option value="6">R1–6</option>
+                <option value="8">R1–8</option>
+              </select>
+            </label>
+            <fieldset>
+              <legend>事前測定</legend>
+              <label>
+                <input type="checkbox" name="single" defaultChecked /> 単発拠出
+              </label>{" "}
+              <label>
+                <input type="checkbox" name="conditional" defaultChecked />{" "}
+                条件付き拠出表
+              </label>
+            </fieldset>
+            <details>
+              <summary>暫定設定と研究用の承認</summary>
+              <p>
+                5人組を6組ずつ島に分け、第9回の前に一度だけ組を再編成します。事前拠出が4点以下なら低タイプ、16点以上なら高タイプです。各組の保護席と参加を中止した席は移動しません。
+              </p>
+              <p>
+                AはXの低タイプとYの高タイプを交換し、Bは対象者から無作為に交換、Cは固定です。必要な候補がいなければ両組とも元の割付を維持します。
+              </p>
+              <p>
+                研究用は150席です。責任者、倫理審査、報酬、連絡先、保管、撤回後の扱いの承認が必要です。
+              </p>
+            </details>
+          </>
+        )}
         {error && (
           <p role="alert" className="error-message">
             {error}

@@ -5,10 +5,17 @@ import {
   teacherAccessKey,
   requireDemoTeacher,
 } from "@/lib/server/teacher-session";
-import { CONSENT } from "@/experiments/pgg/consent";
+import {
+  consentFor,
+  seniorConfig,
+  seniorProtocol,
+  professorProtocol,
+} from "@/experiments/pgg/protocol";
+import { check } from "@/experiments/pgg/rules";
 import { pggService } from "@/experiments/pgg/server/service";
 const common = z
   .object({
+    protocol: z.literal(professorProtocol).optional(),
     size: z.number().int(),
     rounds: z.number().int(),
     window: z.union([z.literal(6), z.literal(8)]),
@@ -22,7 +29,8 @@ const create = z.discriminatedUnion("mode", [
     .object({
       mode: z.literal("demo"),
       agree: z.literal(true),
-      version: z.literal(CONSENT),
+      protocol: z.enum([seniorProtocol, professorProtocol]).optional(),
+      version: z.string(),
     })
     .strict(),
   z
@@ -30,7 +38,10 @@ const create = z.discriminatedUnion("mode", [
       mode: z.enum(["practice", "formal"]),
       title: z.string().trim().min(1).max(60),
       password: z.string().min(8).max(128),
-      config: common,
+      config: z.union([
+        common,
+        z.object({ protocol: z.literal(seniorProtocol) }).strict(),
+      ]),
     })
     .strict(),
 ]);
@@ -38,19 +49,33 @@ export async function POST(request: NextRequest) {
   try {
     const d = await body(request, create),
       demo = d.mode === "demo";
-    if (demo) requireDemoTeacher(request);
-    else teacherAccessKey(request);
+    if (demo) {
+      requireDemoTeacher(request);
+      check(d.version === consentFor(d.protocol), "説明への同意が必要です。");
+    } else teacherAccessKey(request);
     const s = await pggService();
     const result = demo
-      ? await s.create("公共財ゲーム Demo", "", "demo", {
-          size: 30,
-          rounds: 24,
-          arms: "ABC",
-          window: 6,
-          single: true,
-          conditional: true,
-        })
-      : await s.create(d.title, d.password, d.mode, d.config);
+      ? await s.create(
+          "公共財ゲーム Demo",
+          "",
+          "demo",
+          d.protocol === seniorProtocol
+            ? seniorConfig
+            : {
+                size: 30,
+                rounds: 24,
+                arms: "ABC",
+                window: 6,
+                single: true,
+                conditional: true,
+              },
+        )
+      : await s.create(
+          d.title,
+          d.password,
+          d.mode,
+          d.config.protocol === seniorProtocol ? seniorConfig : d.config,
+        );
     const response = json(
       demo
         ? { code: result.code }

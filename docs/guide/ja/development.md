@@ -108,7 +108,7 @@ npm run docs:check -- --base origin/main --head HEAD
 
 ## 公共財ゲーム
 
-サーバーだけで読む `PGG_FORMAL_APPROVAL_JSON` の `approved: true` と6つの非空項目が研究用ルーム作成・同意入室・開始に必要です。研究機関の承認資料をコードやリポジトリに入れないでください。 [ルールとデータ](pgg.md)
+教授案は `PGG_FORMAL_APPROVAL_JSON`、先輩案は `PGG_PAIRED_APPROVAL_JSON` をサーバーで読みます。各設定の `approved: true` と6つの非空項目を建室・同意入室・開始時に確認します。機関の承認資料はリポジトリ外に保管します。`scripts/pgg-outcomes.py` と `scripts/verify-pgg-export.py` の対象は教授案です。先輩案の100席の合成検証には `node --import tsx --test tests/pgg-paired.test.ts` を使います。 [ルールとデータ](pgg.md)
 
 ## Matching
 

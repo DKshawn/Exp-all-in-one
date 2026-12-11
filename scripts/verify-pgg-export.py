@@ -9,6 +9,8 @@ from pathlib import Path
 
 def verify(data, game):
     config = data["config"]
+    if config.get("protocol", "abc-150") != "abc-150":
+        raise ValueError("This reference verifies the professor A/B/C protocol only.")
     participants = data["participants"]
     rounds = data["rounds"]
     people = [

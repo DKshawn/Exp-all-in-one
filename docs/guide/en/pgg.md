@@ -4,6 +4,20 @@
 
 Teachers select Public Goods Games to create a pilot or research room. Students enter the six-character room code at the platform entrance and present a single-use ticket to review the room’s information. Explicit agreement to the Japanese research consent form is required before admission.
 
+## Senior proposal (100 seats, two exchanges)
+
+Select the preset when creating a room or before accepting demo consent. The paired demo has one operator and 99 simulated seats. The preset is fixed at creation. Existing rooms resume the professor protocol. Formal paired rooms require their own `PGG_PAIRED_APPROVAL_JSON` with the same six approval fields.
+
+The teacher starts a six-question quiz. Wrong answers receive explanations and attempts are recorded. After six minutes the teacher can advance unfinished participants following a collective explanation. The whole room begins the four-minute pre-task after everyone passes or the teacher completes the collective explanation. The provisional review setting accepts late submissions and flags them for export. Launch waits for complete responses from all 100 seats. Both the single allocation and eleven conditional responses are required. In each original group, one random seat uses its conditional schedule, linearly interpolated at the other four seats’ mean single allocation. The other four use their single choices.
+
+Each of 24 rounds allows 30 seconds for allocation and 10 seconds for feedback. R8/9/12/16/17/20 have a 15-second prediction before allocation. At R9 and R17 everyone sees the same five-second notice before prediction and receives a new color alias. Each group identifies the lowest four-round mean L (random ties), a random M among the other four, and three core members. Ten random pairs receive three LL, four LM and three MM assignments. Every group exchanges one seat. The second exchange excludes first-exchange partners.
+
+An unanswered allocation carries forward the previous effective value, initially zero. After two consecutive decision windows without participant contact, automatic input starts the following round using the rounded mean of up to four preceding rounds. Input resumes the round after reconnecting. Explicit zero, timeout, automatic entry and withdrawal are recorded separately. An unanswered prediction remains missing.
+
+PGG earnings comprise 2 yen per main-round point, 5 yen per pre-task point and 10 yen per prediction within one point. Only the final yen total is rounded. The teacher releases itemized earnings and debriefing at session end. Withdrawing participants see their settled portion. Joint attendance fees, Matching and disbursement are separate. Teacher exports include 40 group-exchange assignments, pre-measures and earnings per participant, and allocation, prediction and alias per round. This research preset requires 100 seats.
+
+## Professor protocol (default)
+
 In research rooms and the demo, students allocate 20 points between an individual account and a group account each round. They select the points for the group account and keep the rest in their individual account. Both practice rounds use peer contributions of 1, 3, 5 and 7. Participants review each result, answer both comprehension questions correctly, then complete the enabled single pre-choice and/or the 11-entry conditional schedule (peer means 0, 2, …, 20). Only Demo permits skipping preparation. Practice points are separate from research rounds. The comprehension questions show the payoff formula. Each pre-choice picker shows all values from 0 to 20 at once. The result shows the calculation under the participant’s score, and personal history displays contributions and scores as numbers.
 
 In research rooms and the demo, participants see “しばらくお待ちください” when they finish preparing. After grouping, a centered 10-second countdown precedes the full answer window for round 1. Reloading shows the remaining time.
