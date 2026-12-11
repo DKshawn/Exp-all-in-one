@@ -3,15 +3,18 @@ import { useId, useState } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { REJECT_ALL, SCORE_CUTOFFS, type CutoffChoice } from "./market";
+import { ListingLayout, type ApplicantListing } from "./listing-layout";
 import styles from "../components/room.module.css";
 
 export function CutoffPanel({
   histogram,
+  listing,
   busy,
   onChoose,
   onSubmit,
 }: {
   histogram: readonly number[];
+  listing: ApplicantListing;
   busy: boolean;
   onChoose: (cutoff: CutoffChoice) => void;
   onSubmit: (cutoff: CutoffChoice) => void;
@@ -24,10 +27,11 @@ export function CutoffPanel({
     const last = (SCORE_CUTOFFS[i + 1] ?? 101) - 1;
     const count = histogram
       .slice(first - 1, last)
-      .reduce((sum, n) => sum + n, 0);
+      .reduce((sum, item) => sum + item, 0);
     return { low, first, last, count };
   }).reverse();
   const largest = Math.max(1, ...bands.map((b) => b.count));
+
   function boundary(choice: CutoffChoice) {
     const label =
       choice === REJECT_ALL
@@ -78,48 +82,61 @@ export function CutoffPanel({
 
   return (
     <div className={styles.ruleBody}>
-      <h2>
+      <h2 id={id + "-distribution"}>
         {t(
           "応募者2000人の評価点の分布",
           "2000 名申请者的评分分布",
           "Scores of all 2,000 applicants",
         )}
       </h2>
-      <table className={styles.cutoffTable}>
-        <thead>
-          <tr>
-            <th scope="col">{t("評価点", "评分", "Score")}</th>
-            <th scope="col">{t("人数", "人数", "Applicants")}</th>
-          </tr>
-        </thead>
-        <tbody>{boundary(REJECT_ALL)}</tbody>
-        {bands.map(({ low, first, last, count }) => (
-          <tbody key={low}>
-            <tr
-              className={
-                cutoff === null
-                  ? undefined
-                  : cutoff !== REJECT_ALL && first >= cutoff
-                    ? styles.cutAccepted
-                    : styles.cutDeclined
-              }
-            >
-              <th scope="row">
-                {first}–{last}
+      <ListingLayout listing={listing}>
+        <table
+          className={styles.cutoffTable}
+          aria-labelledby={id + "-distribution"}
+        >
+          <thead>
+            <tr>
+              <th scope="col">{t("評価点", "评分", "Score")}</th>
+              <th scope="col">
+                {listing.k < listing.n
+                  ? t(
+                      `全体（${listing.n}人）`,
+                      `全体（${listing.n}人）`,
+                      `All (${listing.n})`,
+                    )
+                  : t("人数", "人数", "Applicants")}
               </th>
-              <td>
-                <span className={styles.histogramCount}>
-                  <span aria-hidden="true">
-                    <i style={{ width: `${(100 * count) / largest}%` }} />
-                  </span>
-                  {count}
-                </span>
-              </td>
             </tr>
-            {boundary(low)}
-          </tbody>
-        ))}
-      </table>
+          </thead>
+          <tbody>{boundary(REJECT_ALL)}</tbody>
+          {bands.map(({ low, first, last, count }) => (
+            <tbody key={low}>
+              <tr
+                className={
+                  cutoff === null
+                    ? undefined
+                    : cutoff !== REJECT_ALL && first >= cutoff
+                      ? styles.cutAccepted
+                      : styles.cutDeclined
+                }
+              >
+                <th scope="row">
+                  {first}–{last}
+                </th>
+                <td>
+                  <span className={styles.histogramCount}>
+                    <span aria-hidden="true">
+                      <i style={{ width: `${(100 * count) / largest}%` }} />
+                    </span>
+                    {count}
+                  </span>
+                </td>
+              </tr>
+              {boundary(low)}
+            </tbody>
+          ))}
+        </table>
+      </ListingLayout>
       <div className="matching-actions">
         <button
           type="button"

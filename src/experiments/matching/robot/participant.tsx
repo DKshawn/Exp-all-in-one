@@ -12,6 +12,7 @@ import {
 import styles from "../components/room.module.css";
 import { CounterfactualChart } from "./counterfactual-chart";
 import { CutoffPanel } from "./cutoff-panel";
+import { ListingLayout, type ApplicantListing } from "./listing-layout";
 import {
   CANDIDATE_COUNT,
   REJECT_ALL,
@@ -91,6 +92,7 @@ function RoundFeedback({
 
 type PanelProps = {
   candidates: readonly CardItem[];
+  listing: ApplicantListing;
   busy: boolean;
   recordOp: (op: ActionEvent["op"], cardId?: string, pos?: number) => void;
   onSubmit: (acceptedIds: string[]) => void;
@@ -99,6 +101,9 @@ type PanelProps = {
 function DecisionInput({
   histogram,
   candidates,
+  n,
+  k,
+  context,
   busy,
   format,
   openedAt,
@@ -107,6 +112,9 @@ function DecisionInput({
   onSubmit,
 }: Pick<PanelProps, "candidates" | "busy"> & {
   histogram?: number[];
+  n: number;
+  k: number;
+  context: WordingContext;
   format: ReportFormat;
   openedAt: number;
   serverNow?: number;
@@ -143,7 +151,13 @@ function DecisionInput({
       },
       cutoff,
     );
-  const props = { candidates, busy, recordOp, onSubmit: submit };
+  const listing = {
+    n,
+    k,
+    context,
+    displayedCards: format === "cutoff" ? undefined : candidates.length,
+  };
+  const props = { candidates, listing, busy, recordOp, onSubmit: submit };
   return (
     <>
       {softPromptSec != null && (
@@ -156,6 +170,7 @@ function DecisionInput({
       {format === "cutoff" && histogram ? (
         <CutoffPanel
           histogram={histogram}
+          listing={listing}
           busy={busy}
           onChoose={(choice) => {
             if (choice === REJECT_ALL) recordOp("reject_all");
@@ -172,7 +187,13 @@ function DecisionInput({
   );
 }
 
-function LineFormatPanel({ candidates, busy, onSubmit, recordOp }: PanelProps) {
+function LineFormatPanel({
+  candidates,
+  listing,
+  busy,
+  onSubmit,
+  recordOp,
+}: PanelProps) {
   const language = useExperimentLanguage();
   const t = translator(language);
   const [cutIndex, setCutIndex] = useState<number | null>(null);
@@ -231,46 +252,47 @@ function LineFormatPanel({ candidates, busy, onSubmit, recordOp }: PanelProps) {
 
   return (
     <div className={styles.ruleBody}>
-      <div className={styles.lineDeck}>
-        {renderSlot(0)}
-        {candidates.map((card, i) => {
-          const status =
-            cutIndex === null ? "none" : i < cutIndex ? "accept" : "decline";
-          return (
-            <div key={card.id} className={styles.lineDeckItem}>
-              <div
-                className={`${styles.lineCard} ${
-                  status === "accept"
-                    ? styles.cutAccepted
-                    : status === "decline"
-                      ? styles.cutDeclined
-                      : ""
-                }`}
-              >
-                <span className={styles.cardIdentity}>
-                  <span className={styles.cardLetter}>{card.id}</span>
-                  <span className={styles.cardScore}>
-                    {t(
-                      `${card.value} 点`,
-                      `${card.value} 分`,
-                      `${card.value} pts`,
-                    )}
+      <ListingLayout listing={listing}>
+        <div className={styles.lineDeck}>
+          {renderSlot(0)}
+          {candidates.map((card, i) => {
+            const status =
+              cutIndex === null ? "none" : i < cutIndex ? "accept" : "decline";
+            return (
+              <div key={card.id} className={styles.lineDeckItem}>
+                <div
+                  className={`${styles.lineCard} ${
+                    status === "accept"
+                      ? styles.cutAccepted
+                      : status === "decline"
+                        ? styles.cutDeclined
+                        : ""
+                  }`}
+                >
+                  <span className={styles.cardIdentity}>
+                    <span className={styles.cardLetter}>{card.id}</span>
+                    <span className={styles.cardScore}>
+                      {t(
+                        `${card.value} 点`,
+                        `${card.value} 分`,
+                        `${card.value} pts`,
+                      )}
+                    </span>
                   </span>
-                </span>
-                <span className={styles.cardStatus}>
-                  {status === "accept"
-                    ? t(`順位 ${i + 1}位`, `第 ${i + 1} 位`, `Rank ${i + 1}`)
-                    : status === "decline"
-                      ? t("断る", "谢绝", "Decline")
-                      : t("未選択", "未选择", "Unselected")}
-                </span>
+                  <span className={styles.cardStatus}>
+                    {status === "accept"
+                      ? t(`順位 ${i + 1}位`, `第 ${i + 1} 位`, `Rank ${i + 1}`)
+                      : status === "decline"
+                        ? t("断る", "谢绝", "Decline")
+                        : t("未選択", "未选择", "Unselected")}
+                  </span>
+                </div>
+                {renderSlot(i + 1)}
               </div>
-              {renderSlot(i + 1)}
-            </div>
-          );
-        })}
-      </div>
-
+            );
+          })}
+        </div>
+      </ListingLayout>
       <div className="matching-actions">
         <button
           type="button"
@@ -285,7 +307,13 @@ function LineFormatPanel({ candidates, busy, onSubmit, recordOp }: PanelProps) {
   );
 }
 
-function ListFormatPanel({ candidates, busy, onSubmit, recordOp }: PanelProps) {
+function ListFormatPanel({
+  candidates,
+  listing,
+  busy,
+  onSubmit,
+  recordOp,
+}: PanelProps) {
   const language = useExperimentLanguage();
   const t = translator(language);
   const [acceptedIds, setAcceptedIds] = useState<string[]>([]);
@@ -366,231 +394,240 @@ function ListFormatPanel({ candidates, busy, onSubmit, recordOp }: PanelProps) {
 
   return (
     <div className={styles.ruleBody}>
-      <div className={styles.poolSection}>
-        <div className={styles.sectionHeaderRow}>
-          <h3>{t("応募者の候補", "候选人", "Applicants")}</h3>
-          <span className={styles.sectionCount}>
-            {t(
-              `残り ${pool.length} 人`,
-              `剩余 ${pool.length} 人`,
-              `${pool.length} left`,
-            )}
-          </span>
-        </div>
-        {pool.length === 0 ? (
-          <p className={styles.stageNote}>
-            {t(
-              "すべての候補を振り分けました。下の内容を確認して確定してください。",
-              "已分配全部候选人。请核对下方两栏并点击确认。",
-              "All candidates are assigned. Review both columns below and confirm.",
-            )}
-          </p>
-        ) : (
-          <div className={styles.poolGrid}>
-            {pool.map((card) => (
-              <div
-                key={card.id}
-                className={styles.poolCard}
-                draggable={!busy}
-                onDragStart={(e) => onDragStart(e, card.id)}
-              >
-                <span className={styles.cardIdentity}>
-                  <span className={styles.cardLetter}>{card.id}</span>
-                  <span className={styles.cardScore}>
-                    {t(
-                      `${card.value} 点`,
-                      `${card.value} 分`,
-                      `${card.value} pts`,
-                    )}
-                  </span>
-                </span>
-                <span className={styles.poolCardActions}>
-                  <button
-                    type="button"
-                    className={`button ${styles.btnAccept}`}
-                    disabled={busy}
-                    onClick={() => moveToAccept(card.id)}
-                  >
-                    {t("順位へ", "放入顺位", "Include")}
-                  </button>
-                  <button
-                    type="button"
-                    className={`button ${styles.btnDecline}`}
-                    disabled={busy}
-                    onClick={() => moveToDecline(card.id)}
-                  >
-                    {t("断る", "谢绝", "Decline")}
-                  </button>
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className={styles.listColumns}>
-        <div
-          className={`${styles.listColumn} ${styles.listColumnAccept} ${
-            dragOver === "accept" ? styles.listColumnDrop : ""
-          }`}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragOver("accept");
-          }}
-          onDragLeave={() => setDragOver(null)}
-          onDrop={(e) => onDropColumn(e, "accept")}
-        >
+      <ListingLayout listing={listing}>
+        <div className={styles.poolSection}>
           <div className={styles.sectionHeaderRow}>
-            <h3>{t("受入可能欄", "可接受", "Accept")}</h3>
+            <h3>{t("応募者の候補", "候选人", "Applicants")}</h3>
             <span className={styles.sectionCount}>
               {t(
-                `${acceptedIds.length} 人`,
-                `${acceptedIds.length} 人`,
-                `${acceptedIds.length}`,
+                `残り ${pool.length} 人`,
+                `剩余 ${pool.length} 人`,
+                `${pool.length} left`,
               )}
             </span>
           </div>
-          {acceptedIds.length === 0 ? (
-            <div className={styles.columnEmpty}>
+          {pool.length === 0 ? (
+            <p className={styles.stageNote}>
               {t(
-                "上から1位・2位…の順に並びます",
-                "从上到下依次为第 1 位、第 2 位…",
-                "Ordered Rank 1, Rank 2, ... from top",
+                "すべての候補を振り分けました。下の内容を確認して確定してください。",
+                "已分配全部候选人。请核对下方两栏并点击确认。",
+                "All candidates are assigned. Review both columns below and confirm.",
               )}
-            </div>
+            </p>
           ) : (
-            acceptedIds.map((id, idx) => {
-              const card = byId.get(id)!;
-              return (
+            <div className={styles.poolGrid}>
+              {pool.map((card) => (
                 <div
-                  key={id}
-                  className={styles.assignedCard}
+                  key={card.id}
+                  className={styles.poolCard}
                   draggable={!busy}
-                  onDragStart={(e) => onDragStart(e, id)}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => onDropOnAcceptedCard(e, idx)}
+                  onDragStart={(e) => onDragStart(e, card.id)}
                 >
                   <span className={styles.cardIdentity}>
-                    <span className={styles.rankBadge}>
-                      {t(`${idx + 1}位`, `第 ${idx + 1} 位`, `#${idx + 1}`)}
-                    </span>
                     <span className={styles.cardLetter}>{card.id}</span>
                     <span className={styles.cardScore}>
-                      {t(`${card.value}点`, `${card.value}分`, `${card.value}`)}
+                      {t(
+                        `${card.value} 点`,
+                        `${card.value} 分`,
+                        `${card.value} pts`,
+                      )}
                     </span>
                   </span>
                   <span className={styles.poolCardActions}>
                     <button
                       type="button"
-                      className={`button secondary ${styles.btnMini}`}
-                      aria-label={t("上へ", "上移", "Move up")}
-                      disabled={busy || idx === 0}
-                      onClick={() => moveUp(idx)}
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      className={`button secondary ${styles.btnMini}`}
-                      aria-label={t("下へ", "下移", "Move down")}
-                      disabled={busy || idx === acceptedIds.length - 1}
-                      onClick={() => moveDown(idx)}
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      className={`button ${styles.btnDecline} ${styles.btnMini}`}
+                      className={`button ${styles.btnAccept}`}
                       disabled={busy}
-                      onClick={() => moveToDecline(id)}
+                      onClick={() => moveToAccept(card.id)}
+                    >
+                      {t("受入可", "放入顺位", "Include")}
+                    </button>
+                    <button
+                      type="button"
+                      className={`button ${styles.btnDecline}`}
+                      disabled={busy}
+                      onClick={() => moveToDecline(card.id)}
                     >
                       {t("断る", "谢绝", "Decline")}
                     </button>
-                    <button
-                      type="button"
-                      className={`button secondary ${styles.btnMini}`}
-                      disabled={busy}
-                      onClick={() => unassign(id)}
-                    >
-                      ×
-                    </button>
                   </span>
                 </div>
-              );
-            })
-          )}
-        </div>
-
-        <div
-          className={`${styles.listColumn} ${styles.listColumnDecline} ${
-            dragOver === "decline" ? styles.listColumnDrop : ""
-          }`}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragOver("decline");
-          }}
-          onDragLeave={() => setDragOver(null)}
-          onDrop={(e) => onDropColumn(e, "decline")}
-        >
-          <div className={styles.sectionHeaderRow}>
-            <h3>{t("お断り欄", "谢绝", "Decline")}</h3>
-            <span className={styles.sectionCount}>
-              {t(
-                `${declinedIds.length} 人`,
-                `${declinedIds.length} 人`,
-                `${declinedIds.length}`,
-              )}
-            </span>
-          </div>
-          {declinedIds.length === 0 ? (
-            <div className={styles.columnEmpty}>
-              {t(
-                "ここに入れた候補からの応募は断ります",
-                "放入此栏的候选人申请将被谢绝",
-                "Applications from here are declined",
-              )}
+              ))}
             </div>
-          ) : (
-            declinedIds.map((id) => {
-              const card = byId.get(id)!;
-              return (
-                <div
-                  key={id}
-                  className={styles.assignedCard}
-                  draggable={!busy}
-                  onDragStart={(e) => onDragStart(e, id)}
-                >
-                  <span className={styles.cardIdentity}>
-                    <span className={styles.cardLetter}>{card.id}</span>
-                    <span className={styles.cardScore}>
-                      {t(`${card.value}点`, `${card.value}分`, `${card.value}`)}
-                    </span>
-                  </span>
-                  <span className={styles.poolCardActions}>
-                    <button
-                      type="button"
-                      className={`button ${styles.btnAccept} ${styles.btnMini}`}
-                      disabled={busy}
-                      onClick={() => moveToAccept(id)}
-                    >
-                      {t("順位へ", "放入顺位", "Include")}
-                    </button>
-                    <button
-                      type="button"
-                      className={`button secondary ${styles.btnMini}`}
-                      disabled={busy}
-                      onClick={() => unassign(id)}
-                    >
-                      ×
-                    </button>
-                  </span>
-                </div>
-              );
-            })
           )}
         </div>
-      </div>
 
+        <div className={styles.listColumns}>
+          <div
+            className={`${styles.listColumn} ${styles.listColumnAccept} ${
+              dragOver === "accept" ? styles.listColumnDrop : ""
+            }`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver("accept");
+            }}
+            onDragLeave={() => setDragOver(null)}
+            onDrop={(e) => onDropColumn(e, "accept")}
+          >
+            <div className={styles.sectionHeaderRow}>
+              <h3>{t("受入可能欄", "可接受", "Accept")}</h3>
+              <span className={styles.sectionCount}>
+                {t(
+                  `${acceptedIds.length} 人`,
+                  `${acceptedIds.length} 人`,
+                  `${acceptedIds.length}`,
+                )}
+              </span>
+            </div>
+            {acceptedIds.length === 0 ? (
+              <div className={styles.columnEmpty}>
+                {t(
+                  "上から1位・2位…の順に並びます",
+                  "从上到下依次为第 1 位、第 2 位…",
+                  "Ordered Rank 1, Rank 2, ... from top",
+                )}
+              </div>
+            ) : (
+              acceptedIds.map((id, idx) => {
+                const card = byId.get(id)!;
+                return (
+                  <div
+                    key={id}
+                    className={styles.assignedCard}
+                    draggable={!busy}
+                    onDragStart={(e) => onDragStart(e, id)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => onDropOnAcceptedCard(e, idx)}
+                  >
+                    <span className={styles.cardIdentity}>
+                      <span className={styles.rankBadge}>
+                        {t(`${idx + 1}位`, `第 ${idx + 1} 位`, `#${idx + 1}`)}
+                      </span>
+                      <span className={styles.cardLetter}>{card.id}</span>
+                      <span className={styles.cardScore}>
+                        {t(
+                          `${card.value}点`,
+                          `${card.value}分`,
+                          `${card.value}`,
+                        )}
+                      </span>
+                    </span>
+                    <span className={styles.poolCardActions}>
+                      <button
+                        type="button"
+                        className={`button secondary ${styles.btnMini}`}
+                        aria-label={t("上へ", "上移", "Move up")}
+                        disabled={busy || idx === 0}
+                        onClick={() => moveUp(idx)}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className={`button secondary ${styles.btnMini}`}
+                        aria-label={t("下へ", "下移", "Move down")}
+                        disabled={busy || idx === acceptedIds.length - 1}
+                        onClick={() => moveDown(idx)}
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        className={`button ${styles.btnDecline} ${styles.btnMini}`}
+                        disabled={busy}
+                        onClick={() => moveToDecline(id)}
+                      >
+                        {t("断る", "谢绝", "Decline")}
+                      </button>
+                      <button
+                        type="button"
+                        className={`button secondary ${styles.btnMini}`}
+                        disabled={busy}
+                        onClick={() => unassign(id)}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div
+            className={`${styles.listColumn} ${styles.listColumnDecline} ${
+              dragOver === "decline" ? styles.listColumnDrop : ""
+            }`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver("decline");
+            }}
+            onDragLeave={() => setDragOver(null)}
+            onDrop={(e) => onDropColumn(e, "decline")}
+          >
+            <div className={styles.sectionHeaderRow}>
+              <h3>{t("お断り欄", "谢绝", "Decline")}</h3>
+              <span className={styles.sectionCount}>
+                {t(
+                  `${declinedIds.length} 人`,
+                  `${declinedIds.length} 人`,
+                  `${declinedIds.length}`,
+                )}
+              </span>
+            </div>
+            {declinedIds.length === 0 ? (
+              <div className={styles.columnEmpty}>
+                {t(
+                  "ここに入れた候補からの応募は断ります",
+                  "放入此栏的候选人申请将被谢绝",
+                  "Applications from here are declined",
+                )}
+              </div>
+            ) : (
+              declinedIds.map((id) => {
+                const card = byId.get(id)!;
+                return (
+                  <div
+                    key={id}
+                    className={styles.assignedCard}
+                    draggable={!busy}
+                    onDragStart={(e) => onDragStart(e, id)}
+                  >
+                    <span className={styles.cardIdentity}>
+                      <span className={styles.cardLetter}>{card.id}</span>
+                      <span className={styles.cardScore}>
+                        {t(
+                          `${card.value}点`,
+                          `${card.value}分`,
+                          `${card.value}`,
+                        )}
+                      </span>
+                    </span>
+                    <span className={styles.poolCardActions}>
+                      <button
+                        type="button"
+                        className={`button ${styles.btnAccept} ${styles.btnMini}`}
+                        disabled={busy}
+                        onClick={() => moveToAccept(id)}
+                      >
+                        {t("受入可", "放入顺位", "Include")}
+                      </button>
+                      <button
+                        type="button"
+                        className={`button secondary ${styles.btnMini}`}
+                        disabled={busy}
+                        onClick={() => unassign(id)}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </ListingLayout>
       <div className="matching-actions">
         <button
           type="button"
@@ -816,8 +853,8 @@ function MarketDescription({
   const lineFormat = format === "T" || format === "cutoff";
   return (
     <>
-      <div className={styles.marketOverview}>
-        <section className={styles.marketInfoBanner} aria-labelledby={titleId}>
+      <section className={styles.marketOverview} aria-labelledby={titleId}>
+        <div className={styles.marketInfoBanner}>
           <div className={styles.marketInfoHeading}>
             <h3 id={titleId}>
               {t("市場情報", "市场信息", "Market information")}
@@ -867,7 +904,7 @@ function MarketDescription({
               {receiverUnit}
             </dd>
           </dl>
-        </section>
+        </div>
         {marketType === "large_1x" && (
           <MarketCondition>
             {context === "job"
@@ -886,19 +923,31 @@ function MarketDescription({
         {format === "cutoff" && (
           <MarketCondition>
             {k === n
-              ? t(
-                  "全員があなたを希望リストに入れています。",
-                  "所有申请者都将你列入志愿表。",
-                  "All applicants list you.",
-                )
-              : t(
-                  `各応募者が無作為に選んだ${k}か所のうち、誰があなたを希望リストに入れているかは分かりません。`,
-                  `每名申请者随机填报 ${k} 个志愿；你看不到哪些人填报了你。`,
-                  `Each applicant lists ${k} randomly chosen receivers. You cannot see who listed you.`,
-                )}
+              ? job
+                ? t(
+                    "全員の就職希望リストにあなたの会社が含まれています。",
+                    "所有应聘者都把你的公司列入了求职志愿表。",
+                    "Every applicant’s preference list includes your firm.",
+                  )
+                : t(
+                    "全員の申込リストにあなたが含まれています。",
+                    "所有申请者都把你列入了申请清单。",
+                    "Every applicant’s list includes you.",
+                  )
+              : job
+                ? t(
+                    `非常に大きな市場ですが、応募者は計${k}社しか応募を出せないため、あなたの会社にどのくらいの評価点の人が何人か応募してくるかわかりません。`,
+                    `市场规模很大，但每名应聘者最多只能向 ${k} 家企业申请，因此你无法预先知道会有多少人向你的公司申请，也不知道他们的评分。`,
+                    `This is a very large market, but each applicant can apply to only ${k} firms. You cannot know in advance how many applicants will apply to your firm or what their scores will be.`,
+                  )
+                : t(
+                    `各応募者は無作為に選んだ${k}人の受け手を申込リストに記入します。誰があなたをリストに入れているかは分かりません。`,
+                    `每名申请者随机选择 ${k} 名接收方填入申请清单。你看不到哪些人把你列入了清单。`,
+                    `Each applicant lists ${k} randomly chosen receivers. You cannot see which applicants listed you.`,
+                  )}
           </MarketCondition>
         )}
-      </div>
+      </section>
       <p className={styles.methodInstruction}>
         <span className={`${styles.infoPill} ${styles.infoPillAccent}`}>
           {lineFormat
@@ -1098,6 +1147,9 @@ export function RobotParticipant({
             />
             <DecisionInput
               key={s.practice.period}
+              n={s.practice.n}
+              k={s.practice.k}
+              context={s.context}
               format={s.practice.format}
               candidates={s.practice.candidates}
               busy={busy}
@@ -1146,6 +1198,9 @@ export function RobotParticipant({
           <DecisionHeader decision={s.decision} context={s.context} />
           <DecisionInput
             key={s.decision.round}
+            n={s.decision.n}
+            k={s.decision.k}
+            context={s.context}
             histogram={s.decision.histogram}
             format={s.decision.format}
             candidates={s.decision.candidates}
