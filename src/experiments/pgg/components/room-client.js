@@ -645,7 +645,7 @@ export function mountPgg(root, { code, role }) {
     const practice = s.stage === "practice";
     return `<section class="panel decision"><h2>グループ口座に何点配分しますか？</h2>
   ${practice ? `<p>練習では、他の4人がグループ口座に配分する点数は合わせて${s.practiceOthers}点です。${s.practiceRound === 1 ? "練習の得点は本実験に含めません。" : ""}</p>` : ""}
-  <p>${s.automatic ? "この回は自動入力です。次の回から自分で選べます。" : s.submitted ? `${s.submittedValue} 点を送信しました。` : "選んだ点数が送信され、残りは個人口座に入ります。"}</p>
+  <p${s.automatic || s.submitted ? "" : ' class="decision-hint"'}>${s.automatic ? "この回は自動入力です。次の回から自分で選べます。" : s.submitted ? `${s.submittedValue} 点を送信しました。` : "選んだ点数が送信され、残りは個人口座に入ります。"}</p>
   <form class="grid" aria-label="グループ口座に配分する点数" id="picker"></form>
   ${payoffFormula}</section>`;
   }
@@ -814,7 +814,7 @@ export function mountPgg(root, { code, role }) {
         : s.phase === "feedback"
           ? "結果表示"
           : "終了";
-    return `<section class="session-overview"><div class="session-line"><h1>${title}</h1><div class="session-status"><span class="session-phase">${s.phase === "forecast" ? "予想" : s.phase === "notice" ? "メンバーの入替" : status}</span>${clockMarkup(s)}</div></div>
+    return `<section class="session-overview"${s.paused ? " data-paused" : ""}><div class="session-line"><h1>${title}</h1><div class="session-status"><span class="session-phase">${s.phase === "forecast" ? "予想" : s.phase === "notice" ? "メンバーの入替" : status}</span>${clockMarkup(s)}</div></div>
   ${s.round ? roundStrip(s) : ""}</section>`;
   }
   function animateRegrouping(notice) {

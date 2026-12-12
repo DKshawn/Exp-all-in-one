@@ -1,7 +1,74 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { enterTeacherPage } from "./helpers/teacher-login";
-import { seniorProtocol } from "../../src/experiments/pgg/protocol";
+import { consentFor, seniorProtocol } from "../../src/experiments/pgg/protocol";
 import { seniorQuiz } from "../../src/experiments/pgg/server/paired-content";
+
+test.use({ hasTouch: true });
+
+async function checkFirstScreen(page: Page, info: TestInfo, label: string) {
+  await page.setViewportSize({ width: 320, height: 740 });
+  const buttons = page.locator("#picker button");
+  await expect(buttons).toHaveCount(21);
+  await expect(buttons.last()).toBeEnabled();
+  await page.evaluate(() => scrollTo(0, 0));
+  const targets = await buttons.evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { x, y, width, height, bottom, right } =
+        button.getBoundingClientRect();
+      return {
+        x,
+        y,
+        width,
+        height,
+        bottom,
+        right,
+        hit:
+          document.elementFromPoint(x + width / 2, y + height / 2) === button,
+      };
+    }),
+  );
+  expect(
+    targets.every(
+      (target) =>
+        target.x >= 0 &&
+        target.y >= 0 &&
+        target.right <= 320 &&
+        target.bottom <= 740 &&
+        target.width >= 44 &&
+        target.height >= 44 &&
+        target.hit,
+    ),
+    JSON.stringify(targets),
+  ).toBeTruthy();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  console.log(
+    label,
+    JSON.stringify({
+      lastBottom: targets.at(-1)!.bottom,
+      minimumWidth: Math.min(...targets.map(({ width }) => width)),
+      minimumHeight: Math.min(...targets.map(({ height }) => height)),
+    }),
+  );
+  const path = info.outputPath(label + ".png");
+  await page.screenshot({ path });
+  await info.attach(label, { path, contentType: "image/png" });
+}
+
+async function completePreChoice(page: Page) {
+  for (const field of [
+    "pre",
+    ...Array.from({ length: 11 }, (_, i) => "c" + i),
+  ]) {
+    await page.locator("#" + field + "-trigger").click();
+    await page.locator('.grid-dialog[open] button[value="10"]').click();
+  }
+  await page.locator("#ready").click();
+  await expect(
+    page.getByRole("heading", { name: "しばらくお待ちください" }),
+  ).toBeVisible();
+}
 
 test.beforeEach(({ baseURL }) => {
   test.skip(
@@ -9,11 +76,12 @@ test.beforeEach(({ baseURL }) => {
     "Synthetic local rooms only",
   );
 });
-test("paired preset through teacher creation, consent, quiz and synchronized pre-task wait", async ({
+test("paired teacher room reaches a real round with every mobile allocation on the first screen", async ({
   page,
   browser,
   baseURL,
-}) => {
+}, info) => {
+  test.setTimeout(180000);
   await page.goto("/teacher");
   await enterTeacherPage(page);
   await page.getByRole("link", { name: /Public Goods Games/ }).click();
@@ -32,6 +100,8 @@ test("paired preset through teacher creation, consent, quiz and synchronized pre
   const context = await browser.newContext({
     baseURL,
     viewport: { width: 320, height: 740 },
+    isMobile: true,
+    hasTouch: true,
   });
   try {
     const student = await context.newPage();
@@ -77,6 +147,79 @@ test("paired preset through teacher creation, consent, quiz and synchronized pre
     await expect(
       student.getByRole("heading", { name: "事前課題の開始をお待ちください" }),
     ).toBeVisible();
+    const path = baseURL + "/api/rooms/" + code + "/pgg";
+    const synthetic: string[] = [];
+    async function postStudent(
+      op: string,
+      data: Record<string, unknown>,
+      cookie = "",
+    ) {
+      const response = await fetch(path + "?session=student", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({ op, ...data }),
+      });
+      if (!response.ok)
+        throw new Error(op + " failed: " + (await response.text()));
+      return response.headers.get("set-cookie")?.split(";")[0] ?? "";
+    }
+    for (let i = 1; i < tickets.length; i += 10) {
+      synthetic.push(
+        ...(await Promise.all(
+          tickets.slice(i, i + 10).map(async (ticket) => {
+            const cookie = await postStudent("join", {
+              ticket,
+              agree: true,
+              version: consentFor(seniorProtocol),
+            });
+            await postStudent(
+              "quiz",
+              { quiz: seniorQuiz.map(({ correct }) => correct) },
+              cookie,
+            );
+            return cookie;
+          }),
+        )),
+      );
+    }
+    for (let i = 0; i < synthetic.length; i += 10) {
+      await Promise.all(
+        synthetic
+          .slice(i, i + 10)
+          .map((cookie) =>
+            postStudent(
+              "ready",
+              { pre: 10, curve: Array(11).fill(10) },
+              cookie,
+            ),
+          ),
+      );
+    }
+    await completePreChoice(student);
+    await page.getByRole("button", { name: "確認して開始" }).click();
+    await expect(
+      student.getByRole("heading", { name: "第 1 / 24 回" }),
+    ).toBeVisible({ timeout: 20000 });
+    await student.locator('#picker button[value="0"]').tap();
+    for (let i = 0; i < synthetic.length; i += 10) {
+      await Promise.all(
+        synthetic
+          .slice(i, i + 10)
+          .map((cookie, j) =>
+            postStudent("vote", { round: 1, value: (i + j) % 21 }, cookie),
+          ),
+      );
+    }
+    await expect(
+      student.getByRole("heading", { name: "第 2 / 24 回" }),
+    ).toBeVisible({ timeout: 55000 });
+    await expect(student.locator(".previous-results .member-row")).toHaveCount(
+      5,
+    );
+    await expect(student.locator(".demo-controls")).toHaveCount(0);
+    await checkFirstScreen(student, info, "formal-320");
+    await student.locator('#picker button[value="20"]').tap();
+    await expect(student.getByText("20 点を送信しました。")).toBeVisible();
   } finally {
     await context.close();
     await page.request.delete("/api/rooms/" + code, {
@@ -86,7 +229,7 @@ test("paired preset through teacher creation, consent, quiz and synchronized pre
 });
 test("paired demo reaches both swaps, forecasts, settlement and payoff release", async ({
   page,
-}) => {
+}, info) => {
   test.setTimeout(180000);
   await page.goto("/pgg/demo?preset=" + seniorProtocol);
   await enterTeacherPage(page);
@@ -129,14 +272,7 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
   ).toBe(true);
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 390, height: 740 });
-  for (const field of [
-    "pre",
-    ...Array.from({ length: 11 }, (_, i) => "c" + i),
-  ]) {
-    await page.locator("#" + field + "-trigger").click();
-    await page.locator('.grid-dialog[open] button[value="10"]').click();
-  }
-  await page.locator("#ready").click();
+  await completePreChoice(page);
   await page.locator("#next").click();
   await expect(page.locator(".pgg-opening-countdown")).toBeVisible();
   for (let round = 1; round <= 24; round++) {
@@ -160,16 +296,20 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
       }
       await page.locator("#next").click();
     }
-    if (round === 2) {
+    if (round === 2 || round === 18) {
       const prior = page.locator(".previous-results");
       await expect(prior.locator(".member-row")).toHaveCount(5);
-      const priorBox = await prior.boundingBox();
-      const decision = await page.locator(".decision").boundingBox();
-      expect(
-        decision!.y - priorBox!.y - priorBox!.height,
-      ).toBeGreaterThanOrEqual(12);
+      await checkFirstScreen(page, info, `demo-320-r${round}`);
     }
-    await page.locator('#picker button[value="0"]').click();
+    await page
+      .locator(
+        `#picker button[value="${round === 2 || round === 18 ? 20 : 0}"]`,
+      )
+      .tap();
+    if (round === 2 || round === 18) {
+      await expect(page.getByText("20 点を送信しました。")).toBeVisible();
+      await page.setViewportSize({ width: 390, height: 740 });
+    }
     await expect(page.locator("#picker button").first()).toBeDisabled();
     await page.locator("#next").click();
     await expect(page.locator(".round-results h2")).toHaveText(

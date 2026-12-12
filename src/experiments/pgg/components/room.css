@@ -1258,6 +1258,107 @@ body:has(.pgg-surface[data-mode="demo"] .pgg-opening-countdown),
   }
 }
 
+@media (max-width: 420px) {
+  .pgg-surface:has(.paired-workspace) {
+    & main {
+      padding-top: 8px;
+    }
+    & #participation {
+      margin-bottom: 8px;
+    }
+    & .demo-controls {
+      display: flex;
+      gap: 4px;
+      padding: 6px;
+      margin-bottom: 8px;
+    }
+    & :is(.demo-options, .demo-actions) {
+      width: auto;
+      gap: 4px;
+    }
+    & .demo-controls button {
+      min-inline-size: 44px;
+      padding-inline: 6px;
+      font-size: 12px;
+    }
+    & .session-overview {
+      padding: 9px 10px;
+      margin-bottom: 8px;
+    }
+    & .session-line {
+      gap: 6px;
+    }
+    & .session-line h1 {
+      font-size: 20px;
+      white-space: nowrap;
+    }
+    & .round-clock {
+      min-width: 0;
+      width: 8rem;
+      gap: 2px 6px;
+      font-size: 12px;
+    }
+    & .round-clock strong {
+      font-size: 17px;
+    }
+    & .round-clock progress {
+      height: 4px;
+    }
+    & :is(.round-strip, .decision-hint, .empty-results),
+    & .session-overview:not([data-paused]) .session-phase {
+      display: none;
+    }
+  }
+
+  .pgg-surface .paired-workspace {
+    gap: 8px;
+
+    & .previous-results {
+      padding: 8px 10px;
+    }
+    & .result-heading h2 {
+      font-size: 16px;
+      margin-bottom: 3px;
+    }
+    & .group-stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 4px;
+      margin-bottom: 4px;
+    }
+    & .group-stats > div {
+      flex-wrap: nowrap;
+      gap: 3px;
+      white-space: nowrap;
+    }
+    & .group-stats dt {
+      font-size: 12px;
+    }
+    & .group-stats dd {
+      font-size: 15px;
+    }
+    & .member-id {
+      flex-direction: row;
+      gap: 2px;
+      font-size: 12px;
+    }
+    & .member-id b {
+      font-size: 9px;
+    }
+    & .decision {
+      padding: 9px 7px 12px;
+    }
+    & .decision h2 {
+      margin-bottom: 4px;
+    }
+    & .grid {
+      grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+      gap: 6px 4px;
+      margin-block: 8px 0;
+    }
+  }
+}
+
 .pgg-surface button,
 .pgg-surface h2,
 .pgg-surface h3 {
