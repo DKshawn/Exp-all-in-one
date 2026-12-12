@@ -785,6 +785,7 @@
   gap: 14px;
 }
 .pgg-surface .round-clock {
+  --track-height: 8px;
   display: inline-grid;
   grid-template-columns: 1fr auto;
   gap: 2px 12px;
@@ -792,6 +793,9 @@
   color: var(--ink);
   font-size: 14px;
   white-space: nowrap;
+}
+.pgg-surface .session-status .round-clock {
+  grid-template-rows: auto var(--track-height);
 }
 .pgg-surface .round-clock strong {
   font-size: 20px;
@@ -804,7 +808,7 @@
   grid-column: 1/-1;
   display: block;
   width: 100%;
-  height: 8px;
+  height: var(--track-height);
   border: 0;
   border-radius: 6px;
   overflow: hidden;
@@ -1000,7 +1004,7 @@
 }
 .pgg-surface .member-row {
   display: grid;
-  grid-template-columns: minmax(98px, 1fr) minmax(45px, 1.1fr) 45px;
+  grid-template-columns: minmax(120px, 1fr) minmax(45px, 1.1fr) 45px;
   align-items: center;
   gap: 10px;
   border-radius: 6px;
@@ -1014,7 +1018,7 @@
   font:
     600 13px/1.5 ui-monospace,
     monospace;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 .pgg-surface .member-id b {
   font: 650 11px/1.5 system-ui;
@@ -1097,10 +1101,16 @@
   overflow: auto;
 }
 .pgg-surface .history-content table {
+  min-width: 0;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
+.pgg-surface .history-content :is(th, td) {
+  padding-inline: clamp(5px, 2vw, 12px);
+  white-space: nowrap;
+}
 .pgg-surface .history-content thead th {
+  font-size: 12px;
   position: sticky;
   top: 0;
   background: #f1f3f7;
@@ -1296,6 +1306,11 @@ body:has(.pgg-surface[data-mode="demo"] .pgg-opening-countdown),
 }
 
 @media (max-width: 420px) {
+  .pgg-surface .demo-controls button {
+    min-inline-size: 44px;
+    padding-inline: 6px;
+    font-size: 12px;
+  }
   .pgg-surface:has(.paired-workspace) {
     & main {
       padding-top: 8px;
@@ -1313,11 +1328,6 @@ body:has(.pgg-surface[data-mode="demo"] .pgg-opening-countdown),
       width: auto;
       gap: 4px;
     }
-    & .demo-controls button {
-      min-inline-size: 44px;
-      padding-inline: 6px;
-      font-size: 12px;
-    }
     & .session-overview {
       padding: 9px 10px;
       margin-bottom: 8px;
@@ -1330,6 +1340,7 @@ body:has(.pgg-surface[data-mode="demo"] .pgg-opening-countdown),
       white-space: nowrap;
     }
     & .round-clock {
+      --track-height: 4px;
       min-width: 0;
       width: 8rem;
       gap: 2px 6px;
@@ -1337,9 +1348,6 @@ body:has(.pgg-surface[data-mode="demo"] .pgg-opening-countdown),
     }
     & .round-clock strong {
       font-size: 17px;
-    }
-    & .round-clock progress {
-      height: 4px;
     }
     & :is(.round-strip, .decision-hint, .empty-results),
     & .session-overview:not([data-paused]) .session-phase {

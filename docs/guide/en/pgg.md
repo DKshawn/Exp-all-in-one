@@ -12,6 +12,8 @@ Open **Setup & rounds** to change the countdown. Senior and Integrated also offe
 
 The estimate includes the countdown and all main rounds, excluding setup, practice and pauses. The schedule is fixed at room creation. Consent, clocks and exports use the same times. The export records individual changes by round in `config.timing.overrides`. Existing rooms keep their original defaults.
 
+In Professor and Integrated, the two practice rounds use each preset’s main decision and results screens. The header shows 練習 and the round number. The allocation buttons, score calculation and personal history stay in the same places. In Integrated, participants can see the previous round’s anonymous allocations during the second decision and switch between both rounds on the results screen. Practice is untimed. Participants advance after reviewing the results. Practice records are separate and do not count toward payment.
+
 ## Integrated protocol (統合案)
 
 Select 統合案（5条件） when creating a teacher room or **Integrated (5 conditions)** on the separate [demo settings page](demo.md). This preset defaults to 150 seats and also supports 100. Research rooms use a dedicated `PGG_INTEGRATED_APPROVAL_JSON` with the same approval fields as the professor preset. Participants play in groups of five. When everyone has reviewed two unpaid practice rounds, the instructor starts the six comprehension questions. The pre-task, 24-round timing, six forecasts, timeout and disconnection rules, points and payments follow the senior protocol below.

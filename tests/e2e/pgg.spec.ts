@@ -194,6 +194,14 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
     await expect(
       page.getByRole("heading", { name: `練習 ${round} / 2` }),
     ).toBeVisible();
+    await expect(page.locator('.round-step[aria-current="step"]')).toHaveText(
+      String(round),
+    );
+    await expect(
+      page.locator(".decision-workspace > .decision:first-child"),
+    ).toBeVisible();
+    await expect(page.locator(".round-step")).toHaveCount(2);
+    await expect(page.locator("#clockValue")).toHaveCount(0);
     const zero = page.locator('#picker button[value="0"]');
     if (round === 1) {
       await checkAllocationQuestion(page);
@@ -370,6 +378,78 @@ test("integrated demo keeps settings separate from consent and resumes only the 
   await page.reload();
   await expect(practice).toBeVisible();
   expect(creations).toHaveLength(1);
+});
+
+test("integrated demo uses the main round layout for practice and keeps the two histories separate", async ({
+  page,
+}) => {
+  await page.goto("/pgg/demo?preset=integrated&size=20");
+  await enterTeacherPage(page);
+  await page.getByText("準備・回別設定", { exact: true }).click();
+  await page.locator('[name="countdownSeconds"]').fill("1");
+  await page.locator('[name="feedbackSeconds"]').fill("60");
+  await page.getByRole("link", { name: "参加説明へ" }).click();
+  await page.locator("#agree").check();
+  await page.locator("#enter").click();
+  await expect(page.locator(".session-line h1")).toHaveText("練習 1 / 2");
+  await page.locator("#switchDemo").click();
+  await expect(page.locator(".demo-monitor .session-line")).toContainText(
+    "練習 1 / 2",
+  );
+  await page.locator("#switchDemo").click();
+
+  const positions = [];
+  for (const practice of [true, false]) {
+    for (const round of [1, 2]) {
+      await expect(page.locator(".session-line h1")).toHaveText(
+        practice ? `練習 ${round} / 2` : `第 ${round} / 24 回`,
+      );
+      await expect(page.locator("#clockValue")).toHaveCount(practice ? 0 : 1);
+      await expect(page.locator(".round-step")).toHaveCount(practice ? 2 : 24);
+      const results = page.locator(
+        ".paired-workspace > .round-results:first-child",
+      );
+      if (round === 1) await expect(results).toHaveClass(/empty-results/);
+      else {
+        await expect(results).toHaveClass(/previous-results/);
+        await expect(results.locator(".member-row")).toHaveCount(5);
+        await expect(results.locator(".mine")).toContainText("あなた");
+        await expect(results.locator(".result-columns")).toHaveCount(0);
+      }
+      const layout = [];
+      for (const width of [1280, 390, 320]) {
+        await page.setViewportSize({ width, height: 740 });
+        await page.evaluate(() => scrollTo(0, 0));
+        await checkOpenOptions(page, "#picker button", 21);
+        layout.push(await page.locator("#picker").boundingBox());
+      }
+      if (practice) positions.push(layout);
+      else expect(layout).toEqual(positions[round - 1]);
+      await page.locator(`#picker button[value="${round * 5}"]`).click();
+      if (!practice) await page.locator("#next").click();
+      await expect(page.locator(".session-phase")).toHaveText("結果表示");
+      await expect(page.locator(".history-content tbody tr")).toHaveCount(
+        round,
+      );
+      expect(
+        await page
+          .locator(".history-content")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      if (round === 2) {
+        await page.locator('[data-review="1"]').click();
+        await expect(page.locator(".score-detail strong")).toHaveText("5 点");
+        await page.locator('[data-review="2"]').click();
+        await expect(page.locator(".score-detail strong")).toHaveText("10 点");
+      }
+      if (practice) await page.locator("#practiceNext").click();
+      else if (round === 1) await page.locator("#next").click();
+    }
+    if (practice) {
+      await expect(page.locator("#checkQuiz")).toBeVisible();
+      await page.locator("#demoSkip").click();
+    }
+  }
 });
 
 for (const [arm, motion, width] of [

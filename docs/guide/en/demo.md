@@ -83,6 +83,8 @@ Open the Stochastic Evolutionary Games demo (`/evolution/demo`) and select **Sta
 
 Choose **Public Goods Games** in the teacher’s demo list to open **Experiment settings**. Select Professor (default), Senior or Integrated. The integrated preset lets you change the seat count. Check the groups and rounds, then choose **Review consent** to read the Japanese form and examples of the six study terms. The demo room is created only after you check the consent box and continue. Demo rooms are excluded from research room management and research exports.
 
+The two practice rounds in Professor and Integrated use the main round layout. Practice is untimed and unpaid. Choose an allocation, review the result and select 次のラウンドへ to continue. Integrated lets you switch between both results after the second practice round. Use 開始 in the demo toolbar to skip preparation and start the main rounds.
+
 Under **Timing (s)**, set the decision and feedback times for all rounds. Senior and Integrated also offer forecast and group notice times. Open **Setup & rounds** to set the countdown, quiz and pre-task times where applicable. Select a round to override its times. Leave fields blank to use the shared values. The estimate includes the opening countdown and main rounds, excluding practice and preparation. **Reset times** clears all timing changes.
 
 **Back to settings** keeps your selection for editing. For a demo already in progress, use the same preset, seats, rounds and times in the same tab and choose **Resume demo**. Reloading the demo restores your progress. Once the demo ends, **やり直す** returns you to settings.

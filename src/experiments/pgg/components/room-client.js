@@ -398,11 +398,11 @@ export function mountPgg(root, { code, role, selection }) {
   function points(value, missing = "未確定") {
     return value == null ? missing : `${value}<small> 点</small>`;
   }
-  function feedback(s, practice = false) {
+  function feedback(s) {
     const f = s.feedback;
     if (!f)
       return '<section class="round-results empty-results"><h2>結果</h2><p>まだ結果はありません。</p></section>';
-    const title = (practice ? "練習 " : "") + "第" + s.previous + "回の結果";
+    const title = `第${s.previous}回の結果`;
     const heading =
       s.recent?.length > 1
         ? `<div class="review-rounds" role="group" aria-label="直近の結果"><h2>結果</h2>${[
@@ -478,10 +478,8 @@ export function mountPgg(root, { code, role, selection }) {
     const panel = $("personalHistory");
     if (!panel) return;
     const content = panel.querySelector(".history-content");
-    if (s.practiceRounds) {
-      content.innerHTML = historyTable(
-        s.practiceRounds.map((r, i) => ({ ...r, round: i + 1 })).reverse(),
-      );
+    if (s.practiceHistory) {
+      content.innerHTML = historyTable(s.practiceHistory);
       return;
     }
     try {
@@ -539,6 +537,8 @@ export function mountPgg(root, { code, role, selection }) {
       : Math.max(0, clockEnd - performance.now());
   }
   function clockMarkup(s) {
+    if (s.practiceHistory)
+      return '<span class="round-clock"><span>時間制限</span> <strong>なし</strong></span>';
     if (s.prepDeadline && (teacher || s.stage === "pre" || s.stage === "quiz"))
       return `<span class="round-clock"><span id="clockLabel">${s.preStarted ? "事前課題" : "理解問題"}の残り時間</span> <strong id="clockValue" role="timer" aria-labelledby="clockLabel">${Math.ceil(timeLeft(s) / 1000)} 秒</strong></span>`;
     if (s.phase === "lobby" || (s.deadline == null && s.remaining == null))
@@ -707,44 +707,47 @@ export function mountPgg(root, { code, role, selection }) {
     }
   }
   function decisionPanel(s) {
-    const practice = s.stage === "practice";
     return `<section class="panel decision"><h2>グループ口座に何点配分しますか？</h2>
-  ${practice ? `<p>練習では、他の4人がグループ口座に配分する点数は合わせて${s.practiceOthers}点です。${s.practiceRound === 1 ? "練習の得点は本実験に含めません。" : ""}</p>` : ""}
   <p${s.automatic || s.submitted ? "" : ' class="decision-hint"'}>${s.automatic ? "この回は自動入力です。次の回から自分で選べます。" : s.submitted ? `${s.submittedValue} 点を送信しました。` : "選んだ点数が送信され、残りは個人口座に入ります。"}</p>
   <form class="grid" aria-label="グループ口座に配分する点数" id="picker"></form>
-  ${payoffFormula}</section>`;
+  ${payoffFormula}
+  ${s.practiceHistory ? `<p>練習では他の4人の配分は合計${s.practiceOthers}点です。${s.practiceRound === 1 ? "練習の得点は本実験に含めません。" : ""}</p>` : ""}</section>`;
   }
-  function practiceWorkspace(s) {
-    const previous = s.practiceRounds.length;
-    const record = s.practiceRounds.at(-1);
-    let outcome = null;
-    if (record) {
-      const total = record.own + record.others;
-      const members = record.peerAmounts
-        ? Object.fromEntries(
-            [record.own, ...record.peerAmounts].map((v, i) => [
-              String.fromCharCode(65 + i),
-              v,
-            ]),
-          )
-        : null;
-      outcome = { ...record, total, mean: total / 5, members, ownLabel: "A" };
-    }
-    const result = feedback({ feedback: outcome, previous }, true);
-    const heading = `<section class="session-overview"><div class="session-line"><h1>練習 ${s.practiceRound} / ${s.practiceTotal}</h1></div></section>`;
-    if (s.stage === "practiceFeedback")
-      return (
-        heading +
-        result +
-        btn(
-          "practiceNext",
-          s.practiceRound === s.practiceTotal ? "理解問題へ" : "次のラウンドへ",
-        )
-      );
-    return (
-      heading +
-      `<div class="decision-workspace">${decisionPanel(s)}${result}</div>`
-    );
+  // Practice is self-paced in the lobby. Only the view uses round phases.
+  function roundView(s) {
+    if (s.stage !== "practice" && s.stage !== "practiceFeedback") return s;
+    // Use the same ID format as the study, with separate practice identities.
+    const labels = isPaired(s.protocol)
+      ? ["紅", "藍", "灰", "藤", "桜"]
+      : Array.from({ length: 5 }, (_, i) => String(i + 1).padStart(10, "0"));
+    const practiceHistory = s.practiceRounds
+      .map((record, index) => {
+        const total = record.own + record.others;
+        const members = record.peerAmounts
+          ? Object.fromEntries(
+              [record.own, ...record.peerAmounts].map((v, i) => [labels[i], v]),
+            )
+          : null;
+        return {
+          ...record,
+          round: index + 1,
+          total,
+          mean: total / 5,
+          members,
+          ownLabel: labels[0],
+        };
+      })
+      .reverse();
+    return {
+      ...s,
+      phase: s.stage === "practice" ? "open" : "feedback",
+      round: s.practiceRound,
+      rounds: s.practiceTotal,
+      practiceHistory,
+      previous: practiceHistory.length,
+      feedback: practiceHistory[0],
+      recent: s.protocol === integratedProtocol ? practiceHistory : undefined,
+    };
   }
   function preparation(s) {
     if (s.stage === "quiz" && isPaired(s.protocol))
@@ -863,13 +866,18 @@ export function mountPgg(root, { code, role, selection }) {
         await command("demoEnd");
     });
   }
+  function roundTitle(s) {
+    return s.practiceHistory
+      ? `練習 ${s.round} / ${s.rounds}`
+      : `第 ${s.round} / ${s.rounds} 回`;
+  }
   function sessionHeader(s) {
     const title =
       s.phase === "done"
         ? demo
           ? "デモが終了しました"
           : "実験が終了しました"
-        : `第 ${s.round} / ${s.rounds} 回`;
+        : roundTitle(s);
     const status = s.paused
       ? "一時停止中"
       : s.phase === "open"
@@ -1025,11 +1033,10 @@ export function mountPgg(root, { code, role, selection }) {
       view.querySelector("h1").focus();
       return;
     }
+    const screen = roundView(s);
     let body;
     if (demo && demoOverview) {
       const names = {
-        practice: "練習",
-        practiceFeedback: "練習の結果",
         quiz: "理解問題",
         pre: "事前の選択",
       };
@@ -1042,9 +1049,11 @@ export function mountPgg(root, { code, role, selection }) {
         feedback: "結果表示",
         done: "終了",
       };
-      const title = s.paused ? "一時停止中" : names[s.stage] || phase[s.phase];
-      body = `<section class="panel demo-monitor"><h1>教員画面</h1><p class="session-line">${s.round ? "第 " + s.round + " / " + s.rounds + " 回 · " : ""}${title}${clockMarkup(s)}</p>
-   ${s.round ? roundStrip(s) : ""}<dl class="metrics">${[
+      const title = s.paused
+        ? "一時停止中"
+        : names[s.stage] || phase[screen.phase];
+      body = `<section class="panel demo-monitor"><h1>教員画面</h1><p class="session-line">${screen.round ? roundTitle(screen) + " · " : ""}${title}${clockMarkup(screen)}</p>
+   ${screen.round ? roundStrip(screen) : ""}<dl class="metrics">${[
      ["参加者", s.counts.joined],
      ["準備完了", s.counts.ready],
      ["提出済み", s.counts.submitted],
@@ -1052,9 +1061,18 @@ export function mountPgg(root, { code, role, selection }) {
      .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`)
      .join("")}</dl></section>`;
     } else if (s.phase === "done") body = roundWorkspace(s);
-    else if (s.stage === "practice" || s.stage === "practiceFeedback")
-      body = "<div data-draft>" + practiceWorkspace(s) + "</div>";
-    else if (s.stage === "waitingReview")
+    else if (screen.practiceHistory) {
+      const next =
+        s.stage === "practiceFeedback"
+          ? btn(
+              "practiceNext",
+              s.practiceRound === s.practiceTotal
+                ? "理解問題へ"
+                : "次のラウンドへ",
+            )
+          : "";
+      body = "<div data-draft>" + roundWorkspace(screen) + next + "</div>";
+    } else if (s.stage === "waitingReview")
       body = `<section class="panel task pgg-waiting"><h1>全体解説をお待ちください</h1>${demo ? btn("demoReview", "全体解説を完了") : ""}</section>`;
     else if (s.stage === "waitingPre")
       body =
@@ -1074,7 +1092,7 @@ export function mountPgg(root, { code, role, selection }) {
       body = `<section class="study-countdown-card pgg-opening-countdown"><h1 id="clockLabel">${s.paused ? "一時停止中" : "第1回開始まで"}</h1><strong id="clockValue" role="timer" aria-labelledby="clockLabel">${Math.ceil(timeLeft(s) / 1000)} 秒</strong></section>`;
     else body = "<div data-draft>" + roundWorkspace(s) + "</div>";
     view.innerHTML = (demo ? demoToolbar(s) : "") + body;
-    bindReview(s);
+    bindReview(screen);
     if ($("reflect")) {
       click("reflect", async () => {
         await api("reflection", {
@@ -1095,7 +1113,7 @@ export function mountPgg(root, { code, role, selection }) {
         await api("collectiveReview");
         await refresh();
       });
-    void bindHistory(s);
+    void bindHistory(screen);
     if (focus) {
       const heading = view.querySelector("h1");
       heading.tabIndex = -1;
