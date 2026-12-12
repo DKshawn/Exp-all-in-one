@@ -849,6 +849,9 @@
   place-items: center;
   flex: 1 0 24px;
 }
+.pgg-surface .round-strip[data-practice] .round-step {
+  flex: none;
+}
 .pgg-surface .round-step span {
   display: grid;
   place-items: center;

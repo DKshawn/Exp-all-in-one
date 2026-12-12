@@ -63,6 +63,22 @@ async function checkConsentPage(page: Page, demo: boolean) {
     await expect(page.locator("#roomTerms")).toContainText("記入項目の見本");
   else await expect(page.locator("#roomTerms")).not.toContainText("見本");
 }
+async function checkPracticeProgress(page: Page) {
+  const strip = page.locator(".round-strip");
+  await expect(strip).toBeVisible();
+  await expect(strip.locator(".round-step")).toHaveText(["1", "2"]);
+  const gaps = await strip.evaluate((row) => {
+    const [first, second] = Array.from(
+      row.querySelectorAll(".round-step span"),
+      (el) => el.getBoundingClientRect(),
+    );
+    return [
+      first.left - row.getBoundingClientRect().left,
+      second.left - first.right,
+    ];
+  });
+  expect(gaps).toEqual([0, 5]);
+}
 async function checkAllocationQuestion(page: Page) {
   const question = page.getByRole("heading", {
     name: "グループ口座に何点配分しますか？",
@@ -200,7 +216,7 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
     await expect(
       page.locator(".decision-workspace > .decision:first-child"),
     ).toBeVisible();
-    await expect(page.locator(".round-step")).toHaveCount(2);
+    await checkPracticeProgress(page);
     await expect(page.locator("#clockValue")).toHaveCount(0);
     const zero = page.locator('#picker button[value="0"]');
     if (round === 1) {
@@ -396,6 +412,7 @@ test("integrated demo uses the main round layout for practice and keeps the two 
   await expect(page.locator(".demo-monitor .session-line")).toContainText(
     "練習 1 / 2",
   );
+  await checkPracticeProgress(page);
   await page.locator("#switchDemo").click();
 
   const positions = [];
@@ -419,6 +436,7 @@ test("integrated demo uses the main round layout for practice and keeps the two 
       const layout = [];
       for (const width of [1280, 390, 320]) {
         await page.setViewportSize({ width, height: 740 });
+        if (practice && width === 1280) await checkPracticeProgress(page);
         await page.evaluate(() => scrollTo(0, 0));
         await checkOpenOptions(page, "#picker button", 21);
         layout.push(await page.locator("#picker").boundingBox());
@@ -428,6 +446,7 @@ test("integrated demo uses the main round layout for practice and keeps the two 
       await page.locator(`#picker button[value="${round * 5}"]`).click();
       if (!practice) await page.locator("#next").click();
       await expect(page.locator(".session-phase")).toHaveText("結果表示");
+      if (practice) await checkPracticeProgress(page);
       await expect(page.locator(".history-content tbody tr")).toHaveCount(
         round,
       );

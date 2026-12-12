@@ -12,7 +12,7 @@ Open **Setup & rounds** to change the countdown. Senior and Integrated also offe
 
 The estimate includes the countdown and all main rounds, excluding setup, practice and pauses. The schedule is fixed at room creation. Consent, clocks and exports use the same times. The export records individual changes by round in `config.timing.overrides`. Existing rooms keep their original defaults.
 
-In Professor and Integrated, the two practice rounds use each preset’s main decision and results screens. The header shows 練習 and the round number. The allocation buttons, score calculation and personal history stay in the same places. In Integrated, participants can see the previous round’s anonymous allocations during the second decision and switch between both rounds on the results screen. Practice is untimed. Participants advance after reviewing the results. Practice records are separate and do not count toward payment.
+In Professor and Integrated, the two practice rounds use each preset’s main decision and results screens. The header shows 練習 and the current round. Markers 1 and 2 sit together at the left edge of the progress strip. The allocation buttons, score calculation and personal history stay in the same places. In Integrated, participants can see the previous round’s anonymous allocations during the second decision and switch between both rounds on the results screen. Practice is untimed. Participants advance after reviewing the results. Practice records are separate and do not count toward payment.
 
 ## Integrated protocol (統合案)
 

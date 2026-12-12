@@ -511,7 +511,7 @@ export function mountPgg(root, { code, role, selection }) {
         done = n < s.round || (n === s.round && s.phase === "done");
       return `<li class="round-step${done ? " done" : ""}"${n === s.round && !done ? ' aria-current="step"' : ""}><span>${n}</span></li>`;
     }).join("");
-    return `<ol class="round-strip" aria-label="ラウンドの進行">${steps}</ol>`;
+    return `<ol class="round-strip"${s.practiceHistory ? " data-practice" : ""} aria-label="ラウンドの進行">${steps}</ol>`;
   }
   function confirmAction(title, detail, label) {
     const dialog = $("confirmation");
