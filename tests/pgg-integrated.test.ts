@@ -253,6 +253,7 @@ test("integrated research room: consent, practice, 150 seats, private history ac
     await assert.rejects(tc("beginQuiz"));
     for (const [id, ticket] of room.tickets.entries()) {
       tokens.push((await service.entry(room.code, ticket, version)).token!);
+      await sc(id, "finishTour");
       for (const round of [1, 2]) {
         await sc(id, "practiceRound", { round, value: 3 });
         await sc(id, "practiceNext", { round });
@@ -346,7 +347,7 @@ test("integrated research room: consent, practice, 150 seats, private history ac
   }
 });
 
-test("integrated demo: two practice rounds precede the quiz, reflection comes before debrief", async () => {
+test("integrated demo guides the participant before two practices and keeps the example out of the records", async () => {
   const pg = new PGlite(),
     db = localDatabase(pg);
   let now = 5000;
@@ -363,7 +364,20 @@ test("integrated demo: two practice rounds precede the quiz, reflection comes be
         reflect: boolean;
         debrief?: string;
       };
+    assert.equal((await status()).stage, "tour");
+    await assert.rejects(
+      cmd("practiceRound", { round: 1, value: 4 }),
+      /実験説明/,
+    );
+    await cmd("finishTour");
+    await cmd("finishTour");
     assert.equal((await status()).stage, "practice");
+    const state = (await cmd("state")) as {
+      practiceRounds: unknown[];
+      practiceRound: number;
+    };
+    assert.deepEqual(state.practiceRounds, []);
+    assert.equal(state.practiceRound, 1);
     await assert.rejects(
       cmd("quiz", { quiz: seniorQuiz.map((q) => q.correct) }),
     );

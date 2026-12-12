@@ -102,7 +102,7 @@ export function PggDemoSettings() {
   const action =
     resume && valid
       ? t("デモを再開", "继续演示", "Resume demo")
-      : t("参加説明へ", "查看参与说明", "Review consent");
+      : t("同意書へ", "查看同意书", "Review consent");
 
   return (
     <main lang={language} className={`narrow-main ${styles.demoMain}`}>

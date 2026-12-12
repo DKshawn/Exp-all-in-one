@@ -142,6 +142,8 @@ test("PGG integrated demo uses the configured clock through pauses, catch-up, no
     };
     const state = async () => (await cmd("state")) as State;
     const action = async (op: string) => cmd(op, { rev: (await state()).rev });
+    assert.equal((await state()).stage, "tour");
+    await cmd("finishTour");
     for (const round of [1, 2]) {
       await cmd("practiceRound", { round, value: 4 });
       await cmd("practiceNext", { round });
@@ -221,6 +223,7 @@ test("PGG teacher, participant consent and export retain the same custom schedul
     const info = await service.entry(room.code, room.tickets[0]);
     assert.deepEqual(info.timing, timing);
     const user = await service.entry(room.code, room.tickets[0], info.version);
+    await service.command(room.code, "student", user.token, "finishTour", {});
     await tc("beginQuiz");
     const host = (await tc("host")) as {
       prepDeadline: number;
@@ -242,6 +245,31 @@ test("PGG teacher, participant consent and export retain the same custom schedul
     assert.deepEqual(config.timing, timing);
     assert.equal(config.answerSeconds, 4);
     assert.equal(config.forecastSeconds, 6);
+    const pairedDemo = await service.create("guide", "", "demo", {
+      ...seniorConfig,
+      timing,
+    });
+    const guide = (op: string) =>
+      service.command(pairedDemo.code, "student", pairedDemo.token, op, {});
+    now += 30000;
+    const intro = (await guide("state")) as {
+      stage: string;
+      timing: unknown;
+      prepDeadline?: number;
+    };
+    assert.equal(intro.stage, "tour");
+    assert.deepEqual(intro.timing, timing);
+    assert.equal(intro.prepDeadline, undefined);
+    await guide("finishTour");
+    const started = now;
+    now += 500;
+    await guide("finishTour");
+    const quiz = (await guide("state")) as {
+      stage: string;
+      prepDeadline: number;
+    };
+    assert.equal(quiz.stage, "quiz");
+    assert.equal(quiz.prepDeadline, started / 1000 + 9);
     const demo = await service.create("demo", "", "demo", {
       ...professorDemoConfig,
       size: 60,

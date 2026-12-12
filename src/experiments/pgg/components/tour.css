@@ -1,0 +1,295 @@
+/* The examples share the participant controls and result layout. */
+.pgg-surface .pgg-tour {
+  --tour-accent: var(--formal-accent);
+  max-width: 1080px;
+  margin: clamp(16px, 4vw, 46px) auto 0;
+  scroll-margin-top: 12px;
+  font-variant-numeric: tabular-nums;
+
+  & .tour-heading,
+  & .tour-live,
+  & .tour-actions {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  & .tour-heading {
+    margin-bottom: clamp(20px, 3vw, 36px);
+  }
+  & .tour-live {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  & .tour-heading h1 {
+    margin-right: auto;
+    font-size: clamp(23px, 3vw, 32px);
+  }
+  & .tour-heading span {
+    font-weight: 700;
+    font-size: 16px;
+    white-space: nowrap;
+  }
+  & .tour-heading progress {
+    width: clamp(84px, 22vw, 212px);
+    height: 7px;
+    appearance: none;
+    border: 0;
+    border-radius: 1rem;
+    background: var(--line);
+    overflow: hidden;
+  }
+  & .tour-heading progress::-webkit-progress-bar {
+    background: var(--line);
+  }
+  & .tour-heading progress::-webkit-progress-value {
+    background: var(--tour-accent);
+  }
+  & .tour-heading progress::-moz-progress-bar {
+    background: var(--tour-accent);
+  }
+  & .tour-body {
+    display: grid;
+    grid-template-columns: minmax(255px, 0.5fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 24px clamp(28px, 4vw, 54px);
+    align-items: start;
+  }
+  & .tour-cue {
+    padding-top: 12px;
+    font-size: 16px;
+    line-height: 1.85;
+  }
+  & .tour-cue h2 {
+    font-size: clamp(22px, 2vw, 26px);
+    outline: 0;
+  }
+  & .tour-note {
+    color: var(--muted);
+    margin-top: 12px;
+    font-size: 14px;
+  }
+  & .tour-actions button {
+    min-width: 92px;
+  }
+  & .tour-preview {
+    grid-area: 1 / 2 / 3 / 3;
+    min-width: 0;
+  }
+  &
+    .tour-preview
+    :is(.decision, .round-results, .tour-sequence, .session-overview) {
+    box-shadow: var(--shadow);
+  }
+  & .tour-preview .decision {
+    padding: clamp(16px, 2.4vw, 30px);
+  }
+  & .decision h2 {
+    margin-bottom: 22px;
+  }
+  & #tourSplit {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin-top: 24px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+    gap: 12px;
+    color: var(--muted);
+    font-weight: 600;
+    text-align: center;
+    white-space: nowrap;
+  }
+  & #tourSplit strong {
+    display: block;
+    color: var(--ink);
+    font-size: 22px;
+  }
+  & #tourSplit span + span {
+    border-left: 1px solid var(--line);
+  }
+  & .result-columns {
+    gap: clamp(20px, 2.5vw, 36px);
+    grid-template-columns: minmax(210px, 0.87fr) minmax(265px, 1fr);
+  }
+  & .result-score {
+    padding: 18px;
+  }
+  & .result-score dd {
+    font-size: 42px;
+  }
+  & .score-detail {
+    display: grid;
+  }
+  &[data-focus="decision"] #tourPicker,
+  &[data-focus="group"] .group-result,
+  &[data-focus="score"] .result-score,
+  &[data-focus="clock"] .round-clock {
+    outline: 2px solid var(--tour-accent);
+    outline-offset: 6px;
+    border-radius: 8px;
+  }
+  & .session-line h2 {
+    margin: 0;
+    font-size: 21px;
+  }
+  & .round-strip {
+    flex-wrap: wrap;
+    gap: 5px 2px;
+  }
+  & .round-step {
+    flex: none;
+  }
+  & .round-step span {
+    width: 22px;
+    height: 22px;
+  }
+  & .tour-timing p + p,
+  & .tour-timing details {
+    margin-top: 12px;
+  }
+  & .tour-timing ul {
+    margin: 8px 0 0;
+    padding-left: 20px;
+  }
+  & .tour-sequence {
+    list-style: none;
+    counter-reset: stage;
+    margin: 0;
+  }
+  & .tour-sequence li {
+    counter-increment: stage;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 14px;
+    align-items: center;
+  }
+  & .tour-sequence li + li {
+    margin-top: 17px;
+  }
+  & .tour-sequence li::before {
+    content: counter(stage);
+    display: grid;
+    place-items: center;
+    height: 26px;
+    width: 26px;
+    border-radius: 50%;
+    background: var(--tint);
+    color: var(--blue);
+    font-weight: 700;
+  }
+  & .tour-sequence p {
+    grid-column: 2;
+    margin: 0;
+  }
+}
+.pgg-surface[data-mode="demo"] .pgg-tour {
+  --tour-accent: #a87d11;
+  & .tour-actions .primary:enabled {
+    background: var(--demo-yellow);
+    color: var(--demo-ink);
+    border-color: #dfb03e;
+  }
+}
+@media (max-width: 980px) {
+  .pgg-surface .pgg-tour {
+    & .tour-body {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 20px;
+    }
+    & .tour-preview {
+      grid-area: auto;
+    }
+    & .tour-cue {
+      padding-top: 0;
+    }
+    & .tour-actions {
+      justify-content: flex-end;
+    }
+    & .tour-cue p {
+      margin-top: 4px;
+    }
+  }
+}
+@media (max-width: 760px) {
+  .pgg-surface .pgg-tour .round-strip {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .pgg-surface .pgg-tour {
+    margin-top: 10px;
+    & .tour-heading {
+      margin-bottom: 12px;
+    }
+    & .tour-cue h2 {
+      font-size: 19px;
+    }
+    & .tour-cue {
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    & .tour-body {
+      gap: 14px;
+    }
+    & .tour-preview .decision {
+      padding: 13px 11px;
+    }
+    & .decision h2 {
+      font-size: clamp(15px, 4.2vw, 19px);
+      margin-bottom: 14px;
+    }
+    & .grid {
+      gap: 5px 4px;
+      margin-bottom: 0;
+    }
+    & #tourSplit {
+      margin-top: 14px;
+      padding-top: 8px;
+    }
+    & #tourSplit strong {
+      font-size: 18px;
+    }
+    & .result-columns {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    &[data-focus="group"] .result-score,
+    &[data-focus="score"] .group-result {
+      display: none;
+    }
+    & .session-line {
+      gap: 12px 6px;
+    }
+    & .session-line h2 {
+      font-size: 18px;
+    }
+    & .round-clock {
+      min-width: 0;
+      gap: 2px 6px;
+      font-size: 12px;
+    }
+    & .round-clock strong {
+      font-size: 17px;
+    }
+    & .tour-sequence,
+    & .tour-timing {
+      padding: 16px;
+    }
+    & .tour-sequence li {
+      column-gap: 9px;
+    }
+    & .tour-actions .primary {
+      flex: 1;
+    }
+  }
+}
+@media (max-width: 420px) {
+  .pgg-surface .pgg-tour[data-paired] {
+    & .tour-preview .decision {
+      padding-inline: 7px;
+    }
+    & #tourPicker {
+      grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+      outline-offset: 3px;
+    }
+  }
+}

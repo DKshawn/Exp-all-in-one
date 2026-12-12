@@ -211,10 +211,8 @@
 .pgg-surface .entry button + button {
   margin-top: 10px;
 }
-.pgg-surface #protocolTerms:not(:empty) {
-  display: grid;
-  gap: 12px;
-  margin-top: 16px;
+.pgg-surface #participationTerms:not(:empty) {
+  margin-top: 8px;
 }
 .pgg-surface #participation {
   margin-bottom: 16px;
@@ -1314,7 +1312,7 @@ body:has(.pgg-surface[data-mode="demo"] .pgg-opening-countdown),
     padding-inline: 6px;
     font-size: 12px;
   }
-  .pgg-surface:has(.paired-workspace) {
+  .pgg-surface:has(.paired-workspace, .pgg-tour[data-paired]) {
     & main {
       padding-top: 8px;
     }
@@ -1331,6 +1329,8 @@ body:has(.pgg-surface[data-mode="demo"] .pgg-opening-countdown),
       width: auto;
       gap: 4px;
     }
+  }
+  .pgg-surface:has(.paired-workspace) {
     & .session-overview {
       padding: 9px 10px;
       margin-bottom: 8px;

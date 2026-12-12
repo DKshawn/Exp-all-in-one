@@ -4,13 +4,19 @@
 
 Teachers select Public Goods Games to create a pilot or research room. Students enter the six-character room code at the platform entrance and present a single-use ticket to review the room’s information. Explicit agreement to the Japanese research consent form is required before admission.
 
+## Consent and instructions
+
+The consent form covers the study purpose, burden, recording and sharing of data, withdrawal and payment. Select 同意して実験説明へ to open the separate Japanese tour. Try allocating 0–20 points, then review both accounts, the five-person total, your score, room timing and the remaining tasks. You can go back and change the example. Reloading the same tab restores your step and example. The example stays in the tab and clears when you finish. It never reaches the server or counts toward practice, payment or exports.
+
+Professor and Integrated proceed to two practice rounds. Senior proceeds to comprehension questions. Teachers see how many participants are viewing the tour. If the instructor starts the shared Senior quiz while a participant is reading, the tour displays the remaining time and an 説明を終える button.
+
 ## Timing
 
 Demos, pilots and research rooms share **Timing (s)**. Enter whole seconds from 1 to 3600. The durations below are defaults. Set the decision and feedback times for all rounds. Senior and Integrated also support custom forecast and group notice times.
 
 Open **Setup & rounds** to change the countdown. Senior and Integrated also offer quiz and pre-task times. The teacher can complete the collective review after the quiz limit. Late pre-task submissions are accepted and flagged. Select a round to adjust any stage that occurs in it. For example, set decisions to 30 seconds and round 9 to 45 seconds. Round 10 still allows 30 seconds. Clear an individual field to inherit the shared time. **Reset times** clears all timing changes.
 
-The estimate includes the countdown and all main rounds, excluding setup, practice and pauses. The schedule is fixed at room creation. Consent, clocks and exports use the same times. The export records individual changes by round in `config.timing.overrides`. Existing rooms keep their original defaults.
+The estimate includes the countdown and all main rounds, excluding setup, practice and pauses. The schedule is fixed at room creation. The tour, clocks and exports use the same times. The export records individual changes by round in `config.timing.overrides`. Existing rooms keep their original defaults.
 
 In Professor and Integrated, the two practice rounds use each preset’s main decision and results screens. The header shows 練習 and the current round. Markers 1 and 2 sit together at the left edge of the progress strip. The allocation buttons, score calculation and personal history stay in the same places. In Integrated, participants can see the previous round’s anonymous allocations during the second decision and switch between both rounds on the results screen. Practice is untimed. Participants advance after reviewing the results. Practice records are separate and do not count toward payment.
 

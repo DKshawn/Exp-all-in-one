@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Header } from "@/components/shell";
 import { mountPgg } from "./room-client";
 import "./room.css";
+import "./tour.css";
 export function PggRoom({
   code = "",
   role,

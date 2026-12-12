@@ -81,6 +81,7 @@ test("paired formal room: 100 consent tickets, 24 timed rounds, two swaps, six f
     for (let i = 0; i < 100; i++) {
       const joined = await s.entry(room.code, room.tickets[i], info.version);
       tokens.push(joined.token!);
+      await sc(i, "finishTour");
       if (i === 99) continue;
       if (i === 0)
         assert.deepEqual(await sc(i, "quiz", { quiz: Array(6).fill(0) }), {

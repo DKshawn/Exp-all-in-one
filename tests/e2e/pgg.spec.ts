@@ -1,3 +1,4 @@
+import { takeTour } from "./helpers/pgg-tour";
 import { test, expect, type Page } from "@playwright/test";
 import { enterTeacherPage } from "./helpers/teacher-login";
 import assert from "node:assert/strict";
@@ -184,7 +185,7 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
   await expect(page.getByRole("heading", { name: "実験設定" })).toBeVisible();
   await expect(page.locator("#preset")).toHaveValue("abc-150");
   await expect(page.locator("#agree, #enter")).toHaveCount(0);
-  await page.getByRole("link", { name: "参加説明へ" }).click();
+  await page.getByRole("link", { name: "同意書へ" }).click();
   await expect(page.locator("#preset, #presetSize")).toHaveCount(0);
   await checkConsentPage(page, true);
   for (const width of [320, 390, 1280]) {
@@ -206,6 +207,7 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
   await page.reload();
   await page.locator("#agree").check();
   await page.locator("#enter").click();
+  await takeTour(page);
   for (const round of [1, 2]) {
     await expect(
       page.getByRole("heading", { name: `練習 ${round} / 2` }),
@@ -297,7 +299,7 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
   ).toBe(true);
   await page.locator("#restartDemo").click();
   await expect(page.locator("#preset")).toHaveValue("abc-150");
-  await expect(page.getByRole("link", { name: "参加説明へ" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "同意書へ" })).toBeVisible();
   await expect(page.locator("#agree")).toHaveCount(0);
 });
 
@@ -315,7 +317,7 @@ test("integrated demo keeps settings separate from consent and resumes only the 
   await page.goto("/pgg/demo?preset=integrated&size=150");
   await enterTeacherPage(page);
   const settings = page.getByRole("heading", { name: "実験設定" });
-  const next = page.getByRole("link", { name: "参加説明へ" });
+  const next = page.getByRole("link", { name: "同意書へ" });
   const back = page.getByRole("link", { name: "実験設定に戻る" });
   await expect(settings).toBeVisible();
   await expect(page.locator("#presetSize")).toHaveValue("150");
@@ -356,7 +358,8 @@ test("integrated demo keeps settings separate from consent and resumes only the 
   await expect(page.locator("#presetSize")).toHaveValue("25");
   await expect(answer).toHaveValue("18");
   await next.click();
-  await expect(page.locator("#protocolTerms")).toContainText("18秒");
+  await expect(page.locator(".reading")).not.toContainText("18秒");
+  await expect(page.locator("#enter")).toHaveText("同意して実験説明へ");
   await expect(page.locator("#enter")).toBeDisabled();
   await expect(settings).toHaveCount(0);
   await expect(page.locator("#preset, #presetSize")).toHaveCount(0);
@@ -367,6 +370,7 @@ test("integrated demo keeps settings separate from consent and resumes only the 
   await page.locator("#agree").check();
   expect(creations).toHaveLength(0);
   await page.locator("#enter").click();
+  await takeTour(page, { answer: 18, resume: true });
   const practice = page.getByRole("heading", { name: "練習 1 / 2" });
   await expect(practice).toBeVisible();
   expect(creations).toEqual([
@@ -404,9 +408,15 @@ test("integrated demo uses the main round layout for practice and keeps the two 
   await page.getByText("準備・回別設定", { exact: true }).click();
   await page.locator('[name="countdownSeconds"]').fill("1");
   await page.locator('[name="feedbackSeconds"]').fill("60");
-  await page.getByRole("link", { name: "参加説明へ" }).click();
+  await page.getByRole("link", { name: "同意書へ" }).click();
   await page.locator("#agree").check();
   await page.locator("#enter").click();
+  await page.locator("#switchDemo").click();
+  await expect(page.locator(".demo-monitor .session-line")).toContainText(
+    "実験説明",
+  );
+  await page.locator("#switchDemo").click();
+  await takeTour(page, { feedback: 60 });
   await expect(page.locator(".session-line h1")).toHaveText("練習 1 / 2");
   await page.locator("#switchDemo").click();
   await expect(page.locator(".demo-monitor .session-line")).toContainText(
@@ -487,7 +497,7 @@ for (const [arm, motion, width] of [
     await page.goto("/demo/select");
     await enterTeacherPage(page);
     await page.getByRole("link", { name: /Public Goods Games/ }).click();
-    await page.getByRole("link", { name: "参加説明へ" }).click();
+    await page.getByRole("link", { name: "同意書へ" }).click();
     await page.locator("#agree").check();
     await page.locator("#enter").click();
     await page.locator("#demoSkip").click();
@@ -658,6 +668,11 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
     expect((await tc("host")).joined).toBe(0);
     await student.locator("#agree").check();
     await student.locator("#enter").click();
+    await expect(page.locator("#tourProgress")).toHaveText(
+      "実験説明を確認中 1 人",
+    );
+    await takeTour(student);
+    await expect(page.locator("#tourProgress")).toBeHidden();
     await expect(
       student.getByRole("heading", { name: "練習 1 / 2" }),
     ).toBeVisible();
@@ -764,6 +779,7 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
       );
     }
     await pool(cookies.slice(1), 12, async (ck, i) => {
+      await call("finishTour", {}, ck);
       for (const n of [1, 2]) {
         await call("practiceRound", { round: n, value: 10 }, ck);
         await call("practiceNext", { round: n }, ck);

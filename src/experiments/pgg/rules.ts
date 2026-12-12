@@ -1,9 +1,11 @@
 import { CONSENT } from "./consent";
+import { payoff, practiceExample } from "./allocation";
 import { StudyRandom } from "./random";
 import { AuctionError } from "@/lib/server/errors";
 import { randomBytes } from "node:crypto";
 
 export { CONSENT } from "./consent";
+export { payoff } from "./allocation";
 export type Config = {
   protocol?: typeof import("./protocol").professorProtocol;
   size: number;
@@ -45,6 +47,7 @@ export type Seat = {
   id: number;
   consent: string;
   accepted: number;
+  tourPending?: true;
   ready: boolean;
   left: boolean;
   practiceRounds: Practice[];
@@ -114,8 +117,6 @@ export function check(ok: unknown, message: string, status = 400): asserts ok {
 export function amount(v: unknown): v is number {
   return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 20;
 }
-export const payoff = (own: number, total: number) =>
-  (200 - 10 * own + 4 * total) / 10;
 export const quizCases = [
   { own: 10, others: 15 },
   { own: 0, others: 20 },
@@ -153,12 +154,7 @@ export function practice(p: Seat, op: string, d: Record<string, unknown>) {
     p.practiceReviewed === n - 1 && p.practiceRounds.length === n - 1,
     "先に前回の結果を確認してください。",
   );
-  p.practiceRounds.push({
-    own: d.value,
-    others: 16,
-    score: payoff(d.value, d.value + 16),
-    peerAmounts: [1, 3, 5, 7],
-  });
+  p.practiceRounds.push(practiceExample(d.value));
 }
 export function prepare(
   p: Seat,

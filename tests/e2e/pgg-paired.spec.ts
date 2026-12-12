@@ -1,3 +1,4 @@
+import { takeTour } from "./helpers/pgg-tour";
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { enterTeacherPage } from "./helpers/teacher-login";
 import { consentFor, seniorProtocol } from "../../src/experiments/pgg/protocol";
@@ -113,14 +114,10 @@ test("paired teacher room reaches a real round with every mobile allocation on t
     await student.goto("/?code=" + code);
     await student.getByRole("button", { name: "入室する" }).click();
     await student.locator("#ticket").fill(tickets[0]);
-    await expect(student.locator("#protocolTerms")).toContainText("23秒");
-    await expect(student.locator("#protocolTerms")).toContainText(
-      "結果表示は6秒",
-    );
-    await expect(student.locator("#protocolTerms")).not.toContainText("30秒");
-    await expect(student.locator("#protocolTerms")).not.toContainText("第9");
+    await expect(student.locator(".reading")).not.toContainText("23秒");
     await student.locator("#agree").check();
     await student.locator("#enter").click();
+    await takeTour(student, { answer: 23, feedback: 6, senior: true });
     await expect(
       student.getByRole("heading", { name: "理解問題の開始をお待ちください" }),
     ).toBeVisible();
@@ -181,6 +178,7 @@ test("paired teacher room reaches a real round with every mobile allocation on t
               agree: true,
               version: consentFor(seniorProtocol),
             });
+            await postStudent("finishTour", {}, cookie);
             await postStudent(
               "quiz",
               { quiz: seniorQuiz.map(({ correct }) => correct) },
@@ -266,13 +264,20 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
     noticeSeconds: "6",
   }))
     await page.locator(`[name="round9.${key}"]`).fill(seconds);
-  await page.getByRole("link", { name: "参加説明へ" }).click();
-  await expect(page.locator("#protocolTerms")).toContainText("24秒");
-  await expect(page.locator("#protocolTerms")).toContainText("第9回は配分20秒");
+  await page.getByRole("link", { name: "同意書へ" }).click();
+  await expect(page.locator(".reading")).not.toContainText(
+    /24秒|第9回は配分20秒/,
+  );
   await expect(page.locator("#preset, #presetSize")).toHaveCount(0);
-  await expect(page.locator("#protocolTerms")).toContainText("1点5円");
+  await expect(page.locator("#participationTerms")).toContainText("1点5円");
   await page.locator("#agree").check();
   await page.locator("#enter").click();
+  await takeTour(page, {
+    answer: 24,
+    feedback: 7,
+    override: "第9回は配分20秒",
+    senior: true,
+  });
   await expect(page.locator("#checkQuiz")).toBeVisible();
   await expect(page.locator("#demoArm")).toHaveCount(0);
   for (let i = 0; i < 6; i++)
