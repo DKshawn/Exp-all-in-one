@@ -4,6 +4,8 @@ import json
 import sys
 
 def outcomes(export):
+    if export.get("config", {}).get("protocol", "abc-150") != "abc-150":
+        raise ValueError("This H1 template uses the professor A/B/C protocol only.")
     by_id=collections.defaultdict(dict)
     for row in export['rounds']:
         by_id[row['id']][row['round']]=row

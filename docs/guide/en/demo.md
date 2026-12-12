@@ -81,7 +81,21 @@ Open the Stochastic Evolutionary Games demo (`/evolution/demo`) and select **Sta
 
 ## Public Goods Games
 
-Choose **Public Goods Games** in the teacher’s demo selector. This opens a separate session with one user and 29 computer seats after the user reviews the full research consent form with example fields for the six study-specific terms and agrees to use the demo. Demo rooms are excluded from research room management and research exports. Use the demo toolbar’s **割付条件** selector to choose the condition for your group. It defaults to automatic assignment and stays editable through round 8 feedback. The assignment locks when round 9 starts. Choose B to demonstrate the regrouping notice. A exchanges members only if both groups have eligible candidates. C keeps the groups fixed. [Rules and data](pgg.md)
+Choose **Public Goods Games** in the teacher’s demo list to open **Experiment settings**. Select Professor (default), Senior or Integrated. The integrated preset lets you change the seat count. Check the groups and rounds, then choose **Review consent** to read the Japanese form and examples of the six study terms. The demo room is created only after you check the consent box and continue. Demo rooms are excluded from research room management and research exports.
+
+Select 同意して実験説明へ for the five-step tour. Each step highlights one area on the main round screens and displays a tip next to it. Try an allocation, then review both accounts, the group total, your score, the actual timing and the remaining tasks. You can go back and change the example without submitting it. Professor and Integrated proceed to practice. The Senior demo starts the quiz clock only after the tour. Select × or press Esc to pause, then select 説明を再開 to continue. In the demo only, you can also select 本番へ in the toolbar while paused to skip the remaining preparation.
+
+The two practice rounds in Professor and Integrated use the main round layout. The progress strip groups 1 and 2 on the left and highlights the current round. Practice is untimed and unpaid. Choose an allocation, review the result and select 次のラウンドへ to continue. Integrated lets you switch between both results after the second practice round. Use 開始 in the demo toolbar to skip preparation and start the main rounds.
+
+Under **Timing (s)**, set the decision and feedback times for all rounds. Senior and Integrated also offer forecast and group notice times. Open **Setup & rounds** to set the countdown, quiz and pre-task times where applicable. In Senior and Integrated, the quiz shows seconds remaining and a countdown bar. The timer stays at the top as you scroll and keeps running when you switch to the teacher view. Select a round to override its times. Leave fields blank to use the shared values. The estimate includes the opening countdown and main rounds, excluding practice and preparation. **Reset times** clears all timing changes.
+
+**Back to settings** keeps your selection for editing. For a demo already in progress, use the same preset, seats, rounds and times in the same tab and choose **Resume demo**. Reloading the demo restores your progress. Once the demo ends, **やり直す** returns you to settings.
+
+The professor preset defaults to 30 seats and 24 rounds. Choose 30–150 seats in steps of 30 and 1–24 rounds. All seats except yours are simulated. With at least nine rounds, use the demo toolbar’s **割付条件** selector to choose the condition for your group. It defaults to automatic assignment and stays editable through round 8 feedback. The assignment locks when round 9 starts. Choose B to demonstrate the regrouping notice. A exchanges members only if both groups have eligible candidates. C keeps the groups fixed.
+
+The integrated demo defaults to 150 seats and allows 100 or pilot sizes of 20, 25 and 30. All seats except yours are simulated. Rounds 9 and 17 announce whether your group changed. Review your last three anonymous group results and answer or skip two perception questions after the final round.
+
+The paired preset has one user and 99 computer seats, with exchanges in rounds 9 and 17 and six predictions. Narrow screens display previous results and the allocation buttons in a compact layout. [Rules and data](pgg.md)
 
 ## Matching
 

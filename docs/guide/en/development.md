@@ -106,7 +106,9 @@ This is a changed-file reminder. It cannot assess translation meaning or accurac
 
 ## Public Goods Games
 
-The server-only `PGG_FORMAL_APPROVAL_JSON` must contain `approved: true` and six nonempty fields. Research creation, consent admission and launch all recheck it. Keep institutional approval records outside the repository. [Rules and data](pgg.md)
+The professor preset reads `PGG_FORMAL_APPROVAL_JSON`. The paired preset reads `PGG_PAIRED_APPROVAL_JSON`. Each requires `approved: true` and six nonempty fields, checked at creation, admission and launch. Keep institutional approval records outside the repository. `scripts/pgg-outcomes.py` and `scripts/verify-pgg-export.py` accept professor exports only. Run `node --import tsx --test tests/pgg-paired.test.ts` for the synthetic 100-seat paired protocol. [Rules and data](pgg.md)
+
+Integrated research rooms check their own `PGG_INTEGRATED_APPROVAL_JSON` at creation, consent and launch. Run `node --import tsx --test tests/pgg-integrated.test.ts` to verify 100/150-seat assignments, both exchanges, three-round feedback and separate summaries. Read `outcomes` directly from the integrated export JSON.
 
 ## Matching
 

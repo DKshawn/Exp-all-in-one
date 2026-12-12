@@ -205,8 +205,20 @@
   border-top: 4px solid var(--blue);
 }
 .pgg-surface .entry button {
+  display: flex;
   width: 100%;
-  margin: 5px 0;
+}
+.pgg-surface .entry button + button {
+  margin-top: 10px;
+}
+.pgg-surface #participationTerms:not(:empty) {
+  margin-top: 8px;
+}
+.pgg-surface #participation {
+  margin-bottom: 16px;
+}
+.pgg-surface .return-link {
+  margin-top: 16px;
 }
 .pgg-surface .entry .check {
   background: var(--tint);
@@ -241,12 +253,77 @@
   min-height: 44px;
   margin-top: 5px;
 }
-/* The 21 contributions fit in five rows, even on a narrow phone. */
-.pgg-surface .task fieldset > p {
-  grid-column: 1 / -1;
+.pgg-surface .task-form {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
 }
-.pgg-surface .score-field {
-  margin: 12px 0;
+.pgg-surface .task-form :is(fieldset, label) {
+  margin: 0;
+}
+.pgg-surface .task-form fieldset {
+  min-inline-size: 0;
+}
+.pgg-surface .quiz-question {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.pgg-surface .task-form legend {
+  padding-inline: 5px;
+  font-weight: 650;
+}
+.pgg-surface .task-form select {
+  padding-inline: 8px;
+  font-size: 14px;
+}
+.pgg-surface .task-actions,
+.pgg-surface .host-actions,
+.pgg-surface .join-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pgg-surface .task-actions {
+  padding-top: 8px;
+}
+.pgg-surface .join-tools {
+  margin-block: 16px;
+}
+.pgg-surface .host-actions:not(:empty) {
+  margin-top: 16px;
+}
+.pgg-surface .host-actions:empty,
+.pgg-surface #copyStatus:empty {
+  display: none;
+}
+.pgg-surface .task > .round-clock {
+  margin-top: 12px;
+}
+.pgg-surface .task:has(> .round-clock progress) {
+  /* Keep the panel clipped without making it the clock's scroll container. */
+  overflow: clip;
+  & > .round-clock {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: grid;
+    margin-top: 4px;
+    padding-block: 8px;
+    background: inherit;
+  }
+  & .quiz-question select {
+    scroll-margin-top: 4rem;
+  }
+}
+.pgg-surface .forecast .task-form {
+  max-width: 22rem;
+}
+.pgg-surface .conditional-fields {
+  gap: 12px 16px;
+}
+.pgg-surface .conditional-fields > p {
+  grid-column: 1 / -1;
 }
 .pgg-surface .score-field label {
   margin: 0;
@@ -254,13 +331,13 @@
 .pgg-surface .grid-options {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 3px;
+  gap: 6px;
 }
 .pgg-surface .grid-options button {
   position: relative;
   display: grid;
   place-items: center;
-  min-height: 42px;
+  min-height: 44px;
   padding: 3px;
   border: 1px solid var(--line);
   border-radius: 5px;
@@ -298,12 +375,12 @@
 }
 .pgg-surface dialog.grid-dialog {
   position: fixed;
-  inset: auto;
-  margin: 0;
+  inset: 0;
+  margin: auto;
   max-height: calc(100dvh - 16px);
   overscroll-behavior: contain;
   width: min(20rem, calc(100vw - 16px));
-  padding: 8px;
+  padding: 12px;
 }
 .pgg-surface .grid-dialog::backdrop {
   background: transparent;
@@ -312,7 +389,7 @@
 }
 .pgg-surface .grid-dialog > button {
   width: 100%;
-  margin-top: 6px;
+  margin-top: 10px;
 }
 @media (max-height: 480px) {
   .pgg-surface .grid-options button {
@@ -344,12 +421,61 @@
 .pgg-surface summary {
   font-weight: 650;
 }
+.pgg-surface .panel summary {
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: white;
+  width: fit-content;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.pgg-surface .review-rounds {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.pgg-surface .review-rounds h2 {
+  font-size: 16px;
+  margin: 0 auto 0 0;
+}
+.pgg-surface .review-rounds button {
+  min-height: 44px;
+  min-width: 50px;
+  padding: 4px clamp(5px, 1vw, 12px);
+  font-size: 14px;
+}
+.pgg-surface .forecast + .previous-results {
+  margin-top: 12px;
+}
+.pgg-surface .monitor-table > strong {
+  display: block;
+  padding-block: 6px;
+  color: var(--blue);
+}
+@media (max-width: 600px) {
+  .pgg-surface .previous-results .review-rounds {
+    margin-bottom: 4px;
+  }
+  .pgg-surface .review-rounds button {
+    font-size: 13px;
+  }
+}
+.pgg-surface .panel details[open] > :nth-child(2) {
+  margin-top: 10px;
+}
 .pgg-surface .terms div {
   display: flex;
   justify-content: space-between;
   gap: 12px;
   border-top: 1px solid var(--line);
   padding: 6px 0;
+}
+.pgg-surface .reading .terms div {
+  flex-wrap: wrap;
+  row-gap: 4px;
 }
 .pgg-surface .terms {
   margin-top: 12px;
@@ -456,9 +582,8 @@
     background-color: var(--tint);
   }
 }
-.pgg-surface .panel > button,
-.pgg-surface .tools {
-  margin: 8px 6px 4px 0;
+.pgg-surface .panel > button {
+  margin-top: 12px;
 }
 .pgg-surface .tools {
   margin-top: 20px;
@@ -486,7 +611,7 @@
 }
 .pgg-surface .pgg-waiting h1,
 .pgg-surface .pgg-opening-countdown h1 {
-  font-size: clamp(18px, 5vw, 26px);
+  font-size: clamp(17px, 4.6vw, 26px);
   white-space: nowrap;
 }
 .pgg-surface .pgg-opening-countdown {
@@ -500,8 +625,21 @@
   border-radius: 16px;
   box-shadow: none;
 }
-.pgg-surface .task h2 {
-  margin-top: 26px;
+.pgg-surface .payment {
+  max-width: 850px;
+  margin-inline: auto;
+}
+.pgg-surface .payment .terms {
+  margin-bottom: 24px;
+}
+.pgg-surface .payment .terms > div {
+  display: flex;
+  padding: 9px 0;
+  font-variant-numeric: tabular-nums;
+}
+.pgg-surface .payment .terms > div:last-child {
+  font-weight: 700;
+  color: var(--blue);
 }
 .pgg-surface .grid {
   display: grid;
@@ -595,7 +733,7 @@
 .pgg-surface .demo-controls {
   justify-content: space-between;
   gap: 12px;
-  padding: 9px 14px;
+  padding: 12px 14px;
   margin: 0 0 16px;
   border: 1px solid #d7d0f0;
   border-radius: 14px;
@@ -616,12 +754,12 @@
 }
 .pgg-surface .demo-arm select {
   width: auto;
-  min-height: 40px;
+  min-height: 44px;
   margin: 0;
   padding: 5px 8px;
 }
 .pgg-surface .demo-controls button {
-  min-height: 38px;
+  min-height: 44px;
   padding: 6px 13px;
   font-size: 14px;
 }
@@ -661,6 +799,7 @@
   gap: 14px;
 }
 .pgg-surface .round-clock {
+  --track-height: 8px;
   display: inline-grid;
   grid-template-columns: 1fr auto;
   gap: 2px 12px;
@@ -668,6 +807,9 @@
   color: var(--ink);
   font-size: 14px;
   white-space: nowrap;
+}
+.pgg-surface .session-status .round-clock {
+  grid-template-rows: auto var(--track-height);
 }
 .pgg-surface .round-clock strong {
   font-size: 20px;
@@ -680,7 +822,7 @@
   grid-column: 1/-1;
   display: block;
   width: 100%;
-  height: 8px;
+  height: var(--track-height);
   border: 0;
   border-radius: 6px;
   overflow: hidden;
@@ -720,6 +862,9 @@
   display: grid;
   place-items: center;
   flex: 1 0 24px;
+}
+.pgg-surface .round-strip[data-practice] .round-step {
+  flex: none;
 }
 .pgg-surface .round-step span {
   display: grid;
@@ -824,6 +969,13 @@
   justify-content: space-between;
   align-items: baseline;
 }
+.pgg-surface .score-detail {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pgg-surface .score-detail :is(span, strong) {
+  white-space: nowrap;
+}
 .pgg-surface .score-detail strong {
   font-size: clamp(24px, 3vw, 32px);
   font-variant-numeric: tabular-nums;
@@ -869,7 +1021,7 @@
 }
 .pgg-surface .member-row {
   display: grid;
-  grid-template-columns: minmax(98px, 1fr) minmax(45px, 1.1fr) 45px;
+  grid-template-columns: minmax(120px, 1fr) minmax(45px, 1.1fr) 45px;
   align-items: center;
   gap: 10px;
   border-radius: 6px;
@@ -883,7 +1035,7 @@
   font:
     600 13px/1.5 ui-monospace,
     monospace;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 .pgg-surface .member-id b {
   font: 650 11px/1.5 system-ui;
@@ -908,6 +1060,16 @@
 }
 .pgg-surface .mine .bar-track i {
   background: #6656a3;
+}
+.pgg-surface .previous-results .result-heading h2 {
+  margin-bottom: 8px;
+}
+.pgg-surface .previous-results .group-stats {
+  gap: 6px 16px;
+  margin-block: 0 8px;
+}
+.pgg-surface .previous-results .member-row {
+  padding-block: 4px;
 }
 .pgg-surface .decision-workspace .result-columns {
   grid-template-columns: minmax(0, 1fr);
@@ -956,10 +1118,16 @@
   overflow: auto;
 }
 .pgg-surface .history-content table {
+  min-width: 0;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
+.pgg-surface .history-content :is(th, td) {
+  padding-inline: clamp(5px, 2vw, 12px);
+  white-space: nowrap;
+}
 .pgg-surface .history-content thead th {
+  font-size: 12px;
   position: sticky;
   top: 0;
   background: #f1f3f7;
@@ -1102,22 +1270,154 @@ body:has(.pgg-surface[data-mode="demo"] .pgg-opening-countdown),
     grid-template-columns: minmax(0, 1fr);
   }
   .pgg-surface .demo-controls {
-    padding: 8px;
-    gap: 6px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .pgg-surface .demo-actions {
+    grid-column: 1 / -1;
+  }
+  .pgg-surface .demo-controls:has(#restartDemo) .demo-actions {
+    grid-column: auto;
   }
   .pgg-surface .demo-controls button {
-    min-height: 40px;
-    padding: 5px 9px;
+    padding-inline: 9px;
   }
-  .pgg-surface .demo-actions,
-  .pgg-surface .demo-options {
-    gap: 5px;
+  .pgg-surface .previous-results .group-stats {
+    column-gap: 10px;
+  }
+  .pgg-surface .previous-results .group-stats dd {
+    font-size: 17px;
+  }
+  .pgg-surface .previous-results .member-chart {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .pgg-surface .previous-results .member-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    padding: 3px 1px;
+    gap: 2px;
+  }
+  .pgg-surface .previous-results .member-id {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    white-space: nowrap;
+  }
+  .pgg-surface .previous-results .bar-track {
+    width: 75%;
+    height: 4px;
+  }
+  .pgg-surface .task-actions button {
+    flex: 1 0 auto;
   }
   .pgg-surface .member-row {
     gap: 6px;
   }
   .pgg-surface .round-step {
     flex-basis: 22px;
+  }
+}
+
+@media (max-width: 420px) {
+  .pgg-surface .demo-controls button {
+    min-inline-size: 44px;
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .pgg-surface:has(.paired-workspace) {
+    & main {
+      padding-top: 8px;
+    }
+    & #participation {
+      margin-bottom: 8px;
+    }
+    & .demo-controls {
+      display: flex;
+      gap: 4px;
+      padding: 6px;
+      margin-bottom: 8px;
+    }
+    & :is(.demo-options, .demo-actions) {
+      width: auto;
+      gap: 4px;
+    }
+    & .session-overview {
+      padding: 9px 10px;
+      margin-bottom: 8px;
+    }
+    & .session-line {
+      gap: 6px;
+    }
+    & .session-line h1 {
+      font-size: 20px;
+      white-space: nowrap;
+    }
+    & .round-clock {
+      --track-height: 4px;
+      min-width: 0;
+      width: 8rem;
+      gap: 2px 6px;
+      font-size: 12px;
+    }
+    & .round-clock strong {
+      font-size: 17px;
+    }
+    & :is(.round-strip, .decision-hint, .empty-results),
+    & .session-overview:not([data-paused]) .session-phase {
+      display: none;
+    }
+  }
+
+  .pgg-surface .paired-workspace {
+    gap: 8px;
+
+    & .previous-results {
+      padding: 8px 10px;
+    }
+    & .result-heading h2 {
+      font-size: 16px;
+      margin-bottom: 3px;
+    }
+    & .group-stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 4px;
+      margin-bottom: 4px;
+    }
+    & .group-stats > div {
+      flex-wrap: nowrap;
+      gap: 3px;
+      white-space: nowrap;
+    }
+    & .group-stats dt {
+      font-size: 12px;
+    }
+    & .group-stats dd {
+      font-size: 15px;
+    }
+    & .member-id {
+      flex-direction: row;
+      gap: 2px;
+      font-size: 12px;
+    }
+    & .member-id b {
+      font-size: 9px;
+    }
+    & .decision {
+      padding: 9px 7px 12px;
+    }
+    & .decision h2 {
+      margin-bottom: 4px;
+    }
+    & .grid {
+      grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+      gap: 6px 4px;
+      margin-block: 8px 0;
+    }
   }
 }
 

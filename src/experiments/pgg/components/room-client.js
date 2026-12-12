@@ -1,8 +1,17 @@
-import { CONSENT } from "../consent";
+import {
+  consentFor,
+  protocolNames,
+  professorProtocol,
+  seniorProtocol,
+  integratedProtocol,
+  isPaired,
+} from "../protocol";
+import { mountTour, clearTour } from "./tour";
+import { demoHref, demoSessionKey } from "../demo";
 import { syncGridPicker } from "./grid-picker";
 import { api as platformApi } from "@/lib/client";
 // The participant tasks and instructor dashboard follow the two-practice review.
-export function mountPgg(root, { code, role }) {
+export function mountPgg(root, { code, role, selection }) {
   const lifetime = new AbortController();
   const $ = (id) => root.querySelector("#" + id),
     view = $("view"),
@@ -10,8 +19,9 @@ export function mountPgg(root, { code, role }) {
   const teacher = role === "teacher",
     demo = role === "demo",
     invitedRoom = code || "";
+  let protocol = demo ? selection.protocol : professorProtocol;
   const storeKey = demo
-    ? "pgg:demo"
+    ? demoSessionKey(selection)
     : (teacher ? "pgg:tickets:" : "pgg:student:") + code;
   const session = {
     code: demo ? sessionStorage.getItem(storeKey) || "" : code,
@@ -28,6 +38,7 @@ export function mountPgg(root, { code, role }) {
     connectionError = "";
   let clockEnd = null,
     clockTick = null;
+  let unmountTour;
   let demoOverview = false,
     draft = null;
   let regroupingStartedAt = null;
@@ -65,7 +76,7 @@ export function mountPgg(root, { code, role }) {
     '<p class="decision-formula"><span>得点 ＝ 個人口座の点数</span> <span>＋ グループ口座の合計 × 0.4</span></p>';
   const scoreSelect = (id, title) =>
     `<div class="score-field"><label for="${id}" id="${id}-label">${title}</label>
-     <select class="grid-select" id="${id}" required><option value="" data-wide>選択してください</option>
+     <select class="grid-select" id="${id}" required><option value="" data-wide>選択</option>
      ${Array.from({ length: 21 }, (_, n) => `<option value="${n}">${n}</option>`).join("")}</select></div>`;
   // One in-flight action per view. The toolbar and task share a room revision.
   function busy(value) {
@@ -129,7 +140,17 @@ export function mountPgg(root, { code, role }) {
     if (op === "demo")
       return platformApi(
         "/api/pgg/rooms",
-        { mode: "demo", agree: true, version: CONSENT },
+        {
+          mode: "demo",
+          agree: true,
+          protocol,
+          ...(protocol !== seniorProtocol ? { size: selection.size } : {}),
+          ...(protocol === professorProtocol
+            ? { rounds: selection.rounds }
+            : {}),
+          timing: selection.timing,
+          version: consentFor(protocol),
+        },
         signal,
       );
     const code = data.code || session.code;
@@ -144,6 +165,7 @@ export function mountPgg(root, { code, role }) {
     );
   }
   function end(message, href = "/", label = "参加者トップへ") {
+    unmountTour?.();
     watching = false;
     clearTimeout(timer);
     clearTimeout(clockTick);
@@ -156,8 +178,15 @@ export function mountPgg(root, { code, role }) {
     monitor?.hide();
     $("participation").hidden = true;
     sessionStorage.removeItem(storeKey);
+    clearTour(session.code);
     view.innerHTML =
-      "<h1>" + esc(message) + '</h1><a href="' + href + '">' + label + "</a>";
+      "<h1>" +
+      esc(message) +
+      '</h1><a class="button secondary return-link" href="' +
+      href +
+      '">' +
+      label +
+      "</a>";
   }
   function banner() {
     root.dataset.mode = mode;
@@ -168,22 +197,39 @@ export function mountPgg(root, { code, role }) {
         ? "研究用ルーム"
         : "予備実験用ルーム";
   }
+  function participationTerms() {
+    const practice =
+      protocol !== seniorProtocol ? "報酬に含まれない練習が2回あります。" : "";
+    const optional =
+      protocol === integratedProtocol && mode !== "formal"
+        ? "終了後に任意の質問が2問あります。"
+        : "";
+    return (
+      `<p>${practice}本番には制限時間があります。${optional}</p>` +
+      (isPaired(protocol)
+        ? `<h3>報酬と中止時の扱い</h3>
+       <p>事前課題は1点5円、本番は1点2円です。予想と実際の差が1点以内なら1回10円が加わります。時間切れや通信切断では配分が自動で決まります。途中で中止した場合も、その後の配分は自動となり、報酬は中止までの分です。</p>`
+        : "")
+    );
+  }
   function consent() {
+    unmountTour?.();
     banner();
     view.innerHTML = `
- <section class="hero"><div><h1>${demo ? "公共財ゲーム" : "研究参加のご案内"}</h1>
- <div class="facts"><span>1組 5 人</span><span>持ち点 20 点</span><span id="roundCount">${demo ? "24 回" : ""}</span></div></div>
+ <section class="hero"><div><h1>${demo && !isPaired(protocol) ? "公共財ゲーム" : "研究参加のご案内"}</h1>
+ <div class="facts"><span>1組 5 人</span><span>持ち点 20 点</span><span id="roundCount">${demo ? selection.rounds + " 回" : ""}</span></div></div>
  <div class="coins" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></section>
  <div class="columns"><section class="panel reading"><h2>研究参加の同意書</h2>
- <p>毎回、持ち点20点を個人口座とグループ口座に配分します。グループ口座に配分する点数を選ぶと、残りは個人口座に入ります。この研究では、組の構成が点数の配分にどう影響するかを調べます。実験中に組が変わる場合があります。</p>
+ <p>毎回、持ち点20点を個人口座とグループ口座に配分します。この研究では、組の構成が点数の配分にどう影響するかを調べます。実験中に組が変わる場合があります。</p>
  <h3>負担と中止</h3><p>意思決定に疲労や心理的負担を感じることがあります。参加は任意で、いつでも中止できます。不参加による不利益はありません。</p>
- <h3>記録</h3><p>回答、所要時間、組構成、得点は匿名の参加番号で記録します。各回の締切後、同じ組の各メンバーがグループ口座に配分した点数と、自分の得点が表示されます。</p>
+ <div id="participationTerms">${demo ? participationTerms() : ""}</div>
+ <h3>記録と共有</h3><p>回答、所要時間、組構成、得点は匿名の参加番号で記録します。組内では全員の配分が匿名で共有されます。得点は本人にのみ表示されます。</p>
  <div id="roomTerms">${demo ? consentTerms() : ""}</div>
  </section>
  <section class="panel entry"><h2>${demo ? "参加の確認" : "ルームに参加"}</h2>
  ${demo ? "" : field("room", "ルームコード") + field("ticket", "個別参加券") + '<p id="entryStatus" role="status"></p>'}
  <label class="check" for="agree"><input type="checkbox" id="agree">説明を読み、${demo ? "デモの利用" : "参加"}に同意します</label>
- ${btn("enter", "同意して練習を始める")}${btn("no", "同意せず終了")}</section></div>`;
+ ${btn("enter", "同意して実験説明へ")}${btn("no", "同意せず終了")}</section></div>`;
     if (!demo) {
       const room = $("room"),
         ticket = $("ticket"),
@@ -200,6 +246,7 @@ export function mountPgg(root, { code, role }) {
         agree.disabled = true;
         $("enter").disabled = true;
         $("roomTerms").replaceChildren();
+        $("participationTerms").replaceChildren();
         $("roundCount").textContent = "";
         status.textContent = "";
         const code = room.value.trim().toUpperCase(),
@@ -211,6 +258,8 @@ export function mountPgg(root, { code, role }) {
             const info = await api("entry", { code, ticket: pass });
             if (version !== current || !room.isConnected) return;
             mode = info.mode;
+            protocol = info.protocol ?? professorProtocol;
+            $("participationTerms").innerHTML = participationTerms();
             $("roundCount").textContent = info.rounds + " 回";
             if (mode === "formal")
               $("roomTerms").innerHTML = consentTerms(info.terms);
@@ -232,7 +281,11 @@ export function mountPgg(root, { code, role }) {
     $("agree").onchange = () => {
       $("enter").disabled = !$("agree").checked;
     };
-    click("no", () => end("参加を終了しました"));
+    click("no", () =>
+      demo
+        ? end("参加を終了しました", demoHref(selection), "実験設定へ")
+        : end("参加を終了しました"),
+    );
     click("enter", async () => {
       if (!$("agree").checked) return;
       const controls = view.querySelectorAll(".entry input, #no");
@@ -250,16 +303,23 @@ export function mountPgg(root, { code, role }) {
             code,
             ticket,
             agree: true,
-            version: CONSENT,
+            version: consentFor(protocol),
           });
         }
         session.code = code;
-        view.innerHTML = '<p role="status">練習を読み込んでいます…</p>';
+        view.innerHTML = '<p role="status">読み込んでいます…</p>';
         await refresh();
       } finally {
         for (const control of controls) control.disabled = false;
       }
     });
+  }
+  function allocationButtons(chosen, locked, preview = false) {
+    return Array.from(
+      { length: 21 },
+      (_, v) =>
+        `<button ${preview ? 'type="button" aria-pressed="' + (chosen === v) + '"' : 'type="submit" name="value"'} value="${v}"${chosen === v ? " data-selected" : ""}${locked ? " disabled" : ""}>${v}</button>`,
+    ).join("");
   }
   function amountPicker(s) {
     const form = $("picker"),
@@ -270,13 +330,9 @@ export function mountPgg(root, { code, role }) {
       pendingChoice?.round === round && pendingChoice.op === op
         ? pendingChoice
         : null;
-    const locked = s.paused || s.submitted || Boolean(pending);
+    const locked = s.automatic || s.paused || s.submitted || Boolean(pending);
     const chosen = s.submitted ? s.submittedValue : pending?.value;
-    form.innerHTML = Array.from(
-      { length: 21 },
-      (_, v) =>
-        `<button type="submit" name="value" value="${v}"${chosen === v ? " data-selected" : ""}${locked ? " disabled" : ""}>${v}</button>`,
-    ).join("");
+    form.innerHTML = allocationButtons(chosen, locked);
     if (pending) form.setAttribute("aria-busy", "true");
     form.onsubmit = async (event) => {
       event.preventDefault();
@@ -316,11 +372,23 @@ export function mountPgg(root, { code, role }) {
   function points(value, missing = "未確定") {
     return value == null ? missing : `${value}<small> 点</small>`;
   }
-  function feedback(s, practice = false) {
+  function feedback(s) {
     const f = s.feedback;
     if (!f)
       return '<section class="round-results empty-results"><h2>結果</h2><p>まだ結果はありません。</p></section>';
-    const title = (practice ? "練習 " : "") + "第" + s.previous + "回の結果";
+    const title = `第${s.previous}回の結果`;
+    const heading =
+      s.recent?.length > 1
+        ? `<div class="review-rounds" role="group" aria-label="直近の結果"><h2>結果</h2>${[
+            ...s.recent,
+          ]
+            .reverse()
+            .map(
+              ({ round }) =>
+                `<button type="button" class="button small-button ${round === s.previous ? "primary" : "secondary"}" data-review="${round}" aria-pressed="${round === s.previous}">第${round}回</button>`,
+            )
+            .join("")}</div>`
+        : `<div class="result-heading"><h2>${title}</h2></div>`;
     const ranked = Object.entries(f.members || {}).sort(
       ([id, a], [other, b]) => (b ?? -1) - (a ?? -1) || id.localeCompare(other),
     );
@@ -333,9 +401,11 @@ export function mountPgg(root, { code, role }) {
    <strong>${points(value, "欠測")}</strong></li>`;
       })
       .join("");
-    return `<section class="round-results" aria-label="${title}">
-  <div class="result-heading"><h2>${title}</h2></div>
-  <div class="result-columns"><div class="result-score">
+    if (isPaired(s.protocol) && ["open", "forecast"].includes(s.phase))
+      return `<section class="round-results previous-results" aria-label="${title}">${heading}
+      <dl class="group-stats"><div><dt>あなたの得点</dt><dd>${points(f.score)}</dd></div><div><dt>グループ合計</dt><dd>${points(f.total)}</dd></div></dl>
+      <ul class="member-chart" aria-label="各メンバーのグループ口座への配分">${rows}</ul></section>`;
+    const breakdown = `<div class="result-columns"><div class="result-score">
    <dl><dt>あなたの得点</dt><dd>${points(f.score)}
     <p class="score-formula">${f.score == null ? "組内に未回答があります。" : `20 − ${f.own} ＋ 0.4 × ${f.total} ＝ ${f.score}`}</p>
    </dd></dl>
@@ -343,7 +413,27 @@ export function mountPgg(root, { code, role }) {
   </div><div class="group-result"><h3>グループ口座の内訳</h3>
    <dl class="group-stats"><div><dt>合計</dt><dd>${points(f.total)}</dd></div><div><dt>平均</dt><dd>${points(f.mean)}</dd></div></dl>
    ${rows ? '<ul class="member-chart" aria-label="各メンバーのグループ口座への配分">' + rows + "</ul>" : ""}
-  </div></div><section id="personalHistory" class="personal-history"><h3 id="historyTitle">自分の記録</h3><div class="history-content" role="region" tabindex="0" aria-labelledby="historyTitle"></div></section></section>`;
+  </div></div>`;
+    return `<section class="round-results" aria-label="${title}">${heading}${breakdown}<section id="personalHistory" class="personal-history"><h3 id="historyTitle">自分の記録</h3><div class="history-content" role="region" tabindex="0" aria-labelledby="historyTitle">${s.stage === "tour" ? historyTable([f]) : ""}</div></section></section>`;
+  }
+  function bindReview(s) {
+    for (const button of view.querySelectorAll("[data-review]")) {
+      button.onclick = () => {
+        const snap = s.recent.find(
+          (r) => r.round === Number(button.dataset.review),
+        );
+        button.closest(".round-results").outerHTML = feedback({
+          ...s,
+          previous: snap.round,
+          feedback: snap,
+        });
+        bindReview(s);
+        void bindHistory(s);
+        view
+          .querySelector('[data-review="' + snap.round + '"]')
+          .focus({ preventScroll: true });
+      };
+    }
   }
   function historyTable(rows) {
     return (
@@ -361,10 +451,8 @@ export function mountPgg(root, { code, role }) {
     const panel = $("personalHistory");
     if (!panel) return;
     const content = panel.querySelector(".history-content");
-    if (s.practiceRounds) {
-      content.innerHTML = historyTable(
-        s.practiceRounds.map((r, i) => ({ ...r, round: i + 1 })).reverse(),
-      );
+    if (s.practiceHistory) {
+      content.innerHTML = historyTable(s.practiceHistory);
       return;
     }
     try {
@@ -396,7 +484,7 @@ export function mountPgg(root, { code, role }) {
         done = n < s.round || (n === s.round && s.phase === "done");
       return `<li class="round-step${done ? " done" : ""}"${n === s.round && !done ? ' aria-current="step"' : ""}><span>${n}</span></li>`;
     }).join("");
-    return `<ol class="round-strip" aria-label="ラウンドの進行">${steps}</ol>`;
+    return `<ol class="round-strip"${s.practiceHistory ? " data-practice" : ""} aria-label="ラウンドの進行">${steps}</ol>`;
   }
   function confirmAction(title, detail, label) {
     const dialog = $("confirmation");
@@ -421,8 +509,30 @@ export function mountPgg(root, { code, role }) {
       ? s.remaining * 1000
       : Math.max(0, clockEnd - performance.now());
   }
+  function countdown(s, label, max, preview = false) {
+    const seconds = preview ? max : timeLeft(s) / 1000;
+    const id = preview ? "exampleClock" : "clock";
+    const bar = max
+      ? `<progress id="${id}Bar" max="${max}" value="${seconds}" aria-labelledby="${id}Label"></progress>`
+      : "";
+    return `<span class="round-clock"><span id="${id}Label">${label}</span> <strong ${preview ? "" : 'role="timer"'} aria-labelledby="${id}Label" id="${id}Value">${Math.ceil(seconds)} 秒</strong>${bar}</span>`;
+  }
   function clockMarkup(s) {
-    if (s.deadline == null && s.remaining == null) return "";
+    if (s.practiceHistory)
+      return '<span class="round-clock"><span>時間制限</span> <strong>なし</strong></span>';
+    if (
+      s.prepDeadline &&
+      (teacher || s.stage === "pre" || s.stage === "quiz" || s.stage === "tour")
+    )
+      return s.preStarted
+        ? countdown(s, "事前課題の残り時間")
+        : countdown(s, "理解問題の残り時間", s.quizSeconds);
+    const preview = s.stage === "tour";
+    if (
+      s.phase === "lobby" ||
+      (!preview && s.deadline == null && s.remaining == null)
+    )
+      return "";
     const label =
       s.phase === "countdown"
         ? "第1回開始まで"
@@ -431,12 +541,20 @@ export function mountPgg(root, { code, role }) {
           : s.round === s.rounds
             ? "終了まで"
             : "次のラウンドまで";
-    const seconds = timeLeft(s) / 1000;
-    return `<span class="round-clock"><span id="clockLabel">${label}</span> <strong role="timer" aria-labelledby="clockLabel" id="clockValue">${Math.ceil(seconds)} 秒</strong><progress id="clockBar" max="10" value="${seconds}" aria-labelledby="clockLabel"></progress></span>`;
+    return countdown(
+      s,
+      s.phase === "forecast"
+        ? "予想締切まで"
+        : s.phase === "notice"
+          ? "予想開始まで"
+          : label,
+      s.phaseSeconds,
+      preview,
+    );
   }
   function tickClock(s) {
     clearTimeout(clockTick);
-    if (s.deadline == null && s.remaining == null) return;
+    if (s.deadline == null && s.remaining == null && !s.prepDeadline) return;
     const ms = timeLeft(s),
       seconds = Math.ceil(ms / 1000),
       value = $("clockValue");
@@ -480,9 +598,10 @@ export function mountPgg(root, { code, role }) {
       );
       if (activeRead !== request) return;
       clockEnd =
-        s.deadline == null
+        (s.deadline ?? s.prepDeadline) == null
           ? null
-          : performance.now() + (s.deadline - serverTime) * 1000;
+          : performance.now() +
+            ((s.deadline ?? s.prepDeadline) - serverTime) * 1000;
       if (connectionError && err.textContent === connectionError)
         err.textContent = "";
       connectionError = "";
@@ -522,7 +641,18 @@ export function mountPgg(root, { code, role }) {
         monitor.update(groups, teacher ? s : s.counts);
       }
       tickClock(s);
-      if (s.phase === "done") watching = false;
+      if (
+        s.phase === "done" &&
+        (!isPaired(s.protocol) ||
+          (teacher &&
+            !(
+              s.protocol === integratedProtocol &&
+              s.mode === "practice" &&
+              !s.released
+            )) ||
+          s.payment)
+      )
+        watching = false;
     } catch (e) {
       if (activeRead !== request) return;
       if (e.status === 401) {
@@ -555,7 +685,12 @@ export function mountPgg(root, { code, role }) {
         activeRead = null;
         if (watching) {
           let next = (document.hidden ? 10000 : delay) + Math.random() * 400;
-          if (!connectionError && !document.hidden && clockEnd !== null) {
+          if (
+            !connectionError &&
+            !document.hidden &&
+            clockEnd !== null &&
+            !(last?.phase === "lobby" && clockEnd <= performance.now())
+          ) {
             next = Math.min(
               next,
               Math.max(0, clockEnd - performance.now()) +
@@ -569,82 +704,101 @@ export function mountPgg(root, { code, role }) {
     }
   }
   function decisionPanel(s) {
-    const practice = s.stage === "practice";
+    const picker =
+      s.stage === "tour"
+        ? `<div id="tourPicker" class="grid" role="group" aria-label="グループ口座への配分の例">${allocationButtons(s.example, false, true)}</div>`
+        : '<form class="grid" aria-label="グループ口座に配分する点数" id="picker"></form>';
     return `<section class="panel decision"><h2>グループ口座に何点配分しますか？</h2>
-  ${practice ? `<p>練習では、他の4人がグループ口座に配分する点数は合わせて${s.practiceOthers}点です。${s.practiceRound === 1 ? "練習の得点は本実験に含めません。" : ""}</p>` : ""}
-  <p>${s.submitted ? `${s.submittedValue} 点を送信しました。` : "選んだ点数が送信され、残りは個人口座に入ります。"}</p>
-  <form class="grid" aria-label="グループ口座に配分する点数" id="picker"></form>
-  ${payoffFormula}</section>`;
+  <p${s.automatic || s.submitted ? "" : ' class="decision-hint"'}>${s.automatic ? "この回は自動入力です。次の回から自分で選べます。" : s.submitted ? `${s.submittedValue} 点を送信しました。` : "選んだ点数が送信され、残りは個人口座に入ります。"}</p>
+  ${picker}
+  ${payoffFormula}
+  ${s.practiceHistory ? `<p>練習では他の4人の配分は合計${s.practiceOthers}点です。${s.practiceRound === 1 ? "練習の得点は本実験に含めません。" : ""}</p>` : ""}</section>`;
   }
-  function practiceWorkspace(s) {
-    const previous = s.practiceRounds.length;
-    const record = s.practiceRounds.at(-1);
-    let outcome = null;
-    if (record) {
-      const total = record.own + record.others;
-      const members = record.peerAmounts
-        ? Object.fromEntries(
-            [record.own, ...record.peerAmounts].map((v, i) => [
-              String.fromCharCode(65 + i),
-              v,
-            ]),
-          )
-        : null;
-      outcome = { ...record, total, mean: total / 5, members, ownLabel: "A" };
-    }
-    const result = feedback({ feedback: outcome, previous }, true);
-    const heading = `<section class="session-overview"><div class="session-line"><h1>練習 ${s.practiceRound} / ${s.practiceTotal}</h1></div></section>`;
-    if (s.stage === "practiceFeedback")
-      return (
-        heading +
-        result +
-        btn(
-          "practiceNext",
-          s.practiceRound === s.practiceTotal ? "理解問題へ" : "次のラウンドへ",
+  function practiceResult(protocol, record, index) {
+    // Use the same ID format as the study, with separate practice identities.
+    const labels = isPaired(protocol)
+      ? ["紅", "藍", "灰", "藤", "桜"]
+      : Array.from({ length: 5 }, (_, i) => String(i + 1).padStart(10, "0"));
+    const total = record.own + record.others;
+    const members = record.peerAmounts
+      ? Object.fromEntries(
+          [record.own, ...record.peerAmounts].map((v, i) => [labels[i], v]),
         )
-      );
-    return (
-      heading +
-      `<div class="decision-workspace">${decisionPanel(s)}${result}</div>`
-    );
+      : null;
+    return {
+      ...record,
+      round: index + 1,
+      total,
+      mean: total / 5,
+      members,
+      ownLabel: labels[0],
+    };
+  }
+  // Practice is self-paced in the lobby. Only the view uses round phases.
+  function roundView(s) {
+    if (s.stage !== "practice" && s.stage !== "practiceFeedback") return s;
+    const practiceHistory = s.practiceRounds
+      .map((record, index) => practiceResult(s.protocol, record, index))
+      .reverse();
+    return {
+      ...s,
+      phase: s.stage === "practice" ? "open" : "feedback",
+      round: s.practiceRound,
+      rounds: s.practiceTotal,
+      practiceHistory,
+      previous: practiceHistory.length,
+      feedback: practiceHistory[0],
+      recent: s.protocol === integratedProtocol ? practiceHistory : undefined,
+    };
   }
   function preparation(s) {
+    if (s.stage === "quiz" && isPaired(s.protocol))
+      return `<h1>理解問題</h1>${clockMarkup(s)}${payoffFormula}<form class="task-form">${s.questions.map((q, i) => `<fieldset class="quiz-question"><legend>問${i + 1}</legend><p id="question${i}">${q.question}</p><select required id="sq${i}" aria-labelledby="question${i}"><option value="">選択してください</option>${q.options.map((v, n) => `<option value="${n}">${v}</option>`).join("")}</select></fieldset>`).join("")}<div class="task-actions"><button id="checkQuiz">回答を確認</button></div></form>`;
     if (s.stage === "quiz")
       return `<h1>理解問題</h1>
  <p>個人口座には、持ち点20点から自分がグループ口座に配分した点数を引いた分が残ります。</p>
  ${payoffFormula}
- <form>
+ <form class="task-form">
  ${s.quizCases
    .map(
      (
        { own, others },
        i,
-     ) => `<p id="case${i + 1}">グループ口座に、あなたは${own}点、他の4人は合わせて${others}点を配分しました。</p>
- <label for="q${i + 1}">問${i + 1}　あなたの得点（点）<input id="q${i + 1}" type="number" aria-describedby="case${i + 1}" required></label>`,
+     ) => `<fieldset class="quiz-question"><legend>問${i + 1}</legend><p id="case${i + 1}">グループ口座に、あなたは${own}点、他の4人は合わせて${others}点を配分しました。</p>
+ <label for="q${i + 1}">あなたの得点（点）<input id="q${i + 1}" type="number" aria-describedby="case${i + 1}" required></label></fieldset>`,
    )
    .join("")}
- <button type="submit" id="checkQuiz">回答を確認</button></form>
- ${demo ? btn("skipQuiz", "理解問題をスキップする") : ""}`;
-    return `<h1>事前の選択</h1><p>グループ口座に何点配分するかを選んでください。残りは個人口座に入ります。</p><form>
+ <div class="task-actions"><button type="submit" id="checkQuiz">回答を確認</button>
+ ${demo ? '<button type="button" class="secondary" id="skipQuiz">理解問題をスキップする</button>' : ""}</div></form>`;
+    return `<h1>事前の選択</h1>${clockMarkup(s)}<p>グループ口座に何点配分するかを選んでください。残りは個人口座に入ります。</p><form class="task-form">
  ${s.single ? scoreSelect("pre", "1回だけ行う場合の配分") : ""}
- ${s.conditional ? "<fieldset><legend>他の4人の配分に応じた選択</legend><p>各欄の「平均」は、他の4人がグループ口座に配分する点数の平均です。</p>" + Array.from({ length: 11 }, (_, i) => scoreSelect("c" + i, "平均 " + 2 * i + " 点")).join("") + "</fieldset>" : ""}
- <button type="submit" id="ready">回答を確定</button></form>`;
+ ${s.conditional ? '<fieldset class="conditional-fields"><legend>他の4人の配分に応じた選択</legend><p>各欄の「平均」は、他の4人がグループ口座に配分する点数の平均です。</p>' + Array.from({ length: 11 }, (_, i) => scoreSelect("c" + i, "平均 " + 2 * i + " 点")).join("") + "</fieldset>" : ""}
+ <div class="task-actions"><button type="submit" id="ready">回答を確定</button></div></form>`;
   }
   function demoToolbar(s) {
     const finished = s.phase === "done";
     const switchScreen = demoOverview ? "学生画面" : "教員画面";
     let step;
     if (s.phase === "lobby")
-      step = [s.ready ? "next" : "demoSkip", "確認して開始"];
+      step = [
+        s.ready ? "next" : "demoSkip",
+        s.stage === "tour" ? "本番へ" : "開始",
+      ];
     else if (s.phase === "open")
-      step = [s.submitted ? "next" : "demoSkip", "この回を締め切る"];
+      step = [s.submitted ? "next" : "demoSkip", "締め切る"];
+    else if (s.phase === "forecast" || s.phase === "notice")
+      step = ["next", s.phase === "forecast" ? "配分へ進む" : "予想へ進む"];
     else if (s.phase === "feedback")
       step = ["next", s.round === s.rounds ? "実験終了" : "次のラウンドへ"];
     return `<section class="demo-controls" aria-label="デモ操作">
   <div class="demo-options"><strong>${demoOverview ? "教員" : "参加者"}</strong><button class="secondary" id="switchDemo" aria-label="${switchScreen}を見る">${switchScreen}<span class="demo-full-label">を見る</span></button>${demoOverview ? dashboardButton : ""}</div>
-  <label class="demo-arm">割付条件<select id="demoArm"${s.round >= 9 || finished ? " disabled data-locked" : view.inert ? " disabled" : ""}>
+  ${
+    isPaired(s.protocol) || s.rounds < 9
+      ? ""
+      : `<label class="demo-arm">割付条件<select id="demoArm"${s.round >= 9 || finished ? " disabled data-locked" : view.inert ? " disabled" : ""}>
     ${["auto", "A", "B", "C"].map((arm) => `<option value="${arm}"${arm === s.demoArm ? " selected" : ""}>${arm === "auto" ? "自動" : arm}</option>`).join("")}
-  </select></label>
+  </select></label>`
+  }
   <div class="demo-actions">${
     finished
       ? btn("restartDemo", "やり直す")
@@ -659,23 +813,24 @@ export function mountPgg(root, { code, role }) {
       await refresh();
     };
     const arm = $("demoArm");
-    arm.onchange = async () => {
-      const value = arm.value;
-      arm.value = s.demoArm;
-      if (view.inert || arm.disabled) return;
-      busy(true);
-      err.textContent = "";
-      try {
-        await api("demoSetArm", { rev: s.rev, arm: value });
-      } catch (e) {
-        err.textContent = e.message;
-      } finally {
-        await refresh();
-        busy(false);
-        if (!$("demoArm")?.disabled)
-          $("demoArm")?.focus({ preventScroll: true });
-      }
-    };
+    if (arm)
+      arm.onchange = async () => {
+        const value = arm.value;
+        arm.value = s.demoArm;
+        if (view.inert || arm.disabled) return;
+        busy(true);
+        err.textContent = "";
+        try {
+          await api("demoSetArm", { rev: s.rev, arm: value });
+        } catch (e) {
+          err.textContent = e.message;
+        } finally {
+          await refresh();
+          busy(false);
+          if (!$("demoArm")?.disabled)
+            $("demoArm")?.focus({ preventScroll: true });
+        }
+      };
     click("switchDemo", async () => {
       demoOverview = !demoOverview;
       if (!demoOverview) monitor?.hide();
@@ -685,7 +840,7 @@ export function mountPgg(root, { code, role }) {
     if (s.phase === "done") {
       click("restartDemo", () => {
         sessionStorage.removeItem(storeKey);
-        location.reload();
+        location.replace(demoHref(selection));
       });
       return;
     }
@@ -697,7 +852,9 @@ export function mountPgg(root, { code, role }) {
           s.phase === "open" &&
           !(await confirmAction(
             "この回を締め切る",
-            "この回の配分は未回答（欠測）として記録されます。",
+            isPaired(s.protocol)
+              ? "未回答には時間切れの規則を適用します。"
+              : "この回の配分は未回答（欠測）として記録されます。",
             "この回を締め切る",
           ))
         )
@@ -707,11 +864,18 @@ export function mountPgg(root, { code, role }) {
     click("demoEnd", async () => {
       const detail =
         s.phase === "open"
-          ? "現在の回を締め切ります。未回答の配分は欠測になります。"
+          ? isPaired(s.protocol)
+            ? "現在の回を締め切り、時間切れの規則を適用します。"
+            : "現在の回を締め切ります。未回答の配分は欠測になります。"
           : "このデモの進行を終了します。";
       if (await confirmAction("実験を終了", detail, "実験を終了"))
         await command("demoEnd");
     });
+  }
+  function roundTitle(s) {
+    return s.practiceHistory
+      ? `練習 ${s.round} / ${s.rounds}`
+      : `第 ${s.round} / ${s.rounds} 回`;
   }
   function sessionHeader(s) {
     const title =
@@ -719,7 +883,7 @@ export function mountPgg(root, { code, role }) {
         ? demo
           ? "デモが終了しました"
           : "実験が終了しました"
-        : `第 ${s.round} / ${s.rounds} 回`;
+        : roundTitle(s);
     const status = s.paused
       ? "一時停止中"
       : s.phase === "open"
@@ -729,7 +893,7 @@ export function mountPgg(root, { code, role }) {
         : s.phase === "feedback"
           ? "結果表示"
           : "終了";
-    return `<section class="session-overview"><div class="session-line"><h1>${title}</h1><div class="session-status"><span class="session-phase">${status}</span>${clockMarkup(s)}</div></div>
+    return `<section class="session-overview"${s.paused ? " data-paused" : ""}><div class="session-line"><h1>${title}</h1><div class="session-status"><span class="session-phase">${s.phase === "forecast" ? "予想" : s.phase === "notice" ? (s.protocol === integratedProtocol ? "お知らせ" : "メンバーの入替") : status}</span>${clockMarkup(s)}</div></div>
   ${s.round ? roundStrip(s) : ""}</section>`;
   }
   function animateRegrouping(notice) {
@@ -771,7 +935,57 @@ export function mountPgg(root, { code, role }) {
     notice.style.setProperty("--regroup-delay", -elapsed + "ms");
     notice.classList.add("regroup-intro");
   }
+  function paymentInfo(payment, debrief) {
+    return `<section class="panel payment"><h2>この実験の報酬</h2><dl class="terms">${[
+      ["事前課題", payment.preYen],
+      ["本番", payment.roundYen],
+      ["予想", payment.forecastYen],
+      ["合計", payment.yen],
+    ]
+      .map(
+        ([name, yen]) =>
+          `<div><dt>${name}</dt><dd>${Number(yen.toFixed(5))} 円</dd></div>`,
+      )
+      .join(
+        "",
+      )}</dl>${debrief ? `<h2>事後説明</h2><p>${esc(debrief)}</p>` : ""}</section>`;
+  }
   function roundWorkspace(s) {
+    if (isPaired(s.protocol)) {
+      if (s.reflect)
+        return (
+          sessionHeader(s) +
+          `<section class="panel task" data-draft><h2>振り返り（任意）</h2><p>次の各回の前後で、他の4人のグループ口座への配分にどんな変化を感じましたか。</p>
+        <form class="task-form">${[9, 17].map((n) => `<label>第${n}回の前後<select id="reflection${n}" required><option value="">選んでください</option><option value="higher">全体に増えた</option><option value="lower">全体に減った</option><option value="mixed">人によって変化が異なった</option><option value="unchanged">変化を感じなかった</option><option value="uncertain">覚えていない・わからない</option></select></label>`).join("")}<div class="task-actions"><button id="reflect">回答を送信</button><button type="button" class="secondary" id="skipReflection">回答しない</button></div></form></section>`
+        );
+      if (s.phase === "notice" && s.protocol === integratedProtocol)
+        return (
+          sessionHeader(s) +
+          `<section class="panel" role="status"><h2>${s.membersChanged ? "1人入れ替わります" : "メンバーは同じです"}</h2><p>表示IDを更新しました。</p></section>`
+        );
+      if (s.phase === "done")
+        return (
+          sessionHeader(s) +
+          (s.payment
+            ? paymentInfo(s.payment, s.debrief)
+            : '<p role="status">報酬の内訳と事後説明は、セッションの最後に表示します。</p>')
+        );
+      if (s.phase === "notice")
+        return (
+          sessionHeader(s) +
+          '<section class="panel" role="status"><h2>メンバーの入替</h2><p>このラウンドから、各グループのメンバーが1人入れ替わります。表示IDも付け直します。</p></section>'
+        );
+      if (s.phase === "forecast")
+        return (
+          sessionHeader(s) +
+          `<section class="panel task forecast"><h2>他の4人の予想</h2><p>この回、他の4人がグループ口座に配分する点数の平均を予想してください。</p>${s.forecastValue != null ? `<p>予想を送信しました（${s.forecastValue} 点）。</p>` : `<form class="task-form"><label for="prediction">予想（0〜20点）<input type="number" inputmode="decimal" id="prediction" min="0" max="20" step="any" required></label><div class="task-actions"><button id="forecastSubmit">予想を送信</button></div></form>`}</section>${s.recent?.length ? feedback(s) : ""}`
+        );
+      if (s.phase === "open")
+        return (
+          sessionHeader(s) +
+          `<div class="decision-workspace paired-workspace">${feedback(s)}${decisionPanel(s)}</div>`
+        );
+    }
     if (s.phase === "done" || s.phase === "feedback")
       return sessionHeader(s) + feedback(s);
     return (
@@ -783,6 +997,8 @@ export function mountPgg(root, { code, role }) {
     );
   }
   function student(s) {
+    unmountTour?.();
+    unmountTour = undefined;
     const stageKey = [s.phase, s.stage, s.ready, s.round, s.submitted].join(
       "/",
     );
@@ -812,19 +1028,55 @@ export function mountPgg(root, { code, role }) {
           ))
         )
           return;
-        await api("leave");
+        const result = await api("leave");
         history.replaceState(null, "", location.pathname + location.search);
         end("参加を終了しました");
+        if (result.payment)
+          view.insertAdjacentHTML(
+            "beforeend",
+            paymentInfo(result.payment, result.debrief),
+          );
       });
       view.querySelector("h1").tabIndex = -1;
       view.querySelector("h1").focus();
       return;
     }
+    if (s.stage !== "tour" && last?.stage === "tour") clearTour(session.code);
+    if (s.stage === "tour" && !demoOverview) {
+      view.innerHTML =
+        (demo ? demoToolbar(s) : "") +
+        '<section id="tour" class="pgg-tour" aria-label="実験説明"></section>';
+      if (demo) bindDemoControls(s);
+      unmountTour = mountTour($("tour"), s, {
+        code: session.code,
+        // Only the example is rendered as a main round. No vote handlers or timers are attached.
+        workspace: ({ example, record, seconds }) =>
+          roundWorkspace({
+            stage: "tour",
+            protocol: s.protocol,
+            phase: record ? "feedback" : "open",
+            phaseSeconds: seconds,
+            round: 1,
+            rounds: s.rounds,
+            example,
+            previous: record ? 1 : 0,
+            feedback: record ? practiceResult(s.protocol, record, 0) : null,
+          }),
+        clock: () => clockMarkup(s),
+        bindFinish: () =>
+          click("finishTour", async () => {
+            await api("finishTour");
+            await refresh();
+            view.querySelector("h1")?.scrollIntoView({ block: "nearest" });
+          }),
+      });
+      return;
+    }
+    const screen = roundView(s);
     let body;
     if (demo && demoOverview) {
       const names = {
-        practice: "練習",
-        practiceFeedback: "練習の結果",
+        tour: "実験説明",
         quiz: "理解問題",
         pre: "事前の選択",
       };
@@ -832,12 +1084,16 @@ export function mountPgg(root, { code, role }) {
         lobby: "開始待ち",
         countdown: "グループ分け完了",
         open: "回答受付中",
+        notice: "メンバーの入替",
+        forecast: "予想",
         feedback: "結果表示",
         done: "終了",
       };
-      const title = s.paused ? "一時停止中" : names[s.stage] || phase[s.phase];
-      body = `<section class="panel demo-monitor"><h1>教員画面</h1><p class="session-line">${s.round ? "第 " + s.round + " / " + s.rounds + " 回 · " : ""}${title}${clockMarkup(s)}</p>
-   ${s.round ? roundStrip(s) : ""}<dl class="metrics">${[
+      const title = s.paused
+        ? "一時停止中"
+        : names[s.stage] || phase[screen.phase];
+      body = `<section class="panel demo-monitor"><h1>教員画面</h1><p class="session-line">${screen.round ? roundTitle(screen) + " · " : ""}${title}${clockMarkup(screen)}</p>
+   ${screen.round ? roundStrip(screen) : ""}<dl class="metrics">${[
      ["参加者", s.counts.joined],
      ["準備完了", s.counts.ready],
      ["提出済み", s.counts.submitted],
@@ -845,8 +1101,25 @@ export function mountPgg(root, { code, role }) {
      .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`)
      .join("")}</dl></section>`;
     } else if (s.phase === "done") body = roundWorkspace(s);
-    else if (s.stage === "practice" || s.stage === "practiceFeedback")
-      body = "<div data-draft>" + practiceWorkspace(s) + "</div>";
+    else if (screen.practiceHistory) {
+      const next =
+        s.stage === "practiceFeedback"
+          ? btn(
+              "practiceNext",
+              s.practiceRound === s.practiceTotal
+                ? "理解問題へ"
+                : "次のラウンドへ",
+            )
+          : "";
+      body = "<div data-draft>" + roundWorkspace(screen) + next + "</div>";
+    } else if (s.stage === "waitingReview")
+      body = `<section class="panel task pgg-waiting"><h1>全体解説をお待ちください</h1>${demo ? btn("demoReview", "全体解説を完了") : ""}</section>`;
+    else if (s.stage === "waitingPre")
+      body =
+        '<section class="panel task pgg-waiting"><h1>事前課題の開始をお待ちください</h1></section>';
+    else if (s.stage === "waitingQuiz")
+      body =
+        '<section class="panel task pgg-waiting"><h1>理解問題の開始をお待ちください</h1></section>';
     else if (!s.ready)
       body =
         '<section class="panel task" data-draft>' +
@@ -859,9 +1132,28 @@ export function mountPgg(root, { code, role }) {
       body = `<section class="study-countdown-card pgg-opening-countdown"><h1 id="clockLabel">${s.paused ? "一時停止中" : "第1回開始まで"}</h1><strong id="clockValue" role="timer" aria-labelledby="clockLabel">${Math.ceil(timeLeft(s) / 1000)} 秒</strong></section>`;
     else body = "<div data-draft>" + roundWorkspace(s) + "</div>";
     view.innerHTML = (demo ? demoToolbar(s) : "") + body;
+    bindReview(screen);
+    if ($("reflect")) {
+      click("reflect", async () => {
+        await api("reflection", {
+          first: $("reflection9").value,
+          second: $("reflection17").value,
+        });
+        await refresh();
+      });
+      click("skipReflection", async () => {
+        await api("reflection", { skip: true });
+        await refresh();
+      });
+    }
     if ($("regroupNotice")) animateRegrouping($("regroupNotice"));
     if (demo) bindDemoControls(s);
-    void bindHistory(s);
+    if ($("demoReview"))
+      click("demoReview", async () => {
+        await api("collectiveReview");
+        await refresh();
+      });
+    void bindHistory(screen);
     if (focus) {
       const heading = view.querySelector("h1");
       heading.tabIndex = -1;
@@ -886,9 +1178,23 @@ export function mountPgg(root, { code, role }) {
         await api("quiz", { quiz });
         await refresh();
       };
-      click("checkQuiz", () =>
-        submit(s.quizCases.map((_, i) => $("q" + (i + 1)).valueAsNumber)),
-      );
+      if (isPaired(s.protocol))
+        click("checkQuiz", async () => {
+          const result = await api("quiz", {
+            quiz: s.questions.map((_, i) => Number($("sq" + i).value)),
+          });
+          if (result.wrong?.length) {
+            err.textContent = result.wrong
+              .map((item) => `問${item.question}　${item.explanation}`)
+              .join("　");
+            return;
+          }
+          await refresh();
+        });
+      else
+        click("checkQuiz", () =>
+          submit(s.quizCases.map((_, i) => $("q" + (i + 1)).valueAsNumber)),
+        );
       if ($("skipQuiz")) click("skipQuiz", () => submit(null));
     }
     if ($("ready"))
@@ -902,6 +1208,15 @@ export function mountPgg(root, { code, role }) {
         });
         await refresh();
       });
+    if ($("forecastSubmit")) {
+      click("forecastSubmit", async () => {
+        await api("forecast", {
+          round: s.round,
+          value: Number($("prediction").value),
+        });
+        await refresh();
+      });
+    }
     if ($("picker")) amountPicker(s);
     if ($("practiceNext"))
       click("practiceNext", async () => {
@@ -926,6 +1241,20 @@ export function mountPgg(root, { code, role }) {
     $("joinedCount").textContent = s.joined + " / " + s.size;
     $("readyCount").textContent = s.ready;
     $("submittedCount").textContent = s.submitted;
+    if ($("tourProgress")) {
+      $("tourProgress").hidden = !s.touring;
+      $("tourProgress").textContent = "実験説明を確認中 " + s.touring + " 人";
+    }
+    if ($("practiceProgress")) {
+      $("practiceProgress").textContent =
+        "練習完了 " + s.practiced + " / " + s.size;
+      $("beginQuiz").disabled = s.practiced !== s.size;
+    }
+    if ($("reflectionProgress"))
+      $("reflectionProgress").textContent =
+        "振り返り終了 " + s.reflected + " / " + s.size;
+    if ($("collectiveReview"))
+      $("collectiveReview").disabled = s.quizElapsed < s.quizSeconds;
     if ($("advance"))
       $("advance").disabled =
         $("advance").hasAttribute("aria-busy") ||
@@ -935,6 +1264,8 @@ export function mountPgg(root, { code, role }) {
   function hostRoom(s) {
     mode = s.mode;
     banner();
+    $("mode").textContent +=
+      " · " + protocolNames[s.protocol ?? professorProtocol];
     view.innerHTML =
       '<div class="monitor-heading"><h1>ルーム ' +
       esc(session.code) +
@@ -946,6 +1277,8 @@ export function mountPgg(root, { code, role }) {
         lobby: "開始待ち",
         countdown: "グループ分け完了",
         open: "回答受付中",
+        notice: "メンバーの入替",
+        forecast: "予想",
         feedback: "結果確認",
         done: "実験終了",
       }[s.phase] +
@@ -953,32 +1286,82 @@ export function mountPgg(root, { code, role }) {
       clockMarkup(s) +
       "</p>" +
       (s.phase === "lobby"
-        ? '<button type="button" id="copyJoin">参加リンクをコピー</button> <span role="status" id="copyStatus"></span><input id="joinLink" aria-label="参加リンク" readonly hidden>'
+        ? '<p id="tourProgress" hidden></p><div class="join-tools"><button type="button" class="secondary" id="copyJoin">参加リンクをコピー</button> <span role="status" id="copyStatus"></span><input id="joinLink" aria-label="参加リンク" readonly hidden></div>'
         : "") +
       (s.phase === "lobby" && session.tickets
         ? '<details><summary id="ticketsLabel">個別参加券（各1回限り）</summary><textarea aria-labelledby="ticketsLabel" readonly rows="6">' +
           session.tickets.map(esc).join("\n") +
           "</textarea></details>"
         : "") +
-      (s.phase === "open"
-        ? btn("missing", "この回を締め切る")
-        : s.phase === "done" || s.phase === "countdown"
-          ? ""
-          : btn(
-              "advance",
-              s.phase === "lobby"
-                ? "確認して開始"
-                : s.round === s.rounds
-                  ? "実験終了"
-                  : "次のラウンドへ",
-            )) +
-      (["countdown", "open", "feedback"].includes(s.phase)
+      (s.solutions
+        ? `<details><summary>理解問題の解説</summary><ol>${s.solutions.map((text) => `<li>${esc(text)}</li>`).join("")}</ol></details>`
+        : "") +
+      (s.protocol === integratedProtocol &&
+      s.phase === "lobby" &&
+      !s.quizStarted
+        ? '<p id="practiceProgress"></p>'
+        : "") +
+      (s.protocol === integratedProtocol &&
+      s.phase === "done" &&
+      s.mode === "practice" &&
+      !s.released
+        ? '<p id="reflectionProgress"></p>'
+        : "") +
+      '<div class="host-actions">' +
+      (isPaired(s.protocol) && s.phase === "lobby" && !s.quizStarted
+        ? btn("beginQuiz", "理解問題を開始")
+        : isPaired(s.protocol) && s.phase === "lobby" && !s.preStarted
+          ? btn("collectiveReview", "全体解説を完了")
+          : "") +
+      (isPaired(s.protocol) && s.phase === "done" && !s.released
+        ? btn("releaseDebrief", "報酬・事後説明を公開")
+        : "") +
+      (isPaired(s.protocol) && s.phase !== "lobby"
+        ? ""
+        : s.phase === "open"
+          ? btn("missing", "この回を締め切る")
+          : s.phase === "done" || s.phase === "countdown"
+            ? ""
+            : btn(
+                "advance",
+                s.phase === "lobby"
+                  ? "確認して開始"
+                  : s.round === s.rounds
+                    ? "実験終了"
+                    : "次のラウンドへ",
+              )) +
+      (["countdown", "open", "feedback", "notice", "forecast"].includes(s.phase)
         ? btn("pause", s.paused ? "再開" : "一時停止")
         : "") +
-      '</section><footer class="tools">' +
+      '</div></section><footer class="tools">' +
       btn("export", "研究データ JSON") +
       '<a class="button secondary" href="/teacher">戻る</a>' +
       "</footer>";
+    if ($("beginQuiz"))
+      click("beginQuiz", async () => {
+        await api("beginQuiz");
+        await refresh();
+      });
+    for (const op of ["collectiveReview", "releaseDebrief"])
+      if ($(op))
+        click(op, async () => {
+          if (
+            !(await confirmAction(
+              op === "collectiveReview"
+                ? "全体解説を完了"
+                : "報酬・事後説明を公開",
+              op === "collectiveReview"
+                ? "全員に解説を読み上げましたか？ 未完了の参加者も事前課題に進みます。"
+                : s.protocol === integratedProtocol && s.mode === "practice"
+                  ? "振り返りを終了し、全員に報酬と事後説明を公開します。"
+                  : "参加者全員に報酬と移動者の選び方を公開します。",
+              "確定",
+            ))
+          )
+            return;
+          await api(op);
+          await refresh();
+        });
     if ($("missing")) $("missing").disabled = s.paused;
     if ($("copyJoin")) {
       const link = $("joinLink"),
@@ -1037,6 +1420,7 @@ export function mountPgg(root, { code, role }) {
   if (session.code) void refresh();
   else consent();
   return () => {
+    unmountTour?.();
     lifetime.abort();
     watching = false;
     activeRead?.abort();

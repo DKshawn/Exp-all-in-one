@@ -17,6 +17,8 @@ export function createTeacherDashboard(loadRound, escape, byId) {
     active: "提出済み",
     pending: "未回答",
     missing: "欠測",
+    automatic: "自動入力",
+    timeout: "時間切れ",
     withdrawn: "参加中止",
   };
 
@@ -53,22 +55,31 @@ export function createTeacherDashboard(loadRound, escape, byId) {
       "</tbody></table>"
     );
   }
-  function seatsTable(seats) {
-    return table(
-      ["匿名ID", "状態", "拠出（点）", "得点"],
-      seats.map((p) => [
-        escape(p.label),
-        statuses[p.status],
-        p.amount ?? "—",
-        p.score ?? "—",
-      ]),
+  function conditionLabel(cell) {
+    return cell === "C" ? "固定組 C" : cell ? "交換条件 " + escape(cell) : "";
+  }
+  function seatsTable(seats, cell) {
+    return (
+      (cell ? "<strong>" + conditionLabel(cell) + "</strong>" : "") +
+      table(
+        ["匿名ID", "状態", "拠出（点）", "得点"],
+        seats.map((p) => [
+          escape(p.label),
+          statuses[p.status],
+          p.amount ?? "—",
+          p.score ?? "—",
+        ]),
+      )
     );
   }
   function renderRoster() {
     if (live?.groups.length)
       render(
         byId("liveMembers"),
-        seatsTable(live.groups[Number(liveGroup.value) - 1]),
+        seatsTable(
+          live.groups[Number(liveGroup.value) - 1],
+          live.conditions?.[Number(liveGroup.value) - 1],
+        ),
       );
   }
   function metrics(pairs) {
@@ -102,13 +113,17 @@ export function createTeacherDashboard(loadRound, escape, byId) {
       : [snapshot.groups[Number(groupSelect.value) - 1]];
     const rows = groups.map((group, i) => {
       const submitted = group.filter((p) => p.amount !== null);
-      const complete = submitted.length === group.length;
+      const complete = group.length > 0 && submitted.length === group.length;
       const total = complete
         ? submitted.reduce((sum, p) => sum + p.amount, 0)
         : null;
       return [
-        i + 1,
-        submitted.length + " / " + group.length,
+        snapshot.conditions
+          ? i + 1 + " · " + escape(snapshot.conditions[i])
+          : i + 1,
+        group.filter((p) => p.status === "active").length +
+          " / " +
+          group.length,
         total ?? "—",
         complete ? total / group.length : "—",
       ];
@@ -117,7 +132,7 @@ export function createTeacherDashboard(loadRound, escape, byId) {
     metrics([
       [
         "回答数",
-        members.filter((p) => p.amount !== null).length +
+        members.filter((p) => p.status === "active").length +
           " / " +
           members.length,
       ],
@@ -129,7 +144,8 @@ export function createTeacherDashboard(loadRound, escape, byId) {
       ],
       [
         "全員回答の組",
-        groups.filter((g) => g.every((p) => p.amount !== null)).length +
+        groups.filter((g) => g.length && g.every((p) => p.status === "active"))
+          .length +
           " / " +
           groups.length,
       ],
@@ -137,8 +153,19 @@ export function createTeacherDashboard(loadRound, escape, byId) {
     render(
       results,
       all
-        ? table(["グループ", "回答数", "拠出合計（点）", "平均（点）"], rows)
-        : seatsTable(groups[0]),
+        ? table(
+            [
+              snapshot.conditions ? "組・条件" : "グループ",
+              "回答数",
+              "拠出合計（点）",
+              "平均（点）",
+            ],
+            rows,
+          )
+        : seatsTable(
+            groups[0],
+            snapshot.conditions?.[Number(groupSelect.value) - 1],
+          ),
     );
   }
   async function selectRound() {

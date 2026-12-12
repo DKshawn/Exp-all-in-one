@@ -106,7 +106,9 @@ npm run docs:check -- --base origin/main --head HEAD
 
 ## 公共品博弈
 
-服务器端 `PGG_FORMAL_APPROVAL_JSON` 必须含 `approved: true` 和六个非空字段；创建研究房、同意入房和正式开始时均检查。机构审批材料保存在仓库之外。 [规则与数据](pgg.md)
+教授版在服务器读取 `PGG_FORMAL_APPROVAL_JSON`，前辈版读取 `PGG_PAIRED_APPROVAL_JSON`。建房、同意入房和开跑时都核对各自的 `approved: true` 和六个非空字段，机构审批材料保存在仓库之外。`scripts/pgg-outcomes.py` 和 `scripts/verify-pgg-export.py` 仅接受教授版导出。运行 `node --import tsx --test tests/pgg-paired.test.ts` 可验证前辈版 100 个合成席位的完整流程。 [规则与数据](pgg.md)
+
+综合版正式房对应独立的 `PGG_INTEGRATED_APPROVAL_JSON`，同样在建房、同意入房、启动时核验。运行 `node --import tsx --test tests/pgg-integrated.test.ts` 检查 100／150 人分组、两次交换、三轮回看和分次导出。直接读取综合版导出 JSON 的 `outcomes`，勿套用教授版分析脚本。
 
 ## Matching
 

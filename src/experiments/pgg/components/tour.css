@@ -1,0 +1,244 @@
+/* Keep the real controls in place. Only the active element and its callout
+   are painted above the translucent surface. */
+.pgg-surface .pgg-tour {
+  --tour-accent: var(--formal-accent);
+  --tour-wash: var(--lavender);
+  --tour-ink: var(--formal-accent-hover);
+  --tour-gutter: 22px;
+  position: relative;
+  overflow-anchor: none;
+
+  &[data-focus]::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: rgb(18 24 49 / 60%);
+  }
+  & .tour-target {
+    position: relative;
+    z-index: 101;
+    box-shadow:
+      0 0 0 6px var(--paper),
+      0 0 0 9px var(--tour-accent),
+      0 12px 36px 10px rgb(15 24 48 / 18%);
+  }
+  & .tour-target:not(.result-score) {
+    border-radius: 7px;
+    background: var(--paper);
+  }
+  & .tour-bubble {
+    position: absolute;
+    z-index: 102;
+    display: flex;
+    flex-direction: column;
+    width: min(366px, calc(100vw - 28px));
+    padding: 16px var(--tour-gutter) 20px;
+    color: var(--ink);
+    background: var(--paper);
+    border-radius: 16px;
+    box-shadow: 0 14px 56px rgb(8 16 44 / 28%);
+    font-variant-numeric: tabular-nums;
+  }
+  & .tour-bubble::before {
+    content: "";
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    border-radius: 3px;
+    background: var(--paper);
+    transform: translate(-50%, -50%) rotate(45deg);
+  }
+  & [data-side="left"]::before {
+    left: 100%;
+    top: var(--tip);
+  }
+  & [data-side="right"]::before {
+    left: 0;
+    top: var(--tip);
+  }
+  & [data-side="above"]::before {
+    left: var(--tip);
+    top: 100%;
+  }
+  & [data-side="below"]::before {
+    left: var(--tip);
+    top: 0;
+  }
+
+  & .tour-head,
+  & .tour-actions,
+  & .tour-live {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex: none;
+  }
+  & .tour-head {
+    color: var(--tour-ink);
+    margin-bottom: 10px;
+  }
+  & .tour-head h2,
+  & .tour-head span {
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  & .tour-head progress {
+    width: 68px;
+    height: 6px;
+    appearance: none;
+    border: 0;
+    border-radius: 1rem;
+    background: var(--tour-wash);
+    overflow: hidden;
+  }
+  & .tour-head progress::-webkit-progress-bar {
+    background: var(--tour-wash);
+  }
+  & .tour-head progress::-webkit-progress-value {
+    background: var(--tour-accent);
+  }
+  & .tour-head progress::-moz-progress-bar {
+    background: var(--tour-accent);
+  }
+  & #tourClose {
+    padding: 0;
+    width: 34px;
+    min-height: 34px;
+    margin-left: auto;
+    color: var(--ink);
+    border-color: var(--line);
+  }
+  & #tourTitle {
+    font-size: 21px;
+    line-height: 1.4;
+    outline: 0;
+  }
+  & .tour-copy {
+    margin-top: 8px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    font-size: 15px;
+    line-height: 1.7;
+  }
+  & .tour-actions {
+    margin-top: 18px;
+    justify-content: flex-end;
+  }
+  & .tour-actions button {
+    min-width: 86px;
+  }
+  & #tourSplit {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin-top: 14px;
+    padding-block: 9px;
+    border-radius: 10px;
+    background: var(--tour-wash);
+    color: var(--tour-ink);
+    font-weight: 600;
+    font-size: 13px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  & #tourSplit strong {
+    display: block;
+    color: var(--ink);
+    font-size: 20px;
+    line-height: 1.3;
+  }
+  & #tourSplit span + span {
+    border-left: 1px solid color-mix(in srgb, var(--tour-ink) 20%, transparent);
+  }
+  & .tour-note {
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  & .tour-timing,
+  & .tour-sequence {
+    padding: 12px 0 0;
+    margin: 12px 0 0;
+    border-top: 1px solid var(--line);
+    font-size: 14px;
+    list-style: none;
+  }
+  & .tour-timing p + p,
+  & .tour-timing details,
+  & .tour-sequence li + li {
+    margin-top: 10px;
+  }
+  & .tour-timing ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+  }
+  & .tour-sequence h3 {
+    font-size: 14px;
+    color: var(--tour-ink);
+  }
+  & .tour-sequence p {
+    margin: 0;
+  }
+  & .tour-live {
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  & .tour-live button {
+    padding-inline: 10px;
+  }
+  & .tour-break h1 {
+    font-size: 24px;
+    margin-bottom: 16px;
+  }
+}
+.pgg-surface[data-mode="demo"] .pgg-tour {
+  --tour-accent: #bd8a12;
+  --tour-ink: var(--demo-ink);
+  --tour-wash: var(--tint);
+  & .tour-actions .primary:enabled {
+    background: var(--demo-yellow);
+    color: var(--demo-ink);
+    border-color: #dfb03e;
+  }
+}
+@media (max-width: 640px), (max-height: 600px) {
+  .pgg-surface .pgg-tour {
+    --tour-gutter: 16px;
+    & .tour-bubble {
+      padding-block: 12px 14px;
+    }
+    & .tour-head {
+      margin-bottom: 6px;
+    }
+    & .tour-head progress {
+      width: 52px;
+    }
+    & #tourTitle {
+      font-size: 18px;
+    }
+    & .tour-copy {
+      margin-top: 5px;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+    & .tour-actions {
+      margin-top: 12px;
+    }
+    & #tourSplit {
+      margin-top: 8px;
+      padding-block: 6px;
+    }
+    & #tourSplit strong {
+      font-size: 18px;
+    }
+    & .tour-note {
+      margin-top: 6px;
+    }
+    & .tour-timing,
+    & .tour-sequence {
+      margin-top: 8px;
+      padding-top: 8px;
+    }
+  }
+}

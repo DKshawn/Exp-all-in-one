@@ -1,10 +1,13 @@
 import { CONSENT } from "./consent";
+import { payoff, practiceExample } from "./allocation";
 import { StudyRandom } from "./random";
 import { AuctionError } from "@/lib/server/errors";
 import { randomBytes } from "node:crypto";
 
 export { CONSENT } from "./consent";
+export { payoff } from "./allocation";
 export type Config = {
+  protocol?: typeof import("./protocol").professorProtocol;
   size: number;
   rounds: number;
   arms: "ABC" | "AAA" | "BBB" | "CCC";
@@ -14,9 +17,21 @@ export type Config = {
 };
 export type Mode = "formal" | "practice" | "demo";
 export type Clock = {
-  phase: "lobby" | "countdown" | "open" | "feedback" | "done";
+  phase:
+    | "lobby"
+    | "countdown"
+    | "notice"
+    | "forecast"
+    | "open"
+    | "feedback"
+    | "done";
   round: number;
   rev: number;
+  released?: boolean;
+  quizReleased?: boolean;
+  quizStarted?: number;
+  prepPausedAt?: number;
+  preStarted?: number;
   paused: boolean;
   deadline: number | null;
   remaining: number | null;
@@ -32,10 +47,12 @@ export type Seat = {
   id: number;
   consent: string;
   accepted: number;
+  tourPending?: true;
   ready: boolean;
   left: boolean;
   practiceRounds: Practice[];
   practiceReviewed: number;
+  reflection?: { first: string; second: string } | null;
   quiz?: number[] | null;
   pre?: number | null;
   curve?: number[] | null;
@@ -48,6 +65,21 @@ export type Seat = {
   role?: string;
   demoArmPreference?: "A" | "B" | "C";
   demoSkippedPreparation?: boolean;
+  preSubmittedAt?: number;
+  preLate?: boolean;
+  quizAttempts?: number[][];
+  scheduleSummary?: {
+    slope: number;
+    category: "zero" | "conditional" | "hump" | "other";
+  };
+  collectiveReview?: boolean;
+  pregame?: { conditional: boolean; amount: number; payoff: number };
+  seenRound?: number;
+  offlineRounds?: number;
+  autoFrom?: number;
+  returnRound?: number;
+  leftAfter?: number;
+  forecast?: { round: number; value: number; elapsed: number };
 };
 export type Vote = { id: number; amount: number; elapsed: number };
 export type Row = {
@@ -55,13 +87,20 @@ export type Row = {
   round: number;
   group: number;
   origin: number;
-  island: number;
+  island: number | null;
   moved: boolean;
   arm: string | null;
   role: string | null;
   label: string;
   amount: number | null;
-  status: "active" | "missing" | "withdrawn";
+  status: "active" | "missing" | "withdrawn" | "timeout" | "automatic";
+  connected?: boolean;
+  forecast?: {
+    value: number | null;
+    elapsed: number | null;
+    otherMean: number;
+    bonus: number;
+  };
   peers: number[];
   elapsed: number | null;
   feedback: {
@@ -78,8 +117,6 @@ export function check(ok: unknown, message: string, status = 400): asserts ok {
 export function amount(v: unknown): v is number {
   return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 20;
 }
-export const payoff = (own: number, total: number) =>
-  (200 - 10 * own + 4 * total) / 10;
 export const quizCases = [
   { own: 10, others: 15 },
   { own: 0, others: 20 },
@@ -93,6 +130,32 @@ export const newSeat = (id: number, now: number): Seat => ({
   practiceRounds: [],
   practiceReviewed: 0,
 });
+export function practice(p: Seat, op: string, d: Record<string, unknown>) {
+  check(!p.ready && !p.left && !p.collectiveReview, "練習は終了しました。");
+  check(
+    op === "practiceRound" || op === "practiceNext",
+    "練習を完了してください。",
+  );
+  const n = d.round;
+  check(n === 1 || n === 2, "練習ラウンドが無効です。");
+  check(p.quiz === undefined, "練習は終了しました。");
+  if (op === "practiceNext") {
+    check(p.practiceRounds.length >= n, "先に練習を行ってください。");
+    p.practiceReviewed = Math.max(n, p.practiceReviewed);
+    return;
+  }
+  check(amount(d.value), "0〜20の整数を選んでください。");
+  const existing = p.practiceRounds[n - 1];
+  if (existing) {
+    check(existing.own === d.value, "練習で配分した点数は確定済みです。");
+    return;
+  }
+  check(
+    p.practiceReviewed === n - 1 && p.practiceRounds.length === n - 1,
+    "先に前回の結果を確認してください。",
+  );
+  p.practiceRounds.push(practiceExample(d.value));
+}
 export function prepare(
   p: Seat,
   op: string,
@@ -101,33 +164,8 @@ export function prepare(
   mode: Mode,
 ) {
   check(!p.ready && !p.left, "準備は終了しています。");
-  if (op === "practiceRound" || op === "practiceNext") {
-    const n = d.round;
-    check(n === 1 || n === 2, "練習ラウンドが無効です。");
-    check(p.quiz === undefined, "練習は終了しました。");
-    if (op === "practiceNext") {
-      check(p.practiceRounds.length >= n, "先に練習を行ってください。");
-      p.practiceReviewed = Math.max(n, p.practiceReviewed);
-      return;
-    }
-    check(amount(d.value), "0〜20の整数を選んでください。");
-    const existing = p.practiceRounds[n - 1];
-    if (existing) {
-      check(existing.own === d.value, "練習で配分した点数は確定済みです。");
-      return;
-    }
-    check(
-      p.practiceReviewed === n - 1 && p.practiceRounds.length === n - 1,
-      "先に前回の結果を確認してください。",
-    );
-    p.practiceRounds.push({
-      own: d.value,
-      others: 16,
-      score: payoff(d.value, d.value + 16),
-      peerAmounts: [1, 3, 5, 7],
-    });
-    return;
-  }
+  if (op === "practiceRound" || op === "practiceNext")
+    return practice(p, op, d);
   if (op === "quiz") {
     check(p.practiceReviewed === 2, "練習結果を確認してください。");
     const q = d.quiz;

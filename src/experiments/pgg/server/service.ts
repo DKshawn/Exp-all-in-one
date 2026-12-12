@@ -1,4 +1,5 @@
 import { randomBytes, randomInt } from "node:crypto";
+import { practiceOthers } from "../allocation";
 import {
   database,
   databaseTime,
@@ -16,13 +17,13 @@ import {
 } from "@/lib/server/auth";
 import type { RoomSummary } from "@/lib/room-management";
 import {
-  CONSENT,
   amount,
   assign,
   check,
   exchange,
   newSeat,
   prepare,
+  practice,
   quizCases,
   settle,
   type Mode,
@@ -33,14 +34,58 @@ import {
   type Vote,
 } from "../rules";
 
+import {
+  consentFor,
+  integratedProtocol,
+  type integratedConfig,
+  integratedSizes,
+  studySizes,
+  studyWindows,
+  seniorConfig,
+  forecastRounds,
+  seniorProtocol,
+  professorProtocol,
+  professorSizes,
+} from "../protocol";
+import {
+  seniorQuiz,
+  debrief as seniorDebrief,
+  integratedDebrief,
+} from "./paired-content";
+import {
+  startPaired,
+  preparePaired,
+  settlePaired,
+  swapPaired,
+  reward,
+  type SwapRecord,
+  type StudyAssignment,
+} from "../paired";
+
+import { timingFor, validTiming, stageSeconds, type Timing } from "../timing";
+import { studyOutcomes } from "../study-outcomes";
+
+async function swaps(tx: Sql, code: string) {
+  return (
+    await tx.query<{ data: SwapRecord[] }>(
+      "SELECT data FROM pgg_swaps WHERE room=$1 ORDER BY round",
+      [code],
+    )
+  ).rows.flatMap((r) => r.data);
+}
+const unsettled = (c: Clock) =>
+  ["forecast", "notice", "open"].includes(c.phase);
 type Input = Record<string, unknown>;
 type Terms = Record<string, string>;
+type RoomConfig = (
+  Config | typeof seniorConfig | ReturnType<typeof integratedConfig>
+) & { timing?: Timing };
 type Room = {
   code: string;
   mode: Mode;
   title: string;
   created_at: string;
-  config: Config;
+  config: RoomConfig;
   clock: Clock;
   terms: Terms;
   seed: string;
@@ -56,10 +101,17 @@ const approvalFields = [
   "retention",
   "withdrawal",
 ];
-function approval(): Terms {
+function approval(cfg: RoomConfig): Terms {
   let a: Input = {};
   try {
-    a = JSON.parse(process.env.PGG_FORMAL_APPROVAL_JSON ?? "{}") ?? {};
+    a =
+      JSON.parse(
+        (cfg.protocol === integratedProtocol
+          ? process.env.PGG_INTEGRATED_APPROVAL_JSON
+          : cfg.protocol === seniorProtocol
+            ? process.env.PGG_PAIRED_APPROVAL_JSON
+            : process.env.PGG_FORMAL_APPROVAL_JSON) ?? "{}",
+      ) ?? {};
   } catch {
     /* An incomplete approval cannot open a research room. */
   }
@@ -75,7 +127,7 @@ function approval(): Terms {
 }
 function approved(r: Room) {
   if (r.mode === "formal") {
-    const current = approval();
+    const current = approval(r.config);
     check(
       approvalFields.every((k) => current[k] === r.terms[k]),
       "承認内容が変更されました。新しいルームが必要です。",
@@ -124,6 +176,32 @@ async function previous(tx: Sql, code: string, n: number) {
     ).rows[0]?.data ?? []
   );
 }
+// Fetch only this seat's settled snapshots, including the former group on a move.
+// Never join a past round to the live roster or expose the research IDs.
+async function recentFeedback(tx: Sql, code: string, id: number, last: number) {
+  if (last < 1) return [];
+  const rows = await tx.query<{
+    round: number;
+    label: string;
+    feedback: Row["feedback"];
+  }>(
+    `SELECT r.round, item->>'label' AS label, item->'feedback' AS feedback
+       FROM pgg_rounds r CROSS JOIN LATERAL jsonb_array_elements(r.data) item
+      WHERE r.room=$1 AND r.round BETWEEN $2 AND $3 AND (item->>'id')::int=$4
+      ORDER BY r.round DESC`,
+    [code, Math.max(1, last - 2), last, id],
+  );
+  return rows.rows.map(({ round, label, feedback }) => ({
+    round,
+    ...feedback,
+    ownLabel: label,
+    members: Object.fromEntries(
+      Object.entries(feedback.members).sort(([a], [b]) =>
+        a.localeCompare(b, "ja"),
+      ),
+    ),
+  }));
+}
 async function votes(tx: Sql, r: Room) {
   return (
     await tx.query<Vote>(
@@ -146,6 +224,9 @@ async function advance(
   time = databaseTime,
 ) {
   const c = r.clock;
+  const config = r.config;
+  const integrated = config.protocol === integratedProtocol;
+  const paired = config.protocol === seniorProtocol || integrated;
   check(!c.paused && c.phase !== "done", "現在は進行できません。");
   if (c.phase === "lobby") {
     approved(r);
@@ -154,7 +235,8 @@ async function advance(
       all.length === r.config.size && all.every((p) => p.ready && !p.left),
       "全員の同意と準備が必要です。",
     );
-    assign(all, Number(r.seed));
+    if (paired) startPaired(all, Number(r.seed), integrated);
+    else assign(all, Number(r.seed));
     await saveRoster(tx, r.code, all);
     c.phase = "countdown";
     now = await time(tx);
@@ -164,17 +246,41 @@ async function advance(
       missing || entries.length === r.config.size,
       "未回答があります。欠測として締切を選択してください。",
     );
-    const rows = settle(await seats(tx, r.code), entries, c.round);
+    const all = await seats(tx, r.code);
+    const rows = paired
+      ? settlePaired(all, entries, await history(tx, r.code), c.round)
+      : settle(all, entries, c.round);
+    if (paired) await saveRoster(tx, r.code, all);
     await tx.query("INSERT INTO pgg_rounds VALUES($1,$2,$3::jsonb)", [
       r.code,
       c.round,
       JSON.stringify(rows),
     ]);
     c.phase = "feedback";
+  } else if (c.phase === "notice") {
+    c.phase = "forecast";
+  } else if (c.phase === "forecast") {
+    c.phase = "open";
   } else if (c.round === r.config.rounds) {
     c.phase = "done";
   } else {
-    if (c.round === 8) {
+    if (paired && (c.round === 8 || c.round === 16)) {
+      const all = await seats(tx, r.code);
+      const events = swapPaired(
+        all,
+        await history(tx, r.code),
+        c.round + 1,
+        Number(r.seed),
+        await swaps(tx, r.code),
+        integrated,
+      );
+      await saveRoster(tx, r.code, all);
+      await tx.query("INSERT INTO pgg_swaps VALUES($1,$2,$3::jsonb)", [
+        r.code,
+        c.round + 1,
+        JSON.stringify(events),
+      ]);
+    } else if (!paired && c.round === 8) {
       const all = await seats(tx, r.code);
       const operator =
         r.mode === "demo"
@@ -183,7 +289,7 @@ async function advance(
       r.allocation = exchange(
         all,
         await history(tx, r.code),
-        r.config,
+        config,
         Number(r.seed),
         operator?.origin !== undefined && operator.demoArmPreference
           ? { group: operator.origin, arm: operator.demoArmPreference }
@@ -196,23 +302,40 @@ async function advance(
       );
     }
     c.round++;
-    c.phase = "open";
+    c.phase =
+      paired && [9, 17].includes(c.round)
+        ? "notice"
+        : paired && forecastRounds.includes(c.round)
+          ? "forecast"
+          : "open";
+  }
+  if (c.phase === "forecast") {
+    c.opened = now;
+    if (r.mode === "demo")
+      await tx.query(
+        "UPDATE pgg_seats SET profile=jsonb_set(profile,'{forecast}',jsonb_build_object('round',$2::int,'value',(id+$2)%21,'elapsed',0)) WHERE room=$1 AND id<$3",
+        [r.code, c.round, r.config.size - 1],
+      );
   }
   if (c.phase === "open") {
     c.opened = now;
     if (r.mode === "demo")
       await tx.query(
-        "INSERT INTO pgg_votes(room,round,id,amount,elapsed) SELECT room,$2,id,(id+$2)%21,0 FROM pgg_seats WHERE room=$1 AND id<29",
-        [r.code, c.round],
+        "INSERT INTO pgg_votes(room,round,id,amount,elapsed) SELECT room,$2,id,(id+$2)%21,0 FROM pgg_seats WHERE room=$1 AND id<$3",
+        [r.code, c.round, r.config.size - 1],
       );
   }
   c.rev++;
-  c.deadline = c.phase === "done" ? null : now + 10000;
+  const seconds = stageSeconds(
+    c.phase,
+    timingFor(config.protocol, config.timing, c.round),
+  );
+  c.deadline = c.phase === "done" ? null : now + seconds * 1000;
   c.remaining = null;
   await saveClock(tx, r);
 }
 async function monitor(tx: Sql, r: Room, n: number) {
-  const live = r.clock.phase === "open" && r.clock.round === n;
+  const live = unsettled(r.clock) && r.clock.round === n;
   type Member = {
     label: string;
     amount: number | null;
@@ -223,11 +346,13 @@ async function monitor(tx: Sql, r: Room, n: number) {
     { length: n ? r.config.size / 5 : 0 },
     () => [],
   );
+  const conditions: (string | null)[] = [];
   if (live) {
     const submitted = new Map(
       (await votes(tx, r)).map((v) => [v.id, v.amount]),
     );
     for (const p of await seats(tx, r.code)) {
+      conditions[p.group!] = p.arm ?? null;
       groups[p.group!].push({
         label: p.label!,
         amount: submitted.get(p.id) ?? null,
@@ -240,46 +365,89 @@ async function monitor(tx: Sql, r: Room, n: number) {
       });
     }
   } else if (n) {
-    for (const p of await previous(tx, r.code, n))
+    for (const p of await previous(tx, r.code, n)) {
+      conditions[p.group] = p.arm;
       groups[p.group].push({
         label: p.label,
         amount: p.amount,
         status: p.status,
         score: p.feedback.score,
       });
+    }
   }
-  return { round: n, settled: !!n && !live, groups };
+  return {
+    round: n,
+    settled: !!n && !live,
+    groups,
+    ...(r.config.protocol === integratedProtocol && n >= 9
+      ? { conditions }
+      : {}),
+  };
 }
 async function counts(tx: Sql, r: Room) {
   const result = await tx.query<{
     joined: number;
+    touring: number;
+    practiced: number;
+    reflected: number;
     ready: number;
     submitted: number;
   }>(
-    `SELECT count(*)::int joined,count(*) FILTER(WHERE profile->>'ready'='true' AND profile->>'left'='false')::int ready,
+    `SELECT count(*)::int joined,
+    count(*) FILTER(WHERE profile->>'tourPending'='true' AND profile->>'left'='false')::int touring,
+    count(*) FILTER(WHERE profile->>'practiceReviewed'='2' AND profile->>'left'='false')::int practiced,
+    count(*) FILTER(WHERE profile->'reflection' IS NOT NULL OR profile->>'left'='true')::int reflected,
+    count(*) FILTER(WHERE profile->>'ready'='true' AND profile->>'left'='false')::int ready,
  (SELECT count(*)::int FROM pgg_votes WHERE room=$1 AND round=$2) submitted FROM pgg_seats WHERE room=$1`,
     [r.code, r.clock.round],
   );
-  return result.rows[0];
+  const { practiced, reflected, ...base } = result.rows[0];
+  return {
+    ...base,
+    ...(r.config.protocol === integratedProtocol
+      ? { practiced, reflected }
+      : {}),
+  };
 }
 export class PggService {
   constructor(
     private db: Database,
     private time = databaseTime,
   ) {}
-  async create(title: string, password: string, mode: Mode, config: Config) {
-    const terms = mode === "formal" ? approval() : {};
+  async create(
+    title: string,
+    password: string,
+    mode: Mode,
+    config: RoomConfig,
+  ) {
+    const integrated = config.protocol === integratedProtocol;
+    const paired = config.protocol === seniorProtocol || integrated;
+    const terms = mode === "formal" ? approval(config) : {};
     check(
-      [30, 60, 90, 120, 150].includes(config.size) &&
-        (mode !== "formal" || config.size === 150) &&
-        (mode !== "demo" || config.size === 30) &&
-        Number.isInteger(config.rounds) &&
-        config.rounds >= 1 &&
-        config.rounds <= 24 &&
-        ["ABC", "AAA", "BBB", "CCC"].includes(config.arms) &&
-        [6, 8].includes(config.window) &&
-        typeof config.single === "boolean" &&
-        typeof config.conditional === "boolean",
+      config.timing === undefined ||
+        validTiming(config.timing, config.protocol, config.rounds),
+      "時間設定が無効です。",
+    );
+    check(
+      paired
+        ? (integrated
+            ? (mode === "formal" ? studySizes : integratedSizes).some(
+                (n) => n === config.size,
+              )
+            : config.size === 100) &&
+            config.rounds === 24 &&
+            config.single === true &&
+            config.conditional === true
+        : (!config.protocol || config.protocol === professorProtocol) &&
+            professorSizes.some((size) => size === config.size) &&
+            (mode !== "formal" || config.size === 150) &&
+            Number.isInteger(config.rounds) &&
+            config.rounds >= 1 &&
+            config.rounds <= 24 &&
+            ["ABC", "AAA", "BBB", "CCC"].includes(config.arms) &&
+            [6, 8].includes(config.window) &&
+            typeof config.single === "boolean" &&
+            typeof config.conditional === "boolean",
       "設定が無効です。",
     );
     const token = newToken(),
@@ -326,9 +494,25 @@ export class PggService {
         ],
       );
       if (mode === "demo") {
-        const bots = Array.from({ length: 30 }, (_, i) => {
+        const bots = Array.from({ length: config.size }, (_, i) => {
           const p = newSeat(i, now);
-          if (i < 29) {
+          p.consent = consentFor(config.protocol);
+          if (i === config.size - 1) p.tourPending = true;
+          if (paired && i < config.size - 1) {
+            if (integrated) {
+              for (const round of [1, 2]) {
+                practice(p, "practiceRound", { value: i % 21, round });
+                practice(p, "practiceNext", { round });
+              }
+            }
+            preparePaired(p, "quiz", {
+              quiz: seniorQuiz.map((q) => q.correct),
+            });
+            preparePaired(p, "ready", {
+              pre: i % 21,
+              curve: Array(11).fill(i % 21),
+            });
+          } else if (!paired && i < config.size - 1) {
             for (const n of [1, 2]) {
               prepare(
                 p,
@@ -351,7 +535,7 @@ export class PggService {
           }
           return {
             profile: p,
-            hash: i === 29 ? digest(token) : digest(newToken()),
+            hash: i === config.size - 1 ? digest(token) : digest(newToken()),
           };
         });
         await tx.query(
@@ -392,9 +576,14 @@ export class PggService {
           mode: r.mode,
           rounds: r.config.rounds,
           terms: r.terms,
-          version: CONSENT,
+          timing: r.config.timing,
+          version: consentFor(r.config.protocol),
+          protocol: r.config.protocol ?? professorProtocol,
         };
-      check(agree === CONSENT, "現在の説明への同意が必要です。");
+      check(
+        agree === consentFor(r.config.protocol),
+        "現在の説明への同意が必要です。",
+      );
       const token = newToken(),
         { joined } = await counts(tx, r);
       check(joined < r.config.size, "満室です。");
@@ -406,7 +595,12 @@ export class PggService {
         code,
         joined,
         digest(token),
-        JSON.stringify(newSeat(joined, await this.time(tx))),
+        JSON.stringify({
+          ...newSeat(joined, await this.time(tx)),
+          consent: agree,
+          tourPending: true,
+          ...(r.clock.quizReleased ? { collectiveReview: true } : {}),
+        }),
       ]);
       return { code, token };
     });
@@ -498,16 +692,62 @@ export class PggService {
         ).rows[0]?.profile;
         check(p && !p.left, "再入室してください。", 401);
       }
+      const integrated = cfg.protocol === integratedProtocol;
+      const paired = cfg.protocol === seniorProtocol || integrated;
+      const debrief = integrated ? integratedDebrief(cfg.size) : seniorDebrief;
+      const initialRevision = c.rev;
       const now = await this.time(tx);
       // Advance on the persisted schedule even after suspension or an idle server.
       while (c.deadline !== null && now >= c.deadline) {
         await advance(tx, r, c.deadline, true);
       }
+      if (p && paired && initialRevision !== c.rev) {
+        p = (
+          await tx.query<{ profile: Seat }>(
+            "SELECT profile FROM pgg_seats WHERE room=$1 AND id=$2",
+            [code, p.id],
+          )
+        ).rows[0].profile;
+      }
+      if (
+        p &&
+        paired &&
+        c.round &&
+        c.phase !== "done" &&
+        p.autoFrom &&
+        !p.returnRound
+      ) {
+        p.returnRound = c.round + 1;
+        await saveRoster(tx, code, [p]);
+      }
+      if (p && paired && c.phase === "open" && p.seenRound !== c.round) {
+        p.seenRound = c.round;
+        await saveRoster(tx, code, [p]);
+      }
+      const times = timingFor(cfg.protocol, cfg.timing);
+      const phaseSeconds = stageSeconds(
+        c.phase,
+        timingFor(cfg.protocol, cfg.timing, c.round),
+      );
+      const prepNow = c.prepPausedAt ?? now;
+      const prepDeadline =
+        paired && c.phase === "lobby" && c.quizStarted !== undefined
+          ? c.preStarted !== undefined
+            ? c.preStarted + times.preSeconds * 1000
+            : c.quizStarted + times.quizSeconds * 1000
+          : null;
       const clock = {
         ...c,
+        phaseSeconds,
         deadline: c.deadline === null ? null : c.deadline / 1000,
-        remaining: c.remaining === null ? null : c.remaining / 1000,
+        remaining:
+          c.paused && prepDeadline !== null
+            ? Math.max(0, prepDeadline - prepNow) / 1000
+            : c.remaining === null
+              ? null
+              : c.remaining / 1000,
         serverTime: now / 1000,
+        ...(prepDeadline === null ? {} : { prepDeadline: prepDeadline / 1000 }),
       };
       if (op === "host") {
         check(role === "teacher", "教員専用です。", 403);
@@ -515,6 +755,16 @@ export class PggService {
           ...cfg,
           ...clock,
           mode: r.mode,
+          ...(paired && c.phase === "lobby" && c.quizStarted && !c.preStarted
+            ? { solutions: seniorQuiz.map((q) => q.explanation) }
+            : {}),
+          quizSeconds: paired ? times.quizSeconds : undefined,
+          quizElapsed: c.quizStarted
+            ? Math.min(
+                times.quizSeconds,
+                Math.floor((prepNow - c.quizStarted) / 1000),
+              )
+            : undefined,
           ...(await counts(tx, r)),
           monitor: await monitor(tx, r, c.round),
         };
@@ -526,7 +776,7 @@ export class PggService {
           typeof n === "number" &&
             Number.isInteger(n) &&
             n >= 1 &&
-            n <= c.round - Number(c.phase === "open"),
+            n <= c.round - Number(unsettled(c)),
           "未確定の回です。",
         );
         return monitor(tx, r, n);
@@ -534,10 +784,33 @@ export class PggService {
       if (op === "export") {
         check(role === "teacher" && r.mode !== "demo", "教員専用です。", 403);
         const participants = await seats(tx, code);
+        const rounds = await history(tx, code);
+        const allocation = paired ? await swaps(tx, code) : r.allocation;
         const versions = new Set(participants.map((p) => p.consent));
         return {
           config: {
-            ...cfg,
+            ...(paired
+              ? {
+                  size: cfg.size,
+                  rounds: cfg.rounds,
+                  single: true,
+                  conditional: true,
+                  ...(integrated
+                    ? {
+                        studyWindows,
+                        historyDepth: 3,
+                        pilot: cfg.size < 100,
+                        mainExchange: 9,
+                      }
+                    : {}),
+                  forecastRounds,
+                  forecastSeconds: times.forecastSeconds,
+                  noticeSeconds: times.noticeSeconds,
+                  quizSeconds: times.quizSeconds,
+                  preSeconds: times.preSeconds,
+                }
+              : cfg),
+            protocol: cfg.protocol ?? professorProtocol,
             ...clock,
             opened: c.opened / 1000,
             code,
@@ -546,27 +819,83 @@ export class PggService {
             consentVersion:
               versions.size > 1
                 ? "mixed"
-                : (participants[0]?.consent ?? CONSENT),
+                : (participants[0]?.consent ?? consentFor(cfg.protocol)),
             terms: r.terms,
             prng: "python-random-mt19937-v3",
-            answerSeconds: 10,
-            feedbackSeconds: 10,
+            countdownSeconds: times.countdownSeconds,
+            answerSeconds: times.answerSeconds,
+            feedbackSeconds: times.feedbackSeconds,
+            timing: cfg.timing,
           },
           participants: participants.map((s) => ({
             ...s,
+            ...(paired ? { payment: reward(s, rounds) } : {}),
             ...(s.practiceRounds[0]
               ? {
                   practice: {
                     own: s.practiceRounds[0].own,
-                    others: 16,
+                    others: s.practiceRounds[0].others,
                     score: s.practiceRounds[0].score,
                   },
                 }
               : {}),
           })),
-          allocation: r.allocation,
-          rounds: await history(tx, code),
+          allocation,
+          ...(integrated
+            ? {
+                outcomes: studyOutcomes(
+                  allocation as StudyAssignment[],
+                  rounds,
+                  participants,
+                  cfg.size,
+                ),
+              }
+            : {}),
+          rounds,
         };
+      }
+      if (
+        op === "beginQuiz" ||
+        op === "releaseDebrief" ||
+        op === "collectiveReview"
+      ) {
+        check(
+          paired &&
+            (role === "teacher" ||
+              (op === "collectiveReview" && r.mode === "demo")),
+          "教員専用です。",
+          403,
+        );
+        if (op === "beginQuiz") {
+          check(c.phase === "lobby" && !c.quizStarted, "開始できません。");
+          if (integrated)
+            check(
+              (await counts(tx, r)).practiced === cfg.size,
+              "全員の練習が終わるまでお待ちください。",
+            );
+          c.quizStarted = now;
+        } else if (op === "releaseDebrief") {
+          check(c.phase === "done", "実験終了後に公開できます。");
+          c.released = true;
+        } else {
+          check(
+            c.phase === "lobby" &&
+              !c.preStarted &&
+              c.quizStarted &&
+              !c.paused &&
+              now >= c.quizStarted + times.quizSeconds * 1000,
+            "理解問題の制限時間が過ぎてから解説を完了してください。",
+          );
+          const roster = await seats(tx, code);
+          for (const seat of roster)
+            if (!seat.quiz) seat.collectiveReview = true;
+          c.quizReleased = true;
+          c.preStarted = now;
+          await saveRoster(tx, code, roster);
+        }
+        c.rev++;
+        await saveClock(tx, r);
+        return {};
       }
       if (
         [
@@ -593,7 +922,7 @@ export class PggService {
         );
         if (op === "demoSetArm") {
           check(
-            p && c.round <= 8 && !r.allocation.length,
+            !paired && p && c.round <= 8 && !r.allocation.length,
             "割付は確定しました。",
             409,
           );
@@ -613,17 +942,29 @@ export class PggService {
           check(
             r.mode === "demo" ||
               c.phase === "countdown" ||
-              c.phase === "open" ||
+              unsettled(c) ||
               c.phase === "feedback",
             "進行中のみ操作できます。",
           );
           const pause = op === "pause" || op === "demoPause";
           if (pause !== c.paused) {
             if (pause) {
+              if (prepDeadline !== null) c.prepPausedAt = now;
               c.remaining =
                 c.deadline === null ? null : Math.max(0, c.deadline - now);
               c.deadline = null;
             } else {
+              if (c.prepPausedAt !== undefined) {
+                const pausedMs = now - c.prepPausedAt;
+                if (c.preStarted !== undefined) c.preStarted += pausedMs;
+                else if (c.quizStarted !== undefined) c.quizStarted += pausedMs;
+                delete c.prepPausedAt;
+              }
+              if (
+                c.remaining !== null &&
+                (c.phase === "open" || c.phase === "forecast")
+              )
+                c.opened = now + c.remaining - phaseSeconds * 1000;
               c.deadline = c.remaining === null ? null : now + c.remaining;
               c.remaining = null;
             }
@@ -633,6 +974,7 @@ export class PggService {
           await saveClock(tx, r);
         } else if (op === "demoEnd") {
           c.paused = false;
+          delete c.prepPausedAt;
           if (c.phase === "open") await advance(tx, r, now, true);
           c.phase = "done";
           c.deadline = c.remaining = null;
@@ -640,6 +982,7 @@ export class PggService {
           await saveClock(tx, r);
         } else {
           if (op === "demoSkip" && p && !p.ready && c.phase === "lobby") {
+            delete p.tourPending;
             Object.assign(p, {
               ready: true,
               pre: null,
@@ -647,10 +990,18 @@ export class PggService {
               type: "unknown",
               demoSkippedPreparation: true,
             });
+            if (paired) {
+              p.pre = 10;
+              p.curve = Array.from({ length: 11 }, (_, i) => i * 2);
+            }
             p.quiz ??= null;
             await saveRoster(tx, code, [p]);
           }
           check(c.phase !== "countdown", "第1回の開始をお待ちください。", 409);
+          check(
+            !paired || r.mode === "demo" || c.phase === "lobby",
+            "サーバーの時計に従って進行します。",
+          );
           await advance(
             tx,
             r,
@@ -663,8 +1014,20 @@ export class PggService {
       }
       check(p, "参加者専用です。", 403);
       if (op === "state") {
-        const last = c.round - Number(c.phase === "open"),
-          row = (await previous(tx, code, last)).find((x) => x.id === p.id);
+        const last = c.round - Number(unsettled(c));
+        const recent = integrated
+          ? await recentFeedback(tx, code, p.id, last)
+          : undefined;
+        const row = integrated
+          ? undefined
+          : (await previous(tx, code, last)).find((x) => x.id === p.id);
+        const reflect =
+          integrated &&
+          r.mode !== "formal" &&
+          c.phase === "done" &&
+          c.round === 24 &&
+          !c.released &&
+          p.reflection === undefined;
         const assignment = r.allocation.find(
           ({ X, Y }) => X === p.origin || Y === p.origin,
         );
@@ -676,6 +1039,34 @@ export class PggService {
         ).rows[0];
         return {
           ...clock,
+          protocol: cfg.protocol ?? professorProtocol,
+          ...(prepDeadline !== null && c.preStarted === undefined
+            ? { quizSeconds: times.quizSeconds }
+            : {}),
+          ...(integrated
+            ? {
+                recent,
+                reflect,
+                ...(c.phase === "notice"
+                  ? { membersChanged: p.arm !== "C" }
+                  : {}),
+              }
+            : {}),
+          ...(paired
+            ? {
+                forecastValue:
+                  p.forecast?.round === c.round ? p.forecast.value : null,
+                automatic:
+                  !!p.autoFrom &&
+                  c.round >= p.autoFrom &&
+                  (!p.returnRound || c.round < p.returnRound),
+                ...(c.phase === "done" &&
+                !reflect &&
+                (r.mode === "demo" || c.released)
+                  ? { payment: reward(p, await history(tx, code)), debrief }
+                  : {}),
+              }
+            : {}),
           rounds: cfg.rounds,
           single: cfg.single,
           conditional: cfg.conditional,
@@ -684,7 +1075,9 @@ export class PggService {
           submittedValue: vote?.amount,
           showRegroupNotice:
             c.round === 9 && c.phase === "open" && !!assignment?.movers.length,
-          feedback: row ? { ...row.feedback, ownLabel: row.label } : null,
+          feedback:
+            recent?.[0] ??
+            (row ? { ...row.feedback, ownLabel: row.label } : null),
           previous: last,
           ...(r.mode === "demo"
             ? {
@@ -697,23 +1090,48 @@ export class PggService {
                     : undefined,
               }
             : {}),
-          ...(!p.ready && c.phase === "lobby"
+          ...(p.tourPending && c.phase === "lobby"
             ? {
-                stage:
-                  p.quiz !== undefined
-                    ? "pre"
-                    : p.practiceReviewed === 2
-                      ? "quiz"
-                      : p.practiceRounds.length > p.practiceReviewed
-                        ? "practiceFeedback"
-                        : "practice",
-                practiceRounds: p.practiceRounds,
-                practiceTotal: 2,
-                practiceRound: p.practiceReviewed + 1,
-                practiceOthers: 16,
-                quizCases,
+                stage: "tour",
+                timing: cfg.timing,
+                mode: r.mode,
               }
-            : {}),
+            : !p.ready && c.phase === "lobby"
+              ? {
+                  stage:
+                    integrated && p.practiceReviewed < 2
+                      ? p.practiceRounds.length > p.practiceReviewed
+                        ? "practiceFeedback"
+                        : "practice"
+                      : p.quiz !== undefined || p.collectiveReview
+                        ? paired && !c.preStarted
+                          ? "waitingPre"
+                          : "pre"
+                        : paired &&
+                            c.quizStarted &&
+                            prepNow >= c.quizStarted + times.quizSeconds * 1000
+                          ? "waitingReview"
+                          : paired && !c.quizStarted
+                            ? "waitingQuiz"
+                            : paired || p.practiceReviewed === 2
+                              ? "quiz"
+                              : p.practiceRounds.length > p.practiceReviewed
+                                ? "practiceFeedback"
+                                : "practice",
+                  practiceRounds: p.practiceRounds,
+                  practiceTotal: 2,
+                  practiceRound: p.practiceReviewed + 1,
+                  practiceOthers,
+                  ...(paired
+                    ? {
+                        questions: seniorQuiz.map(({ question, options }) => ({
+                          question,
+                          options,
+                        })),
+                      }
+                    : { quizCases }),
+                }
+              : {}),
         };
       }
       if (op === "personalHistory") {
@@ -733,13 +1151,84 @@ export class PggService {
             score: x.feedback.score,
           }));
       }
-      if (op === "leave") {
-        p.left = true;
+      if (op === "reflection") {
+        check(
+          integrated &&
+            r.mode !== "formal" &&
+            c.phase === "done" &&
+            c.round === 24 &&
+            !c.released &&
+            p.reflection === undefined,
+          "回答は終了しました。",
+        );
+        const valid = (v: unknown): v is string =>
+          typeof v === "string" &&
+          ["higher", "lower", "mixed", "unchanged", "uncertain"].includes(v);
+        if (d.skip === true) p.reflection = null;
+        else {
+          check(
+            valid(d.first) && valid(d.second),
+            "各回の回答を選んでください。",
+          );
+          p.reflection = { first: d.first, second: d.second };
+        }
         await saveRoster(tx, code, [p]);
         return {};
       }
+      if (op === "leave") {
+        if (paired) p.leftAfter = c.round - Number(unsettled(c));
+        p.left = true;
+        await saveRoster(tx, code, [p]);
+        return paired
+          ? {
+              payment: reward(p, await history(tx, code)),
+              ...(!integrated || c.released ? { debrief } : {}),
+            }
+          : {};
+      }
       check(!c.paused, "一時停止中です。");
-      if (op === "vote") {
+      if (op === "finishTour") {
+        check(c.phase === "lobby", "準備は終了しました。");
+        if (!p.tourPending) return {};
+        delete p.tourPending;
+        await saveRoster(tx, code, [p]);
+        if (r.mode === "demo" && cfg.protocol === seniorProtocol) {
+          c.quizStarted = now;
+          c.rev++;
+          await saveClock(tx, r);
+        }
+        return {};
+      }
+      check(!p.tourPending, "先に実験説明を確認してください。");
+      if (op === "forecast") {
+        check(
+          paired &&
+            c.phase === "forecast" &&
+            d.round === c.round &&
+            p.ready &&
+            typeof d.value === "number" &&
+            Number.isFinite(d.value) &&
+            d.value >= 0 &&
+            d.value <= 20,
+          "予想を受け付けていません。",
+          409,
+        );
+        check(p.forecast?.round !== c.round, "送信済みです。", 409);
+        p.forecast = {
+          round: c.round,
+          value: d.value,
+          elapsed: (now - c.opened) / 1000,
+        };
+        await saveRoster(tx, code, [p]);
+      } else if (op === "vote") {
+        check(
+          !paired ||
+            !p.autoFrom ||
+            c.round < p.autoFrom ||
+            (p.returnRound && c.round >= p.returnRound),
+          "次の回から入力できます。",
+          409,
+        );
         check(
           c.phase === "open" && d.round === c.round && p.ready,
           "このラウンドは受付していません。",
@@ -753,6 +1242,47 @@ export class PggService {
         check(result.rows.length, "送信済みです。", 409);
       } else {
         check(c.phase === "lobby", "準備は終了しました。");
+        if (paired) {
+          if (integrated && (op === "practiceNext" || op === "practiceRound")) {
+            check(!c.quizStarted, "練習は終了しました。");
+            practice(p, op, d);
+            await saveRoster(tx, code, [p]);
+            if (p.practiceReviewed === 2 && r.mode === "demo") {
+              c.quizStarted = now;
+              c.rev++;
+              await saveClock(tx, r);
+            }
+            return {};
+          }
+          if (integrated)
+            check(p.practiceReviewed === 2, "練習を完了してください。");
+          check(c.quizStarted, "教員の開始をお待ちください。");
+          if (c.quizReleased && !p.quiz) p.collectiveReview = true;
+          if (op === "quiz")
+            check(
+              !c.quizReleased && now < c.quizStarted + times.quizSeconds * 1000,
+              "全体解説をお待ちください。",
+            );
+          if (op === "ready") {
+            check(c.preStarted, "事前課題の開始をお待ちください。");
+            p.preSubmittedAt = now;
+            p.preLate = now >= c.preStarted + times.preSeconds * 1000;
+          }
+          const result = preparePaired(p, op, d);
+          await saveRoster(tx, code, [p]);
+          if (op === "quiz" && p.quiz && !c.preStarted) {
+            const roster = await seats(tx, code);
+            if (
+              roster.length === cfg.size &&
+              roster.every((seat) => seat.quiz)
+            ) {
+              c.preStarted = now;
+              c.rev++;
+              await saveClock(tx, r);
+            }
+          }
+          return result ?? {};
+        }
         prepare(p, op, d, cfg, r.mode);
         await saveRoster(tx, code, [p]);
       }

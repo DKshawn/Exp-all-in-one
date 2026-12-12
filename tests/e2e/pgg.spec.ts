@@ -1,3 +1,4 @@
+import { takeTour } from "./helpers/pgg-tour";
 import { test, expect, type Page } from "@playwright/test";
 import { enterTeacherPage } from "./helpers/teacher-login";
 import assert from "node:assert/strict";
@@ -62,6 +63,22 @@ async function checkConsentPage(page: Page, demo: boolean) {
   if (demo)
     await expect(page.locator("#roomTerms")).toContainText("記入項目の見本");
   else await expect(page.locator("#roomTerms")).not.toContainText("見本");
+}
+async function checkPracticeProgress(page: Page) {
+  const strip = page.locator(".round-strip");
+  await expect(strip).toBeVisible();
+  await expect(strip.locator(".round-step")).toHaveText(["1", "2"]);
+  const gaps = await strip.evaluate((row) => {
+    const [first, second] = Array.from(
+      row.querySelectorAll(".round-step span"),
+      (el) => el.getBoundingClientRect(),
+    );
+    return [
+      first.left - row.getBoundingClientRect().left,
+      second.left - first.right,
+    ];
+  });
+  expect(gaps).toEqual([0, 5]);
 }
 async function checkAllocationQuestion(page: Page) {
   const question = page.getByRole("heading", {
@@ -165,6 +182,11 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
   await page.setViewportSize({ width: 390, height: 740 });
   await page.getByRole("link", { name: /Public Goods Games/ }).click();
   await expect(page.locator("iframe")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "実験設定" })).toBeVisible();
+  await expect(page.locator("#preset")).toHaveValue("abc-150");
+  await expect(page.locator("#agree, #enter")).toHaveCount(0);
+  await page.getByRole("link", { name: "同意書へ" }).click();
+  await expect(page.locator("#preset, #presetSize")).toHaveCount(0);
   await checkConsentPage(page, true);
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 740 });
@@ -185,10 +207,19 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
   await page.reload();
   await page.locator("#agree").check();
   await page.locator("#enter").click();
+  await takeTour(page);
   for (const round of [1, 2]) {
     await expect(
       page.getByRole("heading", { name: `練習 ${round} / 2` }),
     ).toBeVisible();
+    await expect(page.locator('.round-step[aria-current="step"]')).toHaveText(
+      String(round),
+    );
+    await expect(
+      page.locator(".decision-workspace > .decision:first-child"),
+    ).toBeVisible();
+    await checkPracticeProgress(page);
+    await expect(page.locator("#clockValue")).toHaveCount(0);
     const zero = page.locator('#picker button[value="0"]');
     if (round === 1) {
       await checkAllocationQuestion(page);
@@ -213,6 +244,7 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
   await expect(page.locator(".task .decision-formula")).toContainText(
     "グループ口座の合計 × 0.4",
   );
+  await expect(page.locator(".task .round-clock")).toHaveCount(0);
   let releaseQuiz!: () => void;
   const delayed = new Promise<void>((resolve) => {
     releaseQuiz = resolve;
@@ -266,7 +298,217 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  await page.locator("#restartDemo").click();
+  await expect(page.locator("#preset")).toHaveValue("abc-150");
+  await expect(page.getByRole("link", { name: "同意書へ" })).toBeVisible();
+  await expect(page.locator("#agree")).toHaveCount(0);
 });
+
+test("integrated demo keeps settings separate from consent and resumes only the selected size", async ({
+  page,
+}) => {
+  const creations: unknown[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/pgg/rooms"
+    )
+      creations.push(request.postDataJSON());
+  });
+  await page.goto("/pgg/demo?preset=integrated&size=150");
+  await enterTeacherPage(page);
+  const settings = page.getByRole("heading", { name: "実験設定" });
+  const next = page.getByRole("link", { name: "同意書へ" });
+  const back = page.getByRole("link", { name: "実験設定に戻る" });
+  await expect(settings).toBeVisible();
+  await expect(page.locator("#presetSize")).toHaveValue("150");
+  await expect(page.getByText("固定6組・交換12ペア")).toBeVisible();
+  await expect(next).toHaveCSS("background-color", "rgb(244, 203, 81)");
+  for (const width of [320, 390, 640, 768, 1280]) {
+    await page.setViewportSize({ width, height: 740 });
+    await expect(next).toBeInViewport({ ratio: 1 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+  const answer = page.locator('[name="answerSeconds"]');
+  await answer.fill("3601");
+  await expect(next).toHaveCount(0);
+  await page.getByRole("button", { name: "初期値に戻す" }).click();
+  await expect(answer).toHaveValue("30");
+  await answer.fill("18");
+  await page.locator("#presetSize").selectOption("25");
+  await next.click();
+  await expect(page.locator("#agree")).toBeVisible();
+  await page.goBack();
+  await expect(page.locator("#presetSize")).toHaveValue("25");
+  await expect(answer).toHaveValue("18");
+  await expect(page.getByText("固定1組・交換2ペア")).toBeVisible();
+  for (const [language, heading] of [
+    ["zh-CN", "实验设置"],
+    ["en", "Experiment settings"],
+    ["ja", "実験設定"],
+  ]) {
+    await page.locator("header select").selectOption(language);
+    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(page.locator("#presetSize")).toHaveValue("25");
+  }
+  await page.reload();
+  await expect(page.locator("#presetSize")).toHaveValue("25");
+  await expect(answer).toHaveValue("18");
+  await next.click();
+  await expect(page.locator(".reading")).not.toContainText("18秒");
+  await expect(page.locator("#enter")).toHaveText("同意して実験説明へ");
+  await expect(page.locator("#enter")).toBeDisabled();
+  await expect(settings).toHaveCount(0);
+  await expect(page.locator("#preset, #presetSize")).toHaveCount(0);
+  await back.click();
+  await expect(page.locator("#presetSize")).toHaveValue("25");
+  await page.locator("#presetSize").selectOption("20");
+  await next.click();
+  await page.locator("#agree").check();
+  expect(creations).toHaveLength(0);
+  await page.locator("#enter").click();
+  await takeTour(page, { answer: 18, resume: true });
+  const practice = page.getByRole("heading", { name: "練習 1 / 2" });
+  await expect(practice).toBeVisible();
+  expect(creations).toEqual([
+    expect.objectContaining({
+      mode: "demo",
+      protocol: "integrated",
+      size: 20,
+      timing: { answerSeconds: 18 },
+      agree: true,
+    }),
+  ]);
+  await back.click();
+  const resume = page.getByRole("link", { name: "デモを再開" });
+  await expect(resume).toBeVisible();
+  await expect(answer).toHaveValue("18");
+  await answer.fill("19");
+  await expect(next).toBeVisible();
+  await answer.fill("18");
+  await expect(resume).toBeVisible();
+  await page.locator("#presetSize").selectOption("100");
+  await expect(next).toBeVisible();
+  await page.locator("#presetSize").selectOption("20");
+  await resume.click();
+  await expect(practice).toBeVisible();
+  await page.reload();
+  await expect(practice).toBeVisible();
+  expect(creations).toHaveLength(1);
+});
+
+test("integrated demo uses the main round layout for practice and keeps the two histories separate", async ({
+  page,
+}) => {
+  await page.goto("/pgg/demo?preset=integrated&size=20");
+  await enterTeacherPage(page);
+  await page.getByText("準備・回別設定", { exact: true }).click();
+  await page.locator('[name="countdownSeconds"]').fill("1");
+  await page.locator('[name="feedbackSeconds"]').fill("60");
+  await page.locator('[name="quizSeconds"]').fill("90");
+  await page.getByRole("link", { name: "同意書へ" }).click();
+  await page.locator("#agree").check();
+  await page.locator("#enter").click();
+  await expect(page.locator(".demo-controls")).toHaveAttribute("inert", "");
+  await page.locator("#tourClose").click();
+  await page.locator("#switchDemo").click();
+  await expect(page.locator(".demo-monitor .session-line")).toContainText(
+    "実験説明",
+  );
+  await page.locator("#switchDemo").click();
+  await takeTour(page, { feedback: 60 });
+  await expect(page.locator(".session-line h1")).toHaveText("練習 1 / 2");
+  await page.locator("#switchDemo").click();
+  await expect(page.locator(".demo-monitor .session-line")).toContainText(
+    "練習 1 / 2",
+  );
+  await checkPracticeProgress(page);
+  await page.locator("#switchDemo").click();
+
+  const positions = [];
+  for (const practice of [true, false]) {
+    for (const round of [1, 2]) {
+      await expect(page.locator(".session-line h1")).toHaveText(
+        practice ? `練習 ${round} / 2` : `第 ${round} / 24 回`,
+      );
+      await expect(page.locator("#clockValue")).toHaveCount(practice ? 0 : 1);
+      await expect(page.locator(".round-step")).toHaveCount(practice ? 2 : 24);
+      const results = page.locator(
+        ".paired-workspace > .round-results:first-child",
+      );
+      if (round === 1) await expect(results).toHaveClass(/empty-results/);
+      else {
+        await expect(results).toHaveClass(/previous-results/);
+        await expect(results.locator(".member-row")).toHaveCount(5);
+        await expect(results.locator(".mine")).toContainText("あなた");
+        await expect(results.locator(".result-columns")).toHaveCount(0);
+      }
+      const layout = [];
+      for (const width of [1280, 390, 320]) {
+        await page.setViewportSize({ width, height: 740 });
+        if (practice && width === 1280) await checkPracticeProgress(page);
+        await page.evaluate(() => scrollTo(0, 0));
+        await checkOpenOptions(page, "#picker button", 21);
+        layout.push(await page.locator("#picker").boundingBox());
+      }
+      if (practice) positions.push(layout);
+      else expect(layout).toEqual(positions[round - 1]);
+      await page.locator(`#picker button[value="${round * 5}"]`).click();
+      if (!practice) await page.locator("#next").click();
+      await expect(page.locator(".session-phase")).toHaveText("結果表示");
+      if (practice) await checkPracticeProgress(page);
+      await expect(page.locator(".history-content tbody tr")).toHaveCount(
+        round,
+      );
+      expect(
+        await page
+          .locator(".history-content")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      if (round === 2) {
+        await page.locator('[data-review="1"]').click();
+        await expect(page.locator(".score-detail strong")).toHaveText("5 点");
+        await page.locator('[data-review="2"]').click();
+        await expect(page.locator(".score-detail strong")).toHaveText("10 点");
+      }
+      if (practice) await page.locator("#practiceNext").click();
+      else if (round === 1) await page.locator("#next").click();
+    }
+    if (practice) {
+      await expect(page.locator("#checkQuiz")).toBeVisible();
+      const bar = page.getByRole("progressbar", { name: "理解問題の残り時間" });
+      await expect(bar).toHaveAttribute("max", "90");
+      await page.locator("#checkQuiz").scrollIntoViewIfNeeded();
+      await expect(bar).toBeInViewport({ ratio: 1 });
+      await expect(page.locator("#sq5")).toBeInViewport({ ratio: 1 });
+      const remaining = () =>
+        bar.evaluate((el: HTMLProgressElement) => el.value);
+      await expect.poll(remaining).toBeLessThan(89.5);
+      await page.locator("#demoPause").click();
+      await expect(page.locator("#demoPause")).toHaveText("再開");
+      const paused = await remaining();
+      expect(paused).toBeGreaterThan(0);
+      await expect(page.locator("#clockValue")).toHaveText(
+        `${Math.ceil(paused)} 秒`,
+      );
+      await page.locator("#switchDemo").click();
+      await expect(page.locator(".demo-monitor #clockBar")).toHaveAttribute(
+        "max",
+        "90",
+      );
+      expect(await remaining()).toBe(paused);
+      await page.locator("#switchDemo").click();
+      await page.locator("#demoPause").click();
+      await expect.poll(remaining).toBeLessThan(paused);
+      await page.locator("#demoSkip").click();
+    }
+  }
+});
+
 for (const [arm, motion, width] of [
   ["B", "no-preference", 1280],
   ["B", "reduce", 320],
@@ -283,8 +525,10 @@ for (const [arm, motion, width] of [
     await page.goto("/demo/select");
     await enterTeacherPage(page);
     await page.getByRole("link", { name: /Public Goods Games/ }).click();
+    await page.getByRole("link", { name: "同意書へ" }).click();
     await page.locator("#agree").check();
     await page.locator("#enter").click();
+    await page.locator("#tourClose").click();
     await page.locator("#demoSkip").click();
     const select = page.getByRole("combobox", { name: "割付条件" });
     await expect(select).toHaveValue("auto");
@@ -453,6 +697,11 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
     expect((await tc("host")).joined).toBe(0);
     await student.locator("#agree").check();
     await student.locator("#enter").click();
+    await expect(page.locator("#tourProgress")).toHaveText(
+      "実験説明を確認中 1 人",
+    );
+    await takeTour(student);
+    await expect(page.locator("#tourProgress")).toBeHidden();
     await expect(
       student.getByRole("heading", { name: "練習 1 / 2" }),
     ).toBeVisible();
@@ -559,6 +808,7 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
       );
     }
     await pool(cookies.slice(1), 12, async (ck, i) => {
+      await call("finishTour", {}, ck);
       for (const n of [1, 2]) {
         await call("practiceRound", { round: n, value: 10 }, ck);
         await call("practiceNext", { round: n }, ck);

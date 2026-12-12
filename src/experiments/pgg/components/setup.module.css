@@ -1,0 +1,308 @@
+.setup {
+  padding: clamp(16px, 4vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+}
+
+.setup h1 {
+  margin: 0 0 20px;
+}
+
+.form {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.form,
+.pair {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.form :global(.field) {
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+}
+
+.form :is(input:not([type="checkbox"]), select, button) {
+  min-height: 44px;
+}
+
+.form :is(select, button, summary, legend) {
+  white-space: nowrap;
+}
+
+.form :global(.field-help) {
+  font-size: 12px;
+}
+
+.presetSummary {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--lavender);
+}
+
+.measurements {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 8px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.measurements legend {
+  padding-inline: 5px;
+}
+
+.measurements label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+  margin-inline-end: 16px;
+  white-space: nowrap;
+}
+.measurements input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--formal-accent);
+}
+
+.form details p {
+  margin: 12px 0 0;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+
+.demoMain {
+  padding-bottom: 32px;
+}
+
+.demoHeading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.demoMain h1 {
+  margin: 0;
+  font-size: clamp(22px, 4vw, 28px);
+}
+
+.settingsTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--accent);
+  font-size: 16px;
+}
+
+.timing,
+.extraTimes {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.timeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.timeRow h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.form .timeRow button {
+  min-height: 36px;
+}
+
+.timeGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(115px, 100%), 1fr));
+  gap: 12px;
+}
+
+.timeGrid :global(.field) {
+  white-space: nowrap;
+}
+
+.timeGrid input {
+  font-variant-numeric: tabular-nums;
+}
+
+.timeGrid input[aria-invalid="true"] {
+  border-color: var(--red);
+}
+
+.moreTiming {
+  min-width: 0;
+}
+
+.moreTiming summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.moreTiming summary::-webkit-details-marker {
+  display: none;
+}
+
+.moreTiming[open] summary :global(.button) {
+  border-color: var(--accent);
+  background: var(--lavender);
+  color: var(--accent);
+}
+
+.extraTimes {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.duration {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.demoMain input[readonly] {
+  background: var(--bg);
+}
+
+.demoSummary {
+  display: grid;
+  margin: 0;
+  gap: 12px 24px;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 14px;
+}
+
+.demoSummary div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.demoSummary dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.demoSummary dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 639px) {
+  .demoMain {
+    padding-top: 12px;
+  }
+
+  .demoHeading {
+    gap: 3px;
+    margin-bottom: 10px;
+  }
+
+  .demoMain h1 {
+    font-size: 20px;
+  }
+
+  .settingsTitle,
+  .timeRow h3 {
+    font-size: 14px;
+  }
+
+  .timeGrid,
+  .timeRow,
+  .timing {
+    gap: 8px;
+  }
+
+  .timing {
+    padding-top: 10px;
+  }
+
+  .timeGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .form .timeGrid :global(.field) {
+    font-size: 13px;
+    gap: 4px;
+  }
+
+  .form .timeRow :global(.button) {
+    padding-inline: 9px;
+    font-size: 12px;
+  }
+
+  .duration {
+    font-size: 12px;
+  }
+
+  .extraTimes {
+    padding: 10px;
+  }
+
+  .demoMain .form,
+  .demoMain .pair {
+    gap: 10px;
+  }
+
+  .demoMain :global(.field) {
+    gap: 4px;
+  }
+
+  .demoSummary {
+    order: 1;
+    padding: 12px;
+    row-gap: 7px;
+  }
+
+  .demoMain .actions {
+    padding-top: 8px;
+  }
+
+  .demoMain .actions :is(a, button) {
+    width: 100%;
+  }
+}
+
+@media (min-width: 640px) {
+  .demoSummary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

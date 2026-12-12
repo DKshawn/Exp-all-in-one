@@ -1,1 +1,1 @@
-export const CONSENT = "ja-draft-3";
+export const CONSENT = "ja-draft-4";
