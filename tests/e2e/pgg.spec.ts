@@ -411,6 +411,8 @@ test("integrated demo uses the main round layout for practice and keeps the two 
   await page.getByRole("link", { name: "同意書へ" }).click();
   await page.locator("#agree").check();
   await page.locator("#enter").click();
+  await expect(page.locator(".demo-controls")).toHaveAttribute("inert", "");
+  await page.locator("#tourClose").click();
   await page.locator("#switchDemo").click();
   await expect(page.locator(".demo-monitor .session-line")).toContainText(
     "実験説明",
@@ -500,6 +502,7 @@ for (const [arm, motion, width] of [
     await page.getByRole("link", { name: "同意書へ" }).click();
     await page.locator("#agree").check();
     await page.locator("#enter").click();
+    await page.locator("#tourClose").click();
     await page.locator("#demoSkip").click();
     const select = page.getByRole("combobox", { name: "割付条件" });
     await expect(select).toHaveValue("auto");

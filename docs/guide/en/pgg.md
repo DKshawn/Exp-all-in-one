@@ -6,7 +6,7 @@ Teachers select Public Goods Games to create a pilot or research room. Students 
 
 ## Consent and instructions
 
-The consent form covers the study purpose, burden, recording and sharing of data, withdrawal and payment. Select 同意して実験説明へ to open the separate Japanese tour. Try allocating 0–20 points, then review both accounts, the five-person total, your score, room timing and the remaining tasks. You can go back and change the example. Reloading the same tab restores your step and example. The example stays in the tab and clears when you finish. It never reaches the server or counts toward practice, payment or exports.
+The consent form covers the study purpose, burden, recording and sharing of data, withdrawal and payment. Select 同意して実験説明へ to start the Japanese tour. It uses examples on the same decision and results screens as the main rounds. Each step highlights one area and shows a tip beside it. Dimmed controls are inactive. Select × or press Esc to pause, then select 説明を再開 to resume at the same step. Try allocating 0–20 points, then review both accounts, the five-person total, your score, room timing and the remaining tasks. You can go back and change the example. Reloading the same tab restores your step and example. The example stays in the tab and clears when you finish. It never reaches the server or counts toward practice, payment or exports.
 
 Professor and Integrated proceed to two practice rounds. Senior proceeds to comprehension questions. Teachers see how many participants are viewing the tour. If the instructor starts the shared Senior quiz while a participant is reading, the tour displays the remaining time and an 説明を終える button.
 

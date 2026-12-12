@@ -1,6 +1,7 @@
 import { practiceExample, practiceOthers } from "../allocation";
 import { integratedProtocol, isPaired, seniorProtocol } from "../protocol";
 import { timingFor } from "../timing";
+import { spotlight } from "./tour-spotlight";
 
 const key = (code) => "pgg:tour:" + code;
 export function clearTour(code) {
@@ -22,9 +23,8 @@ function restore(code) {
     : { step: 0, own: null };
 }
 
-function schedule(s, roundStrip) {
+function schedule(s) {
   const t = timingFor(s.protocol, s.timing);
-  const first = timingFor(s.protocol, s.timing, 1);
   const labels = {
     answerSeconds: "配分",
     feedbackSeconds: "結果表示",
@@ -39,14 +39,8 @@ function schedule(s, roundStrip) {
           .join("、")}</li>`,
     )
     .join("");
-  return `<section class="session-overview">
-    <div class="session-line"><h2>第 1 / ${s.rounds} 回</h2>
-      <div class="session-status"><span class="round-clock"><span>回答締切まで</span><strong>${first.answerSeconds} 秒</strong>
-      <progress aria-label="配分時間の例" value="1" max="1"></progress></span></div>
-    </div>${roundStrip({ round: 1, rounds: s.rounds, phase: "open" })}
-  </section>
-  <div class="panel tour-timing">
-    <p>本番は${t.countdownSeconds}秒のカウントダウン後に始まります。配分は各回${t.answerSeconds}秒、結果表示は${t.feedbackSeconds}秒です。</p>
+  return `<div class="tour-timing">
+    <p>開始前のカウントダウンは${t.countdownSeconds}秒。配分は各回${t.answerSeconds}秒、結果表示は${t.feedbackSeconds}秒です。</p>
     ${
       isPaired(s.protocol)
         ? `<p>一部の回では配分前に、他の4人の配分の平均を${t.forecastSeconds}秒以内に予想します。差が1点以内なら5点（10円）が加わり、未回答では加点されません。お知らせは${t.noticeSeconds}秒間です。</p>
@@ -62,15 +56,10 @@ function sequence(s) {
   const paired = isPaired(s.protocol);
   const rows = [];
   if (s.protocol !== seniorProtocol)
-    rows.push([
-      "練習 2回",
-      "時間制限はなく、得点は報酬に含みません。結果を見て次に進みます。",
-    ]);
+    rows.push(["練習 2回", "時間制限なし。得点は報酬に含みません。"]);
   rows.push([
     paired ? "理解問題 6問" : "理解問題 2問",
-    paired
-      ? `ルールの確認です。制限時間は${t.quizSeconds}秒です。`
-      : "得点の計算を確認します。",
+    paired ? `制限時間は${t.quizSeconds}秒です。` : "得点の計算を確認します。",
   ]);
   if (s.single || s.conditional)
     rows.push([
@@ -92,109 +81,136 @@ function sequence(s) {
   ]);
   if (s.protocol === integratedProtocol && s.mode !== "formal")
     rows.push(["振り返り", "最後に任意の質問が2問あります。"]);
-  return `<ol class="panel tour-sequence">${rows.map(([label, detail]) => `<li><h3>${label}</h3><p>${detail}</p></li>`).join("")}</ol>`;
+  return `<ol class="tour-sequence">${rows.map(([label, detail]) => `<li><h3>${label}</h3><p>${detail}</p></li>`).join("")}</ol>`;
 }
 
-function lesson(s, { step, own }, ui) {
+function lesson(s, { step, own }) {
   switch (step) {
     case 0:
       return {
         focus: "decision",
+        target: "#tourPicker",
         title: "20点を分ける",
         text: "グループ口座に入れる点数を選んでみましょう。残りは個人口座に入ります。",
-        preview: ui.decision(own),
+        detail:
+          '<output id="tourSplit" aria-live="polite"></output><p class="tour-note">ここでは選び直せます。点数は送信されません。</p>',
       };
     case 1:
       return {
         focus: "group",
+        target: ".group-result",
         title: "5人の配分を見る",
         text: `「あなた」の行が自分の配分です。あなたの${own}点と他の4人の${practiceOthers}点を合わせると、合計は${own + practiceOthers}点です。`,
-        preview: ui.results(practiceExample(own)),
+        record: practiceExample(own),
       };
     case 2:
       return {
         focus: "score",
+        target: ".result-score",
         title: "得点を確認する",
         text: `グループ合計${own + practiceOthers}点の0.4倍が、5人それぞれに加わります。あなたの得点は個人口座の${20 - own}点に${((own + practiceOthers) * 4) / 10}点を足した値です。`,
-        preview: ui.results(practiceExample(own)),
+        record: practiceExample(own),
       };
     case 3:
       return {
         focus: "clock",
+        target: ".session-status .round-clock",
         title: "残り時間を見る",
         text:
-          "時計は表示例です。本番では時間内に点数を押すと送信され、変更できません。" +
+          "時計は表示例です。本番では点数を押すと送信され、変更できません。" +
           (isPaired(s.protocol)
             ? "時間切れでは前回の配分（初回は0点）を使います。"
             : "時間切れになると未回答となり、その組の得点は確定しません。"),
-        preview: schedule(s, ui.roundStrip),
+        detail: schedule(s),
       };
     case 4:
       return {
         focus: "sequence",
+        target: ".session-line h1",
         title: "この後の流れ",
         text:
+          `本番は全${s.rounds}回です。` +
           (s.rounds >= 9 ? "途中で組のメンバーが変わることがあります。" : "") +
           (isPaired(s.protocol) ? "誰が移るかはコンピュータが決めます。" : "") +
           (s.protocol === integratedProtocol
             ? "直近3回の結果を確認できます。表示IDが変わると、前のIDとの対応は表示されません。"
             : ""),
-        preview: sequence(s),
+        detail: sequence(s),
       };
   }
 }
 
 export function mountTour(root, s, ui) {
   const state = restore(ui.code);
-  root.toggleAttribute("data-paired", isPaired(s.protocol));
   const find = (id) => root.querySelector("#" + id);
   const save = () =>
     sessionStorage.setItem(key(ui.code), state.step + "/" + state.own);
   const endLabel =
     s.protocol === seniorProtocol ? "理解問題へ" : "練習を始める";
-  const disabled = s.paused ? " disabled" : "";
-  // The instructor may already have opened a shared quiz for a late arrival.
-  const live = Boolean(s.prepDeadline);
+  const times = timingFor(s.protocol, s.timing, 1);
+  // Late arrivals can enter a timed quiz at any point in the guide.
+  const live = s.prepDeadline
+    ? () =>
+        `<div class="tour-live">${ui.clock()}<button type="button" id="finishTour">説明を終える</button></div>`
+    : () => "";
+  let dismiss;
   function showSplit() {
     const own = state.own;
     find("tourSplit").innerHTML =
       `<span>個人口座 <strong>${own == null ? "—" : 20 - own} 点</strong></span><span>グループ口座 <strong>${own ?? "—"} 点</strong></span>`;
-    find("tourNext").disabled = s.paused || own == null;
+    find("tourNext").disabled = own == null;
   }
   function move(step) {
     state.step = step;
     save();
     render();
   }
+  function close() {
+    dismiss?.();
+    dismiss = undefined;
+    delete root.dataset.focus;
+    root.innerHTML = `<div class="panel tour-break">
+      <h1>実験説明</h1>${live()}
+      <button type="button" id="tourResume" class="button primary"${s.paused ? " disabled" : ""}>説明を再開</button>
+    </div>`;
+    if (find("finishTour")) ui.bindFinish();
+    find("tourResume").onclick = render;
+    find("tourResume").focus();
+  }
   function render() {
+    dismiss?.();
     const page = lesson(s, state, ui);
     const last = state.step === 4;
     root.dataset.focus = page.focus;
-    root.innerHTML = `
-      ${live ? `<div class="tour-live">${ui.clock()}<button id="finishTour"${disabled}>説明を終える</button></div>` : ""}
-      <header class="tour-heading"><h1>実験説明</h1><span>${state.step + 1} / 5</span>
-        <progress aria-label="実験説明の進行" value="${state.step + 1}" max="5"></progress>
-      </header>
-      <div class="tour-body">
-        <div class="tour-cue">
-          <h2 id="tourTitle" tabindex="-1">${page.title}</h2>
-          ${page.text ? `<p>${page.text}</p>` : ""}
-          ${state.step === 0 ? '<p class="tour-note">ここでは選び直せます。選んだ点数は送信されません。</p>' : ""}
+    root.innerHTML =
+      ui.workspace({
+        record: page.record,
+        example: state.step === 0 ? state.own : null,
+        seconds: page.record ? times.feedbackSeconds : times.answerSeconds,
+      }) +
+      `
+      <aside class="tour-bubble" aria-labelledby="tourTitle">
+        <div class="tour-head">
+          <h2>実験説明</h2><span>${state.step + 1} / 5</span>
+          <progress aria-label="実験説明の進行" value="${state.step + 1}" max="5"></progress>
+          <button type="button" class="button secondary" id="tourClose" aria-label="説明を一時的に閉じる" title="説明を一時的に閉じる"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
         </div>
-        <div class="tour-preview">${page.preview}</div>
+        ${live()}
+        <h2 id="tourTitle" tabindex="-1" aria-describedby="tourDescription">${page.title}</h2>
+        <div class="tour-copy"><p id="tourDescription">${page.text}</p>${page.detail ?? ""}</div>
         <div class="tour-actions">
-          ${state.step ? `<button type="button" class="button secondary" id="tourBack"${disabled}>戻る</button>` : ""}
-          ${last ? (live ? "" : `<button type="button" id="finishTour" class="button primary"${disabled}>${endLabel}</button>`) : `<button type="button" class="button primary" id="tourNext"${disabled}>次へ</button>`}
+          ${state.step ? `<button type="button" class="button secondary" id="tourBack">戻る</button>` : ""}
+          ${last ? (s.prepDeadline ? "" : `<button type="button" id="finishTour" class="button primary">${endLabel}</button>`) : `<button type="button" class="button primary" id="tourNext">次へ</button>`}
         </div>
-      </div>`;
-    if (find("tourPicker")) {
+      </aside>`;
+    if (state.step === 0) {
       showSplit();
-      for (const button of find("tourPicker").querySelectorAll("button")) {
+      const buttons = find("tourPicker").querySelectorAll("button");
+      for (const button of buttons) {
         button.onclick = () => {
-          if (s.paused) return;
           state.own = Number(button.value);
           save();
-          for (const option of find("tourPicker").querySelectorAll("button")) {
+          for (const option of buttons) {
             option.toggleAttribute("data-selected", option === button);
             option.setAttribute("aria-pressed", String(option === button));
           }
@@ -202,16 +218,18 @@ export function mountTour(root, s, ui) {
         };
       }
     }
+    find("tourClose").onclick = close;
     if (find("tourBack")) find("tourBack").onclick = () => move(state.step - 1);
     if (find("tourNext")) find("tourNext").onclick = () => move(state.step + 1);
     if (find("finishTour")) ui.bindFinish();
-    requestAnimationFrame(() => {
-      if (!root.isConnected) return;
-      find("tourTitle").focus({ preventScroll: true });
-      const bounds = root.getBoundingClientRect();
-      if (bounds.top < 0 || bounds.bottom > window.innerHeight)
-        root.scrollIntoView({ block: "start" });
-    });
+    dismiss = spotlight(
+      root,
+      root.querySelector(page.target),
+      root.querySelector(".tour-bubble"),
+      close,
+    );
   }
-  render();
+  if (s.paused) close();
+  else render();
+  return () => dismiss?.();
 }
