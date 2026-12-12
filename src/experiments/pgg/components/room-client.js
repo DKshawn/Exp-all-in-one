@@ -509,6 +509,14 @@ export function mountPgg(root, { code, role, selection }) {
       ? s.remaining * 1000
       : Math.max(0, clockEnd - performance.now());
   }
+  function countdown(s, label, max, preview = false) {
+    const seconds = preview ? max : timeLeft(s) / 1000;
+    const id = preview ? "exampleClock" : "clock";
+    const bar = max
+      ? `<progress id="${id}Bar" max="${max}" value="${seconds}" aria-labelledby="${id}Label"></progress>`
+      : "";
+    return `<span class="round-clock"><span id="${id}Label">${label}</span> <strong ${preview ? "" : 'role="timer"'} aria-labelledby="${id}Label" id="${id}Value">${Math.ceil(seconds)} 秒</strong>${bar}</span>`;
+  }
   function clockMarkup(s) {
     if (s.practiceHistory)
       return '<span class="round-clock"><span>時間制限</span> <strong>なし</strong></span>';
@@ -516,7 +524,9 @@ export function mountPgg(root, { code, role, selection }) {
       s.prepDeadline &&
       (teacher || s.stage === "pre" || s.stage === "quiz" || s.stage === "tour")
     )
-      return `<span class="round-clock"><span id="clockLabel">${s.preStarted ? "事前課題" : "理解問題"}の残り時間</span> <strong id="clockValue" role="timer" aria-labelledby="clockLabel">${Math.ceil(timeLeft(s) / 1000)} 秒</strong></span>`;
+      return s.preStarted
+        ? countdown(s, "事前課題の残り時間")
+        : countdown(s, "理解問題の残り時間", s.quizSeconds);
     const preview = s.stage === "tour";
     if (
       s.phase === "lobby" ||
@@ -531,10 +541,16 @@ export function mountPgg(root, { code, role, selection }) {
           : s.round === s.rounds
             ? "終了まで"
             : "次のラウンドまで";
-    const max = s.phaseSeconds;
-    const seconds = preview ? max : timeLeft(s) / 1000;
-    const id = preview ? "exampleClock" : "clock";
-    return `<span class="round-clock"><span id="${id}Label">${s.phase === "forecast" ? "予想締切まで" : s.phase === "notice" ? "予想開始まで" : label}</span> <strong ${preview ? "" : 'role="timer"'} aria-labelledby="${id}Label" id="${id}Value">${Math.ceil(seconds)} 秒</strong><progress id="${id}Bar" max="${max}" value="${seconds}" aria-labelledby="${id}Label"></progress></span>`;
+    return countdown(
+      s,
+      s.phase === "forecast"
+        ? "予想締切まで"
+        : s.phase === "notice"
+          ? "予想開始まで"
+          : label,
+      s.phaseSeconds,
+      preview,
+    );
   }
   function tickClock(s) {
     clearTimeout(clockTick);

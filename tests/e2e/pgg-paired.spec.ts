@@ -96,6 +96,7 @@ test("paired teacher room reaches a real round with every mobile allocation on t
   await page.locator('[name="feedbackSeconds"]').fill("6");
   await page.locator("summary").filter({ hasText: "準備・回別設定" }).click();
   await page.locator('[name="countdownSeconds"]').fill("3");
+  await page.locator('[name="quizSeconds"]').fill("120");
   await page.getByRole("button", { name: "ルームを作成" }).click();
   await page.locator("#ticketsLabel").click();
   const tickets = (await page.locator("textarea").inputValue())
@@ -123,6 +124,15 @@ test("paired teacher room reaches a real round with every mobile allocation on t
     ).toBeVisible();
     await page.getByRole("button", { name: "理解問題を開始" }).click();
     await expect(student.locator("#checkQuiz")).toBeVisible();
+    for (const screen of [student, page]) {
+      const bar = screen.getByRole("progressbar", {
+        name: "理解問題の残り時間",
+      });
+      await expect(bar).toBeVisible();
+      await expect(bar).toHaveAttribute("max", "120");
+    }
+    await student.locator("#checkQuiz").scrollIntoViewIfNeeded();
+    await expect(student.locator("#clockBar")).toBeInViewport({ ratio: 1 });
     expect(
       await student.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -279,6 +289,7 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
     senior: true,
   });
   await expect(page.locator("#checkQuiz")).toBeVisible();
+  await expect(page.locator(".task #clockBar")).toHaveAttribute("max", "360");
   await expect(page.locator("#demoArm")).toHaveCount(0);
   for (let i = 0; i < 6; i++)
     await page.locator("#sq" + i).selectOption(String(seniorQuiz[i].correct));

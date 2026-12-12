@@ -137,6 +137,7 @@ test("PGG integrated demo uses the configured clock through pauses, catch-up, no
       phaseSeconds: number;
       remaining: number;
       prepDeadline: number;
+      quizSeconds?: number;
       deadline: number;
       opened: number;
     };
@@ -149,10 +150,12 @@ test("PGG integrated demo uses the configured clock through pauses, catch-up, no
       await cmd("practiceNext", { round });
     }
     assert.equal((await state()).prepDeadline, now / 1000 + 9);
+    assert.equal((await state()).quizSeconds, 9);
     now += 2000;
     await action("demoPause");
     now += 43000;
     assert.equal((await state()).remaining, 7);
+    assert.equal((await state()).quizSeconds, 9);
     assert.equal((await state()).stage, "quiz");
     await action("demoResume");
     now += 6999;
@@ -161,6 +164,7 @@ test("PGG integrated demo uses the configured clock through pauses, catch-up, no
     assert.equal((await state()).stage, "waitingReview");
     await cmd("collectiveReview");
     assert.equal((await state()).prepDeadline, now / 1000 + 12);
+    assert.equal((await state()).quizSeconds, undefined);
     await cmd("ready", { pre: 10, curve: Array(11).fill(10) });
     await action("demoNext");
     const check = async (phase: string, round: number, seconds: number) => {
@@ -235,8 +239,9 @@ test("PGG teacher, participant consent and export retain the same custom schedul
       user.token,
       "state",
       {},
-    )) as { prepDeadline: number };
+    )) as { prepDeadline: number; quizSeconds: number };
     assert.equal(host.quizSeconds, 9);
+    assert.equal(student.quizSeconds, host.quizSeconds);
     assert.equal(host.prepDeadline, student.prepDeadline);
     assert.equal(host.prepDeadline, 1009);
     const { config } = (await tc("export")) as {

@@ -300,6 +300,22 @@
 .pgg-surface .task > .round-clock {
   margin-top: 12px;
 }
+.pgg-surface .task:has(> .round-clock progress) {
+  /* Keep the panel clipped without making it the clock's scroll container. */
+  overflow: clip;
+  & > .round-clock {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: grid;
+    margin-top: 4px;
+    padding-block: 8px;
+    background: inherit;
+  }
+  & .quiz-question select {
+    scroll-margin-top: 4rem;
+  }
+}
 .pgg-surface .forecast .task-form {
   max-width: 22rem;
 }

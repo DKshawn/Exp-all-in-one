@@ -1040,6 +1040,9 @@ export class PggService {
         return {
           ...clock,
           protocol: cfg.protocol ?? professorProtocol,
+          ...(prepDeadline !== null && c.preStarted === undefined
+            ? { quizSeconds: times.quizSeconds }
+            : {}),
           ...(integrated
             ? {
                 recent,

@@ -244,6 +244,7 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
   await expect(page.locator(".task .decision-formula")).toContainText(
     "グループ口座の合計 × 0.4",
   );
+  await expect(page.locator(".task .round-clock")).toHaveCount(0);
   let releaseQuiz!: () => void;
   const delayed = new Promise<void>((resolve) => {
     releaseQuiz = resolve;
@@ -408,6 +409,7 @@ test("integrated demo uses the main round layout for practice and keeps the two 
   await page.getByText("準備・回別設定", { exact: true }).click();
   await page.locator('[name="countdownSeconds"]').fill("1");
   await page.locator('[name="feedbackSeconds"]').fill("60");
+  await page.locator('[name="quizSeconds"]').fill("90");
   await page.getByRole("link", { name: "同意書へ" }).click();
   await page.locator("#agree").check();
   await page.locator("#enter").click();
@@ -478,6 +480,30 @@ test("integrated demo uses the main round layout for practice and keeps the two 
     }
     if (practice) {
       await expect(page.locator("#checkQuiz")).toBeVisible();
+      const bar = page.getByRole("progressbar", { name: "理解問題の残り時間" });
+      await expect(bar).toHaveAttribute("max", "90");
+      await page.locator("#checkQuiz").scrollIntoViewIfNeeded();
+      await expect(bar).toBeInViewport({ ratio: 1 });
+      await expect(page.locator("#sq5")).toBeInViewport({ ratio: 1 });
+      const remaining = () =>
+        bar.evaluate((el: HTMLProgressElement) => el.value);
+      await expect.poll(remaining).toBeLessThan(89.5);
+      await page.locator("#demoPause").click();
+      await expect(page.locator("#demoPause")).toHaveText("再開");
+      const paused = await remaining();
+      expect(paused).toBeGreaterThan(0);
+      await expect(page.locator("#clockValue")).toHaveText(
+        `${Math.ceil(paused)} 秒`,
+      );
+      await page.locator("#switchDemo").click();
+      await expect(page.locator(".demo-monitor #clockBar")).toHaveAttribute(
+        "max",
+        "90",
+      );
+      expect(await remaining()).toBe(paused);
+      await page.locator("#switchDemo").click();
+      await page.locator("#demoPause").click();
+      await expect.poll(remaining).toBeLessThan(paused);
       await page.locator("#demoSkip").click();
     }
   }
