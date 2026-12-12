@@ -85,7 +85,88 @@
   padding-top: 16px;
 }
 
+.demoMain {
+  padding-bottom: 32px;
+}
+
+.demoMain h1 {
+  font-size: clamp(22px, 4vw, 28px);
+}
+
+.settingsTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--accent);
+  font-size: 16px;
+}
+
+.demoMain input[readonly] {
+  background: var(--bg);
+}
+
+.demoSummary {
+  display: grid;
+  margin: 0;
+  gap: 12px 24px;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 14px;
+}
+
+.demoSummary div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.demoSummary dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.demoSummary dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 639px) {
+  .demoMain {
+    padding-top: 16px;
+  }
+
+  .demoMain h1 {
+    margin-bottom: 12px;
+  }
+
+  .demoMain .form,
+  .demoMain .pair {
+    gap: 12px;
+  }
+
+  .demoSummary {
+    padding: 12px;
+    row-gap: 7px;
+  }
+
+  .demoMain .actions {
+    padding-top: 12px;
+  }
+
+  .demoMain .actions a {
+    width: 100%;
+  }
+}
+
 @media (min-width: 640px) {
+  .demoSummary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .pair {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

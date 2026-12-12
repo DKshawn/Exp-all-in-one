@@ -81,7 +81,9 @@ Open the Stochastic Evolutionary Games demo (`/evolution/demo`) and select **Sta
 
 ## Public Goods Games
 
-Choose **Public Goods Games** in the teacher’s demo selector. Choose the professor, senior or integrated preset before accepting the full research consent form, which shows example fields for the six study-specific terms. Demo rooms are excluded from research room management and research exports.
+Choose **Public Goods Games** in the teacher’s demo list to open **Experiment settings**. Select Professor (default), Senior or Integrated. The integrated preset lets you change the seat count. Check the groups and rounds, then choose **Review consent** to read the Japanese form and examples of the six study terms. The demo room is created only after you check the consent box and continue. Demo rooms are excluded from research room management and research exports.
+
+**Back to settings** keeps your selection for editing. For a demo already in progress, select the same preset and seat count in the same tab and choose **Resume demo**. Reloading the demo restores your progress. Once the demo ends, **やり直す** returns you to settings.
 
 The professor preset has one user and 29 computer seats. Use the demo toolbar’s **割付条件** selector to choose the condition for your group. It defaults to automatic assignment and stays editable through round 8 feedback. The assignment locks when round 9 starts. Choose B to demonstrate the regrouping notice. A exchanges members only if both groups have eligible candidates. C keeps the groups fixed.
 

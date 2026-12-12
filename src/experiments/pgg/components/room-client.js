@@ -4,15 +4,15 @@ import {
   professorProtocol,
   seniorProtocol,
   integratedProtocol,
-  integratedSizes,
   isPaired,
   seniorInstructions,
   seniorRewards,
 } from "../protocol";
+import { demoHref, demoSessionKey } from "../demo";
 import { syncGridPicker } from "./grid-picker";
 import { api as platformApi } from "@/lib/client";
 // The participant tasks and instructor dashboard follow the two-practice review.
-export function mountPgg(root, { code, role }) {
+export function mountPgg(root, { code, role, selection }) {
   const lifetime = new AbortController();
   const $ = (id) => root.querySelector("#" + id),
     view = $("view"),
@@ -20,17 +20,9 @@ export function mountPgg(root, { code, role }) {
   const teacher = role === "teacher",
     demo = role === "demo",
     invitedRoom = code || "";
-  const query = new URLSearchParams(location.search);
-  const preset = query.get("preset");
-  const demoSize =
-    integratedSizes.find((n) => n === Number(query.get("size"))) ?? 150;
-  let protocol = demo && isPaired(preset) ? preset : professorProtocol;
+  let protocol = demo ? selection.protocol : professorProtocol;
   const storeKey = demo
-    ? protocol === integratedProtocol
-      ? "pgg:demo:integrated:" + demoSize
-      : protocol === seniorProtocol
-        ? "pgg:demo:paired-100"
-        : "pgg:demo"
+    ? demoSessionKey(selection)
     : (teacher ? "pgg:tickets:" : "pgg:student:") + code;
   const session = {
     code: demo ? sessionStorage.getItem(storeKey) || "" : code,
@@ -152,7 +144,7 @@ export function mountPgg(root, { code, role }) {
           mode: "demo",
           agree: true,
           protocol,
-          ...(protocol === integratedProtocol ? { size: demoSize } : {}),
+          ...(protocol === integratedProtocol ? { size: selection.size } : {}),
           version: consentFor(protocol),
         },
         signal,
@@ -215,20 +207,6 @@ export function mountPgg(root, { code, role }) {
   function consent() {
     banner();
     view.innerHTML = `
- ${
-   demo
-     ? `<label class="demo-arm demo-preset">実験プリセット<select id="preset">${Object.entries(
-         protocolNames,
-       )
-         .map(
-           ([key, title]) =>
-             `<option value="${key}"${key === protocol ? " selected" : ""}>${title}</option>`,
-         )
-         .join(
-           "",
-         )}</select></label>${protocol === integratedProtocol ? `<label class="demo-arm demo-preset">定員<select id="presetSize">${integratedSizes.map((n) => `<option value="${n}"${demoSize === n ? " selected" : ""}>${n}人${n < 100 ? "（動作確認）" : ""}</option>`).join("")}</select></label>` : ""}`
-     : ""
- }
  <section class="hero"><div><h1>${demo && !isPaired(protocol) ? "公共財ゲーム" : "研究参加のご案内"}</h1>
  <div class="facts"><span>1組 5 人</span><span>持ち点 20 点</span><span id="roundCount">${demo ? "24 回" : ""}</span></div></div>
  <div class="coins" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></section>
@@ -243,19 +221,6 @@ export function mountPgg(root, { code, role }) {
  ${demo ? "" : field("room", "ルームコード") + field("ticket", "個別参加券") + '<p id="entryStatus" role="status"></p>'}
  <label class="check" for="agree"><input type="checkbox" id="agree">説明を読み、${demo ? "デモの利用" : "参加"}に同意します</label>
  ${btn("enter", protocol === seniorProtocol ? "同意して理解問題へ" : "同意して練習を始める")}${btn("no", "同意せず終了")}</section></div>`;
-    if ($("preset"))
-      $("preset").onchange = () => {
-        const url = new URL(location.href);
-        url.searchParams.set("preset", $("preset").value);
-        url.searchParams.delete("size");
-        location.assign(url.href);
-      };
-    if ($("presetSize"))
-      $("presetSize").onchange = () => {
-        const url = new URL(location.href);
-        url.searchParams.set("size", $("presetSize").value);
-        location.assign(url.href);
-      };
     if (!demo) {
       const room = $("room"),
         ticket = $("ticket"),
@@ -311,7 +276,11 @@ export function mountPgg(root, { code, role }) {
     $("agree").onchange = () => {
       $("enter").disabled = !$("agree").checked;
     };
-    click("no", () => end("参加を終了しました"));
+    click("no", () =>
+      demo
+        ? end("参加を終了しました", demoHref(selection), "実験設定へ")
+        : end("参加を終了しました"),
+    );
     click("enter", async () => {
       if (!$("agree").checked) return;
       const controls = view.querySelectorAll(".entry input, #no");
@@ -834,7 +803,7 @@ export function mountPgg(root, { code, role }) {
     if (s.phase === "done") {
       click("restartDemo", () => {
         sessionStorage.removeItem(storeKey);
-        location.reload();
+        location.replace(demoHref(selection));
       });
       return;
     }

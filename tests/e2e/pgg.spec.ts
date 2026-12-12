@@ -165,6 +165,11 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
   await page.setViewportSize({ width: 390, height: 740 });
   await page.getByRole("link", { name: /Public Goods Games/ }).click();
   await expect(page.locator("iframe")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "実験設定" })).toBeVisible();
+  await expect(page.locator("#preset")).toHaveValue("abc-150");
+  await expect(page.locator("#agree, #enter")).toHaveCount(0);
+  await page.getByRole("link", { name: "参加説明へ" }).click();
+  await expect(page.locator("#preset, #presetSize")).toHaveCount(0);
   await checkConsentPage(page, true);
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 740 });
@@ -266,7 +271,88 @@ test("PGG Demo uses native consent, two practices, private controls, dashboard a
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  await page.locator("#restartDemo").click();
+  await expect(page.locator("#preset")).toHaveValue("abc-150");
+  await expect(page.getByRole("link", { name: "参加説明へ" })).toBeVisible();
+  await expect(page.locator("#agree")).toHaveCount(0);
 });
+
+test("integrated demo keeps settings separate from consent and resumes only the selected size", async ({
+  page,
+}) => {
+  const creations: unknown[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/pgg/rooms"
+    )
+      creations.push(request.postDataJSON());
+  });
+  await page.goto("/pgg/demo?preset=integrated&size=150");
+  await enterTeacherPage(page);
+  const settings = page.getByRole("heading", { name: "実験設定" });
+  const next = page.getByRole("link", { name: "参加説明へ" });
+  const back = page.getByRole("link", { name: "実験設定に戻る" });
+  await expect(settings).toBeVisible();
+  await expect(page.locator("#presetSize")).toHaveValue("150");
+  await expect(page.getByText("固定6組・交換12ペア")).toBeVisible();
+  await expect(next).toHaveCSS("background-color", "rgb(244, 203, 81)");
+  for (const width of [320, 390, 640, 768, 1280]) {
+    await page.setViewportSize({ width, height: 740 });
+    await expect(next).toBeInViewport({ ratio: 1 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+  await page.locator("#presetSize").selectOption("25");
+  await expect(page.getByText("固定1組・交換2ペア")).toBeVisible();
+  for (const [language, heading] of [
+    ["zh-CN", "实验设置"],
+    ["en", "Experiment settings"],
+    ["ja", "実験設定"],
+  ]) {
+    await page.locator("header select").selectOption(language);
+    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(page.locator("#presetSize")).toHaveValue("25");
+  }
+  await page.reload();
+  await expect(page.locator("#presetSize")).toHaveValue("25");
+  await next.click();
+  await expect(page.locator("#enter")).toBeDisabled();
+  await expect(settings).toHaveCount(0);
+  await expect(page.locator("#preset, #presetSize")).toHaveCount(0);
+  await back.click();
+  await expect(page.locator("#presetSize")).toHaveValue("25");
+  await page.locator("#presetSize").selectOption("20");
+  await next.click();
+  await page.locator("#agree").check();
+  expect(creations).toHaveLength(0);
+  await page.locator("#enter").click();
+  const practice = page.getByRole("heading", { name: "練習 1 / 2" });
+  await expect(practice).toBeVisible();
+  expect(creations).toEqual([
+    expect.objectContaining({
+      mode: "demo",
+      protocol: "integrated",
+      size: 20,
+      agree: true,
+    }),
+  ]);
+  await back.click();
+  const resume = page.getByRole("link", { name: "デモを再開" });
+  await expect(resume).toBeVisible();
+  await page.locator("#presetSize").selectOption("100");
+  await expect(next).toBeVisible();
+  await page.locator("#presetSize").selectOption("20");
+  await resume.click();
+  await expect(practice).toBeVisible();
+  await page.reload();
+  await expect(practice).toBeVisible();
+  expect(creations).toHaveLength(1);
+});
+
 for (const [arm, motion, width] of [
   ["B", "no-preference", 1280],
   ["B", "reduce", 320],
@@ -283,6 +369,7 @@ for (const [arm, motion, width] of [
     await page.goto("/demo/select");
     await enterTeacherPage(page);
     await page.getByRole("link", { name: /Public Goods Games/ }).click();
+    await page.getByRole("link", { name: "参加説明へ" }).click();
     await page.locator("#agree").check();
     await page.locator("#enter").click();
     await page.locator("#demoSkip").click();

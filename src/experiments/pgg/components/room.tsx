@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { DemoSelectionLink } from "@/components/demo-selection-link";
-import { DEMO_TEACHER_HREFS } from "@/lib/demo-navigation";
+import type { DemoSelection } from "../demo";
 import Link from "next/link";
 import { Header } from "@/components/shell";
 import { mountPgg } from "./room-client";
@@ -9,30 +8,26 @@ import "./room.css";
 export function PggRoom({
   code = "",
   role,
-}: {
-  code?: string;
-  role: "student" | "teacher" | "demo";
-}) {
+  selection,
+}:
+  | { role: "student" | "teacher"; code: string; selection?: never }
+  | { role: "demo"; code?: never; selection: DemoSelection }) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (root.current) return mountPgg(root.current, { code, role });
-  }, [code, role]);
+    if (root.current) return mountPgg(root.current, { code, role, selection });
+  }, [code, role, selection]);
   return (
     <>
-      <Header
-        demoLabel={role === "demo" ? "DEMOモード" : undefined}
-        demoExitHref={DEMO_TEACHER_HREFS.pgg}
-        leading={role === "demo" ? <DemoSelectionLink /> : undefined}
-      >
-        {role !== "demo" && (
+      {role !== "demo" && (
+        <Header>
           <Link
             className="button secondary small-button"
             href={role === "teacher" ? "/teacher" : "/"}
           >
             {role === "teacher" ? "教員トップ" : "入室画面"}
           </Link>
-        )}
-      </Header>
+        </Header>
+      )}
       <div className="pgg-surface" key={code + role} ref={root}>
         <main>
           <a

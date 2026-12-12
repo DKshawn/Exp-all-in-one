@@ -6,7 +6,7 @@ Teachers select Public Goods Games to create a pilot or research room. Students 
 
 ## Integrated protocol (統合案)
 
-Select 統合案（5条件） at room creation or before demo consent. This preset defaults to 150 seats and also supports 100. Research rooms use a dedicated `PGG_INTEGRATED_APPROVAL_JSON` with the same approval fields as the professor preset. Participants play in groups of five. When everyone has reviewed two unpaid practice rounds, the instructor starts the six comprehension questions. The pre-task, 24-round timing, six forecasts, timeout and disconnection rules, points and payments follow the senior protocol below.
+Select 統合案（5条件） when creating a teacher room or **Integrated (5 conditions)** on the separate [demo settings page](demo.md). This preset defaults to 150 seats and also supports 100. Research rooms use a dedicated `PGG_INTEGRATED_APPROVAL_JSON` with the same approval fields as the professor preset. Participants play in groups of five. When everyone has reviewed two unpaid practice rounds, the instructor starts the six comprehension questions. The pre-task, 24-round timing, six forecasts, timeout and disconnection rules, points and payments follow the senior protocol below.
 
 After round 8, rank groups by mean allocation in rounds 5–8, breaking ties randomly. Draw one fixed group C per consecutive block of five and randomly pair all other groups across blocks. In each group, L is the lowest four-round average using effective allocations, with random tie-breaking. Draw M from the other four. The remaining three form the core, including in C. Before round 17, repeat candidate and core selection using rounds 13–16. Keep C fixed and avoid previous partners when pairing the others.
 
@@ -25,7 +25,7 @@ Pilot and demo rooms also offer 20, 25 or 30 seats for workflow checks. Four gro
 
 ## Senior proposal (100 seats, two exchanges)
 
-Select the preset when creating a room or before accepting demo consent. The paired demo has one operator and 99 simulated seats. The preset is fixed at creation. Rooms without a stored preset resume the professor protocol. Formal paired rooms require their own `PGG_PAIRED_APPROVAL_JSON` with the same six approval fields.
+Select the preset when creating a room. In a demo, choose **Senior (2 exchanges)** on the **Experiment settings** page. The paired demo has one operator and 99 simulated seats. The preset is fixed at creation. Rooms without a stored preset resume the professor protocol. Formal paired rooms require their own `PGG_PAIRED_APPROVAL_JSON` with the same six approval fields.
 
 The teacher starts a six-question quiz. Wrong answers receive explanations and attempts are recorded. After six minutes the teacher can advance unfinished participants following a collective explanation. The whole room begins the four-minute pre-task after everyone passes or the teacher completes the collective explanation. The provisional review setting accepts late submissions and flags them for export. Launch waits for complete responses from all 100 seats. Both the single allocation and eleven conditional responses are required. In each original group, one random seat uses its conditional schedule, linearly interpolated at the other four seats’ mean single allocation. The other four use their single choices.
 
@@ -49,7 +49,7 @@ At the start of round 9, every member of a group that exchanged participants see
 
 The teacher dashboard shows submitted, missing and withdrawn seats and past group membership. Students receive their own history and the last settled group’s anonymous feedback. Teacher JSON contains configuration, consent version and time, practice, pre-measures, pools, allocation and person-round records, without tickets or session credentials. If participants accepted different consent versions, the export reports `mixed` in `config.consentVersion` and the version each participant accepted in their `consent` field. Payment, withdrawal handling, thresholds, islands, primary contrasts and H1 definitions await research confirmation.
 
-The teacher demo selector opens a separate session with one user and 29 computer seats after the user reviews the full research consent form with example fields for the six study-specific terms and agrees to use the demo. Demo rooms are excluded from research room management and research exports.
+The teacher’s demo list opens **Experiment settings** with Professor selected by default. Choose **Review consent** to read the Japanese form and examples of the six study terms. Use **Back to settings** to change the selection. The room is created after consent, with one user and 29 simulated seats. Demo rooms are excluded from research room management and research exports.
 
 The server-only `PGG_FORMAL_APPROVAL_JSON` must contain `approved: true` and six nonempty fields. Research creation, consent admission and launch all recheck it. Keep institutional approval records outside the repository.
 

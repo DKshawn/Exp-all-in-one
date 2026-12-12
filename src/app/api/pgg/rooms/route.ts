@@ -14,6 +14,7 @@ import {
   seniorProtocol,
   professorProtocol,
 } from "@/experiments/pgg/protocol";
+import { professorDemoConfig } from "@/experiments/pgg/demo";
 import { check } from "@/experiments/pgg/rules";
 import { pggService } from "@/experiments/pgg/server/service";
 const common = z
@@ -83,14 +84,7 @@ export async function POST(request: NextRequest) {
             ? integratedConfig(d.size)
             : d.protocol === seniorProtocol
               ? seniorConfig
-              : {
-                  size: 30,
-                  rounds: 24,
-                  arms: "ABC",
-                  window: 6,
-                  single: true,
-                  conditional: true,
-                },
+              : professorDemoConfig,
         )
       : await s.create(
           d.title,

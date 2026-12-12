@@ -239,11 +239,10 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
   await page.locator("#preset").selectOption(seniorProtocol);
   await expect(page).toHaveURL(/preset=paired-100/);
   await page.setViewportSize({ width: 320, height: 740 });
-  const presetBox = await page.locator("#preset").boundingBox();
-  const banner = await page.locator(".hero").boundingBox();
-  expect(banner!.y - presetBox!.y - presetBox!.height).toBeGreaterThanOrEqual(
-    12,
-  );
+  await expect(page.locator("#agree, .hero")).toHaveCount(0);
+  await expect(page.getByLabel("定員")).toHaveValue("100人（固定）");
+  await page.getByRole("link", { name: "参加説明へ" }).click();
+  await expect(page.locator("#preset, #presetSize")).toHaveCount(0);
   await expect(page.locator("#protocolTerms")).toContainText("1点5円");
   await page.locator("#agree").check();
   await page.locator("#enter").click();

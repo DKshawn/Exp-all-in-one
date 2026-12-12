@@ -1,23 +1,30 @@
 import { requireTeacherPage } from "@/lib/server/teacher-page-access";
-import { PggRoom } from "@/experiments/pgg/components/room";
 import {
-  seniorProtocol,
-  integratedProtocol,
-  integratedSizes,
-} from "@/experiments/pgg/protocol";
+  PggDemoHeader,
+  PggDemoSettings,
+} from "@/experiments/pgg/components/demo-settings";
+import { PggRoom } from "@/experiments/pgg/components/room";
+import { demoHref, demoSelection } from "@/experiments/pgg/demo";
 
 export default async function Demo({
   searchParams,
 }: {
-  searchParams: Promise<{ preset?: string; size?: string }>;
+  searchParams: Promise<{ preset?: string; size?: string; step?: string }>;
 }) {
-  const { preset, size } = await searchParams;
+  const { preset, size, step } = await searchParams;
+  const selection = demoSelection(preset, size);
+  const play = step === "play";
   await requireTeacherPage(
-    preset === integratedProtocol
-      ? `/pgg/demo?preset=${integratedProtocol}${integratedSizes.some((n) => n === Number(size)) ? `&size=${Number(size)}` : ""}`
-      : preset === seniorProtocol
-        ? `/pgg/demo?preset=${seniorProtocol}`
-        : "/pgg/demo",
+    preset || play ? demoHref(selection, play) : "/pgg/demo",
   );
-  return <PggRoom role="demo" />;
+  return (
+    <div className="demo-theme">
+      <PggDemoHeader settingsHref={play ? demoHref(selection) : undefined} />
+      {play ? (
+        <PggRoom role="demo" selection={selection} />
+      ) : (
+        <PggDemoSettings />
+      )}
+    </div>
+  );
 }
