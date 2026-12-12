@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { StudyRandom } from "./random";
-import { forecastRounds } from "./protocol";
+import { forecastRounds, integratedSizes, fixedGroupCount } from "./protocol";
 import { seniorQuiz } from "./server/paired-content";
 import {
   amount,
@@ -142,8 +142,13 @@ export function preparePaired(p: Seat, op: string, d: Record<string, unknown>) {
   p.scheduleSummary = summarizeSchedule(p.curve);
   p.ready = true;
 }
-export function startPaired(people: Seat[], seed: number) {
-  check(people.length === 100, "このプリセットには100席が必要です。");
+export function startPaired(people: Seat[], seed: number, integrated = false) {
+  check(
+    integrated
+      ? integratedSizes.some((n) => n === people.length)
+      : people.length === 100,
+    "このプリセットの定員を確認してください。",
+  );
   random(seed, "seats")
     .shuffle([...people])
     .forEach((p, i) => {
@@ -184,20 +189,88 @@ export type Swap = {
   sent: number;
   received: number;
 };
+export type Condition = "LL" | "LM" | "ML" | "MM" | "C";
+type Fixed = Omit<
+  Swap,
+  "partner" | "out" | "incoming" | "sent" | "received"
+> & {
+  partner: null;
+  out: null;
+  incoming: null;
+  sent: null;
+  received: null;
+};
+export type StudyAssignment = (Swap | Fixed) & {
+  condition: Condition;
+  block: number | null;
+  baselineMean: number;
+  lowestTies: number[];
+  candidateGap: number;
+  activeZeros: Record<number, number>;
+};
+export type SwapRecord = Swap | StudyAssignment;
+
+// Only the first draw is stratified. Pair across blocks after taking out C.
+function drawControls(means: number[], rng: StudyRandom) {
+  const controls = new Set<number>();
+  const blocks = new Map<number, number>();
+  const n = means.length;
+  const count = fixedGroupCount(n * 5);
+  if (count) {
+    const ranked = rng
+      .shuffle(means.map((_, g) => g))
+      .sort((a, b) => means[a] - means[b]);
+    const width = n / count;
+    for (let i = 0; i < count; i++) {
+      const block = ranked.slice(i * width, (i + 1) * width);
+      block.forEach((g) => blocks.set(g, i));
+      controls.add(block[rng.below(width)]);
+    }
+  }
+  return { controls, blocks };
+}
+function exchangeTypes(pairs: number, rng: StudyRandom) {
+  // Two pairs in a pilot cannot represent all four cells at once.
+  if (pairs === 2)
+    return rng.below(2) ? ["LM", "LM"] : rng.shuffle(["LL", "MM"]);
+  check(pairs === 8 || pairs === 12, "交換ペア数が無効です。");
+  return rng.shuffle(
+    Array.from({ length: pairs }, (_, i) =>
+      i < pairs / 4 ? "LL" : i < (3 * pairs) / 4 ? "LM" : "MM",
+    ),
+  );
+}
+
 export function swapPaired(
   people: Seat[],
   history: Row[],
   round: number,
   seed: number,
-  last: Swap[],
-) {
+  last: SwapRecord[],
+  integrated = false,
+): SwapRecord[] {
   const rng = random(seed, "swap-" + round);
   const roster = groups(people);
   const totals = new Map<number, number>();
-  for (const row of history.filter(
+  const zeros = new Map<number, number>();
+  const baseline = history.filter(
     (r) => r.round >= round - 4 && r.round < round,
-  ))
+  );
+  if (integrated) {
+    check(
+      integratedSizes.some((n) => n === people.length) &&
+        (round === 9 || round === 17) &&
+        baseline.length === people.length * 4 &&
+        baseline.every((r) => r.amount !== null) &&
+        roster.every((g) => g.length === 5),
+      "交換前の記録が不足しています。",
+    );
+  }
+  for (const row of baseline) {
     totals.set(row.id, (totals.get(row.id) ?? 0) + row.amount!);
+    if (row.amount === 0 && row.status === "active")
+      zeros.set(row.id, (zeros.get(row.id) ?? 0) + 1);
+  }
   const candidates = roster.map((group) => {
     const lowest = Math.min(...group.map((p) => totals.get(p.id)!));
     const tied = group.filter((p) => totals.get(p.id) === lowest);
@@ -207,24 +280,39 @@ export function swapPaired(
     return { L, M, core: others.filter((p) => p.id !== M).map((p) => p.id) };
   });
   const partners = new Map(last.map((e) => [e.group, e.partner]));
-  const order = roster.map((_, i) => i);
+  const means = roster.map(
+    (group) => group.reduce((s, p) => s + totals.get(p.id)!, 0) / 20,
+  );
+  const controls = new Set<number>(),
+    blocks = new Map<number, number | null>();
+  if (integrated) {
+    if (round === 9) {
+      const initial = drawControls(means, random(seed, "controls"));
+      initial.controls.forEach((g) => controls.add(g));
+      initial.blocks.forEach((b, g) => blocks.set(g, b));
+    } else {
+      check(
+        last.length === roster.length &&
+          last.every((e) => e.round === 9 && "condition" in e),
+        "初回の割付が確認できません。",
+      );
+      for (const e of last)
+        if ("condition" in e) {
+          if (e.condition === "C") controls.add(e.group);
+          blocks.set(e.group, e.block);
+        }
+    }
+  }
+  const order = roster.map((_, i) => i).filter((g) => !controls.has(g));
+  check(order.length >= 4 && order.length % 2 === 0, "交換ペア数が無効です。");
   do {
     rng.shuffle(order);
   } while (
     order.some((g, i) => i % 2 === 0 && partners.get(g) === order[i + 1])
   );
-  const types = rng.shuffle([
-    "LL",
-    "LL",
-    "LL",
-    "LM",
-    "LM",
-    "LM",
-    "LM",
-    "MM",
-    "MM",
-    "MM",
-  ]);
+  const types = integrated
+    ? exchangeTypes(order.length / 2, rng)
+    : rng.shuffle(["LL", "LL", "LL", "LM", "LM", "LM", "LM", "MM", "MM", "MM"]);
   const events: Swap[] = [];
   for (let i = 0; i < order.length; i++) {
     const group = order[i],
@@ -247,8 +335,40 @@ export function swapPaired(
       received,
     });
   }
+  // A random permutation of both partners also randomizes the LM orientation.
   aliases(groups(people), round === 9 ? 1 : 2, random(seed, "colors-" + round));
-  return events;
+  if (!integrated) return events;
+  const fixed: Fixed[] = Array.from(controls, (group) => ({
+    group,
+    round,
+    ...candidates[group],
+    partner: null,
+    out: null,
+    incoming: null,
+    sent: null,
+    received: null,
+  }));
+  const assignments: StudyAssignment[] = [...events, ...fixed].map((e) => {
+    const condition =
+      e.partner === null ? "C" : (`${e.out}${e.incoming}` as Condition);
+    const members = roster[e.group];
+    return {
+      ...e,
+      condition,
+      block: blocks.get(e.group) ?? null,
+      baselineMean: means[e.group],
+      lowestTies: members
+        .filter((p) => totals.get(p.id) === totals.get(e.L))
+        .map((p) => p.id),
+      candidateGap: (totals.get(e.M)! - totals.get(e.L)!) / 4,
+      activeZeros: Object.fromEntries(
+        members.map((p) => [p.id, zeros.get(p.id) ?? 0]),
+      ),
+    };
+  });
+  assignments.sort((a, b) => a.group - b.group);
+  for (const p of people) p.arm = assignments[p.group!].condition;
+  return assignments;
 }
 export function settlePaired(
   people: Seat[],

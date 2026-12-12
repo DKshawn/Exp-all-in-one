@@ -110,6 +110,8 @@ npm run docs:check -- --base origin/main --head HEAD
 
 教授案は `PGG_FORMAL_APPROVAL_JSON`、先輩案は `PGG_PAIRED_APPROVAL_JSON` をサーバーで読みます。各設定の `approved: true` と6つの非空項目を建室・同意入室・開始時に確認します。機関の承認資料はリポジトリ外に保管します。`scripts/pgg-outcomes.py` と `scripts/verify-pgg-export.py` の対象は教授案です。先輩案の100席の合成検証には `node --import tsx --test tests/pgg-paired.test.ts` を使います。 [ルールとデータ](pgg.md)
 
+統合案の研究用ルームは専用の `PGG_INTEGRATED_APPROVAL_JSON` を建室・同意入室・開始時に確認します。`node --import tsx --test tests/pgg-integrated.test.ts` で100人・150人の割付、2回の交換、直近3回の表示と交換ごとの集計を検証します。統合案は出力 JSON の `outcomes` を直接利用します。
+
 ## Matching
 
 Chen–Sönmez の新規グループは全規模で `formal` を使います。旧 `practice` で開始済みのグループは当時のルールを引き継ぎます。共通抽選順は完全情報では開始時、他の条件では採用確定時に保存し、再送と CSV 出力でも同じ順を使います。 `node --import tsx --test tests/matching.test.ts` 実験2ではルームの robot_config と個人の robot_state を保存します。サーバーは回答の版と各回の乱数シードを管理します。テストは tests/matching-robot.test.ts です。 [ルールとデータ](matching.md)

@@ -416,6 +416,43 @@
   max-width: 100%;
   white-space: nowrap;
 }
+
+.pgg-surface .review-rounds {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.pgg-surface .review-rounds h2 {
+  font-size: 16px;
+  margin: 0 auto 0 0;
+}
+.pgg-surface .review-rounds button {
+  min-height: 44px;
+  min-width: 50px;
+  padding: 4px clamp(5px, 1vw, 12px);
+  font-size: 14px;
+}
+.pgg-surface .forecast + .previous-results {
+  margin-top: 12px;
+}
+.pgg-surface .monitor-table > strong {
+  display: block;
+  padding-block: 6px;
+  color: var(--blue);
+}
+@media (max-width: 600px) {
+  .pgg-surface .previous-results .review-rounds {
+    margin-bottom: 4px;
+  }
+  .pgg-surface .review-rounds button {
+    font-size: 13px;
+  }
+  .pgg-surface .demo-preset select {
+    min-width: 0;
+    max-width: 60%;
+  }
+}
 .pgg-surface .panel details[open] > :nth-child(2) {
   margin-top: 10px;
 }

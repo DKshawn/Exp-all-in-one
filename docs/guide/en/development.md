@@ -108,6 +108,8 @@ This is a changed-file reminder. It cannot assess translation meaning or accurac
 
 The professor preset reads `PGG_FORMAL_APPROVAL_JSON`. The paired preset reads `PGG_PAIRED_APPROVAL_JSON`. Each requires `approved: true` and six nonempty fields, checked at creation, admission and launch. Keep institutional approval records outside the repository. `scripts/pgg-outcomes.py` and `scripts/verify-pgg-export.py` accept professor exports only. Run `node --import tsx --test tests/pgg-paired.test.ts` for the synthetic 100-seat paired protocol. [Rules and data](pgg.md)
 
+Integrated research rooms check their own `PGG_INTEGRATED_APPROVAL_JSON` at creation, consent and launch. Run `node --import tsx --test tests/pgg-integrated.test.ts` to verify 100/150-seat assignments, both exchanges, three-round feedback and separate summaries. Read `outcomes` directly from the integrated export JSON.
+
 ## Matching
 
 New Chen–Sönmez groups start with the `formal` profile at every size. Earlier groups that started with `practice` keep their stored rules. Each group saves its common draw at start under full information or at settlement under the other disclosure levels. Retries and exports use the stored draw. `node --import tsx --test tests/matching.test.ts` Experiment 2 stores robot_config per room and robot_state per participant. The server versions decisions and stores replayable round seeds. Tests are in tests/matching-robot.test.ts. [Rules and data](matching.md)

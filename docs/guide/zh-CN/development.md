@@ -108,6 +108,8 @@ npm run docs:check -- --base origin/main --head HEAD
 
 教授版在服务器读取 `PGG_FORMAL_APPROVAL_JSON`，前辈版读取 `PGG_PAIRED_APPROVAL_JSON`。建房、同意入房和开跑时都核对各自的 `approved: true` 和六个非空字段，机构审批材料保存在仓库之外。`scripts/pgg-outcomes.py` 和 `scripts/verify-pgg-export.py` 仅接受教授版导出。运行 `node --import tsx --test tests/pgg-paired.test.ts` 可验证前辈版 100 个合成席位的完整流程。 [规则与数据](pgg.md)
 
+综合版正式房对应独立的 `PGG_INTEGRATED_APPROVAL_JSON`，同样在建房、同意入房、启动时核验。运行 `node --import tsx --test tests/pgg-integrated.test.ts` 检查 100／150 人分组、两次交换、三轮回看和分次导出。直接读取综合版导出 JSON 的 `outcomes`，勿套用教授版分析脚本。
+
 ## Matching
 
 Chen–Sönmez 新开始的组在所有规模下均使用 `formal`。此前按 `practice` 开始的组沿用原规则。完全信息组在开始时保存共同抽签顺序，其余档位在结算时保存，重试与导出复用同一顺序。 `node --import tsx --test tests/matching.test.ts` 实验二房间使用独立的 robot_config 和个人 robot_state。服务器按版本接受决策并保留逐轮种子。回归测试为 tests/matching-robot.test.ts。 [规则与数据](matching.md)

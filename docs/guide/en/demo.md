@@ -81,9 +81,11 @@ Open the Stochastic Evolutionary Games demo (`/evolution/demo`) and select **Sta
 
 ## Public Goods Games
 
-Choose **Public Goods Games** in the teacher’s demo selector. Choose the professor or paired preset before accepting the full research consent form, which shows example fields for the six study-specific terms. Demo rooms are excluded from research room management and research exports.
+Choose **Public Goods Games** in the teacher’s demo selector. Choose the professor, senior or integrated preset before accepting the full research consent form, which shows example fields for the six study-specific terms. Demo rooms are excluded from research room management and research exports.
 
 The professor preset has one user and 29 computer seats. Use the demo toolbar’s **割付条件** selector to choose the condition for your group. It defaults to automatic assignment and stays editable through round 8 feedback. The assignment locks when round 9 starts. Choose B to demonstrate the regrouping notice. A exchanges members only if both groups have eligible candidates. C keeps the groups fixed.
+
+The integrated demo defaults to 150 seats and allows 100 or pilot sizes of 20, 25 and 30. All seats except yours are simulated. Rounds 9 and 17 announce whether your group changed. Review your last three anonymous group results and answer or skip two perception questions after the final round.
 
 The paired preset has one user and 99 computer seats, with exchanges in rounds 9 and 17 and six predictions. Narrow screens display previous results and the allocation buttons in a compact layout. [Rules and data](pgg.md)
 

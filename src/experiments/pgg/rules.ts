@@ -48,6 +48,7 @@ export type Seat = {
   left: boolean;
   practiceRounds: Practice[];
   practiceReviewed: number;
+  reflection?: { first: string; second: string } | null;
   quiz?: number[] | null;
   pre?: number | null;
   curve?: number[] | null;
@@ -127,6 +128,37 @@ export const newSeat = (id: number, now: number): Seat => ({
   practiceRounds: [],
   practiceReviewed: 0,
 });
+export function practice(p: Seat, op: string, d: Record<string, unknown>) {
+  check(!p.ready && !p.left && !p.collectiveReview, "練習は終了しました。");
+  check(
+    op === "practiceRound" || op === "practiceNext",
+    "練習を完了してください。",
+  );
+  const n = d.round;
+  check(n === 1 || n === 2, "練習ラウンドが無効です。");
+  check(p.quiz === undefined, "練習は終了しました。");
+  if (op === "practiceNext") {
+    check(p.practiceRounds.length >= n, "先に練習を行ってください。");
+    p.practiceReviewed = Math.max(n, p.practiceReviewed);
+    return;
+  }
+  check(amount(d.value), "0〜20の整数を選んでください。");
+  const existing = p.practiceRounds[n - 1];
+  if (existing) {
+    check(existing.own === d.value, "練習で配分した点数は確定済みです。");
+    return;
+  }
+  check(
+    p.practiceReviewed === n - 1 && p.practiceRounds.length === n - 1,
+    "先に前回の結果を確認してください。",
+  );
+  p.practiceRounds.push({
+    own: d.value,
+    others: 16,
+    score: payoff(d.value, d.value + 16),
+    peerAmounts: [1, 3, 5, 7],
+  });
+}
 export function prepare(
   p: Seat,
   op: string,
@@ -135,33 +167,8 @@ export function prepare(
   mode: Mode,
 ) {
   check(!p.ready && !p.left, "準備は終了しています。");
-  if (op === "practiceRound" || op === "practiceNext") {
-    const n = d.round;
-    check(n === 1 || n === 2, "練習ラウンドが無効です。");
-    check(p.quiz === undefined, "練習は終了しました。");
-    if (op === "practiceNext") {
-      check(p.practiceRounds.length >= n, "先に練習を行ってください。");
-      p.practiceReviewed = Math.max(n, p.practiceReviewed);
-      return;
-    }
-    check(amount(d.value), "0〜20の整数を選んでください。");
-    const existing = p.practiceRounds[n - 1];
-    if (existing) {
-      check(existing.own === d.value, "練習で配分した点数は確定済みです。");
-      return;
-    }
-    check(
-      p.practiceReviewed === n - 1 && p.practiceRounds.length === n - 1,
-      "先に前回の結果を確認してください。",
-    );
-    p.practiceRounds.push({
-      own: d.value,
-      others: 16,
-      score: payoff(d.value, d.value + 16),
-      peerAmounts: [1, 3, 5, 7],
-    });
-    return;
-  }
+  if (op === "practiceRound" || op === "practiceNext")
+    return practice(p, op, d);
   if (op === "quiz") {
     check(p.practiceReviewed === 2, "練習結果を確認してください。");
     const q = d.quiz;

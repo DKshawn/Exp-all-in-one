@@ -4,9 +4,28 @@
 
 Teachers select Public Goods Games to create a pilot or research room. Students enter the six-character room code at the platform entrance and present a single-use ticket to review the room’s information. Explicit agreement to the Japanese research consent form is required before admission.
 
+## Integrated protocol (統合案)
+
+Select 統合案（5条件） at room creation or before demo consent. This preset defaults to 150 seats and also supports 100. Research rooms use a dedicated `PGG_INTEGRATED_APPROVAL_JSON` with the same approval fields as the professor preset. Participants play in groups of five. When everyone has reviewed two unpaid practice rounds, the instructor starts the six comprehension questions. The pre-task, 24-round timing, six forecasts, timeout and disconnection rules, points and payments follow the senior protocol below.
+
+After round 8, rank groups by mean allocation in rounds 5–8, breaking ties randomly. Draw one fixed group C per consecutive block of five and randomly pair all other groups across blocks. In each group, L is the lowest four-round average using effective allocations, with random tie-breaking. Draw M from the other four. The remaining three form the core, including in C. Before round 17, repeat candidate and core selection using rounds 13–16. Keep C fixed and avoid previous partners when pairing the others.
+
+| Seats | Each of LL, LM, ML, MM | Fixed C  | Pairs sending both L, mixed, both M |
+| ----- | ---------------------- | -------- | ----------------------------------- |
+| 150   | 6 groups               | 6 groups | 3, 6, 3                             |
+| 100   | 4 groups               | 4 groups | 2, 4, 2                             |
+
+The first letter is outgoing and the second incoming. Before forecasts in rounds 9 and 17, refresh all aliases and tell each group whether one member changed or everyone stayed. Participants can review their own last three rounds of anonymous group results, including their former group on a move. They cannot see the new group's earlier records or a crosswalk between aliases. The teacher and demo teacher dashboards show each group's condition by round.
+
+Teacher JSON includes `allocation` with the block, partners, candidates, three core IDs, ties, candidate gap, active zero counts and movements. `outcomes` reports the two exchanges separately. The primary comparison uses rounds 10–12 versus 5–8 and separates round 9. Follow the first core through round 16. The second comparison uses rounds 18–20 versus 13–16, separates round 17 and treats 21–24 as exploratory. The outgoing effect is [(LM − MM) + (LL − ML)] ÷ 2. The mean of the four exchange conditions versus C includes the effect of the notice.
+
+A transition requires four actively submitted positive baseline choices averaging over 4 and at least two active zeros in the three response rounds. Timeouts and automatic entries count for settlement and average allocations only. Indeterminate transitions have lower and upper bounds. Individual prediction deviations and persistence are included. The `newZeros.onlyL` breakdown covers groups where only L actively chose zero at least twice at baseline. For the first exchange, `anyZero9To16` flags any active zero in rounds 9–16 among core members averaging over 4 at baseline. Estimates are descriptive for one session. Inference must account for pairs and sessions.
+
+Pilot and demo rooms also offer 20, 25 or 30 seats for workflow checks. Four groups exchange and 0, 1 or 2 stay fixed, respectively. The full set of conditions is not guaranteed, so five-condition contrasts are omitted. After round 24, participants may answer two optional perception questions or skip them before debriefing. Pilot instructors see completion counts before releasing payment and the debrief.
+
 ## Senior proposal (100 seats, two exchanges)
 
-Select the preset when creating a room or before accepting demo consent. The paired demo has one operator and 99 simulated seats. The preset is fixed at creation. Existing rooms resume the professor protocol. Formal paired rooms require their own `PGG_PAIRED_APPROVAL_JSON` with the same six approval fields.
+Select the preset when creating a room or before accepting demo consent. The paired demo has one operator and 99 simulated seats. The preset is fixed at creation. Rooms without a stored preset resume the professor protocol. Formal paired rooms require their own `PGG_PAIRED_APPROVAL_JSON` with the same six approval fields.
 
 The teacher starts a six-question quiz. Wrong answers receive explanations and attempts are recorded. After six minutes the teacher can advance unfinished participants following a collective explanation. The whole room begins the four-minute pre-task after everyone passes or the teacher completes the collective explanation. The provisional review setting accepts late submissions and flags them for export. Launch waits for complete responses from all 100 seats. Both the single allocation and eleven conditional responses are required. In each original group, one random seat uses its conditional schedule, linearly interpolated at the other four seats’ mean single allocation. The other four use their single choices.
 

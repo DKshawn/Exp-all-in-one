@@ -1,3 +1,5 @@
+import { fixedGroupCount } from "../protocol";
+
 export const seniorQuiz = [
   {
     question:
@@ -55,3 +57,14 @@ export const seniorQuiz = [
 ];
 export const debrief =
   "移る人は、半数の組では直前4回のグループ口座への配分が最も少なかった人です。同点なら無作為に1人を選びました。残りの組では、それ以外の4人から無作為に1人を選びました。どちらの方法を使うかは無作為に割り当てました。得点の計算式は全員共通です。";
+export function integratedDebrief(size: number) {
+  const fixed = fixedGroupCount(size);
+  const intro = fixed
+    ? `全${size / 5}組のうち${fixed}組を抽選で固定組とし、メンバーを変えません。残りの${size / 5 - fixed}組`
+    : "全4組";
+  return (
+    "第9回と第17回に全員の表示IDを更新する設計です。" +
+    intro +
+    "は毎回2組ずつペアを作り、1人ずつ入れ替えます。交換する組の半数では、直前4回のグループ口座への配分が最も少なかった人を選びました。同点の場合はその中から無作為に1人を選びました。残りの交換組では、その人を除く4人の中から無作為に1人を選びました。どちらの方法を使うかは抽選で決めました。得点の計算式は全員共通です。"
+  );
+}

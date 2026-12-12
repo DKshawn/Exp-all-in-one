@@ -7,6 +7,9 @@ import {
 } from "@/lib/server/teacher-session";
 import {
   consentFor,
+  integratedProtocol,
+  integratedConfig,
+  integratedSizes,
   seniorConfig,
   seniorProtocol,
   professorProtocol,
@@ -24,12 +27,19 @@ const common = z
     conditional: z.boolean(),
   })
   .strict();
+const size = z
+  .number()
+  .int()
+  .refine((n) => integratedSizes.some((value) => value === n));
 const create = z.discriminatedUnion("mode", [
   z
     .object({
       mode: z.literal("demo"),
       agree: z.literal(true),
-      protocol: z.enum([seniorProtocol, professorProtocol]).optional(),
+      protocol: z
+        .enum([seniorProtocol, professorProtocol, integratedProtocol])
+        .optional(),
+      size: size.optional(),
       version: z.string(),
     })
     .strict(),
@@ -40,6 +50,12 @@ const create = z.discriminatedUnion("mode", [
       password: z.string().min(8).max(128),
       config: z.union([
         common,
+        z
+          .object({
+            protocol: z.literal(integratedProtocol),
+            size: size.default(150),
+          })
+          .strict(),
         z.object({ protocol: z.literal(seniorProtocol) }).strict(),
       ]),
     })
@@ -51,6 +67,10 @@ export async function POST(request: NextRequest) {
       demo = d.mode === "demo";
     if (demo) {
       requireDemoTeacher(request);
+      check(
+        d.size === undefined || d.protocol === integratedProtocol,
+        "定員が無効です。",
+      );
       check(d.version === consentFor(d.protocol), "説明への同意が必要です。");
     } else teacherAccessKey(request);
     const s = await pggService();
@@ -59,22 +79,28 @@ export async function POST(request: NextRequest) {
           "公共財ゲーム Demo",
           "",
           "demo",
-          d.protocol === seniorProtocol
-            ? seniorConfig
-            : {
-                size: 30,
-                rounds: 24,
-                arms: "ABC",
-                window: 6,
-                single: true,
-                conditional: true,
-              },
+          d.protocol === integratedProtocol
+            ? integratedConfig(d.size)
+            : d.protocol === seniorProtocol
+              ? seniorConfig
+              : {
+                  size: 30,
+                  rounds: 24,
+                  arms: "ABC",
+                  window: 6,
+                  single: true,
+                  conditional: true,
+                },
         )
       : await s.create(
           d.title,
           d.password,
           d.mode,
-          d.config.protocol === seniorProtocol ? seniorConfig : d.config,
+          d.config.protocol === integratedProtocol
+            ? integratedConfig(d.config.size)
+            : d.config.protocol === seniorProtocol
+              ? seniorConfig
+              : d.config,
         );
     const response = json(
       demo
