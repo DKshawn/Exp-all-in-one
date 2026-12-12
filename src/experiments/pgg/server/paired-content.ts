@@ -45,7 +45,7 @@ export const seniorQuiz = [
     explanation: "途中でメンバーが入れ替わる場合があります。",
   },
   {
-    question: "30秒以内に点数を入力しなかった場合は？",
+    question: "制限時間内に点数を入力しなかった場合は？",
     options: [
       "必ず0点",
       "その回の得点なし",

@@ -306,7 +306,18 @@ test("integrated demo keeps settings separate from consent and resumes only the 
       ),
     ).toBe(true);
   }
+  const answer = page.locator('[name="answerSeconds"]');
+  await answer.fill("3601");
+  await expect(next).toHaveCount(0);
+  await page.getByRole("button", { name: "初期値に戻す" }).click();
+  await expect(answer).toHaveValue("30");
+  await answer.fill("18");
   await page.locator("#presetSize").selectOption("25");
+  await next.click();
+  await expect(page.locator("#agree")).toBeVisible();
+  await page.goBack();
+  await expect(page.locator("#presetSize")).toHaveValue("25");
+  await expect(answer).toHaveValue("18");
   await expect(page.getByText("固定1組・交換2ペア")).toBeVisible();
   for (const [language, heading] of [
     ["zh-CN", "实验设置"],
@@ -319,7 +330,9 @@ test("integrated demo keeps settings separate from consent and resumes only the 
   }
   await page.reload();
   await expect(page.locator("#presetSize")).toHaveValue("25");
+  await expect(answer).toHaveValue("18");
   await next.click();
+  await expect(page.locator("#protocolTerms")).toContainText("18秒");
   await expect(page.locator("#enter")).toBeDisabled();
   await expect(settings).toHaveCount(0);
   await expect(page.locator("#preset, #presetSize")).toHaveCount(0);
@@ -337,11 +350,17 @@ test("integrated demo keeps settings separate from consent and resumes only the 
       mode: "demo",
       protocol: "integrated",
       size: 20,
+      timing: { answerSeconds: 18 },
       agree: true,
     }),
   ]);
   await back.click();
   const resume = page.getByRole("link", { name: "デモを再開" });
+  await expect(resume).toBeVisible();
+  await expect(answer).toHaveValue("18");
+  await answer.fill("19");
+  await expect(next).toBeVisible();
+  await answer.fill("18");
   await expect(resume).toBeVisible();
   await page.locator("#presetSize").selectOption("100");
   await expect(next).toBeVisible();

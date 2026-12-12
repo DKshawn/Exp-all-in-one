@@ -90,6 +90,11 @@ test("paired teacher room reaches a real round with every mobile allocation on t
   await page.locator('[name="password"]').fill("local-fixture-pass");
   if (process.env.PGG_E2E_FORMAL_FIXTURE === "1")
     await page.locator('[name="mode"]').selectOption("formal");
+  await expect(page.locator('[name="answerSeconds"]')).toHaveValue("30");
+  await page.locator('[name="answerSeconds"]').fill("23");
+  await page.locator('[name="feedbackSeconds"]').fill("6");
+  await page.locator("summary").filter({ hasText: "準備・回別設定" }).click();
+  await page.locator('[name="countdownSeconds"]').fill("3");
   await page.getByRole("button", { name: "ルームを作成" }).click();
   await page.locator("#ticketsLabel").click();
   const tickets = (await page.locator("textarea").inputValue())
@@ -108,7 +113,11 @@ test("paired teacher room reaches a real round with every mobile allocation on t
     await student.goto("/?code=" + code);
     await student.getByRole("button", { name: "入室する" }).click();
     await student.locator("#ticket").fill(tickets[0]);
-    await expect(student.locator("#protocolTerms")).toContainText("30秒");
+    await expect(student.locator("#protocolTerms")).toContainText("23秒");
+    await expect(student.locator("#protocolTerms")).toContainText(
+      "結果表示は6秒",
+    );
+    await expect(student.locator("#protocolTerms")).not.toContainText("30秒");
     await expect(student.locator("#protocolTerms")).not.toContainText("第9");
     await student.locator("#agree").check();
     await student.locator("#enter").click();
@@ -200,6 +209,8 @@ test("paired teacher room reaches a real round with every mobile allocation on t
     await expect(
       student.getByRole("heading", { name: "第 1 / 24 回" }),
     ).toBeVisible({ timeout: 20000 });
+    await expect(student.locator("#clockBar")).toHaveAttribute("max", "23");
+    await expect(page.locator("#clockBar")).toHaveAttribute("max", "23");
     await student.locator('#picker button[value="0"]').tap();
     for (let i = 0; i < synthetic.length; i += 10) {
       await Promise.all(
@@ -241,7 +252,23 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
   await page.setViewportSize({ width: 320, height: 740 });
   await expect(page.locator("#agree, .hero")).toHaveCount(0);
   await expect(page.getByLabel("定員")).toHaveValue("100人（固定）");
+  await page.locator('[name="answerSeconds"]').fill("24");
+  await page.locator('[name="feedbackSeconds"]').fill("7");
+  await page.locator('[name="forecastSeconds"]').fill("11");
+  await page.locator('[name="noticeSeconds"]').fill("8");
+  await page.locator("summary").filter({ hasText: "準備・回別設定" }).click();
+  await page.locator('[name="countdownSeconds"]').fill("2");
+  await page.locator('[name="timingRound"]').selectOption("9");
+  for (const [key, seconds] of Object.entries({
+    answerSeconds: "20",
+    feedbackSeconds: "9",
+    forecastSeconds: "13",
+    noticeSeconds: "6",
+  }))
+    await page.locator(`[name="round9.${key}"]`).fill(seconds);
   await page.getByRole("link", { name: "参加説明へ" }).click();
+  await expect(page.locator("#protocolTerms")).toContainText("24秒");
+  await expect(page.locator("#protocolTerms")).toContainText("第9回は配分20秒");
   await expect(page.locator("#preset, #presetSize")).toHaveCount(0);
   await expect(page.locator("#protocolTerms")).toContainText("1点5円");
   await page.locator("#agree").check();
@@ -277,10 +304,18 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
   for (let round = 1; round <= 24; round++) {
     if ([9, 17].includes(round)) {
       await expect(page.locator("#view")).toContainText("表示IDも付け直します");
+      await expect(page.locator("#clockBar")).toHaveAttribute(
+        "max",
+        round === 9 ? "6" : "8",
+      );
       await page.locator("#next").click();
     }
     if ([8, 9, 12, 16, 17, 20].includes(round)) {
       await expect(page.locator("#prediction")).toBeVisible();
+      await expect(page.locator("#clockBar")).toHaveAttribute(
+        "max",
+        round === 9 ? "13" : "11",
+      );
       const input = await page.locator("#prediction").boundingBox();
       const submit = await page.locator("#forecastSubmit").boundingBox();
       expect(submit!.y - input!.y - input!.height).toBeGreaterThanOrEqual(16);
@@ -295,6 +330,10 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
       }
       await page.locator("#next").click();
     }
+    await expect(page.locator("#clockBar")).toHaveAttribute(
+      "max",
+      round === 9 ? "20" : "24",
+    );
     if (round === 2 || round === 18) {
       const prior = page.locator(".previous-results");
       await expect(prior.locator(".member-row")).toHaveCount(5);
@@ -313,6 +352,10 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
     await page.locator("#next").click();
     await expect(page.locator(".round-results h2")).toHaveText(
       "第" + round + "回の結果",
+    );
+    await expect(page.locator("#clockBar")).toHaveAttribute(
+      "max",
+      round === 9 ? "9" : "7",
     );
     await page.locator("#next").click();
   }

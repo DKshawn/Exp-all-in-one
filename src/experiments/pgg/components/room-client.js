@@ -8,6 +8,7 @@ import {
   seniorInstructions,
   seniorRewards,
 } from "../protocol";
+import { timingFor } from "../timing";
 import { demoHref, demoSessionKey } from "../demo";
 import { syncGridPicker } from "./grid-picker";
 import { api as platformApi } from "@/lib/client";
@@ -144,7 +145,11 @@ export function mountPgg(root, { code, role, selection }) {
           mode: "demo",
           agree: true,
           protocol,
-          ...(protocol === integratedProtocol ? { size: selection.size } : {}),
+          ...(protocol !== seniorProtocol ? { size: selection.size } : {}),
+          ...(protocol === professorProtocol
+            ? { rounds: selection.rounds }
+            : {}),
+          timing: selection.timing,
           version: consentFor(protocol),
         },
         signal,
@@ -191,8 +196,29 @@ export function mountPgg(root, { code, role, selection }) {
         ? "研究用ルーム"
         : "予備実験用ルーム";
   }
-  function protocolTerms() {
-    if (!isPaired(protocol)) return "";
+  function protocolTerms(timing) {
+    const times = timingFor(protocol, timing);
+    const labels = {
+      answerSeconds: "配分",
+      feedbackSeconds: "結果表示",
+      forecastSeconds: "予想",
+      noticeSeconds: "お知らせ",
+    };
+    const exceptions = Object.entries(timing?.overrides ?? {})
+      .map(
+        ([round, fields]) =>
+          "第" +
+          esc(round) +
+          "回は" +
+          Object.entries(fields)
+            .map(([key, value]) => labels[key] + esc(value) + "秒")
+            .join("、") +
+          "です。",
+      )
+      .join("");
+    const schedule = `<p>第1回開始前のカウントダウンは${times.countdownSeconds}秒、各回の結果表示は${times.feedbackSeconds}秒です。${exceptions}</p>`;
+    if (!isPaired(protocol))
+      return `<p>配分の制限時間は${times.answerSeconds}秒です。</p>` + schedule;
     const extra =
       protocol === integratedProtocol
         ? "<p>練習を2回行います。練習の得点は報酬に含みません。本番では、直近3回の結果を確認できます。表示IDを更新したときは、以前のIDとの対応は表示しません。</p>" +
@@ -201,20 +227,28 @@ export function mountPgg(root, { code, role, selection }) {
             : "")
         : "";
     return (
-      extra + "<p>" + seniorInstructions + "</p><p>" + seniorRewards + "</p>"
+      extra +
+      "<p>" +
+      seniorInstructions(times.answerSeconds) +
+      "</p>" +
+      schedule +
+      `<p>理解問題は${times.quizSeconds}秒、事前課題は${times.preSeconds}秒です。事前課題は時間を過ぎても提出できます。お知らせは${times.noticeSeconds}秒間表示します。</p>` +
+      "<p>" +
+      seniorRewards(times.forecastSeconds) +
+      "</p>"
     );
   }
   function consent() {
     banner();
     view.innerHTML = `
  <section class="hero"><div><h1>${demo && !isPaired(protocol) ? "公共財ゲーム" : "研究参加のご案内"}</h1>
- <div class="facts"><span>1組 5 人</span><span>持ち点 20 点</span><span id="roundCount">${demo ? "24 回" : ""}</span></div></div>
+ <div class="facts"><span>1組 5 人</span><span>持ち点 20 点</span><span id="roundCount">${demo ? selection.rounds + " 回" : ""}</span></div></div>
  <div class="coins" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></section>
  <div class="columns"><section class="panel reading"><h2>研究参加の同意書</h2>
  <p>毎回、持ち点20点を個人口座とグループ口座に配分します。グループ口座に配分する点数を選ぶと、残りは個人口座に入ります。この研究では、組の構成が点数の配分にどう影響するかを調べます。実験中に組が変わる場合があります。</p>
  <h3>負担と中止</h3><p>意思決定に疲労や心理的負担を感じることがあります。参加は任意で、いつでも中止できます。不参加による不利益はありません。</p>
  <h3>記録</h3><p>回答、所要時間、組構成、得点は匿名の参加番号で記録します。各回の締切後、同じ組の各メンバーがグループ口座に配分した点数と、自分の得点が表示されます。</p>
- <div id="protocolTerms">${demo ? protocolTerms() : ""}</div>
+ <div id="protocolTerms">${demo ? protocolTerms(selection.timing) : ""}</div>
  <div id="roomTerms">${demo ? consentTerms() : ""}</div>
  </section>
  <section class="panel entry"><h2>${demo ? "参加の確認" : "ルームに参加"}</h2>
@@ -250,7 +284,7 @@ export function mountPgg(root, { code, role, selection }) {
             if (version !== current || !room.isConnected) return;
             mode = info.mode;
             protocol = info.protocol ?? professorProtocol;
-            $("protocolTerms").innerHTML = protocolTerms();
+            $("protocolTerms").innerHTML = protocolTerms(info.timing);
             $("enter").textContent =
               protocol === seniorProtocol
                 ? "同意して理解問題へ"
@@ -507,7 +541,8 @@ export function mountPgg(root, { code, role, selection }) {
   function clockMarkup(s) {
     if (s.prepDeadline && (teacher || s.stage === "pre" || s.stage === "quiz"))
       return `<span class="round-clock"><span id="clockLabel">${s.preStarted ? "事前課題" : "理解問題"}の残り時間</span> <strong id="clockValue" role="timer" aria-labelledby="clockLabel">${Math.ceil(timeLeft(s) / 1000)} 秒</strong></span>`;
-    if (s.deadline == null && s.remaining == null) return "";
+    if (s.phase === "lobby" || (s.deadline == null && s.remaining == null))
+      return "";
     const label =
       s.phase === "countdown"
         ? "第1回開始まで"
@@ -517,14 +552,7 @@ export function mountPgg(root, { code, role, selection }) {
             ? "終了まで"
             : "次のラウンドまで";
     const seconds = timeLeft(s) / 1000;
-    const max =
-      s.phase === "forecast"
-        ? 15
-        : s.phase === "notice"
-          ? 5
-          : isPaired(s.protocol) && s.phase === "open"
-            ? 30
-            : 10;
+    const max = s.phaseSeconds;
     return `<span class="round-clock"><span id="clockLabel">${s.phase === "forecast" ? "予想締切まで" : s.phase === "notice" ? "予想開始まで" : label}</span> <strong role="timer" aria-labelledby="clockLabel" id="clockValue">${Math.ceil(seconds)} 秒</strong><progress id="clockBar" max="${max}" value="${seconds}" aria-labelledby="clockLabel"></progress></span>`;
   }
   function tickClock(s) {
@@ -756,7 +784,7 @@ export function mountPgg(root, { code, role, selection }) {
     return `<section class="demo-controls" aria-label="デモ操作">
   <div class="demo-options"><strong>${demoOverview ? "教員" : "参加者"}</strong><button class="secondary" id="switchDemo" aria-label="${switchScreen}を見る">${switchScreen}<span class="demo-full-label">を見る</span></button>${demoOverview ? dashboardButton : ""}</div>
   ${
-    isPaired(s.protocol)
+    isPaired(s.protocol) || s.rounds < 9
       ? ""
       : `<label class="demo-arm">割付条件<select id="demoArm"${s.round >= 9 || finished ? " disabled data-locked" : view.inert ? " disabled" : ""}>
     ${["auto", "A", "B", "C"].map((arm) => `<option value="${arm}"${arm === s.demoArm ? " selected" : ""}>${arm === "auto" ? "自動" : arm}</option>`).join("")}
@@ -1164,7 +1192,7 @@ export function mountPgg(root, { code, role, selection }) {
       $("reflectionProgress").textContent =
         "振り返り終了 " + s.reflected + " / " + s.size;
     if ($("collectiveReview"))
-      $("collectiveReview").disabled = s.quizElapsed < 360;
+      $("collectiveReview").disabled = s.quizElapsed < s.quizSeconds;
     if ($("advance"))
       $("advance").disabled =
         $("advance").hasAttribute("aria-busy") ||

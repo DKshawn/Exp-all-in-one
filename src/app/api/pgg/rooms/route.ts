@@ -15,11 +15,16 @@ import {
   professorProtocol,
 } from "@/experiments/pgg/protocol";
 import { professorDemoConfig } from "@/experiments/pgg/demo";
+import { validTiming, type Timing } from "@/experiments/pgg/timing";
 import { check } from "@/experiments/pgg/rules";
 import { pggService } from "@/experiments/pgg/server/service";
+const timing = z
+  .custom<Timing>((value) => validTiming(value, seniorProtocol))
+  .optional();
 const common = z
   .object({
     protocol: z.literal(professorProtocol).optional(),
+    timing,
     size: z.number().int(),
     rounds: z.number().int(),
     window: z.union([z.literal(6), z.literal(8)]),
@@ -40,7 +45,9 @@ const create = z.discriminatedUnion("mode", [
       protocol: z
         .enum([seniorProtocol, professorProtocol, integratedProtocol])
         .optional(),
-      size: size.optional(),
+      size: z.number().int().optional(),
+      rounds: z.number().int().min(1).max(24).optional(),
+      timing,
       version: z.string(),
     })
     .strict(),
@@ -55,9 +62,10 @@ const create = z.discriminatedUnion("mode", [
           .object({
             protocol: z.literal(integratedProtocol),
             size: size.default(150),
+            timing,
           })
           .strict(),
-        z.object({ protocol: z.literal(seniorProtocol) }).strict(),
+        z.object({ protocol: z.literal(seniorProtocol), timing }).strict(),
       ]),
     })
     .strict(),
@@ -69,33 +77,36 @@ export async function POST(request: NextRequest) {
     if (demo) {
       requireDemoTeacher(request);
       check(
-        d.size === undefined || d.protocol === integratedProtocol,
+        (d.size === undefined || d.protocol !== seniorProtocol) &&
+          (d.rounds === undefined ||
+            !d.protocol ||
+            d.protocol === professorProtocol),
         "定員が無効です。",
       );
       check(d.version === consentFor(d.protocol), "説明への同意が必要です。");
     } else teacherAccessKey(request);
     const s = await pggService();
     const result = demo
-      ? await s.create(
-          "公共財ゲーム Demo",
-          "",
-          "demo",
-          d.protocol === integratedProtocol
+      ? await s.create("公共財ゲーム Demo", "", "demo", {
+          ...(d.protocol === integratedProtocol
             ? integratedConfig(d.size)
             : d.protocol === seniorProtocol
               ? seniorConfig
-              : professorDemoConfig,
-        )
-      : await s.create(
-          d.title,
-          d.password,
-          d.mode,
-          d.config.protocol === integratedProtocol
+              : {
+                  ...professorDemoConfig,
+                  size: d.size ?? professorDemoConfig.size,
+                  rounds: d.rounds ?? professorDemoConfig.rounds,
+                }),
+          timing: d.timing,
+        })
+      : await s.create(d.title, d.password, d.mode, {
+          ...(d.config.protocol === integratedProtocol
             ? integratedConfig(d.config.size)
             : d.config.protocol === seniorProtocol
               ? seniorConfig
-              : d.config,
-        );
+              : d.config),
+          timing: d.config.timing,
+        });
     const response = json(
       demo
         ? { code: result.code }

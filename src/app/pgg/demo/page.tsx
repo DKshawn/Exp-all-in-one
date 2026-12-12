@@ -9,13 +9,15 @@ import { demoHref, demoSelection } from "@/experiments/pgg/demo";
 export default async function Demo({
   searchParams,
 }: {
-  searchParams: Promise<{ preset?: string; size?: string; step?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { preset, size, step } = await searchParams;
-  const selection = demoSelection(preset, size);
-  const play = step === "play";
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(await searchParams))
+    if (typeof value === "string") query.set(key, value);
+  const selection = demoSelection(query);
+  const play = query.get("step") === "play";
   await requireTeacherPage(
-    preset || play ? demoHref(selection, play) : "/pgg/demo",
+    query.size ? demoHref(selection, play) : "/pgg/demo",
   );
   return (
     <div className="demo-theme">

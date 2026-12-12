@@ -28,6 +28,7 @@ export type Clock = {
   released?: boolean;
   quizReleased?: boolean;
   quizStarted?: number;
+  prepPausedAt?: number;
   preStarted?: number;
   paused: boolean;
   deadline: number | null;

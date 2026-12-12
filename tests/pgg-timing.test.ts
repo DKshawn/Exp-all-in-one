@@ -1,0 +1,261 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+import { localDatabase, migrate } from "../src/lib/server/database";
+import { PggService } from "../src/experiments/pgg/server/service";
+import {
+  integratedConfig,
+  integratedProtocol,
+  professorProtocol,
+  seniorConfig,
+} from "../src/experiments/pgg/protocol";
+import {
+  demoHref,
+  demoSelection,
+  demoSessionKey,
+  professorDemoConfig,
+} from "../src/experiments/pgg/demo";
+import {
+  scheduledSeconds,
+  timingFor,
+  validTiming,
+} from "../src/experiments/pgg/timing";
+import { teacherReturnPath } from "../src/lib/server/teacher-session";
+
+const timing = {
+  countdownSeconds: 2,
+  answerSeconds: 4,
+  feedbackSeconds: 3,
+  forecastSeconds: 6,
+  noticeSeconds: 7,
+  quizSeconds: 9,
+  preSeconds: 12,
+  overrides: {
+    1: { answerSeconds: 8 },
+    9: {
+      answerSeconds: 11,
+      feedbackSeconds: 5,
+      forecastSeconds: 10,
+      noticeSeconds: 4,
+    },
+  },
+};
+
+test("PGG timings are validated against the actual preset and active rounds", () => {
+  assert.equal(scheduledSeconds(integratedProtocol, 24, {}), 1070);
+  assert.equal(scheduledSeconds(professorProtocol, 24, {}), 490);
+  assert.equal(
+    scheduledSeconds(integratedProtocol, 24, timing),
+    2 + 24 * 7 + 6 * 6 + 7 * 2 + 4 + 7 + 2 + 4 - 3,
+  );
+  assert.ok(validTiming(timing, integratedProtocol));
+  assert.ok(!validTiming(timing, professorProtocol));
+  for (const invalid of [
+    null,
+    [],
+    { extra: 5 },
+    { answerSeconds: 0 },
+    { feedbackSeconds: 3601 },
+    { answerSeconds: 2.5 },
+    { quizSeconds: "30" },
+    { overrides: { 25: { answerSeconds: 3 } } },
+    { overrides: { 9: { quizSeconds: 2 } } },
+    { overrides: { 10: { forecastSeconds: 2 } } },
+    { overrides: { 8: { noticeSeconds: 2 } } },
+    { overrides: { 1: {} } },
+  ])
+    assert.ok(!validTiming(invalid, integratedProtocol));
+  assert.ok(
+    !validTiming(
+      { overrides: { 4: { answerSeconds: 9 } } },
+      professorProtocol,
+      3,
+    ),
+  );
+});
+
+test("PGG settings links preserve custom times and keep old and new demo progress separate", () => {
+  const base = demoSelection(
+    new URLSearchParams({ preset: integratedProtocol }),
+  );
+  const changed = { ...base, timing };
+  assert.equal(demoSessionKey(base), "pgg:demo:integrated:150");
+  assert.equal(
+    demoSessionKey({ ...base, timing: { answerSeconds: 30 } }),
+    demoSessionKey(base),
+  );
+  assert.notEqual(demoSessionKey(changed), demoSessionKey(base));
+  const href = demoHref(changed, true);
+  assert.deepEqual(
+    demoSelection(new URL(href, "http://localhost").searchParams),
+    changed,
+  );
+  const longest = demoHref(
+    {
+      ...base,
+      timing: {
+        ...timing,
+        overrides: Object.fromEntries(
+          Array.from({ length: 24 }, (_, i) => [
+            i + 1,
+            { answerSeconds: 3600, feedbackSeconds: 3600 },
+          ]),
+        ),
+      },
+    },
+    true,
+  );
+  assert.equal(teacherReturnPath(longest), longest);
+  assert.equal(timingFor(professorProtocol).answerSeconds, 10);
+});
+
+test("PGG integrated demo uses the configured clock through pauses, catch-up, notices and forecasts", async () => {
+  const pg = new PGlite(),
+    db = localDatabase(pg);
+  let now = 1000000;
+  try {
+    await migrate(db);
+    const service = new PggService(db, async () => now);
+    await assert.rejects(
+      service.create("bad", "", "demo", {
+        ...integratedConfig(20),
+        timing: { answerSeconds: 0 },
+      }),
+      /時間設定/,
+    );
+    const room = await service.create("timed", "", "demo", {
+      ...integratedConfig(20),
+      timing,
+    });
+    const cmd = (op: string, d = {}) =>
+      service.command(room.code, "student", room.token, op, d);
+    type State = {
+      rev: number;
+      phase: string;
+      stage?: string;
+      round: number;
+      phaseSeconds: number;
+      remaining: number;
+      prepDeadline: number;
+      deadline: number;
+      opened: number;
+    };
+    const state = async () => (await cmd("state")) as State;
+    const action = async (op: string) => cmd(op, { rev: (await state()).rev });
+    for (const round of [1, 2]) {
+      await cmd("practiceRound", { round, value: 4 });
+      await cmd("practiceNext", { round });
+    }
+    assert.equal((await state()).prepDeadline, now / 1000 + 9);
+    now += 2000;
+    await action("demoPause");
+    now += 43000;
+    assert.equal((await state()).remaining, 7);
+    assert.equal((await state()).stage, "quiz");
+    await action("demoResume");
+    now += 6999;
+    await assert.rejects(cmd("collectiveReview"));
+    now += 1;
+    assert.equal((await state()).stage, "waitingReview");
+    await cmd("collectiveReview");
+    assert.equal((await state()).prepDeadline, now / 1000 + 12);
+    await cmd("ready", { pre: 10, curve: Array(11).fill(10) });
+    await action("demoNext");
+    const check = async (phase: string, round: number, seconds: number) => {
+      const current = await state();
+      assert.deepEqual(
+        [current.phase, current.round, current.phaseSeconds, current.deadline],
+        [phase, round, seconds, now / 1000 + seconds],
+      );
+    };
+    await check("countdown", 0, 2);
+    now += 2000;
+    await check("open", 1, 8);
+    now += 3000;
+    await action("demoPause");
+    now += 30000;
+    await action("demoResume");
+    assert.equal((await state()).opened, now - 3000);
+    await cmd("vote", { round: 1, value: 5 });
+    now += 5000;
+    await check("feedback", 1, 3);
+    now += 3000;
+    await check("open", 2, 4);
+    now += 6 * 7000;
+    await check("forecast", 8, 6);
+    now += 13000;
+    await check("notice", 9, 4);
+    now += 4000;
+    await check("forecast", 9, 10);
+    now += 1000;
+    await action("demoPause");
+    now += 3000;
+    await action("demoResume");
+    assert.equal((await state()).opened, now - 1000);
+    now += 9000;
+    await check("open", 9, 11);
+    now += 11000;
+    await check("feedback", 9, 5);
+    now += 5000;
+    await check("open", 10, 4);
+  } finally {
+    await pg.close();
+  }
+});
+
+test("PGG teacher, participant consent and export retain the same custom schedule", async () => {
+  const pg = new PGlite(),
+    db = localDatabase(pg);
+  let now = 1000000;
+  try {
+    await migrate(db);
+    const service = new PggService(db, async () => now);
+    const room = await service.create(
+      "test",
+      "synthetic-password",
+      "practice",
+      { ...seniorConfig, timing },
+    );
+    const tc = (op: string) =>
+      service.command(room.code, "teacher", room.token, op, {});
+    const info = await service.entry(room.code, room.tickets[0]);
+    assert.deepEqual(info.timing, timing);
+    const user = await service.entry(room.code, room.tickets[0], info.version);
+    await tc("beginQuiz");
+    const host = (await tc("host")) as {
+      prepDeadline: number;
+      quizSeconds: number;
+    };
+    const student = (await service.command(
+      room.code,
+      "student",
+      user.token,
+      "state",
+      {},
+    )) as { prepDeadline: number };
+    assert.equal(host.quizSeconds, 9);
+    assert.equal(host.prepDeadline, student.prepDeadline);
+    assert.equal(host.prepDeadline, 1009);
+    const { config } = (await tc("export")) as {
+      config: Record<string, unknown>;
+    };
+    assert.deepEqual(config.timing, timing);
+    assert.equal(config.answerSeconds, 4);
+    assert.equal(config.forecastSeconds, 6);
+    const demo = await service.create("demo", "", "demo", {
+      ...professorDemoConfig,
+      size: 60,
+      rounds: 2,
+      timing: { answerSeconds: 5, countdownSeconds: 1, feedbackSeconds: 2 },
+    });
+    const cmd = (op: string, d = {}) =>
+      service.command(demo.code, "student", demo.token, op, d);
+    await cmd("demoSkip", { rev: 0 });
+    now += 14999;
+    assert.equal(((await cmd("state")) as { phase: string }).phase, "feedback");
+    now++;
+    assert.equal(((await cmd("state")) as { phase: string }).phase, "done");
+  } finally {
+    await pg.close();
+  }
+});

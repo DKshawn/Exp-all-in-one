@@ -83,9 +83,11 @@ Open the Stochastic Evolutionary Games demo (`/evolution/demo`) and select **Sta
 
 Choose **Public Goods Games** in the teacher’s demo list to open **Experiment settings**. Select Professor (default), Senior or Integrated. The integrated preset lets you change the seat count. Check the groups and rounds, then choose **Review consent** to read the Japanese form and examples of the six study terms. The demo room is created only after you check the consent box and continue. Demo rooms are excluded from research room management and research exports.
 
-**Back to settings** keeps your selection for editing. For a demo already in progress, select the same preset and seat count in the same tab and choose **Resume demo**. Reloading the demo restores your progress. Once the demo ends, **やり直す** returns you to settings.
+Under **Timing (s)**, set the decision and feedback times for all rounds. Senior and Integrated also offer forecast and group notice times. Open **Setup & rounds** to set the countdown, quiz and pre-task times where applicable. Select a round to override its times. Leave fields blank to use the shared values. The estimate includes the opening countdown and main rounds, excluding practice and preparation. **Reset times** clears all timing changes.
 
-The professor preset has one user and 29 computer seats. Use the demo toolbar’s **割付条件** selector to choose the condition for your group. It defaults to automatic assignment and stays editable through round 8 feedback. The assignment locks when round 9 starts. Choose B to demonstrate the regrouping notice. A exchanges members only if both groups have eligible candidates. C keeps the groups fixed.
+**Back to settings** keeps your selection for editing. For a demo already in progress, use the same preset, seats, rounds and times in the same tab and choose **Resume demo**. Reloading the demo restores your progress. Once the demo ends, **やり直す** returns you to settings.
+
+The professor preset defaults to 30 seats and 24 rounds. Choose 30–150 seats in steps of 30 and 1–24 rounds. All seats except yours are simulated. With at least nine rounds, use the demo toolbar’s **割付条件** selector to choose the condition for your group. It defaults to automatic assignment and stays editable through round 8 feedback. The assignment locks when round 9 starts. Choose B to demonstrate the regrouping notice. A exchanges members only if both groups have eligible candidates. C keeps the groups fixed.
 
 The integrated demo defaults to 150 seats and allows 100 or pilot sizes of 20, 25 and 30. All seats except yours are simulated. Rounds 9 and 17 announce whether your group changed. Review your last three anonymous group results and answer or skip two perception questions after the final round.
 

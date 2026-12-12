@@ -3,13 +3,20 @@
 import { SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { DemoSelectionLink } from "@/components/demo-selection-link";
 import { Header } from "@/components/shell";
 import { DEMO_TEACHER_HREFS } from "@/lib/demo-navigation";
-import { demoHref, demoSelection, demoSessionKey } from "../demo";
+import { PggTimingFields } from "./timing-fields";
+import { limitRounds, validTiming } from "../timing";
+import {
+  demoHref,
+  demoSelection,
+  demoSessionKey,
+  type DemoSelection,
+} from "../demo";
 import {
   fixedGroupCount,
   forecastRounds,
@@ -17,6 +24,7 @@ import {
   integratedSizes,
   isPaired,
   professorProtocol,
+  professorSizes,
   protocolNames,
   seniorProtocol,
   studyWindows,
@@ -51,9 +59,12 @@ export function PggDemoHeader({ settingsHref }: { settingsHref?: string }) {
 export function PggDemoSettings() {
   const language = useExperimentLanguage();
   const t = translator(language);
+  // History navigation can restore the cached page with the original server props.
   const query = useSearchParams();
-  const selection = demoSelection(query.get("preset"), query.get("size"));
-  const { protocol, size } = selection;
+  const [selection, setSelection] = useState(() => demoSelection(query));
+  const { protocol, size, rounds, timing } = selection;
+  const valid = validTiming(timing, protocol, rounds);
+
   const integrated = protocol === integratedProtocol;
   const paired = isPaired(protocol);
   const fixed = integrated ? fixedGroupCount(size) : 0;
@@ -82,30 +93,41 @@ export function PggDemoSettings() {
     () => false,
   );
 
-  function select(preset: string, capacity?: string) {
-    window.history.replaceState(
-      null,
-      "",
-      demoHref(demoSelection(preset, capacity)),
-    );
+  function update(next: DemoSelection) {
+    setSelection(next);
+    if (validTiming(next.timing, next.protocol, next.rounds))
+      window.history.replaceState(null, "", demoHref(next));
   }
+
+  const action =
+    resume && valid
+      ? t("デモを再開", "继续演示", "Resume demo")
+      : t("参加説明へ", "查看参与说明", "Review consent");
 
   return (
     <main lang={language} className={`narrow-main ${styles.demoMain}`}>
       <section className={styles.setup}>
-        <h1>{t("公共財ゲーム", "公共品博弈", "Public Goods Games")}</h1>
-        <div className={styles.form}>
+        <div className={styles.demoHeading}>
+          <h1>{t("公共財ゲーム", "公共品博弈", "Public Goods Games")}</h1>
           <h2 className={styles.settingsTitle}>
             <SlidersHorizontal size={18} aria-hidden="true" />
             {t("実験設定", "实验设置", "Experiment settings")}
           </h2>
+        </div>
+        <div className={styles.form}>
           <div className={styles.pair}>
             <label className="field">
               {t("実験プリセット", "实验方案", "Preset")}
               <select
                 id="preset"
                 value={protocol}
-                onChange={(e) => select(e.target.value)}
+                onChange={(e) =>
+                  update(
+                    demoSelection(
+                      new URLSearchParams({ preset: e.target.value }),
+                    ),
+                  )
+                }
               >
                 {Object.entries(presets).map(([key, name]) => (
                   <option key={key} value={key}>
@@ -116,16 +138,20 @@ export function PggDemoSettings() {
             </label>
             <label className="field">
               {t("定員", "人数", "Seats")}
-              {integrated ? (
+              {protocol !== seniorProtocol ? (
                 <select
                   id="presetSize"
                   value={size}
-                  onChange={(e) => select(protocol, e.target.value)}
+                  onChange={(e) =>
+                    update({ ...selection, size: Number(e.target.value) })
+                  }
                 >
-                  {integratedSizes.map((n) => (
+                  {(integrated ? integratedSizes : professorSizes).map((n) => (
                     <option key={n} value={n}>
                       {t(`${n}人`, `${n} 人`, String(n))}
-                      {n < 100 && t("（動作確認）", "（试跑）", " (pilot)")}
+                      {integrated &&
+                        n < 100 &&
+                        t("（動作確認）", "（试跑）", " (pilot)")}
                     </option>
                   ))}
                 </select>
@@ -141,6 +167,36 @@ export function PggDemoSettings() {
               )}
             </label>
           </div>
+          {protocol === professorProtocol && (
+            <label className="field">
+              {t("ラウンド数", "正式轮数", "Main rounds")}
+              <select
+                name="rounds"
+                value={rounds}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  update({
+                    ...selection,
+                    rounds: n,
+                    timing: limitRounds(timing, n),
+                  });
+                }}
+              >
+                {Array.from({ length: 24 }, (_, i) => (
+                  <option key={i + 1} value={i + 1}>
+                    {i + 1}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <PggTimingFields
+            key={protocol}
+            protocol={protocol}
+            rounds={rounds}
+            timing={timing}
+            onChange={(value) => update({ ...selection, timing: value })}
+          />
           <dl className={styles.demoSummary} aria-live="polite">
             <div>
               <dt>{t("グループ", "分组", "Groups")}</dt>
@@ -168,22 +224,24 @@ export function PggDemoSettings() {
                 {protocol === seniorProtocol
                   ? t("本番24回", "正式 24 轮", "24 main")
                   : t(
-                      "練習2回・本番24回",
-                      "练习 2 轮，正式 24 轮",
-                      "2 practice + 24 main",
+                      `練習2回・本番${rounds}回`,
+                      `练习 2 轮，正式 ${rounds} 轮`,
+                      `2 practice + ${rounds} main`,
                     )}
               </dd>
             </div>
-            <div>
-              <dt>{t("組の再編成", "重新分组", "Regrouping")}</dt>
-              <dd>
-                {t(
-                  `第${exchanges.join("・")}回`,
-                  `第 ${exchanges.join("、")} 轮`,
-                  paired ? `Rounds ${exchanges.join(" & ")}` : "Round 9",
-                )}
-              </dd>
-            </div>
+            {rounds >= 9 && (
+              <div>
+                <dt>{t("組の再編成", "重新分组", "Regrouping")}</dt>
+                <dd>
+                  {t(
+                    `第${exchanges.join("・")}回`,
+                    `第 ${exchanges.join("、")} 轮`,
+                    paired ? `Rounds ${exchanges.join(" & ")}` : "Round 9",
+                  )}
+                </dd>
+              </div>
+            )}
             {integrated && (
               <div>
                 <dt>{t("組の内訳", "分组安排", "Allocation")}</dt>
@@ -210,11 +268,15 @@ export function PggDemoSettings() {
             )}
           </dl>
           <div className={styles.actions}>
-            <Link className="button primary" href={demoHref(selection, true)}>
-              {resume
-                ? t("デモを再開", "继续演示", "Resume demo")
-                : t("参加説明へ", "查看参与说明", "Review consent")}
-            </Link>
+            {valid ? (
+              <Link className="button primary" href={demoHref(selection, true)}>
+                {action}
+              </Link>
+            ) : (
+              <button type="button" className="button primary" disabled>
+                {action}
+              </button>
+            )}
           </div>
         </div>
       </section>

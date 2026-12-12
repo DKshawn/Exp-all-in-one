@@ -6,10 +6,13 @@ import {
   fixedGroupCount,
   integratedSizes,
   professorProtocol,
+  professorSizes,
   seniorProtocol,
   type Protocol,
 } from "../protocol";
 import { useState, useSyncExternalStore } from "react";
+import { PggTimingFields } from "./timing-fields";
+import { limitRounds, validTiming, type Timing } from "../timing";
 import { api, errorMessage } from "@/lib/client";
 import { teacherRoomHref } from "@/lib/room-navigation";
 import styles from "./setup.module.css";
@@ -26,11 +29,15 @@ export function PggSetup({ ready }: { ready: boolean }) {
     [error, setError] = useState(""),
     [mode, setMode] = useState("practice");
   const [protocol, setProtocol] = useState<Protocol>(professorProtocol);
+  const [draft, setDraft] = useState<Timing>({});
+  const [rounds, setRounds] = useState(24);
+  const timing = limitRounds(draft, rounds);
+  const valid = validTiming(timing, protocol, rounds);
   const integrated = protocol === integratedProtocol;
   const senior = protocol === seniorProtocol;
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || !valid) return;
     const f = new FormData(e.currentTarget);
     setBusy(true);
     setError("");
@@ -42,11 +49,12 @@ export function PggSetup({ ready }: { ready: boolean }) {
           password: f.get("password"),
           mode,
           config: integrated
-            ? { protocol, size: Number(f.get("size")) }
+            ? { protocol, size: Number(f.get("size")), timing }
             : senior
-              ? { protocol }
+              ? { protocol, timing }
               : {
                   protocol,
+                  timing,
                   size: mode === "formal" ? 150 : Number(f.get("size")),
                   rounds: Number(f.get("rounds")),
                   arms: f.get("arms"),
@@ -108,7 +116,11 @@ export function PggSetup({ ready }: { ready: boolean }) {
               実験プリセット
               <select
                 value={protocol}
-                onChange={(e) => setProtocol(e.target.value as Protocol)}
+                onChange={(e) => {
+                  setProtocol(e.target.value as Protocol);
+                  setDraft({});
+                  setRounds(24);
+                }}
               >
                 {Object.entries(protocolNames).map(([key, name]) => (
                   <option key={key} value={key}>
@@ -155,7 +167,7 @@ export function PggSetup({ ready }: { ready: boolean }) {
                     defaultValue="150"
                     disabled={mode === "formal"}
                   >
-                    {[30, 60, 90, 120, 150].map((n) => (
+                    {professorSizes.map((n) => (
                       <option key={n}>{n}</option>
                     ))}
                   </select>
@@ -167,7 +179,8 @@ export function PggSetup({ ready }: { ready: boolean }) {
                     name="rounds"
                     min={1}
                     max={24}
-                    defaultValue={24}
+                    value={rounds || ""}
+                    onChange={(e) => setRounds(Number(e.target.value))}
                     required
                   />
                 </label>
@@ -214,13 +227,23 @@ export function PggSetup({ ready }: { ready: boolean }) {
               </details>
             </>
           )}
+          <PggTimingFields
+            key={protocol}
+            protocol={protocol}
+            rounds={rounds}
+            timing={timing}
+            onChange={setDraft}
+          />
           {error && (
             <p role="alert" className="error-message">
               {error}
             </p>
           )}
           <div className={styles.actions}>
-            <button className="button primary" disabled={!ready || busy}>
+            <button
+              className="button primary"
+              disabled={!ready || busy || !valid}
+            >
               ルームを作成
             </button>
           </div>

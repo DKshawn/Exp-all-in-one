@@ -44,6 +44,7 @@ import {
   forecastRounds,
   seniorProtocol,
   professorProtocol,
+  professorSizes,
 } from "../protocol";
 import {
   seniorQuiz,
@@ -60,6 +61,7 @@ import {
   type StudyAssignment,
 } from "../paired";
 
+import { timingFor, validTiming, stageSeconds, type Timing } from "../timing";
 import { studyOutcomes } from "../study-outcomes";
 
 async function swaps(tx: Sql, code: string) {
@@ -74,8 +76,9 @@ const unsettled = (c: Clock) =>
   ["forecast", "notice", "open"].includes(c.phase);
 type Input = Record<string, unknown>;
 type Terms = Record<string, string>;
-type RoomConfig =
-  Config | typeof seniorConfig | ReturnType<typeof integratedConfig>;
+type RoomConfig = (
+  Config | typeof seniorConfig | ReturnType<typeof integratedConfig>
+) & { timing?: Timing };
 type Room = {
   code: string;
   mode: Mode;
@@ -322,14 +325,10 @@ async function advance(
       );
   }
   c.rev++;
-  const seconds =
-    c.phase === "forecast"
-      ? 15
-      : c.phase === "notice"
-        ? 5
-        : paired && c.phase === "open"
-          ? 30
-          : 10;
+  const seconds = stageSeconds(
+    c.phase,
+    timingFor(config.protocol, config.timing, c.round),
+  );
   c.deadline = c.phase === "done" ? null : now + seconds * 1000;
   c.remaining = null;
   await saveClock(tx, r);
@@ -422,6 +421,11 @@ export class PggService {
     const paired = config.protocol === seniorProtocol || integrated;
     const terms = mode === "formal" ? approval(config) : {};
     check(
+      config.timing === undefined ||
+        validTiming(config.timing, config.protocol, config.rounds),
+      "時間設定が無効です。",
+    );
+    check(
       paired
         ? (integrated
             ? (mode === "formal" ? studySizes : integratedSizes).some(
@@ -432,9 +436,8 @@ export class PggService {
             config.single === true &&
             config.conditional === true
         : (!config.protocol || config.protocol === professorProtocol) &&
-            [30, 60, 90, 120, 150].includes(config.size) &&
+            professorSizes.some((size) => size === config.size) &&
             (mode !== "formal" || config.size === 150) &&
-            (mode !== "demo" || config.size === 30) &&
             Number.isInteger(config.rounds) &&
             config.rounds >= 1 &&
             config.rounds <= 24 &&
@@ -572,6 +575,7 @@ export class PggService {
           mode: r.mode,
           rounds: r.config.rounds,
           terms: r.terms,
+          timing: r.config.timing,
           version: consentFor(r.config.protocol),
           protocol: r.config.protocol ?? professorProtocol,
         };
@@ -718,18 +722,30 @@ export class PggService {
         p.seenRound = c.round;
         await saveRoster(tx, code, [p]);
       }
+      const times = timingFor(cfg.protocol, cfg.timing);
+      const phaseSeconds = stageSeconds(
+        c.phase,
+        timingFor(cfg.protocol, cfg.timing, c.round),
+      );
+      const prepNow = c.prepPausedAt ?? now;
+      const prepDeadline =
+        paired && c.phase === "lobby" && c.quizStarted !== undefined
+          ? c.preStarted !== undefined
+            ? c.preStarted + times.preSeconds * 1000
+            : c.quizStarted + times.quizSeconds * 1000
+          : null;
       const clock = {
         ...c,
+        phaseSeconds,
         deadline: c.deadline === null ? null : c.deadline / 1000,
-        remaining: c.remaining === null ? null : c.remaining / 1000,
+        remaining:
+          c.paused && prepDeadline !== null
+            ? Math.max(0, prepDeadline - prepNow) / 1000
+            : c.remaining === null
+              ? null
+              : c.remaining / 1000,
         serverTime: now / 1000,
-        ...(paired && c.phase === "lobby" && c.quizStarted
-          ? {
-              prepDeadline: c.preStarted
-                ? c.preStarted / 1000 + 240
-                : c.quizStarted / 1000 + 360,
-            }
-          : {}),
+        ...(prepDeadline === null ? {} : { prepDeadline: prepDeadline / 1000 }),
       };
       if (op === "host") {
         check(role === "teacher", "教員専用です。", 403);
@@ -740,8 +756,12 @@ export class PggService {
           ...(paired && c.phase === "lobby" && c.quizStarted && !c.preStarted
             ? { solutions: seniorQuiz.map((q) => q.explanation) }
             : {}),
+          quizSeconds: paired ? times.quizSeconds : undefined,
           quizElapsed: c.quizStarted
-            ? Math.min(360, Math.floor((now - c.quizStarted) / 1000))
+            ? Math.min(
+                times.quizSeconds,
+                Math.floor((prepNow - c.quizStarted) / 1000),
+              )
             : undefined,
           ...(await counts(tx, r)),
           monitor: await monitor(tx, r, c.round),
@@ -782,8 +802,10 @@ export class PggService {
                       }
                     : {}),
                   forecastRounds,
-                  forecastSeconds: 15,
-                  noticeSeconds: 5,
+                  forecastSeconds: times.forecastSeconds,
+                  noticeSeconds: times.noticeSeconds,
+                  quizSeconds: times.quizSeconds,
+                  preSeconds: times.preSeconds,
                 }
               : cfg),
             protocol: cfg.protocol ?? professorProtocol,
@@ -798,8 +820,10 @@ export class PggService {
                 : (participants[0]?.consent ?? consentFor(cfg.protocol)),
             terms: r.terms,
             prng: "python-random-mt19937-v3",
-            answerSeconds: paired ? 30 : 10,
-            feedbackSeconds: 10,
+            countdownSeconds: times.countdownSeconds,
+            answerSeconds: times.answerSeconds,
+            feedbackSeconds: times.feedbackSeconds,
+            timing: cfg.timing,
           },
           participants: participants.map((s) => ({
             ...s,
@@ -856,8 +880,9 @@ export class PggService {
             c.phase === "lobby" &&
               !c.preStarted &&
               c.quizStarted &&
-              now >= c.quizStarted + 360000,
-            "6分経過後に解説を完了してください。",
+              !c.paused &&
+              now >= c.quizStarted + times.quizSeconds * 1000,
+            "理解問題の制限時間が過ぎてから解説を完了してください。",
           );
           const roster = await seats(tx, code);
           for (const seat of roster)
@@ -922,17 +947,22 @@ export class PggService {
           const pause = op === "pause" || op === "demoPause";
           if (pause !== c.paused) {
             if (pause) {
+              if (prepDeadline !== null) c.prepPausedAt = now;
               c.remaining =
                 c.deadline === null ? null : Math.max(0, c.deadline - now);
               c.deadline = null;
             } else {
+              if (c.prepPausedAt !== undefined) {
+                const pausedMs = now - c.prepPausedAt;
+                if (c.preStarted !== undefined) c.preStarted += pausedMs;
+                else if (c.quizStarted !== undefined) c.quizStarted += pausedMs;
+                delete c.prepPausedAt;
+              }
               if (
-                paired &&
                 c.remaining !== null &&
                 (c.phase === "open" || c.phase === "forecast")
               )
-                c.opened =
-                  now + c.remaining - (c.phase === "open" ? 30000 : 15000);
+                c.opened = now + c.remaining - phaseSeconds * 1000;
               c.deadline = c.remaining === null ? null : now + c.remaining;
               c.remaining = null;
             }
@@ -942,6 +972,7 @@ export class PggService {
           await saveClock(tx, r);
         } else if (op === "demoEnd") {
           c.paused = false;
+          delete c.prepPausedAt;
           if (c.phase === "open") await advance(tx, r, now, true);
           c.phase = "done";
           c.deadline = c.remaining = null;
@@ -1064,7 +1095,9 @@ export class PggService {
                       ? paired && !c.preStarted
                         ? "waitingPre"
                         : "pre"
-                      : paired && c.quizStarted && now >= c.quizStarted + 360000
+                      : paired &&
+                          c.quizStarted &&
+                          prepNow >= c.quizStarted + times.quizSeconds * 1000
                         ? "waitingReview"
                         : paired && !c.quizStarted
                           ? "waitingQuiz"
@@ -1202,13 +1235,13 @@ export class PggService {
           if (c.quizReleased && !p.quiz) p.collectiveReview = true;
           if (op === "quiz")
             check(
-              !c.quizReleased && now < c.quizStarted + 360000,
+              !c.quizReleased && now < c.quizStarted + times.quizSeconds * 1000,
               "全体解説をお待ちください。",
             );
           if (op === "ready") {
             check(c.preStarted, "事前課題の開始をお待ちください。");
             p.preSubmittedAt = now;
-            p.preLate = now >= c.preStarted + 240000;
+            p.preLate = now >= c.preStarted + times.preSeconds * 1000;
           }
           const result = preparePaired(p, op, d);
           await saveRoster(tx, code, [p]);
