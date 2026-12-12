@@ -141,15 +141,46 @@ function FormatExplanationBlock({
   );
 }
 
+type ActivityActionProps = {
+  busy: boolean;
+  onContinue: (guided: boolean) => void;
+};
+
+export function ActivityActions({
+  practice,
+  busy,
+  onContinue,
+}: ActivityActionProps & { practice: boolean }) {
+  const t = translator(useExperimentLanguage());
+  return (
+    <div className="matching-actions">
+      {practice && (
+        <button
+          type="button"
+          className="button secondary"
+          disabled={busy}
+          onClick={() => onContinue(true)}
+        >
+          {t("ガイド付きで練習", "带导览练习", "Guided practice")}
+        </button>
+      )}
+      <button
+        type="button"
+        className="button primary"
+        disabled={busy}
+        onClick={() => onContinue(false)}
+      >
+        {t("次へ", "下一步", "Next")}
+      </button>
+    </div>
+  );
+}
+
 export function RulesBriefingP2({
   participant,
   busy,
   onContinue,
-}: {
-  participant: ParticipantState;
-  busy: boolean;
-  onContinue: () => void;
-}) {
+}: ActivityActionProps & { participant: ParticipantState }) {
   const language = useExperimentLanguage();
   const t = translator(language);
   const { context, period2Format } = participant;
@@ -193,16 +224,11 @@ export function RulesBriefingP2({
       </p>
       <FormatExplanationBlock format={period2Format} context={context} />
       <p>{nextActivity}</p>
-      <div className="matching-actions">
-        <button
-          type="button"
-          className="button primary"
-          disabled={busy}
-          onClick={onContinue}
-        >
-          {t("次へ", "下一步", "Next")}
-        </button>
-      </div>
+      <ActivityActions
+        practice={nextStage === "practice_p2"}
+        busy={busy}
+        onContinue={onContinue}
+      />
     </section>
   );
 }

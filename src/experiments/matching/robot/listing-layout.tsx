@@ -55,7 +55,11 @@ export function ListingLayout({
         className={styles.listingLayout}
         data-listing={count === null ? "unknown" : "known"}
       >
-        <aside className={styles.listingStatus} aria-label={heading}>
+        <aside
+          className={styles.listingStatus}
+          aria-label={heading}
+          data-tour="listing"
+        >
           <div className={styles.listingHeading}>{heading}</div>
           <div className={styles.listingBox}>
             <div className={styles.listingSticky}>

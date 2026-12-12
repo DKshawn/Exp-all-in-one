@@ -92,6 +92,7 @@ export function CutoffPanel({
       <ListingLayout listing={listing}>
         <table
           className={styles.cutoffTable}
+          data-tour="distribution"
           aria-labelledby={id + "-distribution"}
         >
           <thead>
@@ -110,7 +111,7 @@ export function CutoffPanel({
           </thead>
           <tbody>{boundary(REJECT_ALL)}</tbody>
           {bands.map(({ low, first, last, count }) => (
-            <tbody key={low}>
+            <tbody key={low} data-tour-row>
               <tr
                 className={
                   cutoff === null
@@ -141,6 +142,7 @@ export function CutoffPanel({
         <button
           type="button"
           className="button primary"
+          data-tour="confirm"
           disabled={busy || cutoff === null}
           onClick={() => {
             if (cutoff !== null) onSubmit(cutoff);

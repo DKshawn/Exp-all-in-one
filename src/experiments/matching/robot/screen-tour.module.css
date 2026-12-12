@@ -1,0 +1,97 @@
+.trigger:global(.button) {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+
+:global(html):has(.dialog[open]) {
+  overflow: hidden;
+}
+
+.dialog {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  max-block-size: none;
+  overflow: hidden;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+}
+
+.dialog::backdrop {
+  background: transparent;
+}
+
+.frame {
+  position: absolute;
+  border-radius: 0.75rem;
+  outline: 2px solid var(--accent);
+  box-shadow:
+    0 0 0 4px var(--paper),
+    0 0 0 150vmax rgb(16 22 46 / 55%);
+  pointer-events: none;
+}
+
+.panel {
+  position: absolute;
+  width: min(23rem, 100% - 1.5rem);
+  max-height: calc(100% - 5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(0.8rem, 3vw, 1.15rem);
+  display: grid;
+  gap: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: var(--paper);
+  box-shadow: 0 10px 28px rgb(12 21 55 / 18%);
+}
+
+.header,
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.dialog .header h2 {
+  font-size: clamp(0.94rem, 3.5vw, 1.06rem);
+  white-space: nowrap;
+}
+
+.count {
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 0.22rem 0.52rem;
+  border-radius: 1rem;
+  white-space: nowrap;
+  background: var(--lavender);
+  color: var(--ink);
+}
+
+.header .close {
+  margin-inline-start: auto;
+  padding: 0;
+  min-width: 2.1rem;
+  min-height: 2.1rem;
+}
+
+.panel p {
+  font-size: 0.94rem;
+  line-height: 1.65;
+}
+
+.controls {
+  justify-content: flex-end;
+}
+
+@media (forced-colors: active) {
+  .frame {
+    outline: 4px solid Highlight;
+  }
+}

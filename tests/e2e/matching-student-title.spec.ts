@@ -183,6 +183,24 @@ async function enterActivity(page: Page, title: string) {
   await next.click();
 }
 
+async function followGuide(page: Page, titles: string[]) {
+  const dialog = page.getByRole("dialog");
+  for (const [index, title] of titles.entries()) {
+    await expect(dialog).toHaveAccessibleName(title);
+    await expect(
+      dialog.getByText(`${index + 1} / ${titles.length}`),
+    ).toBeVisible();
+    await dialog
+      .getByRole("button", {
+        name: index === titles.length - 1 ? "完了" : "次へ",
+        exact: true,
+      })
+      .click();
+  }
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "画面ガイド" })).toBeFocused();
+}
+
 async function passQuizP1Ja(
   page: Page,
   completedPractice: number,
@@ -601,7 +619,14 @@ test("full 12/9 live room flow introduces the 6+1 quiz and covers T/L/LS formats
     page.getByRole("heading", { name: "第2期：入力方式の切り替え" }),
   ).toBeVisible();
   await expect(page.getByText("次は第2期の練習です。")).toBeVisible();
-  await page.getByRole("button", { name: "次へ", exact: true }).click();
+  await page.getByRole("button", { name: "ガイド付きで練習" }).click();
+  await followGuide(page, [
+    "市場情報",
+    "候補の範囲",
+    "カードの振り分け",
+    "順位の確認",
+    "回答の確定",
+  ]);
   await expect(progress).toHaveAttribute("value", "10");
   await expect(market.getByRole("definition")).toHaveText([
     "8社",
@@ -703,7 +728,19 @@ test("Kojima introduces practice in a classroom and demo when only practice is e
   ).toBeVisible();
   await page.reload();
   await page.setViewportSize({ width: 320, height: 800 });
-  await enterActivity(page, "次は第1期の練習です");
+  await page.getByRole("button", { name: "ガイド付きで練習" }).click();
+  const guide = page.getByRole("dialog");
+  await guide.getByRole("button", { name: "次へ" }).click();
+  await guide.getByRole("button", { name: "前へ" }).click();
+  await followGuide(page, [
+    "市場情報",
+    "候補の範囲",
+    "線の引き方",
+    "回答の確定",
+  ]);
+  await expect(
+    page.getByRole("button", { name: "この内容で確定する" }),
+  ).toBeDisabled();
   await expect(practice).toBeVisible();
   await page.reload();
   await expect(practice).toBeVisible();
@@ -725,6 +762,8 @@ test("Kojima introduces practice in a classroom and demo when only practice is e
     "全員を受け入れる（0人断る） 40点",
   );
   await expect(feedback).toBeVisible();
+  await page.getByRole("button", { name: "画面ガイド" }).click();
+  await followGuide(page, ["今回の得点", "別の選択との比較"]);
   await expect(page.getByRole("listitem")).toHaveCount(0);
 
   await signInTeacher(page.request);
@@ -737,6 +776,11 @@ test("Kojima introduces practice in a classroom and demo when only practice is e
   await page.getByRole("button", { name: "実験を開始" }).click();
   await enterActivity(page, "次は第1期の練習です");
   await expect(practice).toBeVisible();
+  await expect(guide).toHaveCount(0);
+  await page.getByRole("button", { name: "画面ガイド" }).click();
+  await expect(guide).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(guide).toHaveCount(0);
   await expect(practiceSizeBadge).toHaveCount(0);
   await completeLineRoundJa(page, 0);
   await expect(feedback).toBeVisible();
@@ -902,6 +946,17 @@ test("the short-list cutoff room reveals the number who listed the firm only aft
   await expect(listing.locator("strong")).toHaveText("人数・該当者は不明");
   await expect(page.getByText(/候補がちょうど/)).toHaveCount(0);
   await page.getByRole("radio", { name: "全員を断る", exact: true }).check();
+  await page.getByRole("button", { name: "画面ガイド" }).click();
+  await followGuide(page, [
+    "市場情報",
+    "候補の範囲",
+    "線の引き方",
+    "回答の確定",
+  ]);
+  await expect(countNote).toHaveCount(0);
+  await expect(
+    page.getByRole("radio", { name: "全員を断る", exact: true }),
+  ).toBeChecked();
   await page.getByRole("button", { name: "この内容で確定する" }).click();
   await expect(countNote).toBeVisible();
   const chart = page.getByRole("figure", {
@@ -961,6 +1016,14 @@ test("the neutral demo shows who listed you alongside cards and cutoff tables in
     await expect(market.getByText(condition)).toBeVisible();
     const table = await expectCutoffTable(page, listLength);
     const unknown = listLength === 10;
+    await page.getByRole("button", { name: "画面ガイド" }).click();
+    const guide = page.getByRole("dialog");
+    await guide.getByRole("button", { name: "次へ" }).click();
+    await expect(guide).toContainText(
+      unknown ? "何人いるかが分からない" : "全員があなたをリストに入れています",
+    );
+    await guide.getByRole("button", { name: "ガイドを閉じる" }).click();
+    await expect(guide).toHaveCount(0);
     await expect(listing.locator("strong")).toHaveText(
       unknown ? "人数・該当者は不明" : "2000人全員",
     );

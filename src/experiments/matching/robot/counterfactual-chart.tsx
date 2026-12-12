@@ -267,7 +267,11 @@ export function CounterfactualChart({
   };
 
   return (
-    <figure className={styles.stepChart} aria-labelledby={titleId}>
+    <figure
+      className={styles.stepChart}
+      aria-labelledby={titleId}
+      data-tour="comparison"
+    >
       <div className={styles.stepChartHeader}>
         <figcaption id={titleId} className={styles.stepChartTitle}>
           {title}

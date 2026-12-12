@@ -24,6 +24,8 @@ The dashboard compares mean list length, complete truthful reports, truthful fir
 
 ## Experiment 2 · Kojima–Pathak｜Large Matching Market Theory
 
+Before practice in either period, choose **Guided practice** to walk through the market information, candidate pool, line or ranking controls, and confirmation button on the actual screen. Choose **Next** to start practice directly. In both classroom rooms and the demo, **Screen tour** reopens the guide in practice and main rounds. On result screens it explains the round score and the chart comparing other choices. You can close the tour at any time without changing or submitting a choice. Response timing continues while the tour is open.
+
 A within-subject one-to-one matching experiment that jointly tests Kojima–Pathak (2009)’s large-market prediction and whether list-processing effort suppresses profitable truncation. [Kojima and Pathak (2009)](https://doi.org/10.1257/aer.99.3.608)
 
 Each participant runs a single-slot receiver (called a firm in job context or receiver in neutral context). All n − 1 other receivers and all n applicants are truthful computer robots under applicant-proposing DA (SOSM). Valuations are independent uniform integers from 1 to 100 with hidden random tie-breaking; your round score equals the finalized applicant’s valuation (0 if unmatched).
