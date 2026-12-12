@@ -1,6 +1,11 @@
 import { PERIOD1_QUIZ_COUNT, PERIOD2_QUIZ_COUNT } from "./tasks";
 import { csv } from "@/experiments/double-auction/lib/csv";
-import { type BankDataset, getBankMarket, getDisplayCandidates } from "./bank";
+import {
+  type BankDataset,
+  getBankMarket,
+  getDisplayCandidates,
+  getScheduleCounts,
+} from "./bank";
 import {
   hasCompletedDecisions,
   computeFinalSummary,
@@ -130,7 +135,9 @@ export function robotExportRows(
       code,
       market,
       nickname,
-      r.thresholdDesign ? "kojima-cutoff-28" : "kojima-list-effort-v3",
+      r.thresholdDesign
+        ? `kojima-cutoff-${getScheduleCounts(r.schedule, true).totalRounds}`
+        : "kojima-list-effort-v3",
       r.context,
       r.schedule,
       r.sequenceId,

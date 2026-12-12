@@ -7,6 +7,7 @@ import {
   getDisplayCandidates,
   getPracticeMarket,
   getScheduleCounts,
+  isResearchSchedule,
   getSequenceSpec,
   type FormatOrder,
   type FormatOrderSetting,
@@ -15,6 +16,7 @@ import {
 } from "./bank";
 import {
   evaluateSubmission,
+  matchesReferenceList,
   SCORE_CUTOFFS,
   REJECT_ALL,
   type CutoffChoice,
@@ -42,6 +44,8 @@ export { MAX_ACTION_LOG, type ActionEvent } from "./telemetry";
 export type RobotConfig = {
   protocolVersion?: 3;
   thresholdDesign?: boolean;
+  /** Saved rooms without this flag used the quiz before the practice round. */
+  practiceFirst?: boolean;
   schedule: ScheduleMode;
   context: WordingContext;
   formatOrder: FormatOrderSetting;
@@ -54,6 +58,7 @@ export type RobotConfig = {
 export const DEFAULT_ROBOT_CONFIG: RobotConfig = {
   protocolVersion: 3,
   thresholdDesign: true,
+  practiceFirst: true,
   schedule: "full",
   context: "job",
   formatOrder: "balanced",
@@ -65,10 +70,20 @@ export const DEFAULT_ROBOT_CONFIG: RobotConfig = {
 
 export function normalizeRobotConfig(raw: unknown): RobotConfig {
   const c = (raw && typeof raw === "object" ? raw : {}) as Partial<RobotConfig>;
-  const schedule: ScheduleMode =
-    c.schedule === "short" || c.schedule === "quick" ? c.schedule : "full";
+  const requestedSchedule =
+    c.schedule === "short" ||
+    c.schedule === "classroom20" ||
+    c.schedule === "quick"
+      ? c.schedule
+      : "full";
   const thresholdDesign =
-    schedule === "full" && (c.thresholdDesign ?? c.protocolVersion !== 3);
+    isResearchSchedule(requestedSchedule) &&
+    (c.thresholdDesign ?? c.protocolVersion !== 3);
+  // Existing short rooms used the classroom bank before the 21-round design.
+  const schedule =
+    requestedSchedule === "short" && !thresholdDesign
+      ? "classroom20"
+      : requestedSchedule;
   const context: WordingContext = c.context === "neutral" ? "neutral" : "job";
   const formatOrder: FormatOrderSetting =
     c.formatOrder === "T_first" || c.formatOrder === "L_first"
@@ -94,6 +109,7 @@ export function normalizeRobotConfig(raw: unknown): RobotConfig {
     protocolVersion: 3,
     schedule,
     thresholdDesign,
+    practiceFirst: c.practiceFirst ?? c.protocolVersion !== 3,
     context,
     formatOrder,
     baseYenPerPoint: thresholdDesign ? STANDARD_YEN_PER_POINT : baseYenPerPoint,
@@ -106,6 +122,7 @@ export function normalizeRobotConfig(raw: unknown): RobotConfig {
 export type Stage =
   | "rules_p1"
   | "intro_quiz_p1"
+  | "intro_quiz_p2"
   | "intro_practice_p1"
   | "intro_practice_p2"
   | "intro_payment"
@@ -199,6 +216,7 @@ export type RoundRecord = {
 
 export type Run = {
   thresholdDesign?: boolean;
+  practiceFirst?: boolean;
   protocolVersion: 3;
   schedule: ScheduleMode;
   context: WordingContext;
@@ -238,16 +256,21 @@ export function runPlan(dataset: BankDataset, r: Run): RoundPlanEntry[] {
     sequenceId: r.sequenceId,
     bankId: r.bankId,
     swapHalves: r.swapHalves,
-    thresholdDesign: r.thresholdDesign,
+    thresholdDesign: Boolean(r.thresholdDesign),
     schedule: r.schedule,
   });
 }
 
-export function firstPeriodStage(
-  config: Pick<RobotConfig, "quizEnabled" | "practiceEnabled">,
+export function periodEntryStage(
+  config: Pick<
+    RobotConfig,
+    "quizEnabled" | "practiceEnabled" | "practiceFirst"
+  >,
+  period: 1 | 2,
 ) {
-  if (config.quizEnabled) return "intro_quiz_p1";
-  if (config.practiceEnabled) return "intro_practice_p1";
+  if (config.practiceEnabled && (config.practiceFirst || !config.quizEnabled))
+    return period === 1 ? "intro_practice_p1" : "practice_p2";
+  if (config.quizEnabled) return period === 1 ? "intro_quiz_p1" : "quiz_p2";
   return "decision";
 }
 
@@ -264,10 +287,11 @@ export function newRun(opts: {
 }): Run {
   const cfg = normalizeRobotConfig(opts.config);
   const spec = getSequenceSpec(opts.sequenceId, cfg.thresholdDesign);
-  const stage = firstPeriodStage(cfg);
+  const stage = periodEntryStage(cfg, 1);
   return {
     protocolVersion: 3,
     thresholdDesign: cfg.thresholdDesign,
+    practiceFirst: cfg.practiceFirst,
     schedule: cfg.schedule,
     context: cfg.context,
     baseYenPerPoint: cfg.baseYenPerPoint,
@@ -387,7 +411,7 @@ export function transition(
   // A client already on the first activity can still submit its answer if
   // the stored run predates the retirement of the first-period briefing.
   if (run.stage === "rules_p1" && event.type !== "read_p1") {
-    let stage: Stage = firstPeriodStage(run);
+    let stage: Stage = periodEntryStage(run, 1);
     if (stage === "intro_quiz_p1" && event.type === "quiz_p1")
       stage = "quiz_p1";
     if (stage === "intro_practice_p1" && event.type === "practice_submit")
@@ -406,6 +430,8 @@ export function transition(
       switch (run.stage) {
         case "intro_quiz_p1":
           return { ...r, stage: "quiz_p1" };
+        case "intro_quiz_p2":
+          return { ...r, stage: "quiz_p2" };
         case "intro_practice_p1":
           return { ...r, stage: "practice_p1", openedAt: now };
         case "intro_practice_p2":
@@ -418,7 +444,7 @@ export function transition(
       break;
     case "read_p1": {
       if (run.stage !== "rules_p1") break;
-      const stage = firstPeriodStage(r);
+      const stage = periodEntryStage(r, 1);
       return stage === "decision"
         ? openNextRound(r, now)
         : { ...r, stage, openedAt: 0 };
@@ -457,7 +483,7 @@ export function transition(
         quizErrors: errors,
         quizWrong: false,
       };
-      if (r.practiceEnabled) {
+      if (r.practiceEnabled && !r.practiceFirst) {
         return { ...nextBase, stage: "intro_practice_p1", openedAt: 0 };
       }
       return openNextRound(nextBase, now);
@@ -510,6 +536,18 @@ export function transition(
         run.stage !== "practice_p2_result"
       ) {
         break;
+      }
+      if (r.practiceFirst && r.quizEnabled) {
+        return {
+          ...r,
+          stage:
+            run.stage === "practice_p1_result"
+              ? "intro_quiz_p1"
+              : "intro_quiz_p2",
+          quizIndex: 0,
+          quizWrong: false,
+          openedAt: 0,
+        };
       }
       return openNextRound(r, now);
     }
@@ -651,13 +689,15 @@ export function transition(
 
     case "read_p2": {
       if (run.stage !== "rules_p2") break;
-      if (r.quizEnabled) {
-        return { ...r, stage: "quiz_p2", quizIndex: 0, quizWrong: false };
-      }
-      if (r.practiceEnabled) {
-        return { ...r, stage: "practice_p2", openedAt: now };
-      }
-      return openNextRound(r, now);
+      const stage = periodEntryStage(r, 2);
+      if (stage === "decision") return openNextRound(r, now);
+      return {
+        ...r,
+        stage,
+        quizIndex: 0,
+        quizWrong: false,
+        openedAt: stage === "practice_p2" ? now : 0,
+      };
     }
 
     case "quiz_p2": {
@@ -695,7 +735,7 @@ export function transition(
         quizErrors: errors,
         quizWrong: false,
       };
-      if (r.practiceEnabled) {
+      if (r.practiceEnabled && !r.practiceFirst) {
         return { ...nextBase, stage: "intro_practice_p2", openedAt: 0 };
       }
       return openNextRound(nextBase, now);
@@ -708,30 +748,34 @@ export function transition(
 export function hasCompletedDecisions(r: Run) {
   return (
     r.records.length ===
-    getScheduleCounts(r.schedule, r.thresholdDesign).totalRounds
+    getScheduleCounts(r.schedule, Boolean(r.thresholdDesign)).totalRounds
   );
 }
 
 function runPeriod(r: Run): 1 | 2 {
   if (r.stage.includes("_p1")) return 1;
   if (r.stage.includes("_p2")) return 2;
-  const counts = getScheduleCounts(r.schedule, r.thresholdDesign);
+  const counts = getScheduleCounts(r.schedule, Boolean(r.thresholdDesign));
   const firstRounds =
     r.formatOrder === "T_first" ? counts.tPeriodRounds : counts.lPeriodRounds;
   return r.round + (r.stage === "block_intro" ? 1 : 0) > firstRounds ? 2 : 1;
 }
 
-function passedQuizQuestions(
-  r: Pick<Run, "quizEnabled" | "stage" | "quizIndex" | "quizErrors">,
-  period: 1 | 2,
-) {
+type QuizProgressState = Pick<
+  Run,
+  "quizEnabled" | "practiceFirst" | "stage" | "quizIndex" | "quizErrors"
+>;
+
+function passedQuizQuestions(r: QuizProgressState, period: 1 | 2) {
   if (!r.quizEnabled) return 0;
   const firstCount = firstPeriodQuizCount(r.quizErrors);
   const offset = period === 1 ? 0 : firstCount;
   if (
     r.stage === "rules_p1" ||
     r.stage === "rules_p2" ||
-    r.stage === "intro_quiz_p1"
+    r.stage === "intro_quiz_p1" ||
+    r.stage === "intro_quiz_p2" ||
+    (r.practiceFirst && r.stage.includes("practice"))
   )
     return offset;
   if (r.stage === "quiz_p1" || r.stage === "quiz_p2")
@@ -742,10 +786,7 @@ function passedQuizQuestions(
 }
 
 // An incorrect attempt counts as answered, but does not complete a question.
-export function quizProgress(
-  r: Pick<Run, "quizEnabled" | "stage" | "quizIndex" | "quizErrors">,
-  period: 1 | 2,
-) {
+export function quizProgress(r: QuizProgressState, period: 1 | 2) {
   const passed = passedQuizQuestions(r, period);
   const attempted =
     passed + Number(r.quizEnabled && (r.quizErrors[passed] ?? 0) > 0);
@@ -780,13 +821,23 @@ export function computeFinalSummary(r: Run) {
   };
 }
 
-// Both lookup tables start with everyone accepted in score order (e = 0 or c = 0).
-function acceptAllPayoffIfUnmatched(
-  record: Pick<RoundRecord, "matchedId" | "payoff" | "cfPayoffs">,
+function referenceFeedback(
+  candidates: readonly CandidateCard[],
+  record: Pick<
+    RoundRecord,
+    "cutoff" | "acceptedIds" | "excludedCount" | "cfPayoffs"
+  >,
 ) {
-  return record.matchedId === null && record.payoff === 0
-    ? (record.cfPayoffs[0] ?? null)
-    : null;
+  let selectedReferenceIndex: number | null = null;
+  if (typeof record.cutoff === "number") {
+    selectedReferenceIndex = SCORE_CUTOFFS.indexOf(record.cutoff);
+  } else if (
+    record.cutoff === undefined &&
+    matchesReferenceList(candidates, record.acceptedIds)
+  ) {
+    selectedReferenceIndex = record.excludedCount;
+  }
+  return { cfPayoffs: record.cfPayoffs, selectedReferenceIndex };
 }
 
 /**
@@ -797,7 +848,7 @@ function acceptAllPayoffIfUnmatched(
 export function participantState(dataset: BankDataset, r: Run) {
   const plan = runPlan(dataset, r);
   if (r.stage === "rules_p1") {
-    const stage = firstPeriodStage(r);
+    const stage = periodEntryStage(r, 1);
     r = stage === "decision" ? openNextRound(r, 0) : { ...r, stage };
   }
   const spec = getSequenceSpec(r.sequenceId, r.thresholdDesign);
@@ -821,7 +872,8 @@ export function participantState(dataset: BankDataset, r: Run) {
       declinedIds: string[];
       excludedCount: number;
       rankError: boolean;
-      acceptAllPayoff: number | null;
+      cfPayoffs: number[];
+      selectedReferenceIndex: number | null;
       matchedId: string | null;
       payoff: number;
     } | null;
@@ -856,7 +908,7 @@ export function participantState(dataset: BankDataset, r: Run) {
               declinedIds: lastPractice.declinedIds,
               excludedCount: lastPractice.excludedCount,
               rankError: lastPractice.rankError,
-              acceptAllPayoff: acceptAllPayoffIfUnmatched(lastPractice),
+              ...referenceFeedback(pMarket.candidates, lastPractice),
               matchedId: lastPractice.matchedId,
               payoff: lastPractice.payoff,
             }
@@ -917,6 +969,9 @@ export function participantState(dataset: BankDataset, r: Run) {
           roundInBlock: lastRec.roundInBlock,
           format: lastRec.format,
           marketType: lastRec.marketType,
+          ...(lastRec.marketType === "short2000" && {
+            candidateCount: resultMarket.candidateCount,
+          }),
           n: lastRec.n,
           k: lastRec.k,
           multiplier: lastRec.multiplier,
@@ -930,7 +985,7 @@ export function participantState(dataset: BankDataset, r: Run) {
           declinedIds: lastRec.declinedIds,
           excludedCount: lastRec.excludedCount,
           rankError: lastRec.rankError,
-          acceptAllPayoff: acceptAllPayoffIfUnmatched(lastRec),
+          ...referenceFeedback(resultMarket.candidates, lastRec),
           matchedId: lastRec.matchedId,
           payoff: lastRec.payoff,
         }
@@ -947,6 +1002,7 @@ export function participantState(dataset: BankDataset, r: Run) {
     softPromptSec: r.softPromptSec,
     quizEnabled: r.quizEnabled,
     practiceEnabled: r.practiceEnabled,
+    practiceFirst: r.practiceFirst,
     period: currentPeriod,
     periodFormat,
     period1Format: spec.period1Format,
@@ -969,7 +1025,7 @@ export function participantState(dataset: BankDataset, r: Run) {
     quizIndex: r.quizIndex,
     firstPeriodQuizCount: firstPeriodQuizCount(r.quizErrors),
     quizCount:
-      r.stage === "quiz_p2" || r.stage === "rules_p2"
+      currentPeriod === 2
         ? secondPeriodQuizCount(r.quizErrors)
         : firstPeriodQuizCount(r.quizErrors),
     quizWrong: r.quizWrong,

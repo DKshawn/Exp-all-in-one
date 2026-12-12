@@ -26,7 +26,7 @@ const robot = z
     variant: z.literal("robot"),
     title: z.string().trim().min(1).max(60),
     password: z.string().min(8).max(128),
-    schedule: z.enum(["full", "short", "quick"]).optional(),
+    schedule: z.enum(["full", "short", "classroom20", "quick"]).optional(),
     context: z.enum(["job", "neutral"]).optional(),
     formatOrder: z.enum(["balanced", "T_first", "L_first"]).optional(),
     baseYenPerPoint: z.number().int().min(1).max(1000).optional(),

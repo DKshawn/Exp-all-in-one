@@ -3,6 +3,7 @@
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import styles from "../components/room.module.css";
+import { periodEntryStage, type ParticipantState } from "./protocol";
 import { FOUR_BY_FOUR_DATA, getVocab, type WordingContext } from "./tasks";
 
 export function FourByFourReferenceTable({
@@ -140,42 +141,70 @@ function FormatExplanationBlock({
   );
 }
 
-export function RulesBriefingP2({
-  context,
-  period2Format,
-  quizEnabled,
-  quizCount,
-  practiceEnabled,
+type ActivityActionProps = {
+  busy: boolean;
+  onContinue: (guided: boolean) => void;
+};
+
+export function ActivityActions({
+  practice,
   busy,
   onContinue,
-}: {
-  context: WordingContext;
-  period2Format: "T" | "L";
-  quizEnabled: boolean;
-  quizCount: number;
-  practiceEnabled: boolean;
-  busy: boolean;
-  onContinue: () => void;
-}) {
+}: ActivityActionProps & { practice: boolean }) {
+  const t = translator(useExperimentLanguage());
+  return (
+    <div className="matching-actions">
+      {practice && (
+        <button
+          type="button"
+          className="button secondary"
+          disabled={busy}
+          onClick={() => onContinue(true)}
+        >
+          {t("ガイド付きで練習", "带导览练习", "Guided practice")}
+        </button>
+      )}
+      <button
+        type="button"
+        className="button primary"
+        disabled={busy}
+        onClick={() => onContinue(false)}
+      >
+        {t("次へ", "下一步", "Next")}
+      </button>
+    </div>
+  );
+}
+
+export function RulesBriefingP2({
+  participant,
+  busy,
+  onContinue,
+}: ActivityActionProps & { participant: ParticipantState }) {
   const language = useExperimentLanguage();
   const t = translator(language);
-  const nextActivity = quizEnabled
-    ? t(
-        `次は第2期の確認テスト（全${quizCount}問）です。`,
-        `接下来是第 2 阶段确认测试（共 ${quizCount} 题）。`,
-        `Next is the Period 2 quiz (${quizCount} ${quizCount === 1 ? "question" : "questions"}).`,
-      )
-    : practiceEnabled
+  const { context, period2Format } = participant;
+  // Older briefing snapshots stored the first period's question count here.
+  const quizCount = participant.quizCount > 2 ? 2 : participant.quizCount;
+  const nextStage = periodEntryStage(participant, 2);
+  const nextActivity =
+    nextStage === "quiz_p2"
       ? t(
-          "次は第2期の練習です。",
-          "接下来是第 2 阶段练习。",
-          "Next is Period 2 practice.",
+          `次は第2期の確認テスト（全${quizCount}問）です。`,
+          `接下来是第 2 阶段确认测试（共 ${quizCount} 题）。`,
+          `Next is the Period 2 quiz (${quizCount} ${quizCount === 1 ? "question" : "questions"}).`,
         )
-      : t(
-          "次は第2期の本番ラウンドです。",
-          "接下来进入第 2 阶段的正式轮次。",
-          "Next are the Period 2 main rounds.",
-        );
+      : nextStage === "practice_p2"
+        ? t(
+            "次は第2期の練習です。",
+            "接下来是第 2 阶段练习。",
+            "Next is Period 2 practice.",
+          )
+        : t(
+            "次は第2期の本番ラウンドです。",
+            "接下来进入第 2 阶段的正式轮次。",
+            "Next are the Period 2 main rounds.",
+          );
 
   return (
     <section className="panel matching-card">
@@ -195,16 +224,11 @@ export function RulesBriefingP2({
       </p>
       <FormatExplanationBlock format={period2Format} context={context} />
       <p>{nextActivity}</p>
-      <div className="matching-actions">
-        <button
-          type="button"
-          className="button primary"
-          disabled={busy}
-          onClick={onContinue}
-        >
-          {t("次へ", "下一步", "Next")}
-        </button>
-      </div>
+      <ActivityActions
+        practice={nextStage === "practice_p2"}
+        busy={busy}
+        onContinue={onContinue}
+      />
     </section>
   );
 }

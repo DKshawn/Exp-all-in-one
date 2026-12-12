@@ -1,6 +1,7 @@
 import {
   assignParticipantPlan,
   buildRoundPlan,
+  getScheduleCounts,
 } from "@/experiments/matching/robot/bank";
 import { robotBank } from "@/experiments/matching/server/robot-bank";
 import { parseCsv } from "../helpers/parse-csv";
@@ -182,7 +183,29 @@ async function enterActivity(page: Page, title: string) {
   await next.click();
 }
 
-async function passQuizP1Ja(page: Page, checkAllHints = false) {
+async function followGuide(page: Page, titles: string[]) {
+  const dialog = page.getByRole("dialog");
+  for (const [index, title] of titles.entries()) {
+    await expect(dialog).toHaveAccessibleName(title);
+    await expect(
+      dialog.getByText(`${index + 1} / ${titles.length}`),
+    ).toBeVisible();
+    await dialog
+      .getByRole("button", {
+        name: index === titles.length - 1 ? "完了" : "次へ",
+        exact: true,
+      })
+      .click();
+  }
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "画面ガイド" })).toBeFocused();
+}
+
+async function passQuizP1Ja(
+  page: Page,
+  completedPractice: number,
+  checkAllHints = false,
+) {
   const answers = [0, 1, 1, 0, 0, 1];
   await expectActionOnRight(
     page.getByRole("button", { name: "回答を確認する" }),
@@ -210,7 +233,7 @@ async function passQuizP1Ja(page: Page, checkAllHints = false) {
       );
       await expect(page.getByRole("progressbar")).toHaveAttribute(
         "value",
-        String(i),
+        String(completedPractice + i),
       );
     }
     await choices.nth(correct).check();
@@ -236,12 +259,6 @@ async function expectCompletionScreen(page: Page) {
 }
 
 async function passQuizP2Ja(page: Page, context: "job" | "neutral") {
-  await expect(
-    page.getByText("次は第2期の確認テスト（全1問）です。"),
-  ).toBeVisible();
-  const next = page.getByRole("button", { name: "次へ", exact: true });
-  await expectActionOnRight(next);
-  await next.click();
   await expect(page.getByText("問 1 / 1", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("group", { name: /1位：E（評価点76）、2位：B（評価点90）/ }),
@@ -304,7 +321,9 @@ async function completeListRoundJa(
   await expect(page.getByText(/^(リスト作成方式|整列済みリスト)$/)).toHaveCount(
     0,
   );
-  const instructions = page.getByText(/^市場について：/).locator("+ p");
+  const instructions = page.getByRole("paragraph").filter({
+    has: page.getByText("リスト方式", { exact: true }),
+  });
   await expect(instructions.locator("span:first-child")).toHaveText(
     "リスト方式",
   );
@@ -319,7 +338,7 @@ async function completeListRoundJa(
   await expect(
     page.getByText("基準点を置く位置を決定してください。"),
   ).toHaveCount(0);
-  const acceptBtns = page.getByRole("button", { name: "順位へ", exact: true });
+  const acceptBtns = page.getByRole("button", { name: "受入可", exact: true });
   const declineBtns = page.getByRole("button", { name: "断る", exact: true });
   const acceptCount = Math.min(6, totalCards - 2);
   for (let i = 0; i < acceptCount; i++) {
@@ -422,24 +441,29 @@ test("full 12/9 live room flow introduces the 6+1 quiz and covers T/L/LS formats
     }),
   ).toBeOK();
 
-  await enterActivity(page, "次は第1期の確認テストです");
+  await enterActivity(page, "次は第1期の練習です");
   const progress = page.getByRole("progressbar", { name: "実験全体の進捗" });
   await expect(progress).toHaveAttribute("max", "16");
   await expect(progress).toHaveAttribute("value", "0");
-  await expect(
-    page.getByRole("heading", { name: "第1期 確認テスト" }),
-  ).toBeVisible();
   await expectStudentPage(page);
-  await passQuizP1Ja(page);
 
   // Period 1 practice (8 cards, Line format)
-  const practiceMarket = page.getByText(
-    "市場について：企業数8社、応募者数8人、就職希望リストに書ける会社の数8社。",
-    { exact: true },
-  );
-  await enterActivity(page, "次は第1期の練習です");
-  await expect(practiceMarket).toBeVisible();
-  await expect(progress).toHaveAttribute("value", "6");
+  const market = page.getByRole("region", { name: "市場情報" });
+  const whoListed = page.getByRole("complementary", {
+    name: "自社をリストに入れた人",
+  });
+  await expect(whoListed.getByText("8人全員")).toBeVisible();
+  await expect(market.getByRole("term")).toHaveText([
+    "企業数",
+    "応募者数",
+    "就職希望リストの上限",
+  ]);
+  await expect(market.getByRole("definition")).toHaveText([
+    "8社",
+    "8人",
+    "8社",
+  ]);
+  await expect(market.getByText(/円$/)).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "第1期 練習ラウンド" }),
   ).toBeVisible();
@@ -453,9 +477,12 @@ test("full 12/9 live room flow introduces the 6+1 quiz and covers T/L/LS formats
       { exact: true },
     ),
   ).toBeVisible();
-  const enterMain = page.getByRole("button", { name: "本番へ進む" });
-  await expectActionOnRight(enterMain);
-  await enterMain.click();
+  const enterQuiz = page.getByRole("button", { name: "確認テストへ進む" });
+  await expectActionOnRight(enterQuiz);
+  await enterQuiz.click();
+  await enterActivity(page, "次は第1期の確認テストです");
+  await expect(progress).toHaveAttribute("value", "1");
+  await passQuizP1Ja(page, 1);
 
   // Period 1: 3 blocks x 1 round (T format)
   const plan = buildRoundPlan(robotBank, {
@@ -464,19 +491,36 @@ test("full 12/9 live room flow introduces the 6+1 quiz and covers T/L/LS formats
   });
   for (let r = 1; r <= 3; r++) {
     const { n, k } = robotBank.markets[plan[r - 1].marketId];
-    const market = page.getByText(
-      `市場について：企業数${n}社、応募者数${n}人、就職希望リストに書ける会社の数${k}社。`,
-      { exact: true },
+    await expect(whoListed.locator("strong")).toHaveText(
+      n === 10 ? "10人全員" : "10人",
     );
-    await expect(market).toBeVisible();
+    await expect(market.getByRole("definition")).toHaveText([
+      `${n}社`,
+      `${n}人`,
+      `${k}社`,
+    ]);
+    await expect(market.locator("dd strong")).toHaveText([
+      String(n),
+      String(n),
+      String(k),
+    ]);
     await expect(
       page.getByRole("button", { name: "次へ", exact: true }),
     ).toHaveCount(0);
     await expect(page.getByText(/^企業 (10|2000)・応募者/)).toHaveCount(0);
     await expect(page.getByText(/^志望リスト 10$/)).toHaveCount(0);
-    await expect(market.locator("+ p")).toHaveText(
-      "線引き方式 採用の基準点をどこに置くか選んでください。",
-    );
+    await expect(
+      page.getByText(
+        "あなたの会社を就職希望リストに入れている応募者（候補）は、次の10人です。あなたの会社は、候補がちょうど10人になる企業の中から選ばれています。",
+        { exact: true },
+      ),
+    ).toHaveCount(plan[r - 1].marketType === "large_1x" ? 1 : 0);
+    await expect(market.getByText("線引き方式")).toHaveCount(0);
+    await expect(
+      page.getByRole("paragraph").filter({
+        has: page.getByText("線引き方式", { exact: true }),
+      }),
+    ).toHaveText("線引き方式 採用の基準点をどこに置くか選んでください。");
     await expect(progress).toHaveAttribute("value", String(6 + r));
     await expect(page.getByText(/ブロック内|第\d期 · ブロック/)).toHaveCount(0);
     const prompt = page
@@ -530,11 +574,37 @@ test("full 12/9 live room flow introduces the 6+1 quiz and covers T/L/LS formats
       const all = robotBank.markets[plan[0].marketId].cfPayoffs[0];
       await expect(page.getByRole("definition")).toHaveText("0点");
       await expectActionOnRight(page.getByRole("button", { name: "次へ進む" }));
-      await expect(
-        page.getByText(
-          `もしあなたが全員を断わらなかった場合、${all}点の人を採用することができていました。`,
-        ),
-      ).toBeVisible();
+      const chart = page.getByRole("figure", {
+        name: "別の人数を断った場合の得点",
+      });
+      await expect(chart.getByRole("button")).toHaveCount(11);
+      await expect(chart.getByRole("button").first()).toHaveAttribute(
+        "aria-label",
+        `全員を受け入れる（0人断る） ${all}点`,
+      );
+      await expect(chart.locator('[aria-current="true"]')).toHaveAttribute(
+        "aria-label",
+        "今回の選択: 全員を断る（10人断る） 0点",
+      );
+      await expect(chart.getByTestId("step-chart-readout")).toHaveText(
+        "今回の選択：全員を断る（10人断る） · 0点",
+      );
+      const selected = chart.getByRole("button", { name: /^今回の選択:/ });
+      const zeroMark = selected.locator("line");
+      expect(await zeroMark.getAttribute("y1")).toBe(
+        await zeroMark.getAttribute("y2"),
+      );
+      const callout = chart.getByText("今回 0点", { exact: true });
+      await callout.scrollIntoViewIfNeeded();
+      const box = await callout.boundingBox();
+      await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+      await expect(selected).toHaveAttribute("aria-pressed", "true");
+      await selected.press("Escape");
+      await expect(selected).toHaveAttribute("aria-pressed", "false");
+      await chart.getByRole("button").first().click();
+      await expect(chart.getByTestId("step-chart-readout")).toHaveText(
+        `全員を受け入れる（0人断る） · ${all}点`,
+      );
       await expect(
         page.getByText("あなたは全員を断り、結果、誰も採用できませんでした。", {
           exact: true,
@@ -544,15 +614,25 @@ test("full 12/9 live room flow introduces the 6+1 quiz and covers T/L/LS formats
     await page.getByRole("button", { name: "次へ進む" }).click();
   }
 
-  // Period 2 switch -> single-question quiz -> practice (8 cards, List format)
+  // Period 2 starts with list practice before the single ranking question.
   await expect(
     page.getByRole("heading", { name: "第2期：入力方式の切り替え" }),
   ).toBeVisible();
-  await passQuizP2Ja(page, "job");
-  await expect(progress).toHaveAttribute("value", "11");
-
-  await enterActivity(page, "次は第2期の練習です");
-  await expect(practiceMarket).toBeVisible();
+  await expect(page.getByText("次は第2期の練習です。")).toBeVisible();
+  await page.getByRole("button", { name: "ガイド付きで練習" }).click();
+  await followGuide(page, [
+    "市場情報",
+    "候補の範囲",
+    "カードの振り分け",
+    "順位の確認",
+    "回答の確定",
+  ]);
+  await expect(progress).toHaveAttribute("value", "10");
+  await expect(market.getByRole("definition")).toHaveText([
+    "8社",
+    "8人",
+    "8社",
+  ]);
   await expect(
     page.getByRole("heading", { name: "第2期 練習ラウンド" }),
   ).toBeVisible();
@@ -560,7 +640,14 @@ test("full 12/9 live room flow introduces the 6+1 quiz and covers T/L/LS formats
   await expect(
     page.getByRole("heading", { name: "練習ラウンドの結果" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "本番へ進む" }).click();
+  await enterQuiz.click();
+  await expect(
+    page.getByRole("heading", { name: "次は第2期の確認テストです" }),
+  ).toBeVisible();
+  await page.reload();
+  await enterActivity(page, "次は第2期の確認テストです");
+  await expect(progress).toHaveAttribute("value", "11");
+  await passQuizP2Ja(page, "job");
 
   // Period 2: 4 rounds (small_1x has 1 L + 1 LS = 2 rounds, large_1x = 1, small_3x = 1)
   for (let r = 4; r <= 7; r++) {
@@ -641,7 +728,19 @@ test("Kojima introduces practice in a classroom and demo when only practice is e
   ).toBeVisible();
   await page.reload();
   await page.setViewportSize({ width: 320, height: 800 });
-  await enterActivity(page, "次は第1期の練習です");
+  await page.getByRole("button", { name: "ガイド付きで練習" }).click();
+  const guide = page.getByRole("dialog");
+  await guide.getByRole("button", { name: "次へ" }).click();
+  await guide.getByRole("button", { name: "前へ" }).click();
+  await followGuide(page, [
+    "市場情報",
+    "候補の範囲",
+    "線の引き方",
+    "回答の確定",
+  ]);
+  await expect(
+    page.getByRole("button", { name: "この内容で確定する" }),
+  ).toBeDisabled();
   await expect(practice).toBeVisible();
   await page.reload();
   await expect(practice).toBeVisible();
@@ -654,10 +753,17 @@ test("Kojima introduces practice in a classroom and demo when only practice is e
     page.getByRole("heading", { name: "練習ラウンドの結果" }),
   ).toBeVisible();
 
-  const feedback = page.getByText(
-    "もしあなたが全員を断わらなかった場合、40点の人を採用することができていました。",
+  const feedback = page.getByRole("figure", {
+    name: "別の人数を断った場合の得点",
+  });
+  await expect(feedback.getByRole("button")).toHaveCount(9);
+  await expect(feedback.getByRole("button").first()).toHaveAttribute(
+    "aria-label",
+    "全員を受け入れる（0人断る） 40点",
   );
   await expect(feedback).toBeVisible();
+  await page.getByRole("button", { name: "画面ガイド" }).click();
+  await followGuide(page, ["今回の得点", "別の選択との比較"]);
   await expect(page.getByRole("listitem")).toHaveCount(0);
 
   await signInTeacher(page.request);
@@ -670,13 +776,18 @@ test("Kojima introduces practice in a classroom and demo when only practice is e
   await page.getByRole("button", { name: "実験を開始" }).click();
   await enterActivity(page, "次は第1期の練習です");
   await expect(practice).toBeVisible();
+  await expect(guide).toHaveCount(0);
+  await page.getByRole("button", { name: "画面ガイド" }).click();
+  await expect(guide).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(guide).toHaveCount(0);
   await expect(practiceSizeBadge).toHaveCount(0);
   await completeLineRoundJa(page, 0);
   await expect(feedback).toBeVisible();
   await expect(page.getByRole("listitem")).toHaveCount(0);
 });
 
-test("L0426 shows the actual 71-point hire without reference feedback for a tied cutoff choice", async ({
+test("L0426 separates a 71-point tied choice from the reference rankings", async ({
   page,
   request,
 }) => {
@@ -718,6 +829,12 @@ test("L0426 shows the actual 71-point hire without reference feedback for a tied
   ).toBeOK();
   await page.goto("/room/" + code);
   // Round 1 is L0426 (n=2000, tied 71-pt candidates J and H). Include G, E, F, H (skipping tied J).
+  await expect(
+    page.getByText(
+      "あなたの会社を就職希望リストに入れている応募者（候補）は、次の10人です。あなたの会社は、候補がちょうど10人になる企業の中から選ばれています。",
+      { exact: true },
+    ),
+  ).toBeVisible();
   for (const [id, pts] of [
     ["G", "95 点"],
     ["E", "89 点"],
@@ -728,7 +845,7 @@ test("L0426 shows the actual 71-point hire without reference feedback for a tied
       .locator('[draggable="true"]')
       .filter({ has: page.getByText(id, { exact: true }) });
     await expect(card).toContainText(pts);
-    await card.getByRole("button", { name: "順位へ" }).click();
+    await card.getByRole("button", { name: "受入可" }).click();
   }
   for (let i = 0; i < 6; i++)
     await page
@@ -743,12 +860,203 @@ test("L0426 shows the actual 71-point hire without reference feedback for a tied
     ),
   ).toBeVisible();
   await expect(page.getByText("順位に入れた候補：")).toHaveCount(0);
+  const chart = page.getByRole("figure", {
+    name: "別の人数を断った場合の得点",
+  });
+  await expect(chart.getByRole("button")).toHaveCount(11);
   await expect(
-    page.getByText(
-      /^(もしあなたが全員を断わらなかった場合|全員を評価点の高い順にリストに入れた場合も)/,
-    ),
+    chart.locator('[role="button"][aria-current="true"]'),
   ).toHaveCount(0);
+  const actual = chart.getByTestId("step-chart-actual");
+  await expect(actual).toHaveAttribute("aria-current", "true");
+  await expect(actual).toContainText("提出したリスト");
+  await expect(actual).toContainText("71点");
   await expect(page.getByRole("listitem")).toHaveCount(0);
+});
+
+async function expectCutoffTable(page: Page, listLength: number) {
+  const table = page.getByRole("table", { name: "応募者2000人の評価点の分布" });
+  await expect(table.getByRole("columnheader")).toHaveText([
+    "評価点",
+    listLength === 10 ? "全体（2000人）" : "人数",
+  ]);
+  await expect(table.getByRole("rowheader")).toHaveCount(20);
+  await expect(table.getByRole("radio")).toHaveCount(21);
+  return table;
+}
+
+test("the short-list cutoff room reveals the number who listed the firm only after submission", async ({
+  page,
+  request,
+}) => {
+  await signInTeacher(request);
+  const created = await request.post("/api/matching/rooms", {
+    data: {
+      title: "Short-list candidate count",
+      password: "test-room",
+      variant: "robot",
+      schedule: "short",
+      formatOrder: "T_first",
+      quizEnabled: false,
+      practiceEnabled: false,
+    },
+  });
+  await expect(created).toBeOK();
+  const { code } = await created.json();
+  const api = "/api/rooms/" + code;
+  // The third T-first seat starts with a short-list cutoff round.
+  const index = 2;
+  const [first] = buildRoundPlan(robotBank, {
+    ...assignParticipantPlan(index, "T_first", true),
+    schedule: "short",
+    thresholdDesign: true,
+  });
+  expect(first.marketType).toBe("short2000");
+  const count = robotBank.threshold!.markets[first.marketId].candidateCount;
+  expect(count).toBeDefined();
+  for (let i = 0; i <= index; i++) {
+    const client = i === index ? page.request : request;
+    await expect(
+      await client.post(api + "/join", {
+        data: { nickname: "Cutoff" + i, pin: "1234" },
+      }),
+    ).toBeOK();
+  }
+  await expect(
+    await request.post(api + "/matching?session=teacher", {
+      data: { action: "start" },
+    }),
+  ).toBeOK();
+  await page.goto("/room/" + code);
+  const countNote = page.getByText(
+    `このラウンドで、あなたの会社を就職希望リストに入れていた応募者は${count}人でした。`,
+    { exact: true },
+  );
+  await expectCutoffTable(page, 10);
+  await expect(countNote).toHaveCount(0);
+  const market = page.getByRole("region", { name: "市場情報" });
+  await expect(market.getByRole("definition")).toHaveText([
+    "2000社",
+    "2000人",
+    "10社",
+  ]);
+  const listing = page.getByRole("complementary", {
+    name: "自社をリストに入れた人",
+  });
+  await expect(listing.locator("strong")).toHaveText("人数・該当者は不明");
+  await expect(page.getByText(/候補がちょうど/)).toHaveCount(0);
+  await page.getByRole("radio", { name: "全員を断る", exact: true }).check();
+  await page.getByRole("button", { name: "画面ガイド" }).click();
+  await followGuide(page, [
+    "市場情報",
+    "候補の範囲",
+    "線の引き方",
+    "回答の確定",
+  ]);
+  await expect(countNote).toHaveCount(0);
+  await expect(
+    page.getByRole("radio", { name: "全員を断る", exact: true }),
+  ).toBeChecked();
+  await page.getByRole("button", { name: "この内容で確定する" }).click();
+  await expect(countNote).toBeVisible();
+  const chart = page.getByRole("figure", {
+    name: "別の基準点を選んだ場合の得点",
+  });
+  await expect(chart.getByRole("button")).toHaveCount(21);
+  await expect(chart.getByRole("button").first()).toHaveAttribute(
+    "aria-label",
+    /^基準点 0点（全員を受け入れる） \d+点$/,
+  );
+  await expect(
+    chart.locator('[role="button"][aria-current="true"]'),
+  ).toHaveAttribute("aria-label", "今回の選択: 全員を断る 0点");
+  await page.reload();
+  await expect(countNote).toBeVisible();
+  await page.getByRole("button", { name: "次へ進む" }).click();
+  await expectCutoffTable(page, 10);
+  await expect(countNote).toHaveCount(0);
+});
+
+test("the neutral demo shows who listed you alongside cards and cutoff tables in all four markets", async ({
+  page,
+}) => {
+  await signInTeacher(page.request);
+  await page.goto("/matching/demo");
+  await page.locator('select[name="variant"]').selectOption("robot");
+  await page.locator('select[name="schedule"]').selectOption("short");
+  await page.locator('select[name="context"]').selectOption("neutral");
+  await page.locator('select[name="formatOrder"]').selectOption("T_first");
+  await page.locator('select[name="quizEnabled"]').selectOption("off");
+  await page.locator('select[name="practiceEnabled"]').selectOption("off");
+  await page.getByRole("button", { name: "デモを作成" }).click();
+  await page.getByRole("button", { name: "実験を開始" }).click();
+
+  const { perBlock } = getScheduleCounts("short");
+  const next = page.getByRole("button", { name: "次へ進む" });
+  const confirm = page.getByRole("button", { name: "この内容で確定する" });
+  // The demo seat starts with two card blocks, then complete and short lists.
+  const listing = page.getByRole("complementary", {
+    name: "あなたをリストに入れた人",
+  });
+  for (let round = 0; round < 2 * perBlock; round++) {
+    await expect(listing.locator("strong")).toHaveText(
+      round < perBlock ? "10人全員" : "10人",
+    );
+    await page.getByRole("button", { name: /全員を順位に入れる/ }).click();
+    await confirm.click();
+    await next.click();
+  }
+
+  const market = page.getByRole("region", { name: "市場情報" });
+  for (const listLength of [2000, 10]) {
+    const condition =
+      listLength === 2000
+        ? "全員の申込リストにあなたが含まれています。"
+        : "各応募者は無作為に選んだ10人の受け手を申込リストに記入します。誰があなたをリストに入れているかは分かりません。";
+    await expect(market.getByText(condition)).toBeVisible();
+    const table = await expectCutoffTable(page, listLength);
+    const unknown = listLength === 10;
+    await page.getByRole("button", { name: "画面ガイド" }).click();
+    const guide = page.getByRole("dialog");
+    await guide.getByRole("button", { name: "次へ" }).click();
+    await expect(guide).toContainText(
+      unknown ? "何人いるかが分からない" : "全員があなたをリストに入れています",
+    );
+    await guide.getByRole("button", { name: "ガイドを閉じる" }).click();
+    await expect(guide).toHaveCount(0);
+    await expect(listing.locator("strong")).toHaveText(
+      unknown ? "人数・該当者は不明" : "2000人全員",
+    );
+    await expect(
+      listing.getByText(unknown ? "?" : "✓", { exact: true }),
+    ).toBeVisible();
+    const bar = table.getByRole("row", { name: /^95–100/ }).locator("i");
+    const fill = unknown ? /repeating-linear-gradient/ : "none";
+    await expect(bar).toHaveCSS("background-image", fill);
+    await page.emulateMedia({ forcedColors: "active" });
+    await expect(bar).toHaveCSS("background-image", fill);
+    await expect(bar).toHaveCSS(
+      "border-top-style",
+      unknown ? "dashed" : "solid",
+    );
+    expect(
+      await bar.evaluate(
+        (el) =>
+          getComputedStyle(el).borderTopColor !==
+          getComputedStyle(el.closest("td")!).backgroundColor,
+      ),
+    ).toBe(true);
+    await page.emulateMedia({ forcedColors: "none" });
+    if (listLength === 2000) {
+      for (let round = 0; round < perBlock; round++) {
+        await table
+          .getByRole("radio", { name: "基準点 50点", exact: true })
+          .check();
+        await confirm.click();
+        await next.click();
+      }
+    }
+  }
 });
 
 test("classroom setup presets and solo demo support neutral wording, multi-peer CSV, and single-line fit", async ({
@@ -759,8 +1067,11 @@ test("classroom setup presets and solo demo support neutral wording, multi-peer 
   await page.locator('select[name="variant"]').selectOption("robot");
 
   // Verify presets update fields cleanly
-  await page.getByRole("button", { name: "短縮（20回）" }).click();
+  await page.getByRole("button", { name: "短縮（21回）" }).click();
   await expect(page.locator('select[name="schedule"]')).toHaveValue("short");
+  await expect(page.locator('input[name="baseYenPerPoint"]')).toHaveValue("30");
+  await page.locator('select[name="schedule"]').selectOption("classroom20");
+  await expect(page.locator('input[name="baseYenPerPoint"]')).toHaveValue("20");
   await page.getByRole("button", { name: "中立語版" }).click();
   await expect(page.locator('select[name="context"]')).toHaveValue("neutral");
   await expect(page.locator('select[name="schedule"]')).toHaveValue("full");
@@ -783,18 +1094,31 @@ test("classroom setup presets and solo demo support neutral wording, multi-peer 
   await expect(
     page.getByRole("heading", { name: "第1期 確認テスト" }),
   ).toBeVisible();
-  await passQuizP1Ja(page, true);
-  await expect(
-    page.getByText(
-      /^市場について：受け手の数(10|2000)人、応募者数\1人、申込リストに書ける受け手の数10人。$/,
-    ),
-  ).toBeVisible();
+  await passQuizP1Ja(page, 0, true);
+  const market = page.getByRole("region", { name: "市場情報" });
+  await expect(market.getByRole("term")).toHaveText([
+    "受け手の数",
+    "応募者数",
+    "申込リストの上限",
+  ]);
+  const marketSize = market.getByRole("definition").first();
+  await expect(marketSize).toHaveText(/^(10|2000)人$/);
+  await expect(market.getByRole("definition").nth(1)).toHaveText(
+    (await marketSize.textContent()) ?? "",
+  );
+  await expect(market.getByRole("definition").last()).toHaveText("10人");
   const confirm = page.getByRole("button", { name: "この内容で確定する" });
   for (let round = 1; round <= 4; round++) {
     await expect(confirm).toBeVisible();
     await completeListRoundJa(page, 10);
     await page.getByRole("button", { name: "次へ進む" }).click();
   }
+  await expect(
+    page.getByText("次は第2期の確認テスト（全1問）です。"),
+  ).toBeVisible();
+  const nextQuiz = page.getByRole("button", { name: "次へ", exact: true });
+  await expectActionOnRight(nextQuiz);
+  await nextQuiz.click();
   await passQuizP2Ja(page, "neutral");
   await expect(confirm).toBeVisible();
   await page.getByRole("button", { name: "教員画面を見る" }).click();
@@ -865,10 +1189,10 @@ test("Kojima demo shows the reminder per round and submits more than 250 operati
   await expect(page.getByRole("definition")).toHaveText("0点");
   await expect(page.getByText(/（0点）/)).toHaveCount(0);
   await expect(
-    page.getByText(
-      /^もしあなたが全員を断わらなかった場合、\d+点の人を採用することができていました。$/,
-    ),
-  ).toBeVisible();
+    page
+      .getByRole("figure", { name: "別の人数を断った場合の得点" })
+      .getByRole("button"),
+  ).toHaveCount(11);
   await expect(page.getByRole("listitem")).toHaveCount(0);
   await page.getByRole("button", { name: "次へ進む" }).click();
   await expect(reminder).toHaveCount(0);

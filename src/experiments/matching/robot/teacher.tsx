@@ -87,9 +87,9 @@ export function RobotTeacher({
         {" · "}
         {v.config.thresholdDesign
           ? t(
-              "線引き 8回・基準点 8回・リスト 12回",
-              "划线 8 轮、分数线 8 轮、列表 12 轮",
-              "8 line, 8 score-cutoff and 12 list rounds",
+              `線引き ${counts.perBlock * 2}回・基準点 ${counts.perBlock * 2}回・リスト ${counts.lPeriodRounds}回`,
+              `划线 ${counts.perBlock * 2} 轮、分数线 ${counts.perBlock * 2} 轮、列表 ${counts.lPeriodRounds} 轮`,
+              `${counts.perBlock * 2} line, ${counts.perBlock * 2} score-cutoff and ${counts.lPeriodRounds} list rounds`,
             )
           : t(
               `T=${counts.tPeriodRounds}回 / L+LS=${counts.lPeriodRounds}回`,

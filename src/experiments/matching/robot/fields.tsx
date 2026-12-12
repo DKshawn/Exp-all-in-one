@@ -7,7 +7,11 @@ import {
 } from "../variant-labels";
 import { scheduleName } from "../components/labels";
 import styles from "../components/room.module.css";
-import type { FormatOrderSetting, ScheduleMode } from "./bank";
+import {
+  isResearchSchedule,
+  type FormatOrderSetting,
+  type ScheduleMode,
+} from "./bank";
 import {
   DEFAULT_BASE_YEN_PER_POINT,
   STANDARD_YEN_PER_POINT,
@@ -50,7 +54,7 @@ export function RobotFields({
   change: (c: RobotConfig) => void;
 }) {
   const t = translator(useExperimentLanguage());
-  const standard = config.schedule === "full";
+  const standard = isResearchSchedule(config.schedule);
   const sequences = standard ? 8 : 12;
   const yen3 = config.baseYenPerPoint * 3;
 
@@ -73,11 +77,10 @@ export function RobotFields({
               change({
                 ...DEFAULT_ROBOT_CONFIG,
                 schedule: "short",
-                baseYenPerPoint: DEFAULT_BASE_YEN_PER_POINT,
               })
             }
           >
-            {t("短縮（20回）", "缩短（20轮）", "Short (20)")}
+            {t("短縮（21回）", "缩短（21轮）", "Short (21)")}
           </button>
           <button
             type="button"
@@ -99,7 +102,7 @@ export function RobotFields({
               })
             }
           >
-            {t("簡易（7回）", "快速（7轮）", "Quick (7)")}
+            {t("授業用（7回）", "教学用（7轮）", "Classroom (7)")}
           </button>
         </div>
       </div>
@@ -114,17 +117,21 @@ export function RobotFields({
               change({
                 ...config,
                 schedule: e.target.value as ScheduleMode,
-                baseYenPerPoint:
-                  e.target.value === "full"
-                    ? STANDARD_YEN_PER_POINT
-                    : standard
-                      ? DEFAULT_BASE_YEN_PER_POINT
-                      : config.baseYenPerPoint,
+                baseYenPerPoint: isResearchSchedule(
+                  e.target.value as ScheduleMode,
+                )
+                  ? STANDARD_YEN_PER_POINT
+                  : standard
+                    ? DEFAULT_BASE_YEN_PER_POINT
+                    : config.baseYenPerPoint,
               })
             }
           >
             <option value="full">{scheduleName("full", t)}</option>
             <option value="short">{scheduleName("short", t)}</option>
+            <option value="classroom20">
+              {scheduleName("classroom20", t)}
+            </option>
             <option value="quick">{scheduleName("quick", t)}</option>
           </select>
         </label>

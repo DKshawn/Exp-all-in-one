@@ -61,6 +61,7 @@ export const matchingAdapter = {
     const navigation = {
       rules: "read",
       intro_quiz_p1: "start_activity",
+      intro_quiz_p2: "start_activity",
       intro_practice_p1: "start_activity",
       intro_practice_p2: "start_activity",
       intro_payment: "start_activity",
