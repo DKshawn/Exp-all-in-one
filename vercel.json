@@ -1,5 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": {
+      "codex/pgg-tour-quiz": false
+    }
+  },
   "regions": ["sin1"],
   "functions": {
     "src/app/api/rooms/*/events/route.ts": {
