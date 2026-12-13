@@ -3,6 +3,7 @@ import {
   protocolNames,
   professorProtocol,
   seniorProtocol,
+  minReady,
   integratedProtocol,
   isPaired,
   studyWindows,
@@ -12,7 +13,12 @@ import { mountTour, clearTour } from "./tour";
 import { demoHref, demoSessionKey } from "../demo";
 import { mountPreTask, preTaskForm } from "./pre-task";
 import { api as platformApi } from "@/lib/client";
-// The participant tasks and instructor dashboard follow the two-practice review.
+import {
+  exchangeNotice,
+  exchangeTable,
+  surveyForm,
+  waitingScreen,
+} from "./paired-screens";
 export function mountPgg(root, { code, role, selection }) {
   const lifetime = new AbortController();
   const $ = (id) => root.querySelector("#" + id),
@@ -149,7 +155,7 @@ export function mountPgg(root, { code, role, selection }) {
           mode: "demo",
           ...entryData(),
           protocol,
-          ...(protocol !== seniorProtocol ? { size: selection.size } : {}),
+          size: selection.size,
           ...(protocol === professorProtocol
             ? { rounds: selection.rounds }
             : {}),
@@ -204,12 +210,12 @@ export function mountPgg(root, { code, role, selection }) {
         : "予備実験用ルーム";
   }
   function participationTerms() {
-    const practice =
-      protocol !== seniorProtocol ? "報酬に含まれない練習が2回あります。" : "";
-    const optional =
-      protocol === integratedProtocol && mode !== "formal"
-        ? "終了後に任意の質問が2問あります。"
-        : "";
+    const practice = !isPaired(protocol)
+      ? "報酬に含まれない練習が2回あります。"
+      : "";
+    const optional = isPaired(protocol)
+      ? "終了後に任意の質問が2問あります。"
+      : "";
     return (
       `<p>${practice}本番には制限時間があります。${optional}</p>` +
       (isPaired(protocol)
@@ -461,16 +467,25 @@ export function mountPgg(root, { code, role, selection }) {
       : (opening?.labels ?? []).map((label) => [label, null]);
     if (!members.length) return "";
     const ownLabel = f ? f.ownLabel : opening.ownLabel;
-    // Assign letters from this round's aliases before ranking the contributions.
+    // New rooms receive participant-specific letters, including gaps after a departure.
     let peerIndex = 0;
     const rows = members
       .sort(([a], [b]) => a.localeCompare(b, "ja"))
       .map(([id, value]) => {
         const mine = id === ownLabel;
-        const name = mine ? "あなた" : "メンバー" + "ABCD"[peerIndex++];
+        const name = mine
+          ? "あなた"
+          : "メンバー" +
+            (s.pairedRevision && s.stage !== "tour"
+              ? esc(id)
+              : "ABCD"[peerIndex++]);
         return { mine, name, value };
       })
-      .sort((a, b) => (b.value ?? -1) - (a.value ?? -1))
+      .sort((a, b) =>
+        s.pairedRevision
+          ? Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name)
+          : (b.value ?? -1) - (a.value ?? -1),
+      )
       .map(({ mine, name, value }) => {
         return `<li class="member-row${mine ? " mine" : ""}">
    <span class="member-id">${name}</span>
@@ -738,8 +753,8 @@ export function mountPgg(root, { code, role, selection }) {
         (!isPaired(s.protocol) ||
           (teacher &&
             !(
-              s.protocol === integratedProtocol &&
-              s.mode === "practice" &&
+              (s.pairedRevision ||
+                (s.protocol === integratedProtocol && s.mode === "practice")) &&
               !s.released
             )) ||
           s.payment)
@@ -803,7 +818,9 @@ export function mountPgg(root, { code, role, selection }) {
     const announcement = first
       ? "1回目: グループが決定しました。回答を始めてください"
       : s.showRegroupNotice && isPaired(s.protocol)
-        ? regroupMessage(s.round)
+        ? s.pairedRevision
+          ? exchangeNotice
+          : regroupMessage(s.round)
         : "";
     const picker =
       s.stage === "tour"
@@ -888,7 +905,7 @@ export function mountPgg(root, { code, role, selection }) {
  <div class="task-actions"><button type="submit" id="checkQuiz">回答を確認</button>
  ${demo ? '<button type="button" class="secondary" id="skipQuiz">理解問題をスキップする</button>' : ""}</div></form>`;
     return `<h1>${preTaskTitle}</h1>${clockMarkup(s)}
- <p>これから、本番と同じルールのゲームを1回だけ行うとした場合の、あなたが行動を回答してもらいます。</p>
+ <p>${s.pairedRevision ? "これから、本番と同じルールのゲームを1回だけ行うとしたら、あなたがどうするかを答えてもらいます。質問1（1つ）と質問2（11通り）の2種類に答えてください。結果は実験の最後にお知らせします。" : "これから、本番と同じルールのゲームを1回だけ行うとした場合の、あなたが行動を回答してもらいます。"}</p>
  ${isPaired(s.protocol) ? "<p>この課題の得点も報酬に加わります。あなたの回答のうち、どれが得点の計算に使われるかは、後でコンピュータが無作為に決めます。どの回答も使われる可能性があるので、すべての欄に、実際にそうしたいと思う点数を入れてください。</p>" : ""}
  ${preTaskForm(s, allocationButtons(null, false, true))}`;
   }
@@ -924,6 +941,10 @@ export function mountPgg(root, { code, role, selection }) {
    <button class="end-action" id="demoEnd">実験を終了</button>`
   }</div></section>`;
   }
+  function restartDemo() {
+    sessionStorage.removeItem(storeKey);
+    location.replace(demoHref(selection));
+  }
   function bindDemoControls(s) {
     const command = async (op) => {
       await api(op, { rev: s.rev });
@@ -955,10 +976,7 @@ export function mountPgg(root, { code, role, selection }) {
       await refresh();
     });
     if (s.phase === "done") {
-      click("restartDemo", () => {
-        sessionStorage.removeItem(storeKey);
-        location.replace(demoHref(selection));
-      });
+      click("restartDemo", restartDemo);
       return;
     }
     click("demoPause", () => command(s.paused ? "demoResume" : "demoPause"));
@@ -1010,7 +1028,7 @@ export function mountPgg(root, { code, role, selection }) {
         : s.phase === "feedback"
           ? "結果表示"
           : "終了";
-    return `<section class="session-overview"${s.paused ? " data-paused" : ""}><div class="session-line"><h1>${title}</h1><div class="session-status"><span class="session-phase">${s.phase === "forecast" ? "予想" : s.phase === "notice" ? (s.protocol === integratedProtocol ? "お知らせ" : "メンバーの入替") : status}</span>${clockMarkup(s)}</div></div>
+    return `<section class="session-overview"${s.paused ? " data-paused" : ""}><div class="session-line"><h1>${title}</h1><div class="session-status"><span class="session-phase">${s.phase === "forecast" ? "予想" : s.phase === "notice" ? (!s.pairedRevision && s.protocol === integratedProtocol ? "お知らせ" : "メンバーの入替") : status}</span>${clockMarkup(s)}</div></div>
   ${s.round ? roundStrip(s) : ""}</section>`;
   }
   function animateRegrouping(notice) {
@@ -1068,14 +1086,15 @@ export function mountPgg(root, { code, role, selection }) {
       )}</dl>${debrief ? `<h2>事後説明</h2><p>${esc(debrief)}</p>` : ""}</section>`;
   }
   function forecastPrompt(s) {
-    if (s.membersChanged)
+    if (!s.pairedRevision && s.membersChanged)
       return '<h2 class="exchange-forecast-title">新しいメンバーでのゲーム</h2><p>これから新しいグループで同様のゲームを行います。<br>他のメンバーのグループ口座への振込額の平均がいくらになるか、予想してください。</p>';
-    if (s.round === studyWindows[0].exchange - 1)
+    if (!s.pairedRevision && s.round === studyWindows[0].exchange - 1)
       return '<h2 class="exchange-forecast-title">このメンバーでの最後のゲーム</h2><p>最後に1回、このメンバーで同様のゲームを行います。<br>この時、他のメンバーのグループ口座への振込額の平均がいくらになるか、予想してください。</p>';
     return "<h2>他の4人の予想</h2><p>この回、他の4人がグループ口座に配分する点数の平均を予想してください。</p>";
   }
   function roundWorkspace(s) {
     if (isPaired(s.protocol)) {
+      if (s.reflect && s.pairedRevision) return sessionHeader(s) + surveyForm();
       if (s.reflect)
         return (
           sessionHeader(s) +
@@ -1083,6 +1102,12 @@ export function mountPgg(root, { code, role, selection }) {
         <form class="task-form">${[9, 17].map((n) => `<label>第${n}回の前後<select id="reflection${n}" required><option value="">選んでください</option><option value="higher">全体に増えた</option><option value="lower">全体に減った</option><option value="mixed">人によって変化が異なった</option><option value="unchanged">変化を感じなかった</option><option value="uncertain">覚えていない・わからない</option></select></label>`).join("")}<div class="task-actions"><button id="reflect">回答を送信</button><button type="button" class="secondary" id="skipReflection">回答しない</button></div></form></section>`
         );
       if (s.phase === "notice") {
+        if (s.pairedRevision)
+          return (
+            sessionHeader(s) +
+            `<section class="panel group-notice" role="status"><p>${exchangeNotice}</p></section>` +
+            exchangeTable(s.exchangeDisplay, esc)
+          );
         return (
           sessionHeader(s) +
           `<section class="panel group-notice" role="status"><p>${s.membersChanged ? regroupMessage(s.round) : "メンバーは同じです"}</p><p>表示IDを更新しました。</p></section>`
@@ -1097,9 +1122,12 @@ export function mountPgg(root, { code, role, selection }) {
         );
       if (s.phase === "forecast") {
         const prompt = forecastPrompt(s);
+        const question = `<section class="panel task forecast">${prompt}${s.forecastValue != null ? `<p>予想を送信しました（${s.forecastValue} 点）。</p>` : `<form class="task-form"><label for="prediction">予想（0〜20点）<input type="number" inputmode="decimal" id="prediction" min="0" max="20" step="any" required></label><div class="task-actions"><button id="forecastSubmit">予想を送信</button></div></form>`}</section>`;
         return (
           sessionHeader(s) +
-          `<section class="panel task forecast">${prompt}${s.forecastValue != null ? `<p>予想を送信しました（${s.forecastValue} 点）。</p>` : `<form class="task-form"><label for="prediction">予想（0〜20点）<input type="number" inputmode="decimal" id="prediction" min="0" max="20" step="any" required></label><div class="task-actions"><button id="forecastSubmit">予想を送信</button></div></form>`}</section>${s.recent?.length ? feedback(s) : ""}`
+          (s.exchangeDisplay
+            ? `<div class="exchange-forecast">${exchangeTable(s.exchangeDisplay, esc)}${question}</div>`
+            : question + (s.recent?.length ? feedback(s) : ""))
         );
       }
       if (s.phase === "open")
@@ -1129,7 +1157,9 @@ export function mountPgg(root, { code, role, selection }) {
     const oldWork = view.querySelector("[data-draft]");
     if (!draft || draft.key !== stageKey) draft = { key: stageKey, fields: {} };
     else if (oldWork) {
-      for (const el of oldWork.querySelectorAll("form input, form select"))
+      for (const el of oldWork.querySelectorAll(
+        "form input, form select, form textarea",
+      ))
         draft.fields[el.id] = el.type === "radio" ? el.checked : el.value;
     }
     const focus =
@@ -1137,7 +1167,14 @@ export function mountPgg(root, { code, role, selection }) {
       document.activeElement === document.body;
     banner();
     if (demo) $("mode").hidden = true;
-    $("participation").hidden = demo || s.phase === "done";
+    $("participation").hidden = demo || s.phase === "done" || !!s.waiting;
+    if (s.waiting) {
+      view.innerHTML =
+        waitingScreen(s.waiting) + (demo ? btn("restartDemo", "やり直す") : "");
+      if (demo) click("restartDemo", restartDemo);
+      watching = false;
+      return;
+    }
     if (!demo && s.phase !== "done" && location.hash === "#participation") {
       view.innerHTML =
         '<section class="panel task"><h1>参加情報</h1><p>ルーム ' +
@@ -1179,6 +1216,7 @@ export function mountPgg(root, { code, role, selection }) {
           roundWorkspace({
             stage: "tour",
             protocol: s.protocol,
+            pairedRevision: s.pairedRevision,
             phase: record ? "feedback" : "open",
             phaseSeconds: seconds,
             round: 1,
@@ -1250,6 +1288,9 @@ export function mountPgg(root, { code, role, selection }) {
         '<section class="panel task" data-draft>' +
         preparation(s) +
         "</section>";
+    else if (s.phase === "lobby" && s.pairedRevision)
+      body =
+        '<section class="panel task ready-waiting"><h1>回答を受け付けました</h1><p>グループが決まるまで、そのままお待ちください。</p></section>';
     else if (s.phase === "lobby")
       body =
         '<section class="panel task ready-waiting"><h1>全員の回答が終わるまでしばらくお待ちください。</h1><p>終わり次第、ランダムにグループ構築がなされ、実験が始まります。</p></section>';
@@ -1263,7 +1304,33 @@ export function mountPgg(root, { code, role, selection }) {
       (s.stage === "quiz" || s.stage === "pre")
     )
       view.querySelector(".task")?.scrollIntoView({ block: "start" });
+    if (
+      !demoOverview &&
+      s.exchangeDisplay &&
+      last?.phase !== s.phase &&
+      (s.phase === "forecast" || s.phase === "notice")
+    ) {
+      const panel = view.querySelector(".exchange-forecast, .exchange-table");
+      if (panel && panel.getBoundingClientRect().bottom > innerHeight)
+        view
+          .querySelector(".session-overview")
+          ?.scrollIntoView({ block: "start" });
+    }
     bindReview(screen);
+    if ($("surveySubmit")) {
+      click("surveySubmit", async () => {
+        await api("survey", {
+          selection: new FormData($("surveySubmit").form).get("selection"),
+          explanation: $("explanation").value,
+          change: $("change").value,
+        });
+        await refresh();
+      });
+      click("skipSurvey", async () => {
+        await api("survey", { skip: true });
+        await refresh();
+      });
+    }
     if ($("reflect")) {
       click("reflect", async () => {
         await api("reflection", {
@@ -1380,7 +1447,15 @@ export function mountPgg(root, { code, role, selection }) {
   function updateHostCounts(s) {
     $("joinedCount").textContent = s.joined + " / " + s.size;
     $("readyCount").textContent = s.ready;
-    $("submittedCount").textContent = s.submitted;
+    $("submittedCount").textContent = s.activeCount
+      ? s.submitted + " / " + s.activeCount
+      : s.submitted;
+    if ($("attendance"))
+      $("attendance").textContent = s.activeCount
+        ? `本番 ${s.activeCount}人（${s.activeCount / 5}組）　抽選待機 ${s.waitingCount}人　未完了・退出 ${s.incompleteCount}人`
+        : s.ready < minReady
+          ? `事前課題の完了が${minReady}人に達すると開始できます。`
+          : `本番 ${s.ready - (s.ready % 5)}人（${Math.floor(s.ready / 5)}組）　抽選待機 ${s.ready % 5}人　未完了・退出 ${s.joined - s.ready}人`;
     if ($("tourProgress")) {
       $("tourProgress").hidden = !s.touring;
       $("tourProgress").textContent = "実験説明を確認中 " + s.touring + " 人";
@@ -1392,20 +1467,29 @@ export function mountPgg(root, { code, role, selection }) {
     }
     if ($("reflectionProgress"))
       $("reflectionProgress").textContent =
-        "振り返り終了 " + s.reflected + " / " + s.size;
+        (s.pairedRevision ? "質問票終了 " : "振り返り終了 ") +
+        s.reflected +
+        " / " +
+        (s.activeCount ?? s.size);
     if ($("collectiveReview"))
       $("collectiveReview").disabled = s.quizElapsed < s.quizSeconds;
     if ($("advance"))
       $("advance").disabled =
         $("advance").hasAttribute("aria-busy") ||
         s.paused ||
-        (s.phase === "lobby" && s.ready !== s.size);
+        (s.phase === "lobby" &&
+          (s.pairedRevision ? s.ready < minReady : s.ready !== s.size));
   }
   function hostRoom(s) {
     mode = s.mode;
     banner();
     $("mode").textContent +=
-      " · " + protocolNames[s.protocol ?? professorProtocol];
+      " · " +
+      (!s.pairedRevision && s.protocol === integratedProtocol
+        ? "統合案（5条件）"
+        : !s.pairedRevision && s.protocol === seniorProtocol
+          ? "先輩案（2回交換）"
+          : protocolNames[s.protocol ?? professorProtocol]);
     view.innerHTML =
       '<div class="monitor-heading"><h1>ルーム ' +
       esc(session.code) +
@@ -1436,14 +1520,16 @@ export function mountPgg(root, { code, role, selection }) {
       (s.solutions
         ? `<details><summary>理解問題の解説</summary><ol>${s.solutions.map((text) => `<li>${esc(text)}</li>`).join("")}</ol></details>`
         : "") +
-      (s.protocol === integratedProtocol &&
+      (s.pairedRevision ? '<p id="attendance"></p>' : "") +
+      (!s.pairedRevision &&
+      s.protocol === integratedProtocol &&
       s.phase === "lobby" &&
       !s.quizStarted
         ? '<p id="practiceProgress"></p>'
         : "") +
-      (s.protocol === integratedProtocol &&
+      ((s.pairedRevision ||
+        (s.protocol === integratedProtocol && s.mode === "practice")) &&
       s.phase === "done" &&
-      s.mode === "practice" &&
       !s.released
         ? '<p id="reflectionProgress"></p>'
         : "") +
@@ -1465,7 +1551,9 @@ export function mountPgg(root, { code, role, selection }) {
             : btn(
                 "advance",
                 s.phase === "lobby"
-                  ? "確認して開始"
+                  ? s.pairedRevision
+                    ? "この人数で開始する"
+                    : "確認して開始"
                   : s.round === s.rounds
                     ? "実験終了"
                     : "次のラウンドへ",
@@ -1492,14 +1580,21 @@ export function mountPgg(root, { code, role, selection }) {
                 : "報酬・事後説明を公開",
               op === "collectiveReview"
                 ? "全員に解説を読み上げましたか？ 未完了の参加者も事前課題に進みます。"
-                : s.protocol === integratedProtocol && s.mode === "practice"
-                  ? "振り返りを終了し、全員に報酬と事後説明を公開します。"
-                  : "参加者全員に報酬と移動者の選び方を公開します。",
+                : s.pairedRevision
+                  ? `質問票を終了し、報酬と事後説明を公開します。未回答は${last.activeCount - last.reflected}人です。公開後は回答できません。`
+                  : s.protocol === integratedProtocol && s.mode === "practice"
+                    ? "振り返りを終了し、全員に報酬と事後説明を公開します。"
+                    : "参加者全員に報酬と移動者の選び方を公開します。",
               "確定",
             ))
           )
             return;
-          await api(op);
+          await api(
+            op,
+            op === "releaseDebrief" && s.pairedRevision
+              ? { closeSurvey: true }
+              : {},
+          );
           await refresh();
         });
     if ($("missing")) $("missing").disabled = s.paused;
@@ -1530,6 +1625,18 @@ export function mountPgg(root, { code, role, selection }) {
     for (const id of ["advance", "missing", "pause"])
       if ($(id))
         click(id, async () => {
+          const starting =
+            s.pairedRevision && id === "advance" && s.phase === "lobby";
+          const ready = last.ready;
+          if (
+            starting &&
+            !(await confirmAction(
+              "この人数で開始する",
+              `完了${ready}人から${Math.floor(ready / 5)}組を作ります。抽選で${ready % 5}人が定額1,500円の待機となります。未完了・退出の${last.joined - ready}人は参加できません。`,
+              "開始する",
+            ))
+          )
+            return;
           if (
             id === "missing" &&
             !confirm(
@@ -1539,7 +1646,11 @@ export function mountPgg(root, { code, role, selection }) {
             return;
           await api(
             id === "pause" ? (s.paused ? "resume" : "pause") : "advance",
-            { rev: s.rev, missing: id === "missing" },
+            {
+              rev: s.rev,
+              missing: id === "missing",
+              ...(starting ? { ready } : {}),
+            },
           );
           await refresh();
         });

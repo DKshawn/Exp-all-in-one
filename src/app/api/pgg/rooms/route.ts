@@ -9,9 +9,9 @@ import {
 import {
   consentFor,
   integratedProtocol,
-  integratedConfig,
-  integratedSizes,
-  seniorConfig,
+  pairedConfig,
+  minReady,
+  maxSeats,
   seniorProtocol,
   professorProtocol,
 } from "@/experiments/pgg/protocol";
@@ -34,10 +34,6 @@ const common = z
     conditional: z.boolean(),
   })
   .strict();
-const size = z
-  .number()
-  .int()
-  .refine((n) => integratedSizes.some((value) => value === n));
 const create = z.discriminatedUnion("mode", [
   z
     .object({
@@ -62,12 +58,16 @@ const create = z.discriminatedUnion("mode", [
         common,
         z
           .object({
-            protocol: z.literal(integratedProtocol),
-            size: size.default(150),
+            protocol: z.enum([seniorProtocol, integratedProtocol]),
+            size: z
+              .number()
+              .int()
+              .min(minReady)
+              .max(maxSeats)
+              .default(maxSeats),
             timing,
           })
           .strict(),
-        z.object({ protocol: z.literal(seniorProtocol), timing }).strict(),
       ]),
     })
     .strict(),
@@ -79,10 +79,9 @@ export async function POST(request: NextRequest) {
     if (demo) {
       requireDemoTeacher(request);
       check(
-        (d.size === undefined || d.protocol !== seniorProtocol) &&
-          (d.rounds === undefined ||
-            !d.protocol ||
-            d.protocol === professorProtocol),
+        d.rounds === undefined ||
+          !d.protocol ||
+          d.protocol === professorProtocol,
         "定員が無効です。",
       );
       check(
@@ -95,23 +94,19 @@ export async function POST(request: NextRequest) {
     const s = await pggService();
     const result = demo
       ? await s.create("公共財ゲーム Demo", "", "demo", {
-          ...(d.protocol === integratedProtocol
-            ? integratedConfig(d.size)
-            : d.protocol === seniorProtocol
-              ? seniorConfig
-              : {
-                  ...professorDemoConfig,
-                  size: d.size ?? professorDemoConfig.size,
-                  rounds: d.rounds ?? professorDemoConfig.rounds,
-                }),
+          ...(d.protocol === integratedProtocol || d.protocol === seniorProtocol
+            ? pairedConfig(d.protocol, d.size)
+            : {
+                ...professorDemoConfig,
+                size: d.size ?? professorDemoConfig.size,
+                rounds: d.rounds ?? professorDemoConfig.rounds,
+              }),
           timing: d.timing,
         })
       : await s.create(d.title, d.password, d.mode, {
-          ...(d.config.protocol === integratedProtocol
-            ? integratedConfig(d.config.size)
-            : d.config.protocol === seniorProtocol
-              ? seniorConfig
-              : d.config),
+          ...(!("arms" in d.config)
+            ? pairedConfig(d.config.protocol, d.config.size)
+            : d.config),
           timing: d.config.timing,
         });
     const response = json(

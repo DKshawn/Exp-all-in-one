@@ -108,9 +108,9 @@ npm run docs:check -- --base origin/main --head HEAD
 
 ## 公共財ゲーム
 
-教授案は `PGG_FORMAL_APPROVAL_JSON`、先輩案は `PGG_PAIRED_APPROVAL_JSON` をサーバーで読みます。各設定の `approved: true` と6つの非空項目を建室・同意入室・開始時に確認します。機関の承認資料はリポジトリ外に保管します。`scripts/pgg-outcomes.py` と `scripts/verify-pgg-export.py` の対象は教授案です。先輩案の100席の合成検証には `node --import tsx --test tests/pgg-paired.test.ts` を使います。 [ルールとデータ](pgg.md)
+教授案は `PGG_FORMAL_APPROVAL_JSON`、先輩案は `PGG_PAIRED_APPROVAL_JSON` をサーバーで読みます。各設定の `approved: true` と6つの非空項目を建室・入室・開始時に確認します。機関の承認資料はリポジトリ外に保管します。`scripts/pgg-outcomes.py` と `scripts/verify-pgg-export.py` の対象は教授案です。先輩案の100席の合成検証には `node --import tsx --test tests/pgg-paired.test.ts` を使います。 [ルールとデータ](pgg.md)
 
-統合案の研究用ルームは専用の `PGG_INTEGRATED_APPROVAL_JSON` を建室・同意入室・開始時に確認します。`node --import tsx --test tests/pgg-integrated.test.ts` で100人・150人の割付、2回の交換、直近3回の表示と交換ごとの集計を検証します。統合案は出力 JSON の `outcomes` を直接利用します。
+統合案の研究用ルームは `PGG_INTEGRATED_APPROVAL_JSON` を建室・入室・開始時に確認します。`node --import tsx --test tests/pgg-visibility.test.ts` で両案の70〜100人の割付、入替、表示情報を照合します。新しい出力は `config.pairedRevision = 2` です。`tests/pgg-integrated.test.ts` と `outcomes` は従来の5条件ルーム用です。
 
 ## Matching
 

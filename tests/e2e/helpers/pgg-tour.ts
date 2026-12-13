@@ -118,6 +118,38 @@ export async function checkScoreLayout(page: Page) {
     });
 }
 
+export async function checkExchangeTable(page: Page, reveal: boolean) {
+  const table = page.locator(".exchange-table");
+  if (await page.locator("#forecastSubmit").count())
+    await expect(page.locator("#forecastSubmit")).toBeInViewport({
+      ratio: 0.99,
+    });
+  await expect(table.locator("tbody tr")).toHaveCount(6);
+  await expect(table.locator('[data-change="out"]')).toHaveCount(
+    reveal ? 1 : 0,
+  );
+  await expect(table.locator('[data-change="in"] td')).toBeEmpty();
+  await expect(table.locator('tbody tr:not([data-change="in"]) td')).toHaveText(
+    Array(5).fill(/^\d+点$/),
+  );
+  expect(
+    await table.evaluate((el) => {
+      const bounds = el.getBoundingClientRect();
+      return (
+        el.scrollWidth <= el.clientWidth &&
+        [...el.querySelectorAll("th,td")].every((cell) => {
+          const box = cell.getBoundingClientRect();
+          return (
+            box.left >= bounds.left &&
+            box.right <= bounds.right &&
+            cell.scrollWidth <= cell.clientWidth
+          );
+        })
+      );
+    }),
+  ).toBe(true);
+}
+
 export async function checkMemberNames(page: Page) {
   const labels = page.locator(".member-row .member-id");
   await expect(labels).toHaveCount(5);

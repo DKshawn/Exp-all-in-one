@@ -1,13 +1,11 @@
 "use client";
 import {
   protocolNames,
-  integratedProtocol,
-  studySizes,
-  fixedGroupCount,
-  integratedSizes,
+  isPaired,
+  minReady,
+  maxSeats,
   professorProtocol,
   professorSizes,
-  seniorProtocol,
   type Protocol,
 } from "../protocol";
 import { useState, useSyncExternalStore } from "react";
@@ -33,8 +31,7 @@ export function PggSetup({ ready }: { ready: boolean }) {
   const [rounds, setRounds] = useState(24);
   const timing = limitRounds(draft, rounds);
   const valid = validTiming(timing, protocol, rounds);
-  const integrated = protocol === integratedProtocol;
-  const senior = protocol === seniorProtocol;
+  const paired = isPaired(protocol);
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy || !valid) return;
@@ -48,20 +45,18 @@ export function PggSetup({ ready }: { ready: boolean }) {
           title: f.get("title"),
           password: f.get("password"),
           mode,
-          config: integrated
+          config: paired
             ? { protocol, size: Number(f.get("size")), timing }
-            : senior
-              ? { protocol, timing }
-              : {
-                  protocol,
-                  timing,
-                  size: mode === "formal" ? 150 : Number(f.get("size")),
-                  rounds: Number(f.get("rounds")),
-                  arms: f.get("arms"),
-                  window: Number(f.get("window")),
-                  single: f.has("single"),
-                  conditional: f.has("conditional"),
-                },
+            : {
+                protocol,
+                timing,
+                size: mode === "formal" ? 150 : Number(f.get("size")),
+                rounds: Number(f.get("rounds")),
+                arms: f.get("arms"),
+                window: Number(f.get("window")),
+                single: f.has("single"),
+                conditional: f.has("conditional"),
+              },
         },
       );
       sessionStorage.setItem(
@@ -130,32 +125,24 @@ export function PggSetup({ ready }: { ready: boolean }) {
               </select>
             </label>
           </div>
-          {integrated ? (
+          {paired ? (
             <>
               <label className="field">
                 定員
-                <select name="size" key={mode} defaultValue="150">
-                  {(mode === "formal" ? studySizes : integratedSizes).map(
-                    (n) => (
-                      <option key={n} value={n}>
-                        {n}人
-                        {n < 100
-                          ? "（動作確認）"
-                          : `（固定${fixedGroupCount(n)}組・交換${(n / 5 - fixedGroupCount(n)) / 2}ペア）`}
-                      </option>
-                    ),
-                  )}
-                </select>
+                <input
+                  type="number"
+                  key="paired"
+                  name="size"
+                  min={minReady}
+                  max={maxSeats}
+                  defaultValue={maxSeats}
+                  required
+                />
               </label>
               <p className={styles.presetSummary}>
-                5人組・24回。第9・17回に固定組を除いて1人ずつ交換します。
-                {mode === "practice" && "20〜30人は動作確認用です。"}
+                事前課題を終えた70〜100人で開始できます。5人組・24回。第9・17回に各グループで1人ずつ交代します。
               </p>
             </>
-          ) : senior ? (
-            <p className={styles.presetSummary}>
-              100人（5人×20組）・24回・第9・17回に交換
-            </p>
           ) : (
             <>
               <div className={styles.pair}>

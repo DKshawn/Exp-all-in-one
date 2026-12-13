@@ -7,6 +7,7 @@ import {
   consentFor,
   seniorConfig,
   seniorProtocol,
+  surveyChoices,
   forecastRounds,
 } from "../src/experiments/pgg/protocol";
 import type { Row, Seat } from "../src/experiments/pgg/rules";
@@ -86,8 +87,18 @@ test("paired formal room: 100 consent tickets, 24 timed rounds, two swaps, six f
     for (let i = 0; i < 100; i++) {
       const joined = await s.entry(room.code, room.tickets[i], info.version);
       tokens.push(joined.token!);
+    }
+    for (let i = 0; i < 100; i++) {
       await sc(i, "finishTour");
       if (i === 99) continue;
+      const { questions } = (await sc(i, "state")) as {
+        questions: { options: string[] | null }[];
+      };
+      const shown = (answers: number[]) =>
+        answers.map(
+          (v, j) =>
+            questions[j].options?.indexOf(seniorQuiz[j].options![v]) ?? v,
+        );
       if (i === 0) {
         for (const quiz of [
           [1, 1, null, 0, 1],
@@ -96,14 +107,17 @@ test("paired formal room: 100 consent tickets, 24 timed rounds, two swaps, six f
           [0, 1, 2, 1, 0, 2],
         ])
           await assert.rejects(sc(i, "quiz", { quiz }), /全問に回答/);
-        assert.deepEqual(await sc(i, "quiz", { quiz: Array(5).fill(0) }), {
-          wrong: [0, 1, 2, 4].map((i) => ({
-            question: i + 1,
-            explanation: seniorQuiz[i].explanation,
-          })),
-        });
+        assert.deepEqual(
+          await sc(i, "quiz", { quiz: shown(Array(5).fill(0)) }),
+          {
+            wrong: [0, 1, 2, 4].map((i) => ({
+              question: i + 1,
+              explanation: seniorQuiz[i].explanation,
+            })),
+          },
+        );
       }
-      await sc(i, "quiz", { quiz: correct });
+      await sc(i, "quiz", { quiz: shown(correct) });
     }
     await assert.rejects(tc("collectiveReview"));
     now += 360000;
@@ -113,7 +127,7 @@ test("paired formal room: 100 consent tickets, 24 timed rounds, two swaps, six f
         pre: i % 21,
         curve: Array.from({ length: 11 }, (_, j) => j * 2),
       });
-    now += 240001;
+    now += 300001;
     await sc(99, "ready", { pre: 15, curve: Array(11).fill(17) });
     await tc("advance", { rev: (await clock()).rev });
     now += 10000;
@@ -140,7 +154,7 @@ test("paired formal room: 100 consent tickets, 24 timed rounds, two swaps, six f
       for (let id = 0; id < 100; id++) {
         if (id === 3 && n === 24) {
           const receipt = (await sc(id, "leave")) as { debrief: string };
-          assert.ok(receipt.debrief);
+          assert.equal(receipt.debrief, undefined);
           continue;
         }
         if (id === 1) {
@@ -178,7 +192,17 @@ test("paired formal room: 100 consent tickets, 24 timed rounds, two swaps, six f
     assert.equal("debrief" in ((await sc(0, "state")) as object), false);
     await assert.rejects(sc(0, "export"));
     await assert.rejects(sc(0, "releaseDebrief"));
-    await tc("releaseDebrief");
+    await assert.rejects(tc("releaseDebrief"), /未回答/);
+    const survey = {
+      selection: surveyChoices[1],
+      explanation: "観察",
+      change: "同じ",
+    };
+    await sc(0, "survey", survey);
+    await sc(1, "survey", { skip: true });
+    await assert.rejects(sc(0, "survey", survey));
+    assert.equal("payment" in ((await sc(0, "state")) as object), false);
+    await tc("releaseDebrief", { closeSurvey: true });
     const x = (await tc("export")) as {
       config: { protocol: string };
       participants: (Seat & {
@@ -192,6 +216,8 @@ test("paired formal room: 100 consent tickets, 24 timed rounds, two swaps, six f
       rounds: Row[];
       allocation: Swap[];
     };
+    assert.deepEqual(x.participants[0].survey, survey);
+    assert.equal(x.participants[1].survey, null);
     assert.equal(x.config.protocol, seniorProtocol);
     assert.equal(x.rounds.length, 2400);
     assert.equal(x.allocation.length, 40);
@@ -242,7 +268,7 @@ test("paired formal room: 100 consent tickets, 24 timed rounds, two swaps, six f
         ["LL", "LM", "ML", "MM"].map(
           (t) => events.filter((e) => e.out + e.incoming === t).length,
         ),
-        [6, 4, 4, 6],
+        n === 9 ? [6, 4, 4, 6] : [4, 6, 6, 4],
       );
       for (const e of events) {
         if (n === 17)
@@ -261,7 +287,10 @@ test("paired formal room: 100 consent tickets, 24 timed rounds, two swaps, six f
         assert.equal(total(e.L), Math.min(...before.map((r) => total(r.id))));
         assert.equal(new Set([e.L, e.M, ...e.core]).size, 5);
         for (const row of before)
-          assert.notEqual(lookup(row.id, n).label, row.label);
+          assert.equal(
+            lookup(row.id, n).label === row.label,
+            row.id !== e.sent,
+          );
       }
     }
     for (const p of x.participants) {

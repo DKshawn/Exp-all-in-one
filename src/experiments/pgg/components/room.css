@@ -443,6 +443,157 @@
   font-size: 16px;
   white-space: nowrap;
 }
+
+.pgg-surface .exchange-forecast {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.pgg-surface .exchange-forecast > .panel {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+}
+@media (min-width: 880px) {
+  .pgg-surface .exchange-forecast {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 18px;
+  }
+  .pgg-surface .exchange-forecast .forecast {
+    padding: 22px;
+  }
+}
+.pgg-surface .exchange-table {
+  max-width: 760px;
+  margin: 12px auto;
+  padding: 12px 18px;
+}
+.pgg-surface .exchange-table p,
+.pgg-surface .exchange-table table {
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+}
+.pgg-surface .exchange-table caption {
+  text-align: left;
+  font-weight: 700;
+  padding-block: 4px;
+}
+.pgg-surface .exchange-table :is(th, td) {
+  font-size: 15px;
+  padding: 6px 10px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.pgg-surface .exchange-table :is(th, td):last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+.pgg-surface .exchange-table tbody th {
+  background: none;
+  color: inherit;
+  font-weight: 550;
+}
+.pgg-surface .exchange-table th span {
+  display: inline-block;
+  margin-inline-start: 12px;
+  font-weight: 700;
+}
+.pgg-surface .exchange-table [data-change] {
+  font-weight: 650;
+  background: var(--tint);
+  color: var(--blue);
+}
+.pgg-surface .exchange-table th small {
+  display: block;
+  margin: 2px 0 0;
+  font-size: clamp(11.5px, 3.5vw, 13px);
+  color: var(--ink);
+  font-weight: 500;
+}
+.pgg-surface .survey label:has(input) {
+  white-space: nowrap;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.pgg-surface .survey textarea {
+  resize: vertical;
+}
+.pgg-surface .paired-pre .score-field {
+  white-space: nowrap;
+}
+@media (min-width: 880px) and (max-width: 980px) {
+  .pgg-surface .exchange-table th span {
+    display: block;
+    margin: 0;
+  }
+}
+@media (max-width: 520px) {
+  .pgg-surface .exchange-table {
+    padding: 8px;
+  }
+  .pgg-surface .exchange-table :is(th, td) {
+    padding: 5px 4px;
+    font-size: 14px;
+  }
+  .pgg-surface .exchange-table th span {
+    display: block;
+    margin: 0;
+  }
+  .pgg-surface .paired-pre .score-field {
+    padding-inline: 8px;
+    font-size: clamp(12px, 3.9vw, 15px);
+  }
+  .pgg-surface .paired-pre .score-field strong {
+    font-size: clamp(14px, 4vw, 17px);
+  }
+  .pgg-surface .task:has(.survey) {
+    padding-inline: 10px;
+  }
+  .pgg-surface .survey .quiz-question {
+    padding-inline: 6px;
+  }
+  .pgg-surface .survey label:has(input) {
+    font-size: clamp(12px, 3.75vw, 16px);
+    gap: 5px;
+    letter-spacing: -0.02em;
+  }
+  .pgg-surface .survey input[type="radio"] {
+    margin: 0;
+  }
+  .pgg-surface .survey .task-actions button {
+    padding-inline: 12px;
+  }
+  .pgg-surface .exchange-table table {
+    font-size: 14px;
+  }
+  .pgg-surface .exchange-table td {
+    width: 3.5em;
+  }
+  .pgg-surface .exchange-table + .forecast {
+    padding: 12px;
+  }
+  .pgg-surface .exchange-forecast .task-actions {
+    padding: 0;
+  }
+  .pgg-surface .exchange-forecast .task-actions button {
+    padding-inline: 10px;
+  }
+  .pgg-surface .exchange-forecast .forecast h2 {
+    font-size: 20px;
+    margin-bottom: 6px;
+  }
+  .pgg-surface .exchange-table + .forecast .task-form {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    margin-top: 8px;
+    gap: 8px;
+  }
+}
 .pgg-surface .pre-picker .grid {
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
@@ -1533,7 +1684,7 @@ body:has(.pgg-surface[data-mode="demo"] .pgg-opening-countdown),
     padding-inline: 6px;
     font-size: 12px;
   }
-  .pgg-surface:has(.paired-workspace) {
+  .pgg-surface:has(.paired-workspace, .exchange-table) {
     & main {
       padding-top: 8px;
     }

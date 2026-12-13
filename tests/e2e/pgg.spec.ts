@@ -1,6 +1,7 @@
 import {
   checkCountdownColor,
   checkMemberNames,
+  checkExchangeTable,
   checkPrePicker,
   checkScoreLayout,
   checkTicketEntry,
@@ -265,8 +266,8 @@ test("integrated demo keeps settings separate from instructions and resumes only
   const next = page.getByRole("link", { name: "実験説明へ" });
   const back = page.getByRole("link", { name: "実験設定に戻る" });
   await expect(settings).toBeVisible();
-  await expect(page.locator("#presetSize")).toHaveValue("150");
-  await expect(page.getByText("固定6組・交換12ペア")).toBeVisible();
+  await expect(page.locator("#presetSize")).toHaveValue("100");
+  await expect(page.getByText("10ペア")).toBeVisible();
   await expect(next).toHaveCSS("background-color", "rgb(244, 203, 81)");
   for (const width of [320, 390, 640, 768, 1280]) {
     await page.setViewportSize({ width, height: 740 });
@@ -283,11 +284,15 @@ test("integrated demo keeps settings separate from instructions and resumes only
   await page.getByRole("button", { name: "初期値に戻す" }).click();
   await expect(answer).toHaveValue("30");
   await answer.fill("18");
-  await page.locator("#presetSize").selectOption("25");
+  await page.locator("#presetSize").selectOption("98");
+  await expect(page.getByText("5人 × 19組")).toBeVisible();
+  await expect(page.getByText("抽選待機")).toBeVisible();
+  await expect(page.getByText("3人", { exact: true })).toBeVisible();
+  await page.locator("#presetSize").selectOption("95");
   expect(creations).toHaveLength(0);
-  await expect(page.locator("#presetSize")).toHaveValue("25");
+  await expect(page.locator("#presetSize")).toHaveValue("95");
   await expect(answer).toHaveValue("18");
-  await expect(page.getByText("固定1組・交換2ペア")).toBeVisible();
+  await expect(page.getByText("8ペア・3組の輪1つ")).toBeVisible();
   for (const [language, heading] of [
     ["zh-CN", "实验设置"],
     ["en", "Experiment settings"],
@@ -295,12 +300,12 @@ test("integrated demo keeps settings separate from instructions and resumes only
   ]) {
     await page.locator("header select").selectOption(language);
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
-    await expect(page.locator("#presetSize")).toHaveValue("25");
+    await expect(page.locator("#presetSize")).toHaveValue("95");
   }
   await page.reload();
-  await expect(page.locator("#presetSize")).toHaveValue("25");
+  await expect(page.locator("#presetSize")).toHaveValue("95");
   await expect(answer).toHaveValue("18");
-  await page.locator("#presetSize").selectOption("20");
+  await page.locator("#presetSize").selectOption("70");
   expect(creations).toHaveLength(0);
   await next.click();
   await expect(page.locator("#tour")).toBeVisible();
@@ -308,14 +313,14 @@ test("integrated demo keeps settings separate from instructions and resumes only
   await expect(
     page.locator("#preset, #presetSize, #enter, #agree, .reading"),
   ).toHaveCount(0);
-  await takeTour(page, { answer: 18, resume: true });
-  const practice = page.getByRole("heading", { name: "練習 1 / 2" });
-  await expect(practice).toBeVisible();
+  await takeTour(page, { answer: 18, resume: true, senior: true });
+  const quiz = page.getByRole("heading", { name: "理解問題" });
+  await expect(quiz).toBeVisible();
   expect(creations).toEqual([
     expect.objectContaining({
       mode: "demo",
       protocol: "integrated",
-      size: 20,
+      size: 70,
       timing: { answerSeconds: 18 },
       consentMode: "external",
     }),
@@ -332,18 +337,18 @@ test("integrated demo keeps settings separate from instructions and resumes only
   await expect(resume).toBeVisible();
   await page.locator("#presetSize").selectOption("100");
   await expect(next).toBeVisible();
-  await page.locator("#presetSize").selectOption("20");
+  await page.locator("#presetSize").selectOption("70");
   await resume.click();
-  await expect(practice).toBeVisible();
+  await expect(quiz).toBeVisible();
   await page.reload();
-  await expect(practice).toBeVisible();
+  await expect(quiz).toBeVisible();
   expect(creations).toHaveLength(1);
 });
 
-test("integrated demo uses the main round layout for practice and keeps the two histories separate", async ({
+test("integrated demo preserves the timed preparation and shows one previous round", async ({
   page,
 }, info) => {
-  await page.goto("/pgg/demo?preset=integrated&size=20");
+  await page.goto("/pgg/demo?preset=integrated&size=80");
   await enterTeacherPage(page);
   await page.getByText("準備・回別設定", { exact: true }).click();
   await page.locator('[name="countdownSeconds"]').fill("1");
@@ -358,221 +363,194 @@ test("integrated demo uses the main round layout for practice and keeps the two 
     "実験説明",
   );
   await page.locator("#switchDemo").click();
-  await takeTour(page, { feedback: 60 });
-  await expect(page.locator(".session-line h1")).toHaveText("練習 1 / 2");
-  await page.locator("#switchDemo").click();
-  await expect(page.locator(".demo-monitor .session-line")).toContainText(
-    "練習 1 / 2",
+  await takeTour(page, { feedback: 60, senior: true });
+  await page.setViewportSize({ width: 320, height: 740 });
+  await expect(page.locator("#checkQuiz")).toBeVisible();
+  await expect(page.locator("#question0")).toBeInViewport({ ratio: 1 });
+  const bar = page.getByRole("progressbar", { name: "理解問題の残り時間" });
+  await expect(bar).toHaveAttribute("max", "90");
+  await checkCountdownColor(page);
+  await page.locator("#sq0-1").check();
+  await page.locator("#sq2").fill("20");
+  await page.locator("#checkQuiz").scrollIntoViewIfNeeded();
+  await expect(bar).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#sq4-1")).toBeInViewport({ ratio: 1 });
+  const remaining = () => bar.evaluate((el: HTMLProgressElement) => el.value);
+  await expect.poll(remaining).toBeLessThan(89.5);
+  await page.locator("#demoPause").click();
+  await expect(page.locator("#demoPause")).toHaveText("再開");
+  const paused = await remaining();
+  expect(paused).toBeGreaterThan(0);
+  await expect(page.locator("#clockValue")).toHaveText(
+    `${Math.ceil(paused)} 秒`,
   );
-  await checkPracticeProgress(page);
   await page.locator("#switchDemo").click();
+  await expect(page.locator(".demo-monitor #clockBar")).toHaveAttribute(
+    "max",
+    "90",
+  );
+  expect(await remaining()).toBe(paused);
+  await page.locator("#switchDemo").click();
+  await page.locator("#demoPause").click();
+  await expect.poll(remaining).toBeLessThan(paused);
+  await expect(page.locator("#sq0-1")).toBeChecked();
+  await expect(page.locator("#sq2")).toHaveValue("20");
+  for (const name of [
+    /18点$/,
+    /40点$/,
+    /途中で入れ替わることがある/,
+    /前回の配分を引き継ぐ/,
+  ])
+    await page.getByRole("radio", { name }).check();
+  await page.locator("#checkQuiz").click();
+  await expect(
+    page.getByText("この課題の得点も報酬に加わります。"),
+  ).toBeInViewport({ ratio: 1 });
+  const preBar = page.getByRole("progressbar", {
+    name: "事前課題の残り時間",
+  });
+  await expect(preBar).toHaveAttribute("max", "5");
+  await checkPrePicker(page, "pre");
+  await page.locator('#prePicker button[value="0"]').click();
+  await checkPrePicker(page, "c0");
+  await checkCountdownColor(page);
+  const secondsLeft = () =>
+    preBar.evaluate((el: HTMLProgressElement) => el.value);
+  await expect.poll(secondsLeft).toBeLessThan(4.5);
+  await page.locator("#demoPause").click();
+  await expect(page.locator("#demoPause")).toHaveText("再開");
+  await expect(page.locator("#prePicker button").first()).toBeDisabled();
+  const prePaused = await secondsLeft();
+  expect(prePaused).toBeGreaterThan(0);
+  await page.locator("#switchDemo").click();
+  await expect(page.locator(".demo-monitor #clockBar")).toHaveAttribute(
+    "max",
+    "5",
+  );
+  await checkCountdownColor(page);
+  expect(await secondsLeft()).toBe(prePaused);
+  await page.locator("#switchDemo").click();
+  await page.locator("#demoPause").click();
+  await expect.poll(secondsLeft).toBeLessThan(prePaused);
+  await expect(page.locator("#pre strong")).toHaveText("0 点");
+  await checkPrePicker(page, "c0");
+  await page.locator("#c0").click();
+  await page.screenshot({
+    path: info.outputPath("integrated-pre-320.png"),
+  });
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.locator("#c0").click();
+  await checkPrePicker(page, "c0");
+  await page.screenshot({
+    path: info.outputPath("integrated-pre-390.png"),
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page
+    .locator(".task")
+    .evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await checkPrePicker(page, "c0");
+  await page.screenshot({
+    path: info.outputPath("integrated-pre-1280.png"),
+  });
+  for (let i = 0; i < 11; i++) {
+    await expect(page.locator(".score-field[aria-current=true]")).toHaveId(
+      "c" + i,
+    );
+    await page.locator(`#prePicker button[value="${i * 2}"]`).click();
+    await expect(page.locator("#c" + i + " strong")).toHaveText(`${i * 2} 点`);
+  }
+  await expect(page.locator("#ready")).toBeEnabled();
+  await page.locator("#c3").click();
+  await expect(
+    page.locator('#prePicker button[aria-pressed="true"]'),
+  ).toHaveText("6");
+  await page.locator('#prePicker button[value="19"]').click();
+  await expect(page.locator("#c3 strong")).toHaveText("19 点");
+  await expect(page.locator("#c4 strong")).toHaveText("8 点");
+  await page.setViewportSize({ width: 320, height: 740 });
+  await checkPrePicker(page, "c3");
+  await page.locator("#ready").scrollIntoViewIfNeeded();
+  await expect(preBar).toBeInViewport({ ratio: 1 });
+  await expect.poll(secondsLeft).toBe(0);
+  await expect(page.locator("#clockValue")).toHaveText("0 秒");
+  await expect(page.locator("#ready")).toBeEnabled();
+  const submitted = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      request.url().includes("/pgg?") &&
+      request.postDataJSON()?.op === "ready",
+  );
+  await page.locator("#ready").click();
+  expect((await submitted).postDataJSON()).toMatchObject({
+    pre: 0,
+    curve: [0, 2, 4, 19, 8, 10, 12, 14, 16, 18, 20],
+  });
+  await expect(page.locator(".ready-waiting")).toBeVisible();
+  await page.locator("#next").click();
+  for (const round of [1, 2]) {
+    await expect(page.locator(".session-line h1")).toHaveText(
+      `第 ${round} / 24 回`,
+    );
+    await expect(page.locator("#clockValue")).toHaveCount(1);
+    await expect(page.locator(".round-step")).toHaveCount(24);
+    const results = page.locator(
+      ".paired-workspace > .round-results:first-child",
+    );
+    await expect(results).toHaveClass(/previous-results/);
+    await expect(results.locator(".chart-caption")).toHaveText(
+      "同じグループのメンバーが、グループ口座に振り込んだ点数一覧",
+    );
+    if (round === 1) {
+      await expect(results.locator(".score-values")).toHaveText(
+        "- = (-) + 0.4 × (-)",
+      );
+      await expect(results.locator(".member-row strong")).toHaveText(
+        Array(5).fill("-"),
+      );
+      await expect(results.locator(".bar-track i")).toHaveCount(0);
+    } else {
+      await expect(results.locator(".score-values")).toContainText(
+        "= (15点) + 0.4 ×",
+      );
+      await expect(results.locator(".bar-track i")).toHaveCount(5);
+    }
+    await expect(page.locator(".decision-hint[role=status]")).toHaveCount(
+      round === 1 ? 1 : 0,
+    );
 
-  const positions = [];
-  for (const practice of [true, false]) {
-    for (const round of [1, 2]) {
-      await expect(page.locator(".session-line h1")).toHaveText(
-        practice ? `練習 ${round} / 2` : `第 ${round} / 24 回`,
-      );
-      await expect(page.locator("#clockValue")).toHaveCount(practice ? 0 : 1);
-      await expect(page.locator(".round-step")).toHaveCount(practice ? 2 : 24);
-      const results = page.locator(
-        ".paired-workspace > .round-results:first-child",
-      );
-      await expect(results).toHaveClass(/previous-results/);
-      await expect(results.locator(".chart-caption")).toHaveText(
-        "同じグループのメンバーが、グループ口座に振り込んだ点数一覧",
-      );
-      if (round === 1) {
-        await expect(results.locator(".score-values")).toHaveText(
-          "- = (-) + 0.4 × (-)",
-        );
-        await expect(results.locator(".member-row strong")).toHaveText(
-          Array(5).fill("-"),
-        );
-        await expect(results.locator(".bar-track i")).toHaveCount(0);
-      } else {
-        await expect(results.locator(".score-values")).toContainText(
-          "= (15点) + 0.4 ×",
-        );
-        await expect(results.locator(".bar-track i")).toHaveCount(5);
-      }
-      await expect(page.locator(".decision-hint[role=status]")).toHaveCount(
-        !practice && round === 1 ? 1 : 0,
-      );
-      const layout = [];
-      for (const width of [1280, 390, 320]) {
-        await page.setViewportSize({ width, height: 740 });
-        if (practice && width === 1280) await checkPracticeProgress(page);
-        await checkMemberNames(page);
-        await checkScoreLayout(page);
-        await page.evaluate(() => scrollTo(0, 0));
-        await checkOpenOptions(page, "#picker button", 21);
-        layout.push(await page.locator("#picker").boundingBox());
-      }
-      if (practice) positions.push(layout);
-      else expect(layout).toEqual(positions[round - 1]);
-      await page.locator(`#picker button[value="${round * 5}"]`).click();
-      if (!practice) await page.locator("#next").click();
-      await expect(page.locator(".session-phase")).toHaveText("結果表示");
-      if (practice) await checkPracticeProgress(page);
+    for (const width of [1280, 390, 320]) {
+      await page.setViewportSize({ width, height: 740 });
+
       await checkMemberNames(page);
       await checkScoreLayout(page);
-      if (practice && round === 1) {
-        await page.locator(".result-score").screenshot({
-          path: info.outputPath("score-320.png"),
-        });
-      }
-      await expect(page.locator(".history-content tbody tr")).toHaveCount(
-        round,
-      );
-      expect(
-        await page
-          .locator(".history-content")
-          .evaluate((el) => el.scrollWidth <= el.clientWidth),
-      ).toBe(true);
-      if (round === 2) {
-        await page.locator('[data-review="1"]').click();
-        await expect(page.locator(".score-values")).toContainText(
-          "= (15点) + 0.4 ×",
-        );
-        await page.locator('[data-review="2"]').click();
-        await expect(page.locator(".score-values")).toContainText(
-          "= (10点) + 0.4 ×",
-        );
-      }
-      if (practice) await page.locator("#practiceNext").click();
-      else if (round === 1) await page.locator("#next").click();
+      await page.evaluate(() => scrollTo(0, 0));
+      await checkOpenOptions(page, "#picker button", 21);
     }
-    if (practice) {
-      await expect(page.locator("#checkQuiz")).toBeVisible();
-      await expect(page.locator("#question0")).toBeInViewport({ ratio: 1 });
-      const bar = page.getByRole("progressbar", { name: "理解問題の残り時間" });
-      await expect(bar).toHaveAttribute("max", "90");
-      await checkCountdownColor(page);
-      await page.locator("#sq0-1").check();
-      await page.locator("#sq2").fill("20");
-      await page.locator("#checkQuiz").scrollIntoViewIfNeeded();
-      await expect(bar).toBeInViewport({ ratio: 1 });
-      await expect(page.locator("#sq4-1")).toBeInViewport({ ratio: 1 });
-      const remaining = () =>
-        bar.evaluate((el: HTMLProgressElement) => el.value);
-      await expect.poll(remaining).toBeLessThan(89.5);
-      await page.locator("#demoPause").click();
-      await expect(page.locator("#demoPause")).toHaveText("再開");
-      const paused = await remaining();
-      expect(paused).toBeGreaterThan(0);
-      await expect(page.locator("#clockValue")).toHaveText(
-        `${Math.ceil(paused)} 秒`,
-      );
-      await page.locator("#switchDemo").click();
-      await expect(page.locator(".demo-monitor #clockBar")).toHaveAttribute(
-        "max",
-        "90",
-      );
-      expect(await remaining()).toBe(paused);
-      await page.locator("#switchDemo").click();
-      await page.locator("#demoPause").click();
-      await expect.poll(remaining).toBeLessThan(paused);
-      await expect(page.locator("#sq0-1")).toBeChecked();
-      await expect(page.locator("#sq2")).toHaveValue("20");
-      await page.locator("#sq1-1").check();
-      await page.locator("#sq3-0").check();
-      await page.locator("#sq4-1").check();
-      await page.locator("#checkQuiz").click();
-      await expect(
-        page.getByText("この課題の得点も報酬に加わります。"),
-      ).toBeInViewport({ ratio: 1 });
-      const preBar = page.getByRole("progressbar", {
-        name: "事前課題の残り時間",
+    await page.locator(`#picker button[value="${round * 5}"]`).click();
+    await page.locator("#next").click();
+    await expect(page.locator(".session-phase")).toHaveText("結果表示");
+    await checkMemberNames(page);
+    await checkScoreLayout(page);
+    if (round === 1) {
+      await page.locator(".result-score").screenshot({
+        path: info.outputPath("score-320.png"),
       });
-      await expect(preBar).toHaveAttribute("max", "5");
-      await checkPrePicker(page, "pre");
-      await page.locator('#prePicker button[value="0"]').click();
-      await checkPrePicker(page, "c0");
-      await checkCountdownColor(page);
-      const secondsLeft = () =>
-        preBar.evaluate((el: HTMLProgressElement) => el.value);
-      await expect.poll(secondsLeft).toBeLessThan(4.5);
-      await page.locator("#demoPause").click();
-      await expect(page.locator("#demoPause")).toHaveText("再開");
-      await expect(page.locator("#prePicker button").first()).toBeDisabled();
-      const prePaused = await secondsLeft();
-      expect(prePaused).toBeGreaterThan(0);
-      await page.locator("#switchDemo").click();
-      await expect(page.locator(".demo-monitor #clockBar")).toHaveAttribute(
-        "max",
-        "5",
-      );
-      await checkCountdownColor(page);
-      expect(await secondsLeft()).toBe(prePaused);
-      await page.locator("#switchDemo").click();
-      await page.locator("#demoPause").click();
-      await expect.poll(secondsLeft).toBeLessThan(prePaused);
-      await expect(page.locator("#pre strong")).toHaveText("0 点");
-      await checkPrePicker(page, "c0");
-      await page.locator("#c0").click();
-      await page.screenshot({
-        path: info.outputPath("integrated-pre-320.png"),
-      });
-      await page.setViewportSize({ width: 390, height: 740 });
-      await page.locator("#c0").click();
-      await checkPrePicker(page, "c0");
-      await page.screenshot({
-        path: info.outputPath("integrated-pre-390.png"),
-      });
-      await page.setViewportSize({ width: 1280, height: 900 });
+    }
+    await expect(page.locator(".history-content tbody tr")).toHaveCount(round);
+    expect(
       await page
-        .locator(".task")
-        .evaluate((el) => el.scrollIntoView({ block: "start" }));
-      await checkPrePicker(page, "c0");
-      await page.screenshot({
-        path: info.outputPath("integrated-pre-1280.png"),
-      });
-      for (let i = 0; i < 11; i++) {
-        await expect(page.locator(".score-field[aria-current=true]")).toHaveId(
-          "c" + i,
-        );
-        await page.locator(`#prePicker button[value="${i * 2}"]`).click();
-        await expect(page.locator("#c" + i + " strong")).toHaveText(
-          `${i * 2} 点`,
-        );
-      }
-      await expect(page.locator("#ready")).toBeEnabled();
-      await page.locator("#c3").click();
-      await expect(
-        page.locator('#prePicker button[aria-pressed="true"]'),
-      ).toHaveText("6");
-      await page.locator('#prePicker button[value="19"]').click();
-      await expect(page.locator("#c3 strong")).toHaveText("19 点");
-      await expect(page.locator("#c4 strong")).toHaveText("8 点");
-      await page.setViewportSize({ width: 320, height: 740 });
-      await checkPrePicker(page, "c3");
-      await page.locator("#ready").scrollIntoViewIfNeeded();
-      await expect(preBar).toBeInViewport({ ratio: 1 });
-      await expect.poll(secondsLeft).toBe(0);
-      await expect(page.locator("#clockValue")).toHaveText("0 秒");
-      await expect(page.locator("#ready")).toBeEnabled();
-      const submitted = page.waitForRequest(
-        (request) =>
-          request.method() === "POST" &&
-          request.url().includes("/pgg?") &&
-          request.postDataJSON()?.op === "ready",
-      );
-      await page.locator("#ready").click();
-      expect((await submitted).postDataJSON()).toMatchObject({
-        pre: 0,
-        curve: [0, 2, 4, 19, 8, 10, 12, 14, 16, 18, 20],
-      });
-      await expect(page.locator(".ready-waiting")).toBeVisible();
-      await page.locator("#next").click();
-    }
+        .locator(".history-content")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    await expect(page.locator("[data-review]")).toHaveCount(0);
+    if (round === 1) await page.locator("#next").click();
   }
 });
 
-test("integrated demo shows the first exchange prompt alongside the student's own group history", async ({
+test("integrated demo keeps the departure unmarked at both exchanges", async ({
   page,
 }, info) => {
-  await page.goto("/pgg/demo?preset=integrated&size=25");
+  await page.goto("/pgg/demo?preset=integrated&size=95");
   await enterTeacherPage(page);
   await page.getByText("準備・回別設定", { exact: true }).click();
   await page.locator('[name="countdownSeconds"]').fill("1");
@@ -585,50 +563,61 @@ test("integrated demo shows the first exchange prompt alongside the student's ow
     await expect(page.locator(".session-phase")).toHaveText("結果表示");
     await page.locator("#next").click();
   }
-  await expect(page.locator(".forecast h2")).toHaveText(
-    "このメンバーでの最後のゲーム",
-  );
-  for (const width of [1280, 320]) {
-    await page.setViewportSize({ width, height: 900 });
-    await checkMemberNames(page);
-    await checkScoreLayout(page);
-    await page.screenshot({
-      path: info.outputPath(`integrated-${width}-r8.png`),
-      fullPage: true,
-    });
+  for (let r = 8; r <= 24; r++) {
+    if ([9, 17].includes(r)) {
+      await expect(page.locator(".group-notice")).toHaveText(
+        "このラウンドから、各グループのメンバーが1人入れ替わります。",
+      );
+      await expect(page.locator(".exchange-table tbody tr")).toHaveCount(6);
+      await expect(page.locator(".exchange-table")).not.toContainText(
+        "別のグループへ移りました",
+      );
+      await expect(page.locator('[data-change="out"]')).toHaveCount(0);
+      await expect(page.locator('[data-change="in"] td')).toBeEmpty();
+      await page.locator("#next").click();
+    }
+    if ([8, 9, 12, 16, 17, 20].includes(r)) {
+      await expect(page.locator(".forecast h2")).toHaveText("他の4人の予想");
+      await expect(page.locator(".forecast p").first()).toHaveText(
+        "この回、他の4人がグループ口座に配分する点数の平均を予想してください。",
+      );
+      if (r === 9 || r === 17) {
+        await expect(page.locator(".exchange-table + .forecast")).toBeVisible();
+        await expect(page.locator('[data-change="out"]')).toHaveCount(0);
+        for (const width of [1280, 320]) {
+          await page.setViewportSize({ width, height: 740 });
+          expect(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          ).toBe(true);
+          await checkExchangeTable(page, false);
+          await page.screenshot({
+            path: info.outputPath(`integrated-${width}-r${r}.png`),
+            fullPage: true,
+          });
+        }
+      }
+      await page.locator("#prediction").fill("10");
+      await page.locator("#forecastSubmit").click();
+      await page.locator("#next").click();
+    }
+    await page.locator('#picker button[value="8"]').click();
+    await page.locator("#next").click();
+    await expect(page.locator(".session-phase")).toHaveText("結果表示");
+    await expect(page.locator(".member-id")).toHaveText([
+      "あなた",
+      "メンバーA",
+      "メンバーB",
+      "メンバーC",
+      "メンバーD",
+    ]);
+    await page.locator("#next").click();
   }
-  for (const round of [5, 6, 7]) {
-    await page.locator(`[data-review="${round}"]`).click();
-    await checkMemberNames(page);
-    await expect(page.locator(".member-row.mine strong")).toHaveText(
-      `${round} 点`,
-    );
-  }
-  await page.locator("#prediction").fill("10");
-  await page.locator("#forecastSubmit").click();
-  await page.locator("#next").click();
-  await page.locator('#picker button[value="8"]').click();
-  await page.locator("#next").click();
-  await expect(page.locator(".session-phase")).toHaveText("結果表示");
-  await page.locator("#next").click();
-  const notice = page.locator(".group-notice p").first();
-  await expect(notice).toHaveText(/メンバーが変わりました|メンバーは同じです/);
-  const changed = (await notice.innerText()).includes("変わりました");
-  await page.locator("#next").click();
-  await expect(page.locator(".forecast h2")).toHaveText(
-    changed ? "新しいメンバーでのゲーム" : "他の4人の予想",
-  );
-  await expect(page.locator(".forecast p").first()).toHaveText(
-    changed
-      ? "これから新しいグループで同様のゲームを行います。\n他のメンバーのグループ口座への振込額の平均がいくらになるか、予想してください。"
-      : "この回、他の4人がグループ口座に配分する点数の平均を予想してください。",
-    { useInnerText: true },
-  );
-  await page.locator(".forecast").screenshot({
-    path: info.outputPath(
-      `integrated-320-r9-${changed ? "changed" : "fixed"}.png`,
-    ),
-  });
+  await expect(page.locator(".survey")).toBeVisible();
+  await expect(page.locator(".payment")).toHaveCount(0);
+  await page.locator("#skipSurvey").click();
+  await expect(page.locator(".payment")).toContainText("事後説明");
 });
 
 for (const [arm, motion, width] of [
@@ -804,7 +793,7 @@ for (const preset of researchFixture
       expect(data.consentMode).toBe("external");
       expect(data).not.toHaveProperty("agree");
       expect(data).not.toHaveProperty("version");
-      await takeTour(student, { senior: preset === seniorProtocol });
+      await takeTour(student, { senior: preset !== professorProtocol });
       await student.reload();
       await expect(
         student.locator("#enter, #agree, .reading, #tour"),
@@ -812,7 +801,7 @@ for (const preset of researchFixture
       await expect(
         student.getByRole("heading", {
           name:
-            preset === seniorProtocol
+            preset !== professorProtocol
               ? "理解問題の開始をお待ちください"
               : "練習 1 / 2",
         }),

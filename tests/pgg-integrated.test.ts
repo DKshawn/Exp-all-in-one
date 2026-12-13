@@ -11,7 +11,6 @@ import {
   type StudyAssignment,
 } from "../src/experiments/pgg/paired";
 import {
-  integratedConfig,
   integratedSizes,
   consentFor,
   integratedProtocol,
@@ -21,13 +20,23 @@ import {
 import { seniorQuiz } from "../src/experiments/pgg/server/paired-content";
 import { studyOutcomes } from "../src/experiments/pgg/study-outcomes";
 
+// Unversioned, previously stored five-condition rooms must remain reproducible.
+function legacyConfig(size: number) {
+  return {
+    protocol: integratedProtocol,
+    size,
+    rounds: 24,
+    single: true,
+    conditional: true,
+  } as const;
+}
 function runStudy(size: number, seed: number, tie = false) {
   const people: Seat[] = Array.from({ length: size }, (_, id) => ({
     ...newSeat(id, 1),
     pre: 10,
     curve: Array.from({ length: 11 }, (_, i) => 2 * i),
   }));
-  startPaired(people, seed, true);
+  startPaired(people, seed, "fixed");
   const allocation: StudyAssignment[] = [],
     rounds: Row[] = [];
   for (let n = 1; n <= 24; n++) {
@@ -39,7 +48,7 @@ function runStudy(size: number, seed: number, tie = false) {
           n,
           seed,
           allocation,
-          true,
+          "fixed",
         ) as StudyAssignment[]),
       );
     const votes = people.map((p) => ({
@@ -52,7 +61,7 @@ function runStudy(size: number, seed: number, tie = false) {
   return { rounds, allocation, people };
 }
 
-test("integrated: stratified fixed groups, balanced directions, nonrecurring pairs, fresh cores and aliases", () => {
+test("legacy integrated: stratified fixed groups, balanced directions, nonrecurring pairs, fresh cores and aliases", () => {
   for (const size of integratedSizes)
     for (const seed of [9, 1042, 98521]) {
       const { rounds, allocation } = runStudy(size, seed, seed === 9);
@@ -204,7 +213,7 @@ test("study windows ignore notification rounds, separate persistence and count a
   );
 });
 
-test("integrated research room: consent, practice, 150 seats, private history across both exchanges, payment and export", async () => {
+test("legacy integrated research room: consent, practice, 150 seats, private history across both exchanges, payment and export", async () => {
   const pg = new PGlite(),
     db = localDatabase(pg);
   let now = 1000000;
@@ -218,7 +227,7 @@ test("integrated research room: consent, practice, 150 seats, private history ac
         "Synthetic",
         "local-fixture",
         "formal",
-        integratedConfig(size),
+        legacyConfig(size),
       );
     await assert.rejects(create(150), /承認/);
     process.env.PGG_INTEGRATED_APPROVAL_JSON = JSON.stringify({
@@ -375,14 +384,14 @@ test("integrated research room: consent, practice, 150 seats, private history ac
   }
 });
 
-test("integrated demo guides the participant before two practices and keeps the example out of the records", async () => {
+test("legacy integrated demo guides the participant before two practices and keeps the example out of the records", async () => {
   const pg = new PGlite(),
     db = localDatabase(pg);
   let now = 5000;
   try {
     await migrate(db);
     const s = new PggService(db, async () => now);
-    const room = await s.create("demo", "", "demo", integratedConfig(25));
+    const room = await s.create("demo", "", "demo", legacyConfig(25));
     const cmd = (op: string, d = {}) =>
       s.command(room.code, "student", room.token, op, d);
     const status = async () =>

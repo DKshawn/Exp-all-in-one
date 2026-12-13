@@ -19,10 +19,9 @@ import {
   type DemoSelection,
 } from "../demo";
 import {
-  fixedGroupCount,
   forecastRounds,
   integratedProtocol,
-  integratedSizes,
+  demoSizes,
   isPaired,
   professorProtocol,
   professorSizes,
@@ -66,16 +65,17 @@ export function PggDemoSettings() {
   const { protocol, size, rounds, timing } = selection;
   const valid = validTiming(timing, protocol, rounds);
 
-  const integrated = protocol === integratedProtocol;
   const paired = isPaired(protocol);
-  const fixed = integrated ? fixedGroupCount(size) : 0;
-  const pairs = (size / 5 - fixed) / 2;
+  const groups = Math.floor(size / 5);
+  const waiting = size % 5;
+  const ring = groups % 2;
+  const pairs = (groups - ring * 3) / 2;
   const exchanges = paired ? studyWindows.map((w) => w.exchange) : [9];
   const presets = {
     [integratedProtocol]: t(
       protocolNames[integratedProtocol],
-      "综合版（5 个条件）",
-      "Integrated (5 conditions)",
+      "综合版（隐藏离开者）",
+      "Integrated (hidden)",
     ),
     [professorProtocol]: t(
       protocolNames[professorProtocol],
@@ -84,8 +84,8 @@ export function PggDemoSettings() {
     ),
     [seniorProtocol]: t(
       protocolNames[seniorProtocol],
-      "前辈版（两次换人）",
-      "Senior (2 exchanges)",
+      "前辈版（公开离开者）",
+      "Senior (visible)",
     ),
   };
   const resume = useSyncExternalStore(
@@ -141,33 +141,20 @@ export function PggDemoSettings() {
             </label>
             <label className="field">
               {t("定員", "人数", "Seats")}
-              {protocol !== seniorProtocol ? (
-                <select
-                  id="presetSize"
-                  value={size}
-                  onChange={(e) =>
-                    update({ ...selection, size: Number(e.target.value) })
-                  }
-                >
-                  {(integrated ? integratedSizes : professorSizes).map((n) => (
-                    <option key={n} value={n}>
-                      {t(`${n}人`, `${n} 人`, String(n))}
-                      {integrated &&
-                        n < 100 &&
-                        t("（動作確認）", "（试跑）", " (pilot)")}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  readOnly
-                  value={t(
-                    `${size}人（固定）`,
-                    `${size} 人（固定）`,
-                    `${size} (fixed)`,
-                  )}
-                />
-              )}
+
+              <select
+                id="presetSize"
+                value={size}
+                onChange={(e) =>
+                  update({ ...selection, size: Number(e.target.value) })
+                }
+              >
+                {(paired ? demoSizes : professorSizes).map((n) => (
+                  <option key={n} value={n}>
+                    {t(`${n}人`, `${n} 人`, String(n))}
+                  </option>
+                ))}
+              </select>
             </label>
           </div>
           {protocol === professorProtocol && (
@@ -205,9 +192,9 @@ export function PggDemoSettings() {
               <dt>{t("グループ", "分组", "Groups")}</dt>
               <dd>
                 {t(
-                  `5人 × ${size / 5}組`,
-                  `每组 5 人，共 ${size / 5} 组`,
-                  `${size / 5} × 5 players`,
+                  `5人 × ${groups}組`,
+                  `每组 5 人，共 ${groups} 组`,
+                  `${groups} × 5 players`,
                 )}
               </dd>
             </div>
@@ -224,7 +211,7 @@ export function PggDemoSettings() {
             <div>
               <dt>{t("回数", "轮数", "Rounds")}</dt>
               <dd>
-                {protocol === seniorProtocol
+                {paired
                   ? t("本番24回", "正式 24 轮", "24 main")
                   : t(
                       `練習2回・本番${rounds}回`,
@@ -233,6 +220,12 @@ export function PggDemoSettings() {
                     )}
               </dd>
             </div>
+            {waiting > 0 && (
+              <div>
+                <dt>{t("抽選待機", "随机待机", "Standby")}</dt>
+                <dd>{t(`${waiting}人`, `${waiting} 人`, String(waiting))}</dd>
+              </div>
+            )}
             {rounds >= 9 && (
               <div>
                 <dt>{t("組の再編成", "重新分组", "Regrouping")}</dt>
@@ -245,14 +238,14 @@ export function PggDemoSettings() {
                 </dd>
               </div>
             )}
-            {integrated && (
+            {paired && (
               <div>
                 <dt>{t("組の内訳", "分组安排", "Allocation")}</dt>
                 <dd>
                   {t(
-                    `固定${fixed}組・交換${pairs}ペア`,
-                    `固定 ${fixed} 组，交换 ${pairs} 对`,
-                    `${fixed} fixed · ${pairs} pairs`,
+                    `${pairs}ペア${ring ? "・3組の輪1つ" : ""}`,
+                    `${pairs} 对${ring ? "，另有 3 组循环交换" : ""}`,
+                    `${pairs} pairs${ring ? " + 1 cycle of 3" : ""}`,
                   )}
                 </dd>
               </div>

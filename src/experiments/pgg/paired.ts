@@ -1,6 +1,20 @@
 import { createHash } from "node:crypto";
 import { StudyRandom } from "./random";
-import { forecastRounds, integratedSizes, fixedGroupCount } from "./protocol";
+import {
+  drawExchanges,
+  lettersFor,
+  recordDisplays,
+  type Visibility,
+  type Exchange,
+} from "./exchange";
+import {
+  forecastRounds,
+  integratedSizes,
+  fixedGroupCount,
+  minReady,
+  maxSeats,
+  waitingYen,
+} from "./protocol";
 import { seniorQuiz } from "./server/paired-content";
 import {
   amount,
@@ -100,6 +114,18 @@ export function summarizeSchedule(
         : "other",
   };
 }
+export function quizOrder(seed: number, id: number) {
+  const rng = random(seed, "questions-" + id);
+  return seniorQuiz.map((q) =>
+    q.options ? rng.shuffle(q.options.map((_, i) => i)) : null,
+  );
+}
+export function questionsFor(p: Seat) {
+  return seniorQuiz.map(({ question, options }, i) => ({
+    question,
+    options: p.quizOrder?.[i]?.map((j) => options![j]) ?? options,
+  }));
+}
 export function preparePaired(p: Seat, op: string, d: Record<string, unknown>) {
   check(!p.ready && !p.left, "準備は終了しています。");
   if (op === "quiz") {
@@ -116,11 +142,12 @@ export function preparePaired(p: Seat, op: string, d: Record<string, unknown>) {
         }),
       "全問に回答してください。",
     );
+    const canonical = answers.map((v, i) => p.quizOrder?.[i]?.[v] ?? v);
     const wrong = seniorQuiz.flatMap((q, i) =>
-      answers[i] === q.correct ? [] : [i],
+      canonical[i] === q.correct ? [] : [i],
     );
-    (p.quizAttempts ??= []).push([...answers]);
-    if (wrong.length === 0) p.quiz = [...answers];
+    (p.quizAttempts ??= []).push(canonical);
+    if (wrong.length === 0) p.quiz = canonical;
     return {
       wrong: wrong.map((i) => ({
         question: i + 1,
@@ -144,13 +171,38 @@ export function preparePaired(p: Seat, op: string, d: Record<string, unknown>) {
   p.scheduleSummary = summarizeSchedule(p.curve);
   p.ready = true;
 }
-export function startPaired(people: Seat[], seed: number, integrated = false) {
-  check(
-    integrated
-      ? integratedSizes.some((n) => n === people.length)
-      : people.length === 100,
-    "このプリセットの定員を確認してください。",
-  );
+export type Design = Visibility | "legacy" | "fixed";
+export function startPaired(
+  all: Seat[],
+  seed: number,
+  design: Design = "visible",
+) {
+  const revised = design === "visible" || design === "hidden";
+  let people = all;
+  if (revised) {
+    const ready = all.filter((p) => p.ready && !p.left);
+    check(
+      ready.length >= minReady && ready.length <= maxSeats,
+      "事前課題を終えた参加者が70〜100人必要です。",
+    );
+    const waiting = new Set(
+      random(seed, "waiting")
+        .shuffle([...ready])
+        .slice(0, ready.length % 5),
+    );
+    for (const p of all) {
+      if (!p.ready || p.left) p.waiting = "incomplete";
+      else if (waiting.has(p)) p.waiting = "remainder";
+    }
+    people = all.filter((p) => !p.waiting);
+  } else {
+    check(
+      design === "fixed"
+        ? integratedSizes.some((n) => n === people.length)
+        : people.length === 100,
+      "このプリセットの定員を確認してください。",
+    );
+  }
   random(seed, "seats")
     .shuffle([...people])
     .forEach((p, i) => {
@@ -158,6 +210,11 @@ export function startPaired(people: Seat[], seed: number, integrated = false) {
     });
   const roster = groups(people);
   aliases(roster, 0, random(seed, "colors-0"));
+  if (revised) {
+    const rng = random(seed, "letters-0");
+    for (const group of roster)
+      for (const p of group) p.letters = lettersFor(p, group, rng);
+  }
   const payRandom = random(seed, "pregame");
   for (const group of roster) {
     const chosen = group[payRandom.below(5)];
@@ -210,7 +267,7 @@ export type StudyAssignment = (Swap | Fixed) & {
   candidateGap: number;
   activeZeros: Record<number, number>;
 };
-export type SwapRecord = Swap | StudyAssignment;
+export type SwapRecord = Swap | StudyAssignment | Exchange;
 
 // Only the first draw is stratified. Pair across blocks after taking out C.
 function drawControls(means: number[], rng: StudyRandom) {
@@ -249,8 +306,10 @@ export function swapPaired(
   round: number,
   seed: number,
   last: SwapRecord[],
-  integrated = false,
+  design: Design = "visible",
 ): SwapRecord[] {
+  const integrated = design === "fixed";
+  const revised = design === "visible" || design === "hidden";
   const rng = random(seed, "swap-" + round);
   const roster = groups(people);
   const totals = new Map<number, number>();
@@ -258,9 +317,13 @@ export function swapPaired(
   const baseline = history.filter(
     (r) => r.round >= round - 4 && r.round < round,
   );
-  if (integrated) {
+  if (integrated || revised) {
     check(
-      integratedSizes.some((n) => n === people.length) &&
+      (revised
+        ? people.length >= minReady &&
+          people.length <= maxSeats &&
+          people.length % 5 === 0
+        : integratedSizes.some((n) => n === people.length)) &&
         (round === 9 || round === 17) &&
         baseline.length === people.length * 4 &&
         baseline.every((r) => r.amount !== null) &&
@@ -282,6 +345,31 @@ export function swapPaired(
     return { L, M, core: others.filter((p) => p.id !== M).map((p) => p.id) };
   });
   const partners = new Map(last.map((e) => [e.group, e.partner]));
+  if (revised) {
+    check(
+      round === 9 ||
+        (partners.size === roster.length && last.every((e) => e.round === 9)),
+      "初回の割付が確認できません。",
+    );
+    const events = drawExchanges(candidates, round, partners, rng);
+    for (const e of events) {
+      const mover = roster[e.group].find((p) => p.id === e.sent)!;
+      mover.group = e.partner;
+      if (design === "visible") mover.label = round === 9 ? "紫" : "紺";
+    }
+    const after = groups(people);
+    if (design === "hidden")
+      aliases(after, round === 9 ? 1 : 2, random(seed, "colors-" + round));
+    recordDisplays(
+      events,
+      roster,
+      after,
+      baseline.filter((r) => r.round === round - 1),
+      design,
+      random(seed, "letters-" + round),
+    );
+    return events;
+  }
   const means = roster.map(
     (group) => group.reduce((s, p) => s + totals.get(p.id)!, 0) / 20,
   );
@@ -409,6 +497,7 @@ export function settlePaired(
   const byId = new Map(people.map((p) => [p.id, p]));
   return settle(people, effective, round).map((row) => {
     const p = byId.get(row.id)!;
+    if (p.letters) row.letters = { ...p.letters };
     row.status = sources.get(row.id)!;
     row.island = null;
     row.connected = p.seenRound === round || actual.has(p.id);
@@ -427,6 +516,10 @@ export function settlePaired(
   });
 }
 export function reward(p: Seat, history: Row[]) {
+  if (p.waiting) {
+    const fixedYen = p.waiting === "remainder" ? waitingYen : 0;
+    return { roundYen: 0, preYen: 0, forecastYen: 0, fixedYen, yen: fixedYen };
+  }
   const own = history.filter(
     (r) => r.id === p.id && r.round <= (p.leftAfter ?? 24),
   );

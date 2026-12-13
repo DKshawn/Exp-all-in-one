@@ -1,9 +1,8 @@
 import {
   integratedProtocol,
-  integratedSizes,
+  demoSizes,
   professorProtocol,
   professorSizes,
-  seniorConfig,
   seniorProtocol,
   type Protocol,
 } from "./protocol";
@@ -48,12 +47,7 @@ export function demoSelection(query: URLSearchParams): DemoSelection {
     preset === integratedProtocol || preset === seniorProtocol
       ? preset
       : professorProtocol;
-  const sizes =
-    protocol === integratedProtocol
-      ? integratedSizes
-      : protocol === seniorProtocol
-        ? [seniorConfig.size]
-        : professorSizes;
+  const sizes = protocol === professorProtocol ? professorSizes : demoSizes;
   const size = sizes.find((n) => String(n) === query.get("size")) ?? sizes[0];
   const count = Number(query.get("rounds"));
   const rounds =
@@ -104,7 +98,7 @@ function demoOptions({ protocol, size, rounds, timing }: DemoSelection) {
 export function demoHref(selection: DemoSelection, play = false) {
   const { protocol, size } = selection;
   const query = new URLSearchParams({ preset: protocol });
-  if (protocol === integratedProtocol) query.set("size", String(size));
+  if (protocol !== professorProtocol) query.set("size", String(size));
   const options = demoOptions(selection);
   return `/pgg/demo?${query}${options ? "&" + options : ""}${play ? "&step=play" : ""}`;
 }
@@ -112,11 +106,9 @@ export function demoHref(selection: DemoSelection, play = false) {
 export function demoSessionKey(selection: DemoSelection) {
   const { protocol, size } = selection;
   const base =
-    protocol === integratedProtocol
-      ? `pgg:demo:integrated:${size}`
-      : protocol === seniorProtocol
-        ? `pgg:demo:${seniorProtocol}`
-        : "pgg:demo";
+    protocol === professorProtocol
+      ? "pgg:demo"
+      : `pgg:demo:v2:${protocol}:${size}`;
   const options = demoOptions(selection);
   return options ? `${base}:${options}` : base;
 }
