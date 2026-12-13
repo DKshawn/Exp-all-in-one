@@ -1,4 +1,3 @@
-import { CONSENT } from "./consent";
 import { payoff, practiceExample } from "./allocation";
 import { StudyRandom } from "./random";
 import { AuctionError } from "@/lib/server/errors";
@@ -45,8 +44,10 @@ export type Practice = {
 };
 export type Seat = {
   id: number;
-  consent: string;
-  accepted: number;
+  consent: string | null;
+  accepted: number | null;
+  consentMode?: "external";
+  joinedAt?: number;
   tourPending?: true;
   ready: boolean;
   left: boolean;
@@ -121,10 +122,17 @@ export const quizCases = [
   { own: 10, others: 15 },
   { own: 0, others: 20 },
 ];
-export const newSeat = (id: number, now: number): Seat => ({
+export const newSeat = (
+  id: number,
+  now: number,
+  consent: string | null = null,
+): Seat => ({
   id,
-  accepted: now / 1000,
-  consent: CONSENT,
+  consent,
+  accepted: consent === null ? null : now / 1000,
+  ...(consent === null
+    ? { consentMode: "external" as const, joinedAt: now / 1000 }
+    : {}),
   ready: false,
   left: false,
   practiceRounds: [],

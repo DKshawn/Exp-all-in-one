@@ -108,10 +108,12 @@ export function preparePaired(p: Seat, op: string, d: Record<string, unknown>) {
       !p.quiz &&
         Array.isArray(answers) &&
         answers.length === seniorQuiz.length &&
-        answers.every(
-          (v, i) =>
-            Number.isInteger(v) && v >= 0 && v < seniorQuiz[i].options.length,
-        ),
+        seniorQuiz.every(({ options }, i) => {
+          const value = answers[i];
+          return options
+            ? Number.isInteger(value) && value >= 0 && value < options.length
+            : Number.isFinite(value) && value >= 0;
+        }),
       "全問に回答してください。",
     );
     const wrong = seniorQuiz.flatMap((q, i) =>

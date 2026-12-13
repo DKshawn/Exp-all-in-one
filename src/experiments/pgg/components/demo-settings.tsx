@@ -10,6 +10,7 @@ import { DemoSelectionLink } from "@/components/demo-selection-link";
 import { Header } from "@/components/shell";
 import { DEMO_TEACHER_HREFS } from "@/lib/demo-navigation";
 import { PggTimingFields } from "./timing-fields";
+import { showConsentForm } from "../consent";
 import { limitRounds, validTiming } from "../timing";
 import {
   demoHref,
@@ -102,7 +103,9 @@ export function PggDemoSettings() {
   const action =
     resume && valid
       ? t("デモを再開", "继续演示", "Resume demo")
-      : t("同意書へ", "查看同意书", "Review consent");
+      : showConsentForm
+        ? t("同意書へ", "查看同意书", "Review consent")
+        : t("実験説明へ", "进入实验说明", "View instructions");
 
   return (
     <main lang={language} className={`narrow-main ${styles.demoMain}`}>

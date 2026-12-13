@@ -138,6 +138,7 @@ test("PGG integrated demo uses the configured clock through pauses, catch-up, no
       remaining: number;
       prepDeadline: number;
       quizSeconds?: number;
+      preSeconds?: number;
       deadline: number;
       opened: number;
     };
@@ -151,6 +152,7 @@ test("PGG integrated demo uses the configured clock through pauses, catch-up, no
     }
     assert.equal((await state()).prepDeadline, now / 1000 + 9);
     assert.equal((await state()).quizSeconds, 9);
+    assert.equal((await state()).preSeconds, undefined);
     now += 2000;
     await action("demoPause");
     now += 43000;
@@ -165,6 +167,15 @@ test("PGG integrated demo uses the configured clock through pauses, catch-up, no
     await cmd("collectiveReview");
     assert.equal((await state()).prepDeadline, now / 1000 + 12);
     assert.equal((await state()).quizSeconds, undefined);
+    assert.equal((await state()).preSeconds, 12);
+    now += 3000;
+    await action("demoPause");
+    now += 15000;
+    assert.equal((await state()).remaining, 9);
+    assert.equal((await state()).preSeconds, 12);
+    await action("demoResume");
+    assert.equal((await state()).prepDeadline, now / 1000 + 9);
+    now += 9001;
     await cmd("ready", { pre: 10, curve: Array(11).fill(10) });
     await action("demoNext");
     const check = async (phase: string, round: number, seconds: number) => {

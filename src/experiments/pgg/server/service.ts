@@ -33,6 +33,7 @@ import {
   type Row,
   type Vote,
 } from "../rules";
+import { showConsentForm } from "../consent";
 
 import {
   consentFor,
@@ -495,8 +496,11 @@ export class PggService {
       );
       if (mode === "demo") {
         const bots = Array.from({ length: config.size }, (_, i) => {
-          const p = newSeat(i, now);
-          p.consent = consentFor(config.protocol);
+          const p = newSeat(
+            i,
+            now,
+            showConsentForm ? consentFor(config.protocol) : null,
+          );
           if (i === config.size - 1) p.tourPending = true;
           if (paired && i < config.size - 1) {
             if (integrated) {
@@ -550,7 +554,7 @@ export class PggService {
       return { code, token, tickets: mode === "demo" ? [] : tickets };
     });
   }
-  async entry(code: string, ticket: string, agree?: string) {
+  async entry(code: string, ticket: string, agree?: string | null) {
     return this.db.transaction(async (tx) => {
       const r = await load(tx, code);
       check(
@@ -581,7 +585,8 @@ export class PggService {
           protocol: r.config.protocol ?? professorProtocol,
         };
       check(
-        agree === consentFor(r.config.protocol),
+        (!showConsentForm && agree === null) ||
+          agree === consentFor(r.config.protocol),
         "現在の説明への同意が必要です。",
       );
       const token = newToken(),
@@ -596,8 +601,7 @@ export class PggService {
         joined,
         digest(token),
         JSON.stringify({
-          ...newSeat(joined, await this.time(tx)),
-          consent: agree,
+          ...newSeat(joined, await this.time(tx), agree),
           tourPending: true,
           ...(r.clock.quizReleased ? { collectiveReview: true } : {}),
         }),
@@ -759,6 +763,7 @@ export class PggService {
             ? { solutions: seniorQuiz.map((q) => q.explanation) }
             : {}),
           quizSeconds: paired ? times.quizSeconds : undefined,
+          preSeconds: paired ? times.preSeconds : undefined,
           quizElapsed: c.quizStarted
             ? Math.min(
                 times.quizSeconds,
@@ -819,7 +824,11 @@ export class PggService {
             consentVersion:
               versions.size > 1
                 ? "mixed"
-                : (participants[0]?.consent ?? consentFor(cfg.protocol)),
+                : participants.length
+                  ? participants[0].consent
+                  : showConsentForm
+                    ? consentFor(cfg.protocol)
+                    : null,
             terms: r.terms,
             prng: "python-random-mt19937-v3",
             countdownSeconds: times.countdownSeconds,
@@ -1018,9 +1027,21 @@ export class PggService {
         const recent = integrated
           ? await recentFeedback(tx, code, p.id, last)
           : undefined;
-        const row = integrated
-          ? undefined
-          : (await previous(tx, code, last)).find((x) => x.id === p.id);
+        const row =
+          integrated || last < 1
+            ? undefined
+            : (await previous(tx, code, last)).find((x) => x.id === p.id);
+        // The first chart needs the group's aliases, never live votes or seat order.
+        const openingLabels =
+          c.phase === "open" && c.round === 1
+            ? (
+                await tx.query<{ label: string }>(
+                  `SELECT profile->>'label' AS label FROM pgg_seats
+                WHERE room=$1 AND profile->>'group'=$2 ORDER BY label`,
+                  [code, String(p.group)],
+                )
+              ).rows.map(({ label }) => label)
+            : undefined;
         const reflect =
           integrated &&
           r.mode !== "formal" &&
@@ -1028,6 +1049,10 @@ export class PggService {
           c.round === 24 &&
           !c.released &&
           p.reflection === undefined;
+        const pairedChange =
+          paired &&
+          studyWindows.some(({ exchange }) => c.round === exchange) &&
+          (!integrated || p.arm !== "C");
         const assignment = r.allocation.find(
           ({ X, Y }) => X === p.origin || Y === p.origin,
         );
@@ -1040,20 +1065,17 @@ export class PggService {
         return {
           ...clock,
           protocol: cfg.protocol ?? professorProtocol,
-          ...(prepDeadline !== null && c.preStarted === undefined
-            ? { quizSeconds: times.quizSeconds }
-            : {}),
-          ...(integrated
-            ? {
-                recent,
-                reflect,
-                ...(c.phase === "notice"
-                  ? { membersChanged: p.arm !== "C" }
-                  : {}),
-              }
-            : {}),
+          ...(prepDeadline === null
+            ? {}
+            : c.preStarted === undefined
+              ? { quizSeconds: times.quizSeconds }
+              : { preSeconds: times.preSeconds }),
+          ...(integrated ? { recent, reflect } : {}),
           ...(paired
             ? {
+                ...(c.phase === "notice" || c.phase === "forecast"
+                  ? { membersChanged: pairedChange }
+                  : {}),
                 forecastValue:
                   p.forecast?.round === c.round ? p.forecast.value : null,
                 automatic:
@@ -1073,8 +1095,14 @@ export class PggService {
           ready: p.ready,
           submitted: !!vote,
           submittedValue: vote?.amount,
+          ...(openingLabels
+            ? { openingGroup: { labels: openingLabels, ownLabel: p.label } }
+            : {}),
           showRegroupNotice:
-            c.round === 9 && c.phase === "open" && !!assignment?.movers.length,
+            c.phase === "open" &&
+            (paired
+              ? pairedChange
+              : c.round === 9 && !!assignment?.movers.length),
           feedback:
             recent?.[0] ??
             (row ? { ...row.feedback, ownLabel: row.label } : null),

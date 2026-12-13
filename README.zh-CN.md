@@ -14,7 +14,7 @@
 | EMH                           | 包含固定分红和抽签分红两种资产市场实验，考察信息如何反映在交易价格中。                                                                                   | [流程与规则](docs/guide/zh-CN/emh.md)                | [Demo Model](https://exp-all-in-one.vercel.app/emh/demo)       |
 | Judgement under Uncertainty   | 14 项任务考察人们如何在不确定条件下做判断，涵盖锚定效应、概率推断和后见之明偏差。                                                                        | [流程与数据](docs/guide/zh-CN/judgment.md)           | [Demo Model](https://exp-all-in-one.vercel.app/judgment/demo)  |
 | Stochastic Evolutionary Games | 通过四种模式观察群体策略如何演变，包括协调博弈、纳什需求博弈，以及鹿兔博弈的研究版和邻居对战版。                                                         | [规则与数据](docs/guide/zh-CN/evolution.md)          | [Demo Model](https://exp-all-in-one.vercel.app/evolution/demo) |
-| Public Goods Games            | 通过参与者在个人账户和小组账户之间的分配选择，考察小组成员构成与合作行为的关系。综合版比较成员固定的小组和两次换人的小组。                               | [规则与数据](docs/guide/zh-CN/pgg.md)                | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo)       |
+| Public Goods Games            | 通过点数分配研究合作。四步导览介绍两行算式和成员标识。倒计时秒数为红色。前辈版与综合版的五道理解题和事前任务有进度条。事前任务选分后自动跳到下一未答栏。换人后的首道预测题会提示新组已组成。综合版比较固定组与两次换人组。     | [规则与数据](docs/guide/zh-CN/pgg.md)                | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo)       |
 | Matching                      | 包含两项实验。Chen–Sönmez 比较应聘者在不同匹配机制下如何填报志愿，Kojima–Pathak 比较市场规模和志愿表长度各异时，企业如何根据可见的候选人信息决定接受谁。 | [界面导览、规则与数据](docs/guide/zh-CN/matching.md) | [Demo Model](https://exp-all-in-one.vercel.app/matching/demo)  |
 
 ## 开始使用
@@ -44,7 +44,7 @@ flowchart LR
     class B,C shared
 ```
 
-教师创建房间并分享房间代码，学生使用学号和 PIN 加入。公共品博弈使用参与券。教师讲解实验规则，结束后可下载结果。
+教师创建房间并分享房间代码，学生使用学号和 PIN 加入。公共品博弈的同意书另行办理，学生凭参加券验证后点击「実験説明へ」入房。教师讲解实验规则，结束后可下载结果。
 
 教师使用密钥登录后，可以体验各实验的演示，也可以从教师首页的「房间管理」重新进入已创建的房间。
 

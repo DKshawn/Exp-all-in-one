@@ -204,6 +204,14 @@
 .pgg-surface .entry {
   border-top: 4px solid var(--blue);
 }
+.pgg-surface .ticket-entry {
+  max-width: 28rem;
+  margin-inline: auto;
+}
+.pgg-surface .ticket-entry h1 {
+  font-size: 1.5rem;
+  margin-bottom: 1rem;
+}
 .pgg-surface .entry button {
   display: flex;
   width: 100%;
@@ -245,7 +253,7 @@
   max-width: 100%;
   padding: 9px 11px;
 }
-.pgg-surface input:not([type="checkbox"]),
+.pgg-surface input:not([type="checkbox"], [type="radio"]),
 .pgg-surface select,
 .pgg-surface textarea {
   display: block;
@@ -267,6 +275,44 @@
 .pgg-surface .quiz-question {
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+}
+.pgg-surface .quiz-question .quiz-choice {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 6px;
+  padding: 10px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 500;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.pgg-surface .quiz-choice:has(input:checked) {
+  border-color: var(--blue);
+  background: var(--tint);
+}
+.pgg-surface .quiz-choice input {
+  align-self: start;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  padding: 0;
+  accent-color: var(--blue);
+}
+@media (max-width: 480px) {
+  .pgg-surface .task:has(.quiz-choice) {
+    padding-inline: 12px;
+  }
+  .pgg-surface .quiz-question:has(.quiz-choice) {
+    padding-inline: 10px;
+  }
+  .pgg-surface .quiz-question .quiz-choice {
+    padding-inline: 8px;
+    font-size: 14px;
+  }
 }
 .pgg-surface .task-form legend {
   padding-inline: 5px;
@@ -300,6 +346,9 @@
 .pgg-surface .task > .round-clock {
   margin-top: 12px;
 }
+.pgg-surface .task > .round-clock + p + p {
+  margin-top: 8px;
+}
 .pgg-surface .task:has(> .round-clock progress) {
   /* Keep the panel clipped without making it the clock's scroll container. */
   overflow: clip;
@@ -312,21 +361,140 @@
     padding-block: 8px;
     background: inherit;
   }
-  & .quiz-question select {
+  & :is(.quiz-question input, .task-actions button) {
     scroll-margin-top: 4rem;
   }
+}
+.pgg-surface .forecast .exchange-forecast-title {
+  font-size: clamp(17px, 5.4vw, 24px);
 }
 .pgg-surface .forecast .task-form {
   max-width: 22rem;
 }
-.pgg-surface .conditional-fields {
-  gap: 12px 16px;
+.pgg-surface .task:has(.pre-form) {
+  max-width: 1060px;
+  --picker-top: 12px;
 }
-.pgg-surface .conditional-fields > p {
-  grid-column: 1 / -1;
+.pgg-surface .task:has(> .round-clock) .pre-form {
+  --picker-top: 64px;
 }
-.pgg-surface .score-field label {
+.pgg-surface .pre-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(356px, 39vw, 432px);
+  align-items: start;
+  gap: clamp(16px, 2.4vw, 28px);
+}
+.pgg-surface .pre-questions {
+  display: grid;
+  gap: 22px;
+}
+.pgg-surface .pre-form fieldset {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  gap: 8px;
+  border: none;
+}
+.pgg-surface .pre-form legend {
+  padding: 0 0 5px;
+  font-size: 17px;
+}
+.pgg-surface .pre-form fieldset:has([aria-current]) legend {
+  color: var(--green);
+}
+.pgg-surface .score-row {
+  scroll-margin-block: var(--picker-top) 12px;
+}
+.pgg-surface button.score-field {
+  width: 100%;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--line);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.pgg-surface .score-field strong {
+  color: var(--blue);
+  font-size: 17px;
+}
+.pgg-surface .score-field[aria-current] {
+  color: white;
+  background: var(--green);
+  border-color: var(--green);
+}
+.pgg-surface .score-field[aria-current] strong {
+  color: inherit;
+}
+.pgg-surface .pre-picker {
+  position: sticky;
+  top: var(--picker-top);
+  scroll-margin-block: var(--picker-top) 12px;
+  padding: 14px 10px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.pgg-surface #prePickerTitle {
+  display: block;
+  margin: 0 4px 12px;
+  color: var(--green);
+  font-size: 16px;
+  white-space: nowrap;
+}
+.pgg-surface .pre-picker .grid {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
   margin: 0;
+}
+.pgg-surface .pre-picker .grid button {
+  padding: 6px 2px;
+}
+.pgg-surface .pre-form .task-actions {
+  justify-content: flex-end;
+}
+@media (max-width: 760px) {
+  .pgg-surface .task:has(.pre-form) {
+    padding-inline: 12px;
+  }
+  .pgg-surface .pre-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pgg-surface .score-row {
+    /* Keep the next answer row or the submit action visible below the keys. */
+    scroll-margin-block-end: 68px;
+  }
+  .pgg-surface .pre-picker {
+    position: static;
+    border: none;
+    padding: 8px 0 4px;
+  }
+  .pgg-surface #prePickerTitle {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+}
+@media (max-width: 382px) {
+  .pgg-surface .task:has(.pre-form) {
+    padding: 12px 8px;
+  }
+  .pgg-surface .task:has(.pre-form) h1 {
+    font-size: 28px;
+  }
+  .pgg-surface .task:has(.pre-form) p {
+    line-height: 1.5;
+  }
+  .pgg-surface .pre-form {
+    margin-top: 12px;
+  }
+  .pgg-surface .pre-picker .grid {
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+    gap: 3px;
+  }
 }
 .pgg-surface .grid-options {
   display: grid;
@@ -529,6 +697,11 @@
 .pgg-surface #regroupNotice span {
   display: inline-block;
 }
+.pgg-surface .group-notice p:first-child {
+  font-size: clamp(17px, 2.6vw, 21px);
+  font-weight: 650;
+  margin-bottom: 8px;
+}
 @media (prefers-reduced-motion: no-preference) {
   .pgg-surface .regroup-intro {
     animation: pgg-regroup-strip var(--regroup-duration) var(--regroup-delay)
@@ -608,6 +781,11 @@
 .pgg-surface .task {
   max-width: 850px;
   margin: auto;
+}
+.pgg-surface .ready-waiting h1 {
+  font-size: clamp(18px, 3.5vw, 26px);
+  line-height: 1.5;
+  text-wrap: balance;
 }
 .pgg-surface .pgg-waiting h1,
 .pgg-surface .pgg-opening-countdown h1 {
@@ -811,6 +989,9 @@
 .pgg-surface .session-status .round-clock {
   grid-template-rows: auto var(--track-height);
 }
+.pgg-surface :is([role="timer"], #exampleClockValue) {
+  color: var(--red);
+}
 .pgg-surface .round-clock strong {
   font-size: 20px;
   line-height: 1.2;
@@ -899,6 +1080,10 @@
 .pgg-surface .decision h2 {
   font-size: clamp(16px, 4.4vw, 19px);
 }
+.pgg-surface .decision-hint[role="status"] {
+  font-weight: 650;
+  color: var(--formal-accent-hover);
+}
 .pgg-surface .decision-formula {
   margin-top: 16px;
   padding-top: 12px;
@@ -907,12 +1092,6 @@
 }
 .pgg-surface .decision-formula span {
   display: inline-block;
-}
-.pgg-surface .empty-results h2 {
-  font-size: 20px;
-}
-.pgg-surface .empty-results p {
-  color: var(--muted);
 }
 .pgg-surface #practiceNext {
   margin-top: 16px;
@@ -928,69 +1107,87 @@
   background: white;
   padding: clamp(16px, 2.5vw, 28px);
 }
+.pgg-surface .result-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: 14px;
+}
 .pgg-surface .result-heading h2 {
+  color: var(--ink);
   font-size: 20px;
-  margin: 0 0 16px;
 }
 .pgg-surface .result-columns {
   display: grid;
-  grid-template-columns: minmax(200px, 0.76fr) minmax(300px, 1.24fr);
-  gap: clamp(20px, 4vw, 54px);
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
 }
 .pgg-surface .result-score {
   border-radius: 12px;
-  background: #f1eff9;
-  padding: clamp(16px, 2.6vw, 30px);
-  border-top: 3px solid #6153a4;
-  color: #322957;
-}
-.pgg-surface .result-score dt {
-  font-weight: 650;
-}
-.pgg-surface .result-score dd {
-  font-size: clamp(38px, 5vw, 62px);
-  font-weight: 720;
-  line-height: 1.3;
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
+  background: var(--tint);
+  padding: clamp(12px, 2vw, 22px);
+  border-top: 3px solid var(--blue);
+  color: var(--formal-accent-hover);
 }
 .pgg-surface .round-results small {
-  font-size: 0.6em;
+  font-size: 0.7em;
   font-weight: 550;
   color: inherit;
-  letter-spacing: 0;
-}
-.pgg-surface .score-detail {
-  border-top: 1px solid #d6d1e6;
-  margin-top: 14px;
-  padding-top: 12px;
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-}
-.pgg-surface .score-detail {
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.pgg-surface .score-detail :is(span, strong) {
-  white-space: nowrap;
-}
-.pgg-surface .score-detail strong {
-  font-size: clamp(24px, 3vw, 32px);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
 }
 .pgg-surface .score-formula {
-  font-size: 14px;
-  font-weight: 500;
-  letter-spacing: normal;
-  color: #5c5474;
-  margin-top: 6px;
+  container-type: inline-size;
+  max-width: 32rem;
+  margin-inline: auto;
+  display: grid;
+  row-gap: 4px;
+  line-height: 1.3;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.pgg-surface .group-result h3 {
-  font-size: 17px;
+.pgg-surface .score-values,
+.pgg-surface .score-labels {
+  display: grid;
+  grid-template-columns: 26% 36% 2% 36%;
+  justify-items: center;
+  align-items: baseline;
+}
+.pgg-surface .score-values {
+  position: relative;
+  font-size: min(5.65cqi, 24px);
+  font-weight: 600;
+}
+.pgg-surface .score-values strong {
+  font-size: min(7.85cqi, 32px);
+  line-height: 1.2;
+  font-weight: 700;
+}
+.pgg-surface .score-operator,
+.pgg-surface .score-factor {
+  font-size: 0.9em;
+  font-weight: 500;
+}
+.pgg-surface .score-operator {
+  position: absolute;
+  bottom: 0;
+  translate: -50% 0;
+}
+.pgg-surface .score-labels {
+  font-size: clamp(11px, 3.85cqi, 15px);
+  font-weight: 500;
+}
+.pgg-surface .score-labels > :last-child {
+  grid-column: 4;
+}
+.pgg-surface .chart-caption {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+  margin-bottom: 8px;
+}
+.pgg-surface .chart-caption span {
+  display: inline-block;
 }
 .pgg-surface .group-stats,
 .pgg-surface .group-stats > div {
@@ -1021,7 +1218,7 @@
 }
 .pgg-surface .member-row {
   display: grid;
-  grid-template-columns: minmax(120px, 1fr) minmax(45px, 1.1fr) 45px;
+  grid-template-columns: minmax(120px, 20%) minmax(45px, 1fr) 45px;
   align-items: center;
   gap: 10px;
   border-radius: 6px;
@@ -1032,14 +1229,10 @@
   color: #453778;
 }
 .pgg-surface .member-id {
-  font:
-    600 13px/1.5 ui-monospace,
-    monospace;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
   white-space: nowrap;
-}
-.pgg-surface .member-id b {
-  font: 650 11px/1.5 system-ui;
-  display: inline-block;
 }
 .pgg-surface .member-row > strong {
   font-size: 15px;
@@ -1061,25 +1254,24 @@
 .pgg-surface .mine .bar-track i {
   background: #6656a3;
 }
-.pgg-surface .previous-results .result-heading h2 {
-  margin-bottom: 8px;
+.pgg-surface .previous-results .result-heading {
+  margin-bottom: 6px;
 }
-.pgg-surface .previous-results .group-stats {
-  gap: 6px 16px;
-  margin-block: 0 8px;
+.pgg-surface .previous-results .score-formula {
+  row-gap: 2px;
+  margin-bottom: 10px;
+}
+.pgg-surface .previous-results .score-values {
+  font-size: min(5.65cqi, 19px);
+}
+.pgg-surface .previous-results .score-values strong {
+  font-size: min(7.85cqi, 24px);
 }
 .pgg-surface .previous-results .member-row {
   padding-block: 4px;
 }
-.pgg-surface .decision-workspace .result-columns {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
-}
 .pgg-surface .decision-workspace .result-score {
-  padding: 12px 16px;
-}
-.pgg-surface .decision-workspace .result-score dd {
-  font-size: 32px;
+  padding: 10px 12px;
 }
 .pgg-surface .dialog-actions {
   justify-content: flex-end;
@@ -1284,28 +1476,20 @@ body:has(.pgg-surface[data-mode="demo"] .pgg-opening-countdown),
   .pgg-surface .demo-controls button {
     padding-inline: 9px;
   }
-  .pgg-surface .previous-results .group-stats {
-    column-gap: 10px;
-  }
-  .pgg-surface .previous-results .group-stats dd {
-    font-size: 17px;
-  }
   .pgg-surface .previous-results .member-chart {
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 4px;
+    gap: 2px;
   }
   .pgg-surface .previous-results .member-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
-    padding: 3px 1px;
+    padding: 3px 0;
     gap: 2px;
   }
   .pgg-surface .previous-results .member-id {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    white-space: nowrap;
+    font-size: clamp(11px, 3.25vw, 14px);
+    letter-spacing: -0.035em;
   }
   .pgg-surface .previous-results .bar-track {
     width: 75%;
@@ -1323,6 +1507,27 @@ body:has(.pgg-surface[data-mode="demo"] .pgg-opening-countdown),
 }
 
 @media (max-width: 420px) {
+  .pgg-surface .round-results {
+    padding-inline: 10px;
+  }
+  .pgg-surface .round-results .result-score {
+    padding-inline: 6px;
+  }
+  .demo-theme:has(> .pgg-surface[data-mode="demo"]) .site-header {
+    & .header-inner {
+      padding-block: 6px;
+    }
+    & .header-content {
+      justify-content: flex-start;
+      gap: 6px;
+    }
+    & .header-left {
+      display: contents;
+    }
+    & .small-button {
+      padding-inline: 6px;
+    }
+  }
   .pgg-surface .demo-controls button {
     min-inline-size: 44px;
     padding-inline: 6px;
@@ -1366,7 +1571,7 @@ body:has(.pgg-surface[data-mode="demo"] .pgg-opening-countdown),
     & .round-clock strong {
       font-size: 17px;
     }
-    & :is(.round-strip, .decision-hint, .empty-results),
+    & .round-strip,
     & .session-overview:not([data-paused]) .session-phase {
       display: none;
     }
@@ -1378,34 +1583,18 @@ body:has(.pgg-surface[data-mode="demo"] .pgg-opening-countdown),
     & .previous-results {
       padding: 8px 10px;
     }
-    & .result-heading h2 {
-      font-size: 16px;
+    & .result-heading {
       margin-bottom: 3px;
     }
-    & .group-stats {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 4px;
+    & .result-heading h2 {
+      font-size: 16px;
+    }
+    & .score-formula {
+      margin-bottom: 5px;
+    }
+    & .chart-caption {
+      font-size: 12px;
       margin-bottom: 4px;
-    }
-    & .group-stats > div {
-      flex-wrap: nowrap;
-      gap: 3px;
-      white-space: nowrap;
-    }
-    & .group-stats dt {
-      font-size: 12px;
-    }
-    & .group-stats dd {
-      font-size: 15px;
-    }
-    & .member-id {
-      flex-direction: row;
-      gap: 2px;
-      font-size: 12px;
-    }
-    & .member-id b {
-      font-size: 9px;
     }
     & .decision {
       padding: 9px 7px 12px;
@@ -1413,9 +1602,14 @@ body:has(.pgg-surface[data-mode="demo"] .pgg-opening-countdown),
     & .decision h2 {
       margin-bottom: 4px;
     }
+    & .decision-hint {
+      font-size: 12px;
+      line-height: 1.35;
+      min-height: 2lh;
+    }
     & .grid {
       grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
-      gap: 6px 4px;
+      gap: 4px;
       margin-block: 8px 0;
     }
   }
