@@ -6,7 +6,7 @@ function scoreField(id, label) {
   </div>`;
 }
 
-export function preTaskForm({ single, conditional }, options) {
+export function preTaskForm({ single, conditional, pairedRevision }, options) {
   const first = single
     ? `<fieldset class="single-field"><legend>質問1</legend>
       <p>他の4人がグループ口座に何点入れるかは分かりません。この状況において、あなたは20点のうち、グループ口座に何点入れますか。残りは個人口座に入ります。</p>
@@ -15,9 +15,10 @@ export function preTaskForm({ single, conditional }, options) {
   const schedule = conditional
     ? `<fieldset class="conditional-fields"><legend>質問${single ? 2 : 1}</legend>
       <p>他の4人がグループ口座に入れる点数の平均が次の値だった場合、あなたは20点のうち、グループ口座に何点入れますか。</p>
-      ${Array.from({ length: 11 }, (_, i) => scoreField("c" + i, "平均 " + 2 * i + " 点")).join("")}</fieldset>`
+      ${pairedRevision ? "<p>例：『他の4人の平均が8点のとき』の欄には、他の4人が平均8点を入れたと分かったときに、あなたが入れたい点数を選びます。11個の欄は別々の場面です。</p>" : ""}
+      ${Array.from({ length: 11 }, (_, i) => scoreField("c" + i, pairedRevision ? "他の4人の平均が " + 2 * i + " 点のとき" : "平均 " + 2 * i + " 点")).join("")}</fieldset>`
     : "";
-  return `<form class="task-form pre-form">
+  return `<form class="task-form pre-form${pairedRevision ? " paired-pre" : ""}">
     <div class="pre-workspace">
       <div class="pre-questions">${first}${schedule}</div>
       <div class="pre-picker" id="prePicker" role="group" aria-labelledby="prePickerTitle">

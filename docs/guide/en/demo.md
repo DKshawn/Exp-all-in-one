@@ -81,15 +81,15 @@ Open the Stochastic Evolutionary Games demo (`/evolution/demo`) and select **Sta
 
 ## Public Goods Games
 
-Choose **Public Goods Games** in the teacher’s demo list to open **Experiment settings**. Select Professor (default), Senior or Integrated. The integrated preset lets you change the seat count. Check the groups and rounds, then choose **View instructions** to create the demo room and start the four-step tour. The demo skips the consent screen. Demo rooms are excluded from research room management and research exports.
+Choose **Public Goods Games** in the teacher demo list. Under **Experiment settings**, select Professor (default), Senior or Integrated. Select **View instructions** to create a demo. Demos skip the consent screen and stay separate from research room lists and exports.
 
-Each step highlights one area on the main round screens and displays a tip next to it. Try an allocation and check the decision time limit in the first step. The next steps cover each member’s allocation, your score and its formula, and what happens next. You can go back and change the example without submitting it. Professor and Integrated proceed to practice. The Senior demo starts the quiz clock only after the tour. Select × or press Esc to pause, then select 説明を再開 to continue. In the demo only, you can also select 本番へ in the toolbar while paused to skip the remaining preparation.
+The four steps cover allocation and timing, group contributions, scoring and the next stages. You can revise the example without submitting it. Use × or Esc to close the tour and 説明を再開 to resume. In demos, select 本番へ after closing to skip preparation. Senior and Integrated start the quiz clock on completing the tour.
 
-The two practice rounds in Professor and Integrated use the main round layout. The progress strip groups 1 and 2 on the left and highlights the current round. Practice is untimed and unpaid. Choose an allocation, review the result and select 次のラウンドへ to continue. Integrated lets you switch between both results after the second practice round. Use 開始 in the demo toolbar to skip preparation and start the main rounds.
+In Professor, both practice rounds use the main round layout. Markers 1 and 2 sit at the left of the progress strip with the current round highlighted. Practice is untimed, unpaid and recorded separately. Choose an allocation, review the result and select 次のラウンドへ to continue.
 
 In 1回だけの課題, choose an allocation without knowing the other four contributions, then fill the eleven conditional responses from top to bottom. Professor uses the enabled questions. The active row is green. Choose a score from the panel on the right or, on phones, directly below the row. The panel advances to the next unanswered row. Select any row to edit it, then select 回答を確定 to submit.
 
-The first practice and main rounds show dashes for previous values. Results show the calculation on the first line and the label below each value on the second line. A bar chart shows all five contributions. You appear as 「あなた」 and your peers as 「メンバーA」 through 「メンバーD」. Only the round 8 prediction in Senior and Integrated uses the heading 「このメンバーでの最後のゲーム」. In rounds 9 and 17, only groups that exchanged members see 「新しいメンバーでのゲーム」.
+The first round shows dashes for previous results. The calculation sits above the labels for each value. In Senior and Integrated the chart shows you first, then peers in letter order. Quiz choices are shuffled per participant. The one-round task defaults to five minutes.
 
 Under **Timing (s)**, set the decision and feedback times for all rounds. Senior and Integrated also offer forecast and group notice times. Open **Setup & rounds** to set the countdown, quiz and pre-task times where applicable. In Senior and Integrated, enter a number for question 3 and select one option for each of the other four questions. All countdowns show the remaining seconds in red. Senior and Integrated also show a countdown bar for the quiz and the one-time task (1回だけの課題). The timer stays at the top as you scroll and keeps running when you switch to the teacher view. Select a round to override its times. Leave fields blank to use the shared values. The estimate includes the opening countdown and main rounds, excluding practice and preparation. **Reset times** clears all timing changes.
 
@@ -97,9 +97,7 @@ Under **Timing (s)**, set the decision and feedback times for all rounds. Senior
 
 The professor preset defaults to 30 seats and 24 rounds. Choose 30–150 seats in steps of 30 and 1–24 rounds. All seats except yours are simulated. With at least nine rounds, use the demo toolbar’s **割付条件** selector to choose the condition for your group. It defaults to automatic assignment and stays editable through round 8 feedback. The assignment locks when round 9 starts. Choose B to demonstrate the regrouping notice. A exchanges members only if both groups have eligible candidates. C keeps the groups fixed.
 
-The integrated demo defaults to 150 seats and allows 100 or pilot sizes of 20, 25 and 30. All seats except yours are simulated. Rounds 9 and 17 announce whether your group changed. Review your last three anonymous group results and answer or skip two perception questions after the final round.
-
-The paired preset has one user and 99 computer seats, with exchanges in rounds 9 and 17 and six predictions. Narrow screens display previous results and the allocation buttons in a compact layout. [Rules and data](pgg.md)
+Senior and Integrated default to 100 seats. Choose any count from 70 to 100. Leftover seats are drawn randomly. If your seat is selected to wait, choose やり直す to restart. You control one seat and the computer fills the rest. There are 24 rounds and six identically worded forecasts. Before forecasting in rounds 9 and 17, participants see a notice and a table. Senior identifies the departing member. Integrated hides the departure and reassigns letters. Submit or skip the two closing questions to view payment and the debrief. [Rules and data](pgg.md)
 
 ## Matching
 

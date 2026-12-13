@@ -54,7 +54,7 @@ export function timingFor(
     forecastSeconds: 15,
     noticeSeconds: 5,
     quizSeconds: 360,
-    preSeconds: 240,
+    preSeconds: isPaired(protocol) ? 300 : 240,
     ...fields,
     ...(round !== undefined && overrides?.[round]),
   };

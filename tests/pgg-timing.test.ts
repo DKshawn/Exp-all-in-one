@@ -79,7 +79,7 @@ test("PGG settings links preserve custom times and keep old and new demo progres
     new URLSearchParams({ preset: integratedProtocol }),
   );
   const changed = { ...base, timing };
-  assert.equal(demoSessionKey(base), "pgg:demo:integrated:150");
+  assert.equal(demoSessionKey(base), "pgg:demo:v2:integrated:100");
   assert.equal(
     demoSessionKey({ ...base, timing: { answerSeconds: 30 } }),
     demoSessionKey(base),
@@ -118,13 +118,13 @@ test("PGG integrated demo uses the configured clock through pauses, catch-up, no
     const service = new PggService(db, async () => now);
     await assert.rejects(
       service.create("bad", "", "demo", {
-        ...integratedConfig(20),
+        ...integratedConfig(95),
         timing: { answerSeconds: 0 },
       }),
       /時間設定/,
     );
     const room = await service.create("timed", "", "demo", {
-      ...integratedConfig(20),
+      ...integratedConfig(95),
       timing,
     });
     const cmd = (op: string, d = {}) =>
@@ -146,10 +146,7 @@ test("PGG integrated demo uses the configured clock through pauses, catch-up, no
     const action = async (op: string) => cmd(op, { rev: (await state()).rev });
     assert.equal((await state()).stage, "tour");
     await cmd("finishTour");
-    for (const round of [1, 2]) {
-      await cmd("practiceRound", { round, value: 4 });
-      await cmd("practiceNext", { round });
-    }
+    assert.equal((await state()).stage, "quiz");
     assert.equal((await state()).prepDeadline, now / 1000 + 9);
     assert.equal((await state()).quizSeconds, 9);
     assert.equal((await state()).preSeconds, undefined);

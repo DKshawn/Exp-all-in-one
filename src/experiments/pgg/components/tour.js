@@ -35,7 +35,7 @@ function timeLimit(s) {
 }
 
 function sequence(s) {
-  if (s.protocol === seniorProtocol) return "";
+  if (s.pairedRevision || s.protocol === seniorProtocol) return "";
   const rows = [["練習 2回", "時間制限なし。得点は報酬に含みません。"]];
   if (s.protocol === integratedProtocol && s.mode !== "formal")
     rows.push(["振り返り", "最後に任意の質問が2問あります。"]);
@@ -82,7 +82,7 @@ function lesson(s, { step, own }) {
             ? "途中でグループのメンバーが変わることがあります。"
             : "本番でも同じ画面で配分を選びます。") +
           (isPaired(s.protocol) ? "誰が移るかはコンピュータが決めます。" : "") +
-          (s.protocol === integratedProtocol
+          (!s.pairedRevision && s.protocol === integratedProtocol
             ? "直近3回の結果を確認できます。表示IDが変わると、前のIDとの対応は表示されません。"
             : ""),
         detail: sequence(s),
@@ -96,7 +96,9 @@ export function mountTour(root, s, ui) {
   const save = () =>
     sessionStorage.setItem(key(ui.code), state.step + "/" + state.own);
   const endLabel =
-    s.protocol === seniorProtocol ? "理解問題へ" : "練習を始める";
+    s.pairedRevision || s.protocol === seniorProtocol
+      ? "理解問題へ"
+      : "練習を始める";
   const times = timingFor(s.protocol, s.timing, 1);
   // Late arrivals can enter a timed quiz at any point in the guide.
   const live = s.prepDeadline

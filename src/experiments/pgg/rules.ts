@@ -26,6 +26,9 @@ export type Clock = {
     | "done";
   round: number;
   rev: number;
+  activeCount?: number;
+  waitingCount?: number;
+  incompleteCount?: number;
   released?: boolean;
   quizReleased?: boolean;
   quizStarted?: number;
@@ -42,7 +45,21 @@ export type Practice = {
   score: number;
   peerAmounts: number[];
 };
+export type ExchangeDisplay = {
+  round: number;
+  moved: boolean;
+  rows: {
+    label: string;
+    amount: number | null;
+    status: "out" | "in" | null;
+  }[];
+};
 export type Seat = {
+  waiting?: "remainder" | "incomplete";
+  quizOrder?: (number[] | null)[];
+  survey?: { selection: string; explanation: string; change: string } | null;
+  letters?: Record<number, string>;
+  exchangeDisplay?: ExchangeDisplay;
   id: number;
   consent: string | null;
   accepted: number | null;
@@ -102,6 +119,7 @@ export type Row = {
     otherMean: number;
     bonus: number;
   };
+  letters?: Record<number, string>;
   peers: number[];
   elapsed: number | null;
   feedback: {

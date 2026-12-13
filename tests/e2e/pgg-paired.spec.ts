@@ -1,6 +1,7 @@
 import {
   checkCountdownColor,
   checkMemberNames,
+  checkExchangeTable,
   checkPrePicker,
   checkScoreLayout,
   checkTicketEntry,
@@ -18,7 +19,14 @@ async function checkFirstScreen(page: Page, info: TestInfo, label: string) {
   const buttons = page.locator("#picker button");
   await expect(buttons).toHaveCount(21);
   await expect(buttons.last()).toBeEnabled();
-  await checkMemberNames(page);
+  if (!label.endsWith("r17") && !label.endsWith("r18"))
+    await checkMemberNames(page);
+  else {
+    const labels = await page.locator(".member-id").allTextContents();
+    expect(labels[0]).toBe("あなた");
+    expect(new Set(labels).size).toBe(5);
+    expect(labels.slice(1)).toEqual(labels.slice(1).sort());
+  }
   await checkScoreLayout(page);
   await checkCountdownColor(page);
   await page.evaluate(() => scrollTo(0, 0));
@@ -79,15 +87,14 @@ async function answerQuiz(page: Page) {
   await expect(page.locator(".quiz-question").last()).not.toContainText(
     "必ず0点",
   );
-  await expect(page.locator("#sq4-1")).toHaveAccessibleName(
-    /^2\.\s*前回の配分を引き継ぐ$/,
-  );
+  await expect(
+    page.getByRole("radio", { name: /^[12]\.\s*前回の配分を引き継ぐ$/ }),
+  ).toBeVisible();
   await expect(page.locator("#sq2")).toHaveAttribute("type", "number");
-  await page.locator("#sq0-1").check();
-  await page.locator("#sq1-1").check();
-  await page.locator("#sq2").fill("20");
-  await page.locator("#sq3-0").check();
-  await page.locator("#sq4-1").check();
+  for (const { options, correct } of seniorQuiz) {
+    if (!options) await page.locator("#sq2").fill(String(correct));
+    else await page.getByRole("radio", { name: options[correct] }).check();
+  }
   await page.locator("#checkQuiz").click();
 }
 
@@ -128,11 +135,11 @@ async function completePreChoice(page: Page) {
   await page.locator("#ready").click();
   await expect(
     page.getByRole("heading", {
-      name: "全員の回答が終わるまでしばらくお待ちください。",
+      name: "回答を受け付けました",
     }),
   ).toBeVisible();
   await expect(page.locator(".ready-waiting p")).toHaveText(
-    "終わり次第、ランダムにグループ構築がなされ、実験が始まります。",
+    "グループが決まるまで、そのままお待ちください。",
   );
 }
 
@@ -205,12 +212,8 @@ test("paired teacher room reaches a real round with every mobile allocation on t
       ),
     ).toBe(true);
     await expect(student.locator(".quiz-choice")).toHaveCount(9);
-    await expect(
-      student.locator(".quiz-question").first().locator(".quiz-choice"),
-    ).toHaveText([
-      "1.個人口座10点 + グループ口座の合計20点 = 30点",
-      "2.個人口座10点 + 0.4 × (グループ口座の合計20点) = 18点",
-    ]);
+    for (const option of seniorQuiz[0].options!)
+      await expect(student.getByRole("radio", { name: option })).toBeVisible();
     expect(
       await student.locator(".quiz-choice").evaluateAll((rows) =>
         rows.every((row) => {
@@ -230,6 +233,9 @@ test("paired teacher room reaches a real round with every mobile allocation on t
     await student.locator("#checkQuiz").click();
     await expect(student.locator("#sq2")).toBeFocused();
     await student.locator("#sq2").fill("0");
+    await student
+      .getByRole("radio", { name: seniorQuiz[1].options![0] })
+      .check();
     await student.locator("#checkQuiz").click();
     await expect(student.locator("#error")).toContainText("問2");
     await expect(student.locator("#error")).toContainText("問3");
@@ -257,18 +263,30 @@ test("paired teacher room reaches a real round with every mobile allocation on t
         throw new Error(op + " failed: " + (await response.text()));
       return response.headers.get("set-cookie")?.split(";")[0] ?? "";
     }
-    for (let i = 1; i < tickets.length; i += 10) {
+    for (let i = 1; i < 75; i += 10) {
       synthetic.push(
         ...(await Promise.all(
-          tickets.slice(i, i + 10).map(async (ticket) => {
+          tickets.slice(i, Math.min(75, i + 10)).map(async (ticket) => {
             const cookie = await postStudent("join", {
               ticket,
               consentMode: "external",
             });
             await postStudent("finishTour", {}, cookie);
+            const state = await fetch(path + "?session=student", {
+              method: "POST",
+              headers: { "content-type": "application/json", cookie },
+              body: JSON.stringify({ op: "state" }),
+            });
+            const { questions } = await state.json();
             await postStudent(
               "quiz",
-              { quiz: seniorQuiz.map(({ correct }) => correct) },
+              {
+                quiz: seniorQuiz.map(({ correct, options }, j) =>
+                  options
+                    ? questions[j].options.indexOf(options[correct])
+                    : correct,
+                ),
+              },
               cookie,
             );
             return cookie;
@@ -300,7 +318,9 @@ test("paired teacher room reaches a real round with every mobile allocation on t
     await student.screenshot({ path: info.outputPath("formal-pre-320.png") });
     await expect(student.locator("#prePicker")).toBeInViewport({ ratio: 1 });
     await completePreChoice(student);
-    await page.getByRole("button", { name: "確認して開始" }).click();
+    await expect(page.locator("#attendance")).toContainText("75人（15組）");
+    await page.getByRole("button", { name: "この人数で開始する" }).click();
+    await page.locator("#confirmAction").click();
     await expect(
       student.getByRole("heading", { name: "第 1 / 24 回" }),
     ).toBeVisible({ timeout: 20000 });
@@ -346,7 +366,7 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
   await expect(page).toHaveURL(/preset=paired-100/);
   await page.setViewportSize({ width: 320, height: 740 });
   await expect(page.locator("#agree, .hero")).toHaveCount(0);
-  await expect(page.getByLabel("定員")).toHaveValue("100人（固定）");
+  await expect(page.getByLabel("定員")).toHaveValue("100");
   await page.locator('[name="answerSeconds"]').fill("24");
   await page.locator('[name="feedbackSeconds"]').fill("7");
   await page.locator('[name="forecastSeconds"]').fill("11");
@@ -380,7 +400,7 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
     "後でコンピュータが無作為に決めます。",
   );
   await page.setViewportSize({ width: 1280, height: 900 });
-  await expect(page.locator(".task #clockBar")).toHaveAttribute("max", "240");
+  await expect(page.locator(".task #clockBar")).toHaveAttribute("max", "300");
   await checkCountdownColor(page);
   await checkPrePicker(page, "pre");
   await page.locator("#pre").click();
@@ -403,12 +423,19 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
   await checkCountdownColor(page);
   for (let round = 1; round <= 24; round++) {
     if ([9, 17].includes(round)) {
-      await expect(page.locator(".group-notice")).toContainText(
-        `${round}回目: グループのメンバーが変わりました。引き続きを回答をすすめてください。`,
+      await expect(page.locator(".group-notice")).toHaveText(
+        "このラウンドから、各グループのメンバーが1人入れ替わります。",
       );
-      await expect(page.locator(".group-notice")).toContainText(
-        "表示IDを更新しました",
+      await checkExchangeTable(page, true);
+      await expect(page.locator('[data-change="out"]')).toContainText(
+        "別のグループへ移りました",
       );
+      await expect(page.locator('[data-change="in"] td')).toBeEmpty();
+      await expect(page.locator("#prediction")).toHaveCount(0);
+      await page.screenshot({
+        path: info.outputPath("notice-" + round + ".png"),
+        fullPage: true,
+      });
       await checkCountdownColor(page);
       await expect(page.locator("#clockBar")).toHaveAttribute(
         "max",
@@ -421,39 +448,19 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
       await checkCountdownColor(page);
       const heading = page.locator(".forecast h2");
       const prompt = page.locator(".forecast p").first();
-      if (round === 8) {
-        await page.setViewportSize({ width: 320, height: 740 });
-        await expect(heading).toHaveText("このメンバーでの最後のゲーム");
-        await expect(prompt).toHaveText(
-          "最後に1回、このメンバーで同様のゲームを行います。\nこの時、他のメンバーのグループ口座への振込額の平均がいくらになるか、予想してください。",
-          { useInnerText: true },
-        );
-        expect(
-          await heading.evaluate((el) => el.scrollWidth <= el.clientWidth),
-        ).toBe(true);
-        await page.screenshot({ path: info.outputPath("forecast-320-r8.png") });
-      } else if (round === 9 || round === 17) {
-        await expect(heading).toHaveText("新しいメンバーでのゲーム");
-        await expect(prompt).toHaveText(
-          "これから新しいグループで同様のゲームを行います。\n他のメンバーのグループ口座への振込額の平均がいくらになるか、予想してください。",
-          { useInnerText: true },
-        );
-        expect(
-          await heading.evaluate(
-            (el) =>
-              el.scrollWidth <= el.clientWidth &&
-              el.clientHeight <=
-                parseFloat(getComputedStyle(el).lineHeight) + 1,
-          ),
-        ).toBe(true);
-        await page.locator(".forecast").screenshot({
-          path: info.outputPath(`forecast-320-r${round}.png`),
+      await expect(heading).toHaveText("他の4人の予想");
+      await expect(prompt).toHaveText(
+        "この回、他の4人がグループ口座に配分する点数の平均を予想してください。",
+      );
+      if (round === 8) await page.setViewportSize({ width: 320, height: 740 });
+      if ([9, 17].includes(round)) {
+        await expect(page.locator(".exchange-table + .forecast")).toBeVisible();
+        await checkExchangeTable(page, true);
+        await expect(page.locator('[data-change="out"]')).toHaveCount(1);
+        await page.screenshot({
+          path: info.outputPath("forecast-" + round + ".png"),
+          fullPage: true,
         });
-      } else {
-        await expect(heading).toHaveText("他の4人の予想");
-        await expect(prompt).toHaveText(
-          "この回、他の4人がグループ口座に配分する点数の平均を予想してください。",
-        );
       }
       await expect(page.locator("#clockBar")).toHaveAttribute(
         "max",
@@ -461,7 +468,10 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
       );
       const input = await page.locator("#prediction").boundingBox();
       const submit = await page.locator("#forecastSubmit").boundingBox();
-      expect(submit!.y - input!.y - input!.height).toBeGreaterThanOrEqual(16);
+      if ([9, 17].includes(round))
+        expect(submit!.x - input!.x - input!.width).toBeGreaterThanOrEqual(6);
+      else
+        expect(submit!.y - input!.y - input!.height).toBeGreaterThanOrEqual(16);
       await page.locator("#prediction").fill("7.5");
       await page.locator("#forecastSubmit").click();
       await expect(page.locator("#view")).toContainText(
@@ -470,7 +480,7 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
       if (round === 9) {
         await page.reload();
         await expect(page.locator("#view")).toContainText("7.5 点");
-        await expect(heading).toHaveText("新しいメンバーでのゲーム");
+        await expect(heading).toHaveText("他の4人の予想");
       }
       await page.locator("#next").click();
     }
@@ -487,7 +497,7 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
       ).toHaveText(Array(5).fill("-"));
     } else if (round === 9 || round === 17) {
       await expect(page.locator(".decision-hint")).toContainText(
-        `${round}回目: グループのメンバーが変わりました。`,
+        "このラウンドから、各グループのメンバーが1人入れ替わります。",
       );
     } else {
       await expect(page.locator(".decision-hint")).not.toContainText(
@@ -522,6 +532,30 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
     );
     await page.locator("#next").click();
   }
+  await expect(page.locator(".survey")).toBeVisible();
+  await expect(page.locator(".payment")).toHaveCount(0);
+  await page.getByRole("radio", { name: "分からない" }).check();
+  await page.locator("#explanation").fill("無作為");
+  await page.locator("#change").fill("変えませんでした。");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 740 });
+    expect(
+      await page
+        .locator(".survey label:has(input)")
+        .evaluateAll((labels) =>
+          labels.every(
+            (el) =>
+              el.scrollWidth <= el.clientWidth &&
+              el.getBoundingClientRect().right <= innerWidth,
+          ),
+        ),
+    ).toBe(true);
+    await page.screenshot({
+      path: info.outputPath("survey-" + width + ".png"),
+      fullPage: true,
+    });
+  }
+  await page.locator("#surveySubmit").click();
   await expect(
     page.getByRole("heading", { name: "この実験の報酬" }),
   ).toBeVisible();

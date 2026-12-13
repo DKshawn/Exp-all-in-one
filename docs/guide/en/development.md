@@ -108,7 +108,7 @@ This is a changed-file reminder. It cannot assess translation meaning or accurac
 
 The professor preset reads `PGG_FORMAL_APPROVAL_JSON`. The paired preset reads `PGG_PAIRED_APPROVAL_JSON`. Each requires `approved: true` and six nonempty fields, checked at creation, admission and launch. Keep institutional approval records outside the repository. `scripts/pgg-outcomes.py` and `scripts/verify-pgg-export.py` accept professor exports only. Run `node --import tsx --test tests/pgg-paired.test.ts` for the synthetic 100-seat paired protocol. [Rules and data](pgg.md)
 
-Integrated research rooms check their own `PGG_INTEGRATED_APPROVAL_JSON` at creation, consent and launch. Run `node --import tsx --test tests/pgg-integrated.test.ts` to verify 100/150-seat assignments, both exchanges, three-round feedback and separate summaries. Read `outcomes` directly from the integrated export JSON.
+Integrated research rooms check `PGG_INTEGRATED_APPROVAL_JSON` at creation, admission and launch. Run `node --import tsx --test tests/pgg-visibility.test.ts` to compare assignments, exchanges and participant displays from 70 to 100 participants. New exports use `config.pairedRevision = 2`. The `tests/pgg-integrated.test.ts` suite and `outcomes` cover legacy five-condition rooms.
 
 ## Matching
 
