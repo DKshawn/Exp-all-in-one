@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
+import { showConsentForm } from "@/experiments/pgg/consent";
 import { body, failure, json, setSessionCookie } from "@/lib/server/http";
 import {
   teacherAccessKey,
@@ -41,14 +42,15 @@ const create = z.discriminatedUnion("mode", [
   z
     .object({
       mode: z.literal("demo"),
-      agree: z.literal(true),
+      consentMode: z.literal("external").optional(),
+      agree: z.literal(true).optional(),
       protocol: z
         .enum([seniorProtocol, professorProtocol, integratedProtocol])
         .optional(),
       size: z.number().int().optional(),
       rounds: z.number().int().min(1).max(24).optional(),
       timing,
-      version: z.string(),
+      version: z.string().optional(),
     })
     .strict(),
   z
@@ -83,7 +85,12 @@ export async function POST(request: NextRequest) {
             d.protocol === professorProtocol),
         "定員が無効です。",
       );
-      check(d.version === consentFor(d.protocol), "説明への同意が必要です。");
+      check(
+        d.consentMode === "external"
+          ? !showConsentForm && d.agree === undefined && d.version === undefined
+          : d.agree === true && d.version === consentFor(d.protocol),
+        "説明への同意が必要です。",
+      );
     } else teacherAccessKey(request);
     const s = await pggService();
     const result = demo

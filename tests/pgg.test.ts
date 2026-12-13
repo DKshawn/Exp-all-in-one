@@ -328,6 +328,7 @@ test("PGG additive migration preserves legacy room codes and rechecks approval o
       ...fields,
     });
     await assert.rejects(service.entry(r.code, r.tickets[0], CONSENT), /承認/);
+    await assert.rejects(service.entry(r.code, r.tickets[0], null), /承認/);
     await assert.rejects(
       service.command(r.code, "teacher", r.token, "advance", { rev: 0 }),
       /承認/,
@@ -338,6 +339,7 @@ test("PGG additive migration preserves legacy room codes and rechecks approval o
       payment: "CHANGED",
     });
     await assert.rejects(service.entry(r.code, r.tickets[0], CONSENT), /変更/);
+    await assert.rejects(service.entry(r.code, r.tickets[0], null), /変更/);
     assert.equal((await db.query("SELECT * FROM pgg_seats")).rows.length, 0);
     process.env.PGG_FORMAL_APPROVAL_JSON = JSON.stringify({
       approved: true,
@@ -355,7 +357,7 @@ test("PGG additive migration preserves legacy room codes and rechecks approval o
     );
     const readExport = async () =>
       (await service.command(r.code, "teacher", r.token, "export", {})) as {
-        config: { consentVersion: string };
+        config: { consentVersion: string | null };
         participants: Seat[];
       };
     assert.equal((await readExport()).config.consentVersion, "ja-draft-2");
@@ -366,6 +368,15 @@ test("PGG additive migration preserves legacy room codes and rechecks approval o
       mixed.participants.map((p) => p.consent),
       ["ja-draft-2", CONSENT],
     );
+    await service.entry(r.code, r.tickets[2], null);
+    const updated = await readExport();
+    assert.equal(updated.config.consentVersion, "mixed");
+    assert.deepEqual(updated.participants.slice(0, 2), mixed.participants);
+    const external = updated.participants[2];
+    assert.equal(external.consentMode, "external");
+    assert.equal(external.consent, null);
+    assert.equal(external.accepted, null);
+    assert.equal(typeof external.joinedAt, "number");
   } finally {
     if (old === undefined) delete process.env.PGG_FORMAL_APPROVAL_JSON;
     else process.env.PGG_FORMAL_APPROVAL_JSON = old;

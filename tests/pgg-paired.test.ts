@@ -78,18 +78,31 @@ test("paired formal room: 100 consent tickets, 24 timed rounds, two swaps, six f
     await assert.rejects(s.entry(room.code, room.tickets[0], consentFor()));
     await tc("beginQuiz");
     const correct = seniorQuiz.map((q) => q.correct);
+    assert.deepEqual(correct, [1, 1, 20, 0, 1]);
+    assert.deepEqual(
+      seniorQuiz.map((q) => q.options?.length),
+      [2, 2, undefined, 3, 2],
+    );
     for (let i = 0; i < 100; i++) {
       const joined = await s.entry(room.code, room.tickets[i], info.version);
       tokens.push(joined.token!);
       await sc(i, "finishTour");
       if (i === 99) continue;
-      if (i === 0)
-        assert.deepEqual(await sc(i, "quiz", { quiz: Array(6).fill(0) }), {
-          wrong: [1, 2, 3, 5].map((i) => ({
+      if (i === 0) {
+        for (const quiz of [
+          [1, 1, null, 0, 1],
+          [1, 1, "20", 0, 1],
+          [1, 1, 20, 0, 2],
+          [0, 1, 2, 1, 0, 2],
+        ])
+          await assert.rejects(sc(i, "quiz", { quiz }), /全問に回答/);
+        assert.deepEqual(await sc(i, "quiz", { quiz: Array(5).fill(0) }), {
+          wrong: [0, 1, 2, 4].map((i) => ({
             question: i + 1,
             explanation: seniorQuiz[i].explanation,
           })),
         });
+      }
       await sc(i, "quiz", { quiz: correct });
     }
     await assert.rejects(tc("collectiveReview"));
@@ -111,6 +124,8 @@ test("paired formal room: 100 consent tickets, 24 timed rounds, two swaps, six f
       }
       if (forecastRounds.includes(n)) {
         assert.equal((await clock()).phase, "forecast");
+        const forecast = (await sc(0, "state")) as { membersChanged: boolean };
+        assert.equal(forecast.membersChanged, n === 9 || n === 17);
         await assert.rejects(sc(0, "vote", { round: n, value: 0 }));
         await sc(0, "forecast", { round: n, value: 9.25 });
         await assert.rejects(sc(0, "forecast", { round: n, value: 9.25 }));

@@ -267,7 +267,21 @@ test("integrated research room: consent, practice, 150 seats, private history ac
       await sc(id, "ready", { pre: 10, curve: Array(11).fill(8) });
     await tc("advance", { rev: (await host()).rev });
     now += 10000;
+    const first = (await sc(0, "state")) as {
+      openingGroup: { labels: string[]; ownLabel: string };
+      feedback: unknown;
+      recent: unknown[];
+    };
+    assert.equal(first.feedback, null);
+    assert.deepEqual(first.recent, []);
+    assert.deepEqual(Object.keys(first.openingGroup).sort(), [
+      "labels",
+      "ownLabel",
+    ]);
+    assert.equal(new Set(first.openingGroup.labels).size, 5);
+    assert.ok(first.openingGroup.labels.includes(first.openingGroup.ownLabel));
     for (let n = 1; n <= 24; n++) {
+      const changes = new Map<number, boolean>();
       if (n === 9 || n === 17) {
         const state = await host();
         assert.equal(state.phase, "notice");
@@ -288,6 +302,8 @@ test("integrated research room: consent, practice, 150 seats, private history ac
             recent: { round: number; ownLabel: string; members: object }[];
           };
           assert.equal(st.membersChanged, id !== control.L);
+          assert.equal("openingGroup" in st, false);
+          changes.set(id, st.membersChanged);
           assert.deepEqual(
             st.recent.map((r) => r.round),
             [n - 1, n - 2, n - 3],
@@ -307,8 +323,20 @@ test("integrated research room: consent, practice, 150 seats, private history ac
         now += 5000;
       }
       if (forecastRounds.includes(n)) {
+        for (const [id, changed] of changes) {
+          const forecast = (await sc(id, "state")) as {
+            phase: string;
+            membersChanged: boolean;
+          };
+          assert.equal(forecast.phase, "forecast");
+          assert.equal(forecast.membersChanged, changed);
+        }
         await sc(0, "forecast", { round: n, value: 10 });
         now += 15000;
+      }
+      for (const [id, changed] of changes) {
+        const state = (await sc(id, "state")) as { showRegroupNotice: boolean };
+        assert.equal(state.showRegroupNotice, changed);
       }
       await sc(0, "vote", { round: n, value: 10 });
       now += 40000;

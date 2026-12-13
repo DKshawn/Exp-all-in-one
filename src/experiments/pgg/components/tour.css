@@ -151,12 +151,15 @@
   & #tourSplit span + span {
     border-left: 1px solid color-mix(in srgb, var(--tour-ink) 20%, transparent);
   }
-  & .tour-note {
-    margin-top: 10px;
-    font-size: 13px;
-    color: var(--muted);
+  & .tour-formula {
+    margin-top: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--tour-ink);
   }
-  & .tour-timing,
+  & .tour-formula span {
+    display: block;
+  }
   & .tour-sequence {
     padding: 12px 0 0;
     margin: 12px 0 0;
@@ -164,14 +167,8 @@
     font-size: 14px;
     list-style: none;
   }
-  & .tour-timing p + p,
-  & .tour-timing details,
   & .tour-sequence li + li {
     margin-top: 10px;
-  }
-  & .tour-timing ul {
-    margin: 6px 0 0;
-    padding-left: 18px;
   }
   & .tour-sequence h3 {
     font-size: 14px;
@@ -232,10 +229,9 @@
     & #tourSplit strong {
       font-size: 18px;
     }
-    & .tour-note {
-      margin-top: 6px;
+    & .tour-formula {
+      font-size: 13px;
     }
-    & .tour-timing,
     & .tour-sequence {
       margin-top: 8px;
       padding-top: 8px;
