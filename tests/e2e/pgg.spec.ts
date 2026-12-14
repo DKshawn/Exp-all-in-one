@@ -769,6 +769,7 @@ for (const preset of researchFixture
     await page.locator('[name="password"]').fill(randomUUID());
     if (researchFixture)
       await page.locator('[name="mode"]').selectOption("formal");
+    await page.locator('[name="entry-pin"]').check();
     await page.getByRole("button", { name: "ルームを作成" }).click();
     await expect(page.getByText("出席表 CSV", { exact: true })).toBeVisible();
     await expect(page.locator("#ticketsLabel")).toHaveCount(0);
@@ -842,6 +843,7 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
   const recovery = randomUUID();
   await page.locator('[name="password"]').fill(recovery);
   if (formal) await page.locator('[name="mode"]').selectOption("formal");
+  await page.locator('[name="entry-pin"]').check();
   await page.getByRole("button", { name: "ルームを作成" }).click();
   await expect(page.getByText("出席表 CSV", { exact: true })).toBeVisible();
   await expect(page.locator("#ticketsLabel")).toHaveCount(0);

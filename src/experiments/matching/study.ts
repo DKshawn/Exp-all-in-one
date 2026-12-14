@@ -9,6 +9,11 @@ import {
   type Ranking,
 } from "./design";
 import { type Mechanism, type StudyRoundResult } from "./engine";
+import {
+  DEFAULT_ROUND_SECONDS,
+  type AutoFill,
+  type RoundClock,
+} from "./round-clock";
 
 export const CONDITIONS = ["own", "firms", "peers"] as const;
 export type Condition = (typeof CONDITIONS)[number];
@@ -21,7 +26,7 @@ export const ORDERS = [
   ["da", "boston", "ttc"],
 ] as const;
 export const CURRENT_PAYOFF_SCALE = "integer-all-sizes";
-export type Study = {
+export type Study = RoundClock & {
   condition: Condition;
   order: number;
   round: number;
@@ -34,10 +39,30 @@ export const defaultStudy = (): Study => ({
   condition: "own",
   order: 0,
   round: 1,
+  roundSeconds: DEFAULT_ROUND_SECONDS,
   payoffScale: CURRENT_PAYOFF_SCALE,
   preferenceVersion: 2,
 });
-export type RoundRecord = { report: Ranking; submittedAt: string | null };
+export type RoundRecord = {
+  report: Ranking;
+  submittedAt: string | null;
+  responseMs?: number;
+  autoFill?: AutoFill;
+};
+export function studentRecord(
+  study: Study,
+  report: Ranking,
+  now: number,
+): RoundRecord {
+  return {
+    report,
+    submittedAt: new Date(now).toISOString(),
+    responseMs:
+      study.startedAt === undefined
+        ? undefined
+        : Math.max(0, now - study.startedAt),
+  };
+}
 export type History = Partial<Record<Mechanism, RoundRecord>>;
 export type Grades = Partial<Record<Mechanism, StudyRoundResult>>;
 export const methodFor = (study: Study) => ORDERS[study.order][study.round - 1];
@@ -52,6 +77,9 @@ export function applicantStudy(study: Study, companyCount: number) {
     condition,
     order,
     round,
+    roundSeconds: study.roundSeconds,
+    deadlineAt: study.deadlineAt,
+    forced: study.forced,
     payoffScale,
     topTierCount: topTierCount(companyCount, preferenceVersion),
   };
@@ -192,6 +220,56 @@ export function reportMeasures(truth: Ranking, report: Ranking) {
     firstTruth: report[0] === truth[0],
   };
 }
+
+export function studySummary(
+  markets: import("./model").Market[],
+  design: Design,
+  study: Study,
+  method: Mechanism,
+) {
+  let students = 0,
+    responses = 0,
+    length = 0,
+    truthful = 0,
+    first = 0,
+    points = 0,
+    groups = 0,
+    stable = 0;
+  for (const g of markets) {
+    const grade = g.grades?.[method];
+    if (!grade) continue;
+    groups++;
+    if (!grade.blockingCount) stable++;
+    const bots = new Set(g.bots);
+    const truth = studyGroupDesign(
+      design,
+      study,
+      g.fitSeed ?? null,
+      g.roleOrder,
+    ).truth;
+    grade.rows.forEach((row, i) => {
+      if (bots.has(i + 1)) return;
+      students++;
+      points += row.points;
+      if (row.autoFill) return;
+      responses++;
+      const measures = reportMeasures(truth[i], row.report);
+      length += row.report.length;
+      truthful += Number(measures.fullTruth);
+      first += Number(measures.firstTruth);
+    });
+  }
+  return {
+    students,
+    responses,
+    length,
+    truthful,
+    first,
+    points,
+    groups,
+    stable,
+  };
+}
 export type StudyExportGroup = {
   market: number;
   fit_seed: number | null;
@@ -248,6 +326,12 @@ export function studyCsv(
       "points",
       "blocking_pairs",
       "pareto_efficient",
+      "submission_status",
+      "auto_filled",
+      "matching_points",
+      "actual_points",
+      "response_time",
+      "group_timeout_count",
     ],
   ];
   const priorityCompany = new Map<number, string>();
@@ -263,6 +347,10 @@ export function studyCsv(
   for (const g of groups) {
     const design = studyGroupDesign(base, study, g.fit_seed, g.role_order);
     const lottery = g.published_lottery.join(">");
+    const timeoutCounts = ORDERS[study.order].map(
+      (method) =>
+        g.seats.filter((seat) => seat.history[method]?.autoFill).length,
+    );
     for (const seat of g.seats) {
       const role = g.role_order[seat.applicant - 1],
         truth = design.truth[seat.applicant - 1];
@@ -271,7 +359,9 @@ export function studyCsv(
         const submission = seat.history[algorithm],
           result = g.grades[algorithm]?.rows[seat.applicant - 1];
         const report = submission?.report,
-          measures = report && reportMeasures(truth, report);
+          filled = submission?.autoFill,
+          measures =
+            report && !filled ? reportMeasures(truth, report) : undefined;
         rows.push([
           code,
           g.market,
@@ -303,6 +393,16 @@ export function studyCsv(
           result?.points,
           g.grades[algorithm]?.blockingCount,
           g.grades[algorithm]?.efficient,
+          seat.is_bot
+            ? "robot"
+            : (filled ?? (submission ? "submitted" : "not_submitted")),
+          !!filled,
+          result?.matchingPoints ?? result?.points,
+          seat.is_bot ? null : result?.points,
+          submission?.responseMs === undefined
+            ? null
+            : submission.responseMs / 1000,
+          timeoutCounts[i],
         ]);
       }
     }

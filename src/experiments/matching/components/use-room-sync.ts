@@ -9,9 +9,11 @@ import {
 import type { ApplicantView, View } from "../model";
 import type { Ranking } from "../engine";
 import type { GroupingUpdate } from "../grouping";
+import type { ClockCommand } from "../round-clock";
 import type { RobotEvent } from "../robot/protocol";
 
 type Command =
+  | ClockCommand
   | { action: "start" | "finish"; grouping?: GroupingUpdate }
   | { action: "submit"; report: Ranking; round?: number }
   | { action: "robot"; version: number; event: RobotEvent };
@@ -25,6 +27,14 @@ const pollMs = 2500;
 // A lost acknowledgement must never carry a choice into a later step.
 function stillOpen(view: View, command: Command) {
   switch (command.action) {
+    case "extend":
+    case "advance":
+      return (
+        view.variant !== "robot" &&
+        view.phase === "running" &&
+        view.study?.round === command.round &&
+        (view.study.deadlineAt ?? null) === command.deadlineAt
+      );
     case "submit":
       return (
         "applicant" in view &&
@@ -137,6 +147,12 @@ export function useRoomSync(url: string) {
       // infer a missing answer from that read; send() will check again.
       if (writing) return;
       if (pending) {
+        if (
+          pending.action === "submit" &&
+          pending.round &&
+          !stillOpen(next, pending)
+        )
+          setError("");
         if (uncertain && stillOpen(next, pending)) {
           if (
             !retried &&
@@ -153,7 +169,24 @@ export function useRoomSync(url: string) {
       }
       if (manual && !stillOpen(next, manual)) manual = undefined;
       setNotice(manual ? "retry" : null);
-      if (next.phase !== "finished") timer = setTimeout(read, pollMs);
+      if (next.phase !== "finished") {
+        const deadline = next.variant !== "robot" && next.study?.deadlineAt;
+        const remaining =
+          deadline && "serverNow" in next && next.serverNow !== undefined
+            ? deadline - next.serverNow
+            : undefined;
+        // Wake at the deadline even for very short rounds. Spread refreshes
+        // across a small interval so a class doesn't poll in lockstep.
+        timer = setTimeout(
+          read,
+          remaining === undefined
+            ? pollMs
+            : Math.min(
+                pollMs,
+                Math.max(0, remaining) + 50 + Math.random() * 250,
+              ),
+        );
+      }
     }
 
     async function send(command: Command): Promise<void> {

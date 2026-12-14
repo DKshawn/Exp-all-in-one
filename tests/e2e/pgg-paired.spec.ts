@@ -171,6 +171,7 @@ test("paired teacher room reaches a real round with every mobile allocation on t
   await page.locator('[name="countdownSeconds"]').fill("3");
   await page.locator('[name="quizSeconds"]').fill("120");
   await page.locator('[name="preSeconds"]').fill("3600");
+  await page.locator('[name="entry-pin"]').check();
   await page.getByRole("button", { name: "ルームを作成" }).click();
   await expect(page.getByText("出席表 CSV", { exact: true })).toBeVisible();
   await expect(page.locator("#ticketsLabel")).toHaveCount(0);

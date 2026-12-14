@@ -44,11 +44,13 @@ flowchart LR
     class B,C shared
 ```
 
-Teachers choose nickname, student ID and four-digit PIN at room creation. All are on by default. Keep the ID or PIN enabled, or both. Students enter the room code first, then complete the fields shown. When the form recognizes a return visit, the button reads **Rejoin room**. With the PIN disabled, returning students enter only their student ID. Teachers can download attendance and individual results with the collected details. [Reentry](docs/guide/en/classroom.md) depends on the room settings. The public goods study team handles consent separately.
+New room forms select nickname and student ID by default. Teachers can also enable a four-digit reentry PIN. Keep the ID or PIN enabled, or both. Students enter the room code first, then complete the fields shown. When the form recognizes a return visit, the button reads **Rejoin room**. With the PIN disabled, returning students enter only their student ID. Teachers can download attendance and individual results with the collected details. [Reentry](docs/guide/en/classroom.md) depends on the room settings. The public goods study team handles consent separately.
 
 Across all experiments, the entry page keeps the student's input and automatically retries the room check if the connection drops. The student still chooses when to join.
 
 In live Chen and Kojima rooms, progress syncs on reconnection or return to the tab. If a student receives no confirmation, the page checks the saved state and retries once only if the same step is still unanswered.
+
+[Chen–Sönmez](docs/guide/en/matching.md) defaults to 120 seconds per round in live rooms and the demo. Teachers can set unlimited time, add 30 seconds or confirm a 10-second countdown to close a round. A robot ranks companies by points for each missing submission. The student earns zero for that round and can play again next round. The CSV separates match points from actual points.
 
 Teachers can sign in with their teacher key to try the demos or reopen a room through **Room management** on the teacher home page.
 

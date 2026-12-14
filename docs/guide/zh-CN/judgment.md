@@ -2,7 +2,7 @@
 
 [日本語](../ja/judgment.md) · [中文](../zh-CN/judgment.md) · [English](../en/judgment.md)
 
-教师建房时可选择[学生入室信息](classroom.md)，默认开启昵称、学号和 PIN。关闭学号时，CSV 改用参与编号。关闭昵称时，昵称列留空。
+教师建房时可选择[学生入室信息](classroom.md)，默认勾选昵称和学号，重入 PIN 默认关闭。关闭学号时，CSV 改用参与编号。关闭昵称时，昵称列留空。
 
 教师可用出席表 CSV 核对入室名单。回答 CSV 默认包含学生证号（`student_id`）和昵称（`nickname`）。
 

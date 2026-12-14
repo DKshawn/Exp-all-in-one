@@ -6,10 +6,49 @@ import { useExperimentLanguage } from "@/components/experiment-language";
 import { StudyDetailDialog } from "@/experiments/double-auction/components/study-detail-dialog";
 import { translator } from "@/lib/ui-language";
 import type { Design } from "../design";
+import type { StudyRoundResult } from "../engine";
 import type { ApplicantView, TeacherView } from "../model";
-import { ORDERS, reportMeasures, studyGroupDesign, type Study } from "../study";
+import { ORDERS, studySummary, type Study } from "../study";
+import { fillLabel } from "./study-labels";
 import { shortName } from "./labels";
 import styles from "./room.module.css";
+
+type T = ReturnType<typeof translator>;
+function scoreLabels(t: T, showFills: boolean) {
+  return showFills
+    ? [
+        t("本人の得点", "实际得分", "Actual points"),
+        t("マッチング得点", "匹配得分", "Match points"),
+        t("提出状況", "提交状态", "Submission"),
+      ]
+    : [t("得点", "得分", "Points")];
+}
+
+function scoreCells(
+  t: T,
+  row: StudyRoundResult["rows"][number] | undefined,
+  showFills: boolean,
+  robot = false,
+) {
+  if (!showFills) return <td>{row?.points ?? "—"}</td>;
+  return (
+    <>
+      <td>{robot ? "—" : (row?.points ?? "—")}</td>
+      <td>{row?.matchingPoints ?? row?.points ?? "—"}</td>
+      <td>
+        {row?.autoFill ? (
+          <strong className={styles.autoFilled}>
+            {fillLabel(row.autoFill, t)}
+          </strong>
+        ) : row && !robot ? (
+          t("提出済み", "已提交", "Submitted")
+        ) : (
+          "—"
+        )}
+      </td>
+    </>
+  );
+}
 
 export function StudentRoundResults({
   study,
@@ -19,6 +58,7 @@ export function StudentRoundResults({
   outcomes: NonNullable<ApplicantView["roundOutcomes"]>;
 }) {
   const t = translator(useExperimentLanguage());
+  const showFills = Object.values(outcomes).some((r) => r?.autoFill);
   return (
     <div className={styles.dashboardScroll} tabIndex={0}>
       <table
@@ -34,7 +74,7 @@ export function StudentRoundResults({
               t("アルゴリズム", "算法", "Algorithm"),
               t("申告順位", "申报排序", "Your ranking"),
               t("採用先", "录用企业", "Hire"),
-              t("得点", "得分", "Points"),
+              ...scoreLabels(t, showFills),
             ].map((h) => (
               <th key={h} scope="col">
                 {h}
@@ -54,7 +94,7 @@ export function StudentRoundResults({
                     ? (row.company ?? t("未採用", "未录用", "Unmatched"))
                     : "—"}
                 </td>
-                <td>{row?.points ?? "—"}</td>
+                {scoreCells(t, row, showFills)}
               </tr>
             );
           })}
@@ -84,6 +124,15 @@ export function StudyDashboard({
   const gradedMarkets = view.markets.filter((g) =>
     methods.some((m) => g.grades?.[m]?.rows.length),
   );
+  const fills = view.markets.map((g) =>
+    methods
+      .flatMap((m) => {
+        const count = g.grades?.[m]?.rows.filter((row) => row.autoFill).length;
+        return count ? [shortName(m) + " (" + count + ")"] : [];
+      })
+      .join(" · "),
+  );
+  const showFills = fills.some(Boolean);
   return (
     <section className="panel matching-card">
       <h2>{t("グループ別の進行状況", "各组进度", "Group progress")}</h2>
@@ -96,10 +145,15 @@ export function StudyDashboard({
               <th>{t("グループ", "组别", "Group")}</th>
               <th>{t("学生の提出", "学生已提交", "Student submissions")}</th>
               <th>{t("ロボット", "机器人", "Robots")}</th>
+              {showFills && (
+                <th>
+                  {t("代理提出（人数）", "代填（人数）", "Auto-filled (count)")}
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
-            {view.markets.map((g) => (
+            {view.markets.map((g, i) => (
               <tr key={g.market}>
                 <th scope="row">{g.market}</th>
                 <td>
@@ -107,6 +161,11 @@ export function StudyDashboard({
                   {view.groupSize - (g.bots?.length ?? 0)}
                 </td>
                 <td>{g.bots?.length ?? 0}</td>
+                {showFills && (
+                  <td className={fills[i] ? styles.autoFilled : undefined}>
+                    {fills[i] || "—"}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -124,10 +183,12 @@ export function StudyDashboard({
                   {[
                     t("アルゴリズム", "算法", "Algorithm"),
                     t("学生数", "学生数", "Students"),
+                    t("本人提出", "本人提交", "Own reports"),
+                    t("代理提出", "代填", "Auto-filled"),
                     t("平均志望数", "平均志愿数", "Mean list length"),
                     t("正直申告率", "完整如实申报率", "Full truthful reports"),
                     t("第1志望一致率", "第一志愿一致率", "True first choice"),
-                    t("平均点", "均分", "Mean points"),
+                    t("実得点の平均", "实际均分", "Mean actual points"),
                   ].map((h) => (
                     <th key={h}>{h}</th>
                   ))}
@@ -147,40 +208,22 @@ export function StudyDashboard({
               </thead>
               <tbody>
                 {methods.map((m) => {
-                  let count = 0,
-                    length = 0,
-                    truthful = 0,
-                    first = 0,
-                    points = 0,
-                    groups = 0,
-                    stable = 0;
-                  for (const g of view.markets) {
-                    const grade = g.grades?.[m];
-                    if (!grade) continue;
-                    groups++;
-                    if (!grade.blockingCount) stable++;
-                    const bots = new Set(g.bots);
-                    const groupTruth = studyGroupDesign(
-                      design,
-                      study,
-                      g.fitSeed ?? null,
-                      g.roleOrder,
-                    ).truth;
-                    grade.rows.forEach((row, i) => {
-                      if (bots.has(i + 1)) return;
-                      const truth = groupTruth[i];
-                      const measures = reportMeasures(truth, row.report);
-                      count++;
-                      length += row.report.length;
-                      truthful += Number(measures.fullTruth);
-                      first += Number(measures.firstTruth);
-                      points += row.points;
-                    });
-                  }
+                  const {
+                    students,
+                    responses: count,
+                    length,
+                    truthful,
+                    first,
+                    points,
+                    groups,
+                    stable,
+                  } = studySummary(view.markets, design, study, m);
                   return (
                     <tr key={m}>
                       <th scope="row">{shortName(m)}</th>
+                      <td>{students}</td>
                       <td>{count}</td>
+                      <td>{students - count}</td>
                       <td>{count ? (length / count).toFixed(1) : "—"}</td>
                       <td>
                         {count
@@ -190,7 +233,7 @@ export function StudyDashboard({
                       <td>
                         {count ? Math.round((100 * first) / count) + "%" : "—"}
                       </td>
-                      <td>{count ? (points / count).toFixed(1) : "—"}</td>
+                      <td>{students ? (points / students).toFixed(1) : "—"}</td>
                       <td>
                         {stable} / {groups}
                       </td>
@@ -246,7 +289,7 @@ export function StudyDashboard({
                     t("アルゴリズム", "算法", "Algorithm"),
                     t("申告順位", "志愿", "Ranking"),
                     t("採用先", "录用企业", "Hire"),
-                    t("得点", "得分", "Points"),
+                    ...scoreLabels(t, showFills),
                   ].map((h) => (
                     <th key={h} scope="col">
                       {h}
@@ -273,7 +316,7 @@ export function StudyDashboard({
                           <td>
                             {r.company ?? t("未採用", "未录用", "Unmatched")}
                           </td>
-                          <td>{r.points}</td>
+                          {scoreCells(t, r, showFills, bots.has(i + 1))}
                         </tr>
                       )) ?? [],
                   );

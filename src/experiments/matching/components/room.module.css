@@ -716,6 +716,64 @@
 .submitted {
   color: var(--green);
 }
+.clockSetting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: end;
+  gap: 0.65rem;
+}
+.clockSetting label {
+  white-space: nowrap;
+}
+.clockSetting .single {
+  min-block-size: 2.75rem;
+}
+@container (max-width: 22rem) {
+  .clockSetting {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.timeLeft {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.35rem 0.85rem;
+  background: var(--lavender);
+  color: var(--ink);
+  border-radius: 0.55rem;
+  white-space: nowrap;
+}
+.timeLeft [role="timer"] {
+  font-variant-numeric: tabular-nums;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+@media (max-width: 24rem) {
+  .room:has(> .timeLeft) {
+    gap: 0.35rem;
+    padding-block: 0.35rem;
+  }
+  .room > .timeLeft {
+    padding-block: 0.15rem;
+  }
+  .room > .timeLeft [role="timer"] {
+    font-size: 1.05rem;
+  }
+}
+.timeLeft[data-urgent="true"] {
+  background: var(--sell-bg);
+  box-shadow: inset 3px 0 var(--sell);
+}
+.timeLeft[data-urgent="true"] [role="timer"],
+.autoFilled {
+  color: var(--red);
+}
+.timeoutRule {
+  padding-inline-start: 0.65rem;
+  border-inline-start: 3px solid var(--sell);
+}
 .room .stabilityHelp {
   min-width: 1.75rem;
   min-height: 1.75rem;

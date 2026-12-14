@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { z } from "zod";
 import type { NextRequest, NextResponse } from "next/server";
 import {
-  DEFAULT_ENTRY_FIELDS,
+  LEGACY_ENTRY_FIELDS,
   entryIssue,
   type EntryInput,
   type EntryFields,
@@ -66,7 +66,7 @@ function deviceKey(request: NextRequest, code: string) {
 }
 export function validatedEntry(
   input: EntryInput,
-  fields: EntryFields = DEFAULT_ENTRY_FIELDS,
+  fields: EntryFields = LEGACY_ENTRY_FIELDS,
   judgment = false,
 ) {
   const error = entryIssue(fields, input, judgment);

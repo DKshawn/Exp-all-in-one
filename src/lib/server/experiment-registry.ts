@@ -1,5 +1,5 @@
 import {
-  DEFAULT_ENTRY_FIELDS,
+  LEGACY_ENTRY_FIELDS,
   isEntryFields,
   type EntryFields,
 } from "../entry-fields";
@@ -11,7 +11,7 @@ export async function claimCode(
   tx: Sql,
   code: string,
   experiment: Experiment,
-  entryFields: EntryFields = DEFAULT_ENTRY_FIELDS,
+  entryFields: EntryFields = LEGACY_ENTRY_FIELDS,
 ) {
   const result = await tx.query(
     "INSERT INTO lab_room_registry (code, experiment, entry_fields) VALUES ($1, $2, $3::jsonb) ON CONFLICT DO NOTHING RETURNING code",

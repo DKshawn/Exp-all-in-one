@@ -5,6 +5,7 @@ import type { InformationLevel } from "./information";
 export type Grouping = { by: "size" | "count"; value: number };
 
 export type GroupingUpdate = Grouping & {
+  roundSeconds?: number;
   condition?: import("./study").Condition;
   order?: number;
   companyCount?: number;

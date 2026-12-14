@@ -3,6 +3,7 @@ import { test, type TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import {
   DEFAULT_ENTRY_FIELDS as entryFields,
+  LEGACY_ENTRY_FIELDS,
   entryIssue,
   isEntryFields,
   idHeader,
@@ -116,6 +117,21 @@ test("changing codes cancels backoff, and a missing room waits for correction", 
   ]);
 });
 
+test("teacher defaults collect a nickname and student ID without a reentry PIN", () => {
+  assert.deepEqual(entryFields, {
+    nickname: true,
+    studentId: true,
+    pin: false,
+  });
+  const student = { nickname: "Hana", studentId: "1234567" };
+  assert.equal(entryIssue(entryFields, student, true), undefined);
+  assert.equal(
+    entryIssue(entryFields, { ...student, pin: "1234" }, false),
+    "ENTRY_FIELDS_MISMATCH",
+  );
+  assert.equal(entryIssue(LEGACY_ENTRY_FIELDS, student, false), "PIN_REQUIRED");
+});
+
 test("room admission rules have six valid combinations and reject hidden values", () => {
   let valid = 0;
   for (const nickname of [true, false])
@@ -147,37 +163,29 @@ test("room admission rules have six valid combinations and reject hidden values"
       }
   assert.equal(valid, 6);
   assert.equal(
-    entryIssue(
-      { nickname: true, studentId: true, pin: false },
-      { studentId: "1234567" },
-      false,
-    ),
+    entryIssue(entryFields, { studentId: "1234567" }, false),
     undefined,
   );
   assert.equal(
-    entryIssue(entryFields, { studentId: "1234567", pin: "1234" }, false),
+    entryIssue(
+      LEGACY_ENTRY_FIELDS,
+      { studentId: "1234567", pin: "1234" },
+      false,
+    ),
     "NICKNAME_REQUIRED",
   );
   assert.equal(isEntryFields({ ...entryFields, pin: "false" }), false);
   assert.equal(
-    entryIssue(
-      entryFields,
-      { studentId: "ABC", nickname: "A", pin: "1234" },
-      true,
-    ),
+    entryIssue(entryFields, { studentId: "ABC", nickname: "A" }, true),
     "STUDENT_ID_INVALID",
   );
   assert.equal(
-    entryIssue(
-      entryFields,
-      { studentId: "ABC", nickname: "A", pin: "1234" },
-      false,
-    ),
+    entryIssue(entryFields, { studentId: "ABC", nickname: "A" }, false),
     undefined,
   );
   assert.equal(
     entryIssue(
-      entryFields,
+      LEGACY_ENTRY_FIELDS,
       { studentId: "AB", nickname: "A", pin: "abcd" },
       false,
     ),

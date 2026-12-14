@@ -50,6 +50,7 @@ test("EMH conditions persist, lock with allocation, and govern six rounds and ex
     await expect(page.getByLabel("教員用キー", { exact: false })).toHaveCount(
       0,
     );
+    await page.locator('[name="entry-pin"]').check();
     await page
       .getByRole("button", { name: "ルームを作成", exact: true })
       .click();

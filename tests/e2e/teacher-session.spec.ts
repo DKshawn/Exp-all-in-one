@@ -336,7 +336,7 @@ test("one teacher login protects entry and authorizes all experiments and manage
       if (experiment === "emh") {
         await expect(
           await outsider.request.post(`/api/rooms/${code}/join`, {
-            data: { studentId: "学生A", nickname: "Classmate", pin: "2468" },
+            data: { studentId: "学生A", nickname: "Classmate" },
           }),
         ).toBeOK();
         const student = await outsider.newPage();

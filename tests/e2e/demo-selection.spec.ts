@@ -151,6 +151,7 @@ test("student home omits demo while the teacher hub links to the shared selectio
     await expect(
       page.getByRole("heading", { name: demo.heading, exact: true }),
     ).toBeVisible();
+    await expect(page.locator(".entry-settings")).toHaveCount(0);
     await page.getByRole("link", { name: "戻る", exact: true }).click();
     await expect(page).toHaveURL(/\/demo\/select$/);
   }
@@ -171,6 +172,9 @@ test("student home omits demo while the teacher hub links to the shared selectio
     "matching",
   ]) {
     await page.goto(`/teacher?experiment=${experiment}`);
+    await expect(page.locator('[name="entry-nickname"]')).toBeChecked();
+    await expect(page.locator('[name="entry-studentId"]')).toBeChecked();
+    await expect(page.locator('[name="entry-pin"]')).not.toBeChecked();
     await expect(
       page.getByRole("link", { name: "戻る", exact: true }),
     ).toHaveAttribute("href", "/teacher");

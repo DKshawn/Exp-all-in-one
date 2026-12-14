@@ -3,6 +3,7 @@ import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import type { AttendanceEntry, Phase } from "../model";
 import { ORDERS, type Study } from "../study";
+import { fillLabel } from "./study-labels";
 import styles from "./room.module.css";
 
 export function AttendanceTable({
@@ -53,7 +54,11 @@ export function AttendanceTable({
                   <th scope="row">{entry.nickname?.trim() || "—"}</th>
                   {methods.map((method, i) => (
                     <td key={method}>
-                      {entry.submitted.includes(method) ? (
+                      {entry.autoFilled?.[method] ? (
+                        <strong className={styles.autoFilled}>
+                          {fillLabel(entry.autoFilled[method], t)}
+                        </strong>
+                      ) : entry.submitted.includes(method) ? (
                         <strong className={styles.submitted}>
                           {t("提出済み", "已提交", "Submitted")}
                         </strong>

@@ -18,11 +18,14 @@ import { GroupResults, MechanismResults } from "./group-results";
 import { FullInformation } from "./full-information";
 
 import { methodFor, ORDERS } from "../study";
+import type { ClockCommand } from "../round-clock";
+import { StudentTimer, TeacherTimer } from "./round-timer";
 import {
   conditionName,
   mechanismRule,
   tierName,
   tierRule,
+  timeoutRule,
 } from "./study-labels";
 import { StudyDashboard, StudentRoundResults } from "./study-dashboard";
 import styles from "./room.module.css";
@@ -80,6 +83,9 @@ export function ApplicantPanel({
     t = translator(lang);
   const practice = v.profile === "practice";
   const [localDraft, setLocalDraft] = useState<Ranking>([]);
+  const [closedAt, setClosedAt] = useState<number>();
+  const locked =
+    busy || (closedAt !== undefined && closedAt === v.study?.deadlineAt);
   const draft = draftRanking ?? localDraft,
     setDraft = onDraftChange ?? setLocalDraft;
   if (v.phase === "waiting" || "waitingForGroup" in v)
@@ -101,7 +107,7 @@ export function ApplicantPanel({
         )}
       </StudentWaitingCard>
     );
-  return (
+  const workspace = (
     <div className={styles.applicantWorkspace}>
       <div className={styles.applicantInformation}>
         <section className="panel matching-card">
@@ -239,7 +245,7 @@ export function ApplicantPanel({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (isRanking(draft, v)) submit(draft);
+              if (!locked && isRanking(draft, v)) submit(draft);
             }}
           >
             <p>
@@ -255,13 +261,14 @@ export function ApplicantPanel({
                     "Choose the companies you wish to apply to, starting with your first choice. Only companies on your list can hire you. If you are unmatched, you earn 0 points. You can submit once.",
                   )}
             </p>
+            {v.study && <p className={styles.timeoutRule}>{timeoutRule(t)}</p>}
             <div className={`matching-actions ${styles.companyChoices}`}>
               {v.companies.map(({ id: c }) => (
                 <button
                   className="button secondary"
                   type="button"
                   key={c}
-                  disabled={busy || draft.includes(c)}
+                  disabled={locked || draft.includes(c)}
                   onClick={() => setDraft([...draft, c])}
                 >
                   {t(`企業 ${c}`, `公司 ${c}`, `Company ${c}`)}
@@ -275,7 +282,7 @@ export function ApplicantPanel({
               <button
                 className="button secondary"
                 type="button"
-                disabled={busy || !draft.length}
+                disabled={locked || !draft.length}
                 onClick={() => setDraft([])}
               >
                 {t("選び直す", "重新选择", "Clear choices")}
@@ -283,7 +290,7 @@ export function ApplicantPanel({
               <button
                 className="button primary"
                 type="submit"
-                disabled={busy || !isRanking(draft, v)}
+                disabled={locked || !isRanking(draft, v)}
               >
                 {t("順位を提出", "提交排序", "Submit ranking")}
               </button>
@@ -331,9 +338,9 @@ export function ApplicantPanel({
                     )
                   : v.study
                     ? t(
-                        "提出済みです。全グループの提出を待っています。結果は3ラウンド終了後に表示されます。",
-                        "已提交，正在等待全班提交。三轮结束后显示结果。",
-                        "Submitted. Waiting for all groups. Results appear after the three rounds.",
+                        "提出済みです。全員の提出または締切後に進みます。結果は3ラウンド終了後に表示されます。",
+                        "已提交。全班提交或截止后继续，三轮结束后显示结果。",
+                        "Submitted. The round closes when everyone submits or time runs out. Results appear after three rounds.",
                       )
                     : t(
                         "提出済みです。同じグループの他の応募者を待っています。",
@@ -347,16 +354,31 @@ export function ApplicantPanel({
       </section>
     </div>
   );
+  return (
+    <>
+      {v.phase === "running" && v.study && (
+        <StudentTimer
+          key={v.study.round + "/" + v.study.deadlineAt}
+          clock={v.study}
+          serverNow={v.serverNow}
+          onExpire={setClosedAt}
+        />
+      )}
+      {workspace}
+    </>
+  );
 }
 
 export function TeacherPanel({
   v,
   busy,
   command,
+  onClock,
   download,
 }: {
   v: TeacherView;
   busy: boolean;
+  onClock: (command: ClockCommand) => Promise<void>;
   command: (
     action: "start" | "finish",
     grouping?: GroupingUpdate,
@@ -374,7 +396,7 @@ export function TeacherPanel({
     ? firstMechanism
     : undefined;
   return (
-    <div className={styles.teacherWorkspace}>
+    <div key={v.phase} className={styles.teacherWorkspace}>
       <div className={styles.teacherControls}>
         <section className="panel matching-card">
           <h2>
@@ -407,6 +429,19 @@ export function TeacherPanel({
                   {t("ラウンド", "轮次", "Round")} {v.study.round} / 3 ·{" "}
                   {shortName(methodFor(v.study))}
                 </p>
+              )}
+              {v.study && v.phase === "running" && (
+                <TeacherTimer
+                  key={v.study.round + "/" + v.study.deadlineAt}
+                  clock={v.study}
+                  serverNow={v.serverNow}
+                  busy={busy}
+                  onClock={onClock}
+                  missing={v.markets.reduce(
+                    (sum, g) => sum + groupSize - g.submitted,
+                    0,
+                  )}
+                />
               )}
               {!v.study && commonMechanism && commonMechanism !== "all" && (
                 <p>
@@ -442,7 +477,9 @@ export function TeacherPanel({
                 {t("完了したグループ", "已完成匹配的组", "Completed groups")}{" "}
                 {
                   v.markets.filter((m) =>
-                    v.study ? m.grades?.[ORDERS[v.study.order][2]] : m.result,
+                    v.study
+                      ? m.grades?.[ORDERS[v.study.order][v.study.round - 1]]
+                      : m.result,
                   ).length
                 }{" "}
                 / {v.markets.length}
@@ -491,7 +528,7 @@ export function TeacherPanel({
           />
         )}
       </div>
-      {confirm && (
+      {confirm && v.phase === "running" && (
         <ConfirmDialog
           title={t(
             "実験を終了しますか？",

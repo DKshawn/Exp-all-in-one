@@ -22,7 +22,7 @@ test("static questions account for active time and exclude the withdrawal dialog
   try {
     await expect(
       await context.request.post("/api/rooms/" + code + "/join", {
-        data: { studentId: "0012345", nickname: "Classmate", pin: "1234" },
+        data: { studentId: "0012345", nickname: "Classmate" },
       }),
     ).toBeOK();
     await page.getByRole("button", { name: "実施を開始", exact: true }).click();

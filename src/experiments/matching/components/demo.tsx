@@ -1,11 +1,12 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Header } from "@/components/shell";
 import { DemoSelectionLink } from "@/components/demo-selection-link";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { DEMO_TEACHER_HREFS } from "@/lib/demo-navigation";
 import { gradeStudyRound } from "../engine";
+import { changeClock, expired, openRound } from "../round-clock";
 import { randomInt } from "@/experiments/double-auction/lib/random";
 import {
   designFor,
@@ -30,6 +31,7 @@ import {
   studyCsv,
   studyMatrix,
   studyGroupDesign,
+  studentRecord,
   type Study,
   type History,
 } from "../study";
@@ -172,36 +174,61 @@ export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
     setTeacher(false);
   }
 
-  function submitRanking(ranking: Ranking) {
-    if (phase !== "running" || market.pendingApplicant !== selectedApplicant)
+  function closeRound(ranking?: Ranking) {
+    // The first group's player may be looking at the teacher or another
+    // group's preview when time runs out.
+    const active = markets[0];
+    const player = active?.pendingApplicant;
+    if (phase !== "running" || !player) return;
+    const now = Date.now();
+    const late = expired(study, now);
+    if (
+      !late &&
+      (!ranking || active !== market || player !== selectedApplicant)
+    )
       return;
-    const history = market.history.map((seat, i) =>
-      i + 1 === selectedApplicant
+    const groupDesign = studyGroupDesign(
+      baseDesign,
+      study,
+      active.fitSeed,
+      active.roleOrder,
+    );
+    const reports = active.history.map((seat, i) =>
+      i + 1 === player ? (late ? null : ranking!) : seat[method]!.report,
+    );
+    const grade = gradeStudyRound(
+      method,
+      reports,
+      groupDesign,
+      active.publishedLottery,
+      late ? (study.forced ? "teacher_forced" : "timeout") : undefined,
+    );
+    const row = grade.rows[player - 1];
+    const history = active.history.map((seat, i) =>
+      i + 1 === player
         ? {
             ...seat,
-            [method]: {
-              report: ranking,
-              submittedAt: new Date().toISOString(),
-            },
+            [method]: row.autoFill
+              ? {
+                  report: row.report,
+                  submittedAt: null,
+                  autoFill: row.autoFill,
+                }
+              : studentRecord(study, row.report, now),
           }
         : seat,
     );
     const grades = {
-      ...market.grades,
-      [method]: gradeStudyRound(
-        method,
-        history.map((seat) => seat[method]!.report),
-        design,
-        market.publishedLottery,
-      ),
+      ...active.grades,
+      [method]: grade,
     };
     const updated = markets.map((g) =>
-      g === market
+      g === active
         ? {
             ...g,
             history,
             grades,
-            submitted: size,
+            submitted: size - Number(late),
             pendingApplicant: undefined,
           }
         : g,
@@ -210,20 +237,39 @@ export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
       setMarkets(updated);
       setPhase("finished");
     } else {
-      const next = { ...study, round: study.round + 1 };
+      const next = openRound(
+        { ...study, round: study.round + 1 },
+        late ? study.deadlineAt! : now,
+      );
       setMarkets(
         updated.map((g) =>
           prepareDemoRound(
             g,
             baseDesign,
             next,
-            g.market === group ? selectedApplicant : undefined,
+            g.market === active.market ? player : undefined,
           ),
         ),
       );
       setStudy(next);
     }
   }
+
+  const timeout = useEffectEvent(() => closeRound());
+  useEffect(() => {
+    const deadline = study.deadlineAt;
+    if (phase !== "running" || deadline === undefined) return;
+    // Browser timers can wake just before the wall-clock deadline.
+    // Re-arm in that case instead of dropping the only expiry notification.
+    let timer: ReturnType<typeof setTimeout>;
+    const check = () => {
+      const remaining = deadline - Date.now();
+      if (remaining > 0) timer = setTimeout(check, remaining);
+      else timeout();
+    };
+    timer = setTimeout(check, Math.max(0, deadline - Date.now()));
+    return () => clearTimeout(timer);
+  }, [phase, study.deadlineAt]);
 
   function reset() {
     setMarkets([]);
@@ -328,19 +374,30 @@ export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
                   markets,
                 }}
                 busy={false}
+                onClock={async (command) => {
+                  const now = Date.now();
+                  if (expired(study, now)) closeRound();
+                  else setStudy(changeClock(study, command, now));
+                }}
                 command={async (action, grouping) => {
                   if (action === "finish") {
+                    if (expired(study, Date.now())) return closeRound();
                     setPhase("finished");
                     return;
                   }
                   const next = grouping ?? setting;
                   const nextCompanyCount =
                     grouping?.companyCount ?? companyCount;
-                  const nextStudy = {
-                    ...study,
-                    condition: grouping?.condition ?? study.condition,
-                    order: grouping?.order ?? study.order,
-                  };
+                  const nextStudy = openRound(
+                    {
+                      ...study,
+                      roundSeconds:
+                        grouping?.roundSeconds ?? study.roundSeconds,
+                      condition: grouping?.condition ?? study.condition,
+                      order: grouping?.order ?? study.order,
+                    },
+                    Date.now(),
+                  );
                   const preview = planGrouping(joined, nextCompanyCount, next);
                   if (!validJoined || !preview.ready) return;
                   setCompanyCount(nextCompanyCount);
@@ -452,7 +509,7 @@ export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
                 onDraftChange={(r) =>
                   setDrafts((prev) => ({ ...prev, [seatKey]: r }))
                 }
-                submit={submitRanking}
+                submit={closeRound}
               />
             )}
           </>

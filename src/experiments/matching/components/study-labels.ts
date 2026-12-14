@@ -2,15 +2,25 @@ import { translator } from "@/lib/ui-language";
 import type { Condition } from "../study";
 import type { Mechanism } from "../engine";
 type T = ReturnType<typeof translator>;
+export const timeoutRule = (t: T) =>
+  t(
+    "締切までに未提出の場合、ロボットが得点順に代理提出し、本人はその回のみ0点になります。",
+    "截止时仍未提交，机器人会按得分从高到低代填，学生该轮得 0 分。",
+    "For missing submissions, a robot ranks all companies by the student's points, highest first. The student earns 0 for that round.",
+  );
+export const fillLabel = (reason: import("../round-clock").AutoFill, t: T) =>
+  reason === "timeout"
+    ? t("時間切れ・代理提出", "超时代填", "Timeout · auto-filled")
+    : t("教員締切・代理提出", "教师收卷代填", "Teacher cutoff · auto-filled");
 export const tierName = (high: boolean, t: T) =>
   high
     ? t("優良企業", "优秀企业", "Top-tier")
     : t("一般企業", "一般企业", "Standard");
 export const tierRule = (t: T) =>
   t(
-    "採用された企業の「自分の得点」が、このラウンドの得点になります。",
-    "录用企业对应的「你的得分」就是你本轮的得分。",
-    "You earn the points shown under “Your points” for the company that hires you this round.",
+    "期限内に提出すると、採用先の「自分の得点」が入ります。",
+    "按时提交后，按录用企业对应的「你的得分」计分。",
+    "Submit on time to earn the points shown for the company that hires you.",
   );
 export const conditionName = (c: Condition, t: T) =>
   ({

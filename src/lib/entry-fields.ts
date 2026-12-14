@@ -6,8 +6,10 @@ import {
 export const DEFAULT_ENTRY_FIELDS = {
   nickname: true,
   studentId: true,
-  pin: true,
+  pin: false,
 };
+// Older API clients omit entryFields and send all three fields when joining.
+export const LEGACY_ENTRY_FIELDS = { ...DEFAULT_ENTRY_FIELDS, pin: true };
 export type EntryFields = typeof DEFAULT_ENTRY_FIELDS;
 export type EntryInput = Partial<Record<keyof EntryFields, string>>;
 
