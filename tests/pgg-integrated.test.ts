@@ -270,9 +270,14 @@ test("legacy integrated research room: consent, practice, 150 seats, private his
         await sc(id, "practiceRound", { round, value: 3 });
         await sc(id, "practiceNext", { round });
       }
+      if (id === 0)
+        assert.equal(
+          ((await sc(0, "state")) as { stage: string }).stage,
+          "waitingPractice",
+        );
     }
     assert.equal((await host()).practiced, 150);
-    await tc("beginQuiz");
+    assert.equal(((await sc(0, "state")) as { stage: string }).stage, "quiz");
     for (const id of tokens.keys())
       await sc(id, "quiz", { quiz: seniorQuiz.map((q) => q.correct) });
     for (const id of tokens.keys())

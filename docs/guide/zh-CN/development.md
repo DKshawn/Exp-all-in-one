@@ -2,6 +2,10 @@
 
 [日本語](../ja/development.md) · [中文](../zh-CN/development.md) · [English](../en/development.md)
 
+选择页的 `series` 参数按顺序记录实验与预设，例如 `matching.chen,matching.robot`。旧链接可以省略预设。教师通过 `POST /api/rooms/series` 校验 2–6 项配置并在同一事务中建房，用 `requestId` 防止重复创建。第一项的房间代码作为共用代码。学生注册也在单个事务中完成。`/api/rooms/[code]/series` 的 GET 返回当前位置，教师的 POST 仅在位置匹配时前进一项。各实验独立计分和导出。
+
+教师专用的 `GET /api/rooms/[code]/series?session=teacher&export=csv` 校验共用房间的教师权限，返回按实验顺序排列的房间信息。浏览器依次使用各房间的教师凭证读取 CSV，并通过 `fflate` 生成 ZIP。网络或权限校验失败时不会保存残缺的文件。
+
 浏览器兼容性和手机交易操作使用 Chromium、Firefox、WebKit 验证。 `npx playwright install chromium firefox webkit` · `npm run test:e2e -- classroom-compat.spec.ts shared-order-book.spec.ts`
 
 随机演化博弈使用平台迁移器及 `evolution_` 表。`npx tsx --test tests/evolution.test.ts` 检查引擎和 PGlite，`npx playwright test evolution.spec.ts` 验证两种正式实验和演示。 [规则与数据](evolution.md)

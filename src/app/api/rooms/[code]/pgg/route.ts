@@ -1,3 +1,4 @@
+import { requireCurrentRoom } from "@/lib/server/experiment-registry";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import {
@@ -30,7 +31,11 @@ export async function POST(
       role = sessionFor(request) ?? "student",
       d = await body(request, schema),
       s = await pggService();
-    if (role === "teacher") teacherAccessKey(request);
+    if (role === "teacher") {
+      teacherAccessKey(request);
+      if (!demo && !["host", "state", "roundResults", "export"].includes(d.op))
+        await requireCurrentRoom(code);
+    }
     check(
       d.op !== "entry" && d.op !== "join",
       "入室画面から参加してください。",

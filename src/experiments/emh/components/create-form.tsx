@@ -1,4 +1,5 @@
 "use client";
+import { useSeriesPreset, useSeriesStep } from "@/components/series-step";
 import {
   EntryFieldSettings,
   readEntryFields,
@@ -48,12 +49,14 @@ export function EmhCreateForm({
   ) => void;
   exp2Defaults?: Exp2Options;
 }) {
+  const series = useSeriesStep();
   const router = useRouter();
   const language = useExperimentLanguage();
   const t = translator(language);
   const [titleDraft, setTitle] = useState(initialTitle);
   const title =
     titleDraft ??
+    series?.name ??
     (onCreateDemo
       ? t(
           "資産市場実験 · デモ",
@@ -61,14 +64,21 @@ export function EmhCreateForm({
           "Asset market experiment · Demo",
         )
       : t("資産市場実験", "资产市场实验", "Asset market experiment"));
+  const preset = useSeriesPreset("emh");
+  const initial = initialExperiment ?? preset ?? "exp1";
+  function defaultsFor(value: "exp1" | "exp2") {
+    return structuredClone(
+      value === "exp2"
+        ? { ...EXP2_SETTINGS, exp2: exp2Defaults }
+        : DEFAULT_SETTINGS,
+    );
+  }
   const [settings, setSettings] = useState<EmhSettings>(() =>
-    structuredClone(initialSettings ?? DEFAULT_SETTINGS),
+    initialSettings ? structuredClone(initialSettings) : defaultsFor(initial),
   );
   const [password, setPassword] = useState("");
   const [demoAttendance, setDemoAttendance] = useState(initialDemoAttendance);
-  const [experiment, setExperiment] = useState<"exp1" | "exp2">(
-    initialExperiment ?? "exp1",
-  );
+  const [experiment, setExperiment] = useState<"exp1" | "exp2">(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -103,13 +113,18 @@ export function EmhCreateForm({
         onCreateDemo(title.trim(), parsed, experiment, demoAttendance);
         return;
       }
-      const result = await api<{ code: string }>("/api/emh/rooms", {
+      const options = {
         entryFields: readEntryFields(new FormData(event.currentTarget)),
         title,
         password,
         settings,
         experiment,
-      });
+      };
+      if (series) {
+        setBusy(false);
+        return series.save(options);
+      }
+      const result = await api<{ code: string }>("/api/emh/rooms", options);
       router.push(`/room/${result.code}?entry=teacher`);
     } catch (e) {
       setError(errorMessage(e));
@@ -146,13 +161,8 @@ export function EmhCreateForm({
             onChange={(event) => {
               const next = event.target.value as "exp1" | "exp2";
               setExperiment(next);
-              setSettings(
-                structuredClone(
-                  next === "exp2"
-                    ? { ...EXP2_SETTINGS, exp2: exp2Defaults }
-                    : DEFAULT_SETTINGS,
-                ),
-              );
+              series?.setPreset(next);
+              setSettings(defaultsFor(next));
             }}
           >
             <option value="exp1">
@@ -194,7 +204,7 @@ export function EmhCreateForm({
             />
           </label>
         )}
-        {!onCreateDemo && (
+        {!series && !onCreateDemo && (
           <label className="field">
             {t("教員パスワード", "教师房间密码", "Room password")}
             <input
@@ -214,7 +224,7 @@ export function EmhCreateForm({
             <TeacherPasswordHelp language={language} />
           </label>
         )}
-        {!onCreateDemo && <EntryFieldSettings />}
+        {!series && !onCreateDemo && <EntryFieldSettings />}
         {!onCreateDemo && !status.ready && (
           <p role="alert" className="error-message">
             {t(
@@ -241,7 +251,7 @@ export function EmhCreateForm({
             ? t("作成中…", "正在创建…", "Creating…")
             : onCreateDemo
               ? t("デモルームを作成", "创建演示房间", "Create demo room")
-              : t("ルームを作成", "创建房间", "Create room")}
+              : (series?.label ?? t("ルームを作成", "创建房间", "Create room"))}
         </button>
       </form>
     </SetupLanguage.Provider>

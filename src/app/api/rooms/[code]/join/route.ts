@@ -1,15 +1,13 @@
-import { matchingService } from "@/experiments/matching/server/service";
-import { pggService } from "@/experiments/pgg/server/service";
+import { database } from "@/lib/server/database";
+import { SeriesService } from "@/lib/server/series";
+import { joinRoom } from "@/lib/server/room-operations";
 import { entryCredentials } from "@/lib/server/entry-credentials";
 import { AuctionError } from "@/lib/server/errors";
 import { entryFor } from "@/lib/server/experiment-registry";
-import { evolutionService } from "@/experiments/evolution/server/service";
-import { emhService } from "@/experiments/emh/server/service";
-import { judgmentService } from "@/experiments/judgment/server/service";
 import type { NextRequest } from "next/server";
-import { codeFor, failure, loginResponse, tokenFor } from "@/lib/server/http";
-import { service } from "@/experiments/double-auction/server/service";
+import { codeFor, failure, sessionResponse, tokenFor } from "@/lib/server/http";
 
+export const maxDuration = 60;
 export const runtime = "nodejs";
 export async function POST(
   request: NextRequest,
@@ -23,77 +21,24 @@ export async function POST(
     const { experiment, entryFields } = room;
     const { nickname, studentId, pin } = await entryCredentials(
       request,
-      code,
+      room.seriesCode ?? code,
       entryFields,
-      experiment === "judgment",
+      experiment === "judgment" || !!room.judgment,
     );
-    // Existing rooms key re-entry by the ID stored in their legacy nickname field.
-    const reentryOnly = entryFields.nickname && nickname === undefined;
-    const student = {
-      reentryOnly,
-      role: "student" as const,
-      nickname: studentId,
-      displayNickname: nickname,
-      pin,
-    };
-
-    if (experiment === "matching")
-      return loginResponse(
-        request,
-        await (
-          await matchingService()
-        ).join(code, studentId, pin, nickname, reentryOnly),
-        "student",
-      );
-    if (experiment === "pgg")
-      return loginResponse(
-        request,
-        await (
-          await pggService()
-        ).join(code, { studentId, nickname: nickname ?? "", pin, reentryOnly }),
-        "student",
-      );
-    if (experiment === "evolution")
-      return loginResponse(
-        request,
-        await (await evolutionService()).login(code, student),
-        "student",
-      );
-    if (experiment === "judgment")
-      return loginResponse(
-        request,
-        await (
-          await judgmentService()
-        ).login(code, {
-          role: "student",
-          studentId,
-          entryFields,
-          reentryOnly,
-          displayNickname: nickname,
-          pin,
-        }),
-        "student",
-      );
-    if (experiment === "emh")
-      return loginResponse(
-        request,
-        await (await emhService()).login(code, student),
-        "student",
-      );
-    return loginResponse(
-      request,
-      await (
-        await service()
-      ).join(
-        code,
-        studentId,
-        pin,
-        tokenFor(request, code, "student"),
-        nickname,
-        reentryOnly,
-      ),
-      "student",
-    );
+    const db = await database();
+    const input = { nickname, studentId, pin };
+    const sessions = room.seriesCode
+      ? await new SeriesService(db).join(room.seriesCode, input, entryFields)
+      : [
+          await joinRoom(
+            db,
+            { code, experiment },
+            input,
+            entryFields,
+            tokenFor(request, code, "student"),
+          ),
+        ];
+    return sessionResponse(request, sessions, "student");
   } catch (error) {
     return failure(error);
   }

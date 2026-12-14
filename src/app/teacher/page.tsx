@@ -1,3 +1,7 @@
+import { SeriesSetup } from "@/components/series-setup";
+import { experimentOf } from "@/lib/series-presets";
+import { parseSeries } from "@/lib/experiment-series";
+import type { Experiment } from "@/lib/server/experiment-registry";
 import { DemoEntryLink } from "@/components/demo-entry-link";
 import { TeacherHub } from "@/components/teacher-hub";
 import { MatchingSetup } from "@/experiments/matching/components/setup";
@@ -41,6 +45,35 @@ function TeacherSelectionNav({ returnRoom }: { returnRoom?: string }) {
   );
 }
 
+function setupPanel(
+  id: Experiment,
+  status: ReturnType<typeof getServerStatus>,
+) {
+  if (id === "institutions")
+    return (
+      <TeacherForm
+        status={status}
+        conditionPreset={{ label: "Default", settings: pptStudySettings() }}
+      />
+    );
+  return (
+    <div
+      className={`teacher-hub-main teacher-entry-content${id === "judgment" ? " judgment-entry-content" : ""}`}
+    >
+      {id === "matching" ? (
+        <MatchingSetup ready={status.ready} />
+      ) : id === "pgg" ? (
+        <PggSetup ready={status.ready} />
+      ) : id === "evolution" ? (
+        <EvolutionSetup ready={status.ready} />
+      ) : id === "judgment" ? (
+        <JudgmentCreateForm status={status} studies={studies} />
+      ) : (
+        <EmhCreateForm status={status} exp2Defaults={FORMAL_EXP2_OPTIONS} />
+      )}
+    </div>
+  );
+}
 export default async function Teacher({
   searchParams,
 }: {
@@ -49,12 +82,19 @@ export default async function Teacher({
     legacy?: string;
     room?: string;
     experiment?: string;
+    series?: string;
   }>;
 }) {
-  const { code, legacy, room, experiment } = await searchParams;
+  const { code, legacy, room, experiment, series } = await searchParams;
   const status = getServerStatus();
   const query = new URLSearchParams();
-  for (const [key, value] of Object.entries({ code, legacy, room, experiment }))
+  for (const [key, value] of Object.entries({
+    code,
+    legacy,
+    room,
+    experiment,
+    series,
+  }))
     if (value !== undefined) query.set(key, value);
   await requireTeacherPage(`/teacher${query.size ? `?${query}` : ""}`);
   const returnRoom = room && /^[A-Z2-9]{6}$/.test(room) ? room : undefined;
@@ -79,6 +119,22 @@ export default async function Teacher({
       </>
     );
   }
+  const ids = parseSeries(series);
+  if (ids && !returnRoom)
+    return (
+      <>
+        <Header homeHref="/teacher" leading={<TeacherSelectionNav />}>
+          {status.keyRequired && <TeacherLogout />}
+        </Header>
+        <main className="narrow-main teacher-setup-main">
+          <SeriesSetup
+            key={series}
+            ids={ids}
+            panels={ids.map((id) => setupPanel(experimentOf(id), status))}
+          />
+        </main>
+      </>
+    );
   if (returnRoom || (legacy !== "1" && experiment !== "institutions")) {
     const selectedExperiment =
       !returnRoom &&
@@ -115,24 +171,7 @@ export default async function Teacher({
           }
         >
           {selectedExperiment ? (
-            <div
-              className={`teacher-hub-main teacher-entry-content${experiment === "judgment" ? " judgment-entry-content" : ""}`}
-            >
-              {experiment === "matching" ? (
-                <MatchingSetup ready={status.ready} />
-              ) : experiment === "pgg" ? (
-                <PggSetup ready={status.ready} />
-              ) : experiment === "evolution" ? (
-                <EvolutionSetup ready={status.ready} />
-              ) : experiment === "judgment" ? (
-                <JudgmentCreateForm status={status} studies={studies} />
-              ) : (
-                <EmhCreateForm
-                  status={status}
-                  exp2Defaults={FORMAL_EXP2_OPTIONS}
-                />
-              )}
-            </div>
+            setupPanel(experiment, status)
           ) : (
             <TeacherHub status={status} />
           )}

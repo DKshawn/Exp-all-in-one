@@ -2,6 +2,7 @@
 
 import { SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
+import { keepDemoSeries } from "@/lib/experiment-series";
 import { useSearchParams } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
@@ -102,7 +103,11 @@ export function PggDemoSettings() {
       validAlpha(next.alpha) &&
       validTiming(next.timing, next.protocol, next.rounds)
     )
-      window.history.replaceState(null, "", demoHref(next));
+      window.history.replaceState(
+        null,
+        "",
+        keepDemoSeries(demoHref(next), query),
+      );
   }
 
   const action =
@@ -275,7 +280,10 @@ export function PggDemoSettings() {
           </dl>
           <div className={styles.actions}>
             {valid ? (
-              <Link className="button primary" href={demoHref(selection, true)}>
+              <Link
+                className="button primary"
+                href={keepDemoSeries(demoHref(selection, true), query)}
+              >
                 {action}
               </Link>
             ) : (

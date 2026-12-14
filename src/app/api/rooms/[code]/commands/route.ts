@@ -1,3 +1,4 @@
+import { requireCurrentRoom } from "@/lib/server/experiment-registry";
 import { timed } from "@/lib/server/performance";
 import type { NextRequest } from "next/server";
 import {
@@ -29,6 +30,7 @@ export async function POST(
       "application/json",
       MAX_STUDY_COMMAND_BODY_BYTES,
     );
+    if (sessionFor(request) !== "student") await requireCurrentRoom(code);
     return json(
       await timed("command.total", async () =>
         (await service()).command(

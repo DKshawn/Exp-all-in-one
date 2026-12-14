@@ -8,6 +8,8 @@ This platform offers six experiment modules for economics classes. The interface
 
 ## Experiments
 
+Choose **Combine experiments** on the teacher page to select and order 2–6 experiments. You can check multiple items on one card, such as Chen–Sönmez and Kojima–Pathak under Matching. Students join once with a shared code. The teacher moves the class between experiments. Choose **Download all CSVs** to save one ZIP with folders named by experiment order and title. [Run an experiment series](docs/guide/en/classroom.md)
+
 | Experiment area               | Overview                                                                                                                                                                                                                                                       | Guide                                                    | Demo                                                           |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------- |
 | Double Auction                | Compare how prices form in continuous double auctions (CDA), call markets, and posted-offer markets.                                                                                                                                                           | [Flow and rules](docs/guide/en/double-auction.md)        | [Demo Model](https://exp-all-in-one.vercel.app/demo)           |
@@ -51,6 +53,8 @@ Across all experiments, the entry page keeps the student's input and automatical
 In live Chen and Kojima rooms, progress syncs on reconnection or return to the tab. If a student receives no confirmation, the page checks the saved state and retries once only if the same step is still unanswered.
 
 All three presets let you set the marginal per capita return α for demos, pilots and research rooms. It defaults to 0.4. Values start at 0.21 in steps of 0.01 and can equal or exceed 1.
+
+In the Senior and Integrated versions of [Public Goods Games](docs/guide/en/pgg.md), students go straight from the tour to the quiz. The first student to finish the tour starts the shared timer, which defaults to six minutes. The class begins the pre-task together once at least 70 students are present and everyone present has passed, or after the teacher completes a class review when time runs out.
 
 [Chen–Sönmez](docs/guide/en/matching.md) defaults to 120 seconds per round in live rooms and the demo. Teachers can set unlimited time, add 30 seconds or confirm a 10-second countdown to close a round. A robot ranks companies by points for each missing submission. The student earns zero for that round and can play again next round. The CSV separates match points from actual points.
 

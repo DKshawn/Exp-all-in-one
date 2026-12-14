@@ -6,6 +6,8 @@ Use the globe icon at the top right of room creation and demo setup to choose Ja
 
 [日本語](../ja/double-auction.md) · [中文](../zh-CN/double-auction.md) · [English](../en/double-auction.md)
 
+Use [Combine experiments](classroom.md) to run several activities in one class. Set market institutions and periods separately for each Double Auction. The ZIP includes CSVs for attendance, individual results, trades, market and period summaries, events and actions. Empty tables keep their headers.
+
 Teachers can download attendance and individual profit CSVs by student ID and nickname by default. Trade CSVs identify the buyer and seller separately. Market summaries omit these fields.
 
 At widths of 760 CSS pixels or less, the student trading screen uses a single column at native size. Personal conditions and ordering come first, followed by the market and records. Long histories scroll within their panels.

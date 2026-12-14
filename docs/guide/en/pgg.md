@@ -2,6 +2,8 @@
 
 [日本語](../ja/pgg.md) · [中文](../zh-CN/pgg.md) · [English](../en/pgg.md)
 
+In [a series](classroom.md), every experiment needs an available seat, including Public Goods Games. Each protocol keeps its participant and start requirements. In the ZIP, `results.csv` contains individual results for settled rounds.
+
 Teachers choose [student entry fields](classroom.md) when creating the room. Nickname and student ID are selected by default. The reentry PIN is off by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
 
 Teachers create a pilot or research room in Public Goods Games. All three presets handle consent separately. Students enter the room code, complete the fields shown and select **Join room**. Students who withdraw cannot rejoin.
@@ -12,7 +14,7 @@ Teachers can download **Attendance CSV** and **Individual results CSV**. By defa
 
 The Japanese tour starts on admission. It uses examples on the same decision and results screens as the main rounds. Each step highlights one area and shows a tip beside it. Dimmed controls are inactive. Select × or press Esc to pause, then select 説明を再開 to resume at the same step. The first of four steps lets you try allocating 0–20 points and shows the decision time limit for the main rounds. The next three steps cover each group member’s allocation, your score and its formula, and what happens next. You can go back and change the example. Reloading the same tab restores your step and example. The example stays in the tab and clears when you finish. It never reaches the server or counts toward practice, payment or exports.
 
-Professor proceeds to two practice rounds. Senior and Integrated go straight to the quiz. Teachers see the number of people taking the tour and start a shared clock. If the quiz starts during the tour, participants see the remaining time and an 説明を終える button.
+Professor has two practice rounds after the tour. In Senior and Integrated, each student selects **理解問題へ** at the end of the tour to answer the quiz immediately. The first student to finish the tour starts a shared timer. Students still on the tour see the time remaining and **説明を終える**. Everyone has the same deadline. Teachers can see how many students are still on the tour.
 
 ## Marginal per capita return (α)
 
@@ -49,8 +51,8 @@ Both use groups of five and 24 rounds. New rooms have no fixed groups or practic
 
 ### Preparation and launch
 
-1. The teacher selects 理解問題を開始. The five-question quiz defaults to six minutes. Question 3 takes a number. The four other questions shuffle choices for each participant and keep that order through reloads and retries. Mistakes show explanations. The pre-task starts when at least 70 participants are present and everyone present has passed, or after the teacher completes a collective review following the deadline.
-2. The one-round task defaults to five minutes. The system flags late submissions. Question 2 covers eleven separate scenarios. One randomly drawn person per initial group uses the conditional table with linear interpolation. The other four use question 1. Results appear at the end.
+1. The five-question quiz defaults to six minutes. Question 3 takes a number. The other four questions shuffle choices for each participant and keep that order through reloads and retries. Students can read explanations and try again. Those who pass wait for the others. The pre-task starts automatically for the whole class when at least 70 participants are present and everyone present has passed. If time runs out, the teacher reads the explanations aloud and selects **全体解説を完了**. Everyone then proceeds together, including students who have yet to pass.
+2. The one-round task defaults to five minutes. The system flags late submissions. Question 2 covers eleven separate scenarios. One randomly drawn person per initial group uses the conditional table with linear interpolation. The other four use question 1. Results appear at the end. Students joining for the first time during the pre-task finish the tour and pass the quiz before taking the pre-task. The shared deadline stays the same.
 3. Capacity ranges from 70 to 100 and defaults to 100. Once at least 70 participants have completed the task and remain in the room, select この人数で開始する and confirm. Divide the eligible count by five and round down for up to 20 groups. The computer randomly draws the remaining zero to four people from everyone eligible. Each waits and receives a fixed ¥1,500. Incomplete participants also wait without an automatic fixed payment. Confirm again if the eligible count changes.
 
 ### Exchanges and forecasts

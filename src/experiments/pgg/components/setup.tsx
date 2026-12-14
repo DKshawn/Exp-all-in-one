@@ -1,4 +1,5 @@
 "use client";
+import { useSeriesPreset, useSeriesStep } from "@/components/series-step";
 import {
   EntryFieldSettings,
   readEntryFields,
@@ -24,6 +25,7 @@ import { TeacherPasswordHelp } from "@/components/teacher-password-help";
 // Keep the native form inert until the client-side submission handler is ready.
 const subscribe = () => () => {};
 export function PggSetup({ ready }: { ready: boolean }) {
+  const series = useSeriesStep();
   const hydrated = useSyncExternalStore(
     subscribe,
     () => true,
@@ -32,7 +34,10 @@ export function PggSetup({ ready }: { ready: boolean }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [mode, setMode] = useState("practice");
-  const [protocol, setProtocol] = useState<Protocol>(professorProtocol);
+  const preset = useSeriesPreset("pgg");
+  const [protocol, setProtocol] = useState<Protocol>(
+    preset ?? professorProtocol,
+  );
   const [draft, setDraft] = useState<Timing>({});
   const [alpha, setAlpha] = useState(defaultAlpha);
   const [rounds, setRounds] = useState(24);
@@ -46,7 +51,7 @@ export function PggSetup({ ready }: { ready: boolean }) {
     setBusy(true);
     setError("");
     try {
-      const r = await api<{ code: string }>("/api/pgg/rooms", {
+      const options = {
         entryFields: readEntryFields(f),
         title: f.get("title"),
         password: f.get("password"),
@@ -64,7 +69,12 @@ export function PggSetup({ ready }: { ready: boolean }) {
               single: f.has("single"),
               conditional: f.has("conditional"),
             },
-      });
+      };
+      if (series) {
+        setBusy(false);
+        return series.save(options);
+      }
+      const r = await api<{ code: string }>("/api/pgg/rooms", options);
       window.location.assign(teacherRoomHref(r.code));
     } catch (e) {
       setError(errorMessage(e));
@@ -80,24 +90,29 @@ export function PggSetup({ ready }: { ready: boolean }) {
             ルーム名
             <input
               name="title"
-              defaultValue="公共財ゲーム"
+              defaultValue={series?.name ?? "公共財ゲーム"}
               required
               maxLength={60}
             />
           </label>
-          <label className="field">
-            再入室用パスワード
-            <input
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              minLength={8}
-              maxLength={128}
-              required
-            />
-            <TeacherPasswordHelp />
-          </label>
-          <EntryFieldSettings />
+          {!series && (
+            <>
+              {" "}
+              <label className="field">
+                再入室用パスワード
+                <input
+                  name="password"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  maxLength={128}
+                  required
+                />
+                <TeacherPasswordHelp />
+              </label>
+              <EntryFieldSettings />{" "}
+            </>
+          )}
           <div className={styles.pair}>
             <label className="field">
               用途
@@ -116,6 +131,7 @@ export function PggSetup({ ready }: { ready: boolean }) {
                 value={protocol}
                 onChange={(e) => {
                   setProtocol(e.target.value as Protocol);
+                  series?.setPreset(e.target.value);
                   setDraft({});
                   setRounds(24);
                 }}
@@ -235,7 +251,7 @@ export function PggSetup({ ready }: { ready: boolean }) {
               className="button primary"
               disabled={!ready || busy || !valid}
             >
-              ルームを作成
+              {series?.label ?? "ルームを作成"}
             </button>
           </div>
         </fieldset>

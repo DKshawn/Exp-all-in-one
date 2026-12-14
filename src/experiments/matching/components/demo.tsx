@@ -1,4 +1,5 @@
 "use client";
+import { useSeriesPreset } from "@/components/series-step";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Header } from "@/components/shell";
 import { DemoSelectionLink } from "@/components/demo-selection-link";
@@ -94,7 +95,8 @@ function prepareDemoRound(
 export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
   const lang = useExperimentLanguage(),
     t = translator(lang);
-  const [variant, setVariant] = useState<MatchingVariant>("chen");
+  const preset = useSeriesPreset("matching");
+  const [variant, setVariant] = useState<MatchingVariant>(preset ?? "chen");
   const [companyCount, setCompanyCount] = useState(3);
   const [study, setStudy] = useState<Study>(defaultStudy);
   const [setting, setSetting] = useState<Grouping>({ by: "size", value: 3 });

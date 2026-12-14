@@ -1,4 +1,9 @@
-import { experimentFor } from "@/lib/server/experiment-registry";
+import { entryFor, type Experiment } from "@/lib/server/experiment-registry";
+import { database } from "@/lib/server/database";
+import { SeriesService } from "@/lib/server/series";
+import { SeriesRoom, SeriesHeader } from "@/components/series-room";
+import { teacherRoomHref } from "@/lib/room-navigation";
+import { redirect } from "next/navigation";
 import { MatchingRoom } from "@/experiments/matching/components/room";
 import { PggRoom } from "@/experiments/pgg/components/room";
 import { EvolutionRoom } from "@/experiments/evolution/components/room";
@@ -17,14 +22,48 @@ export default async function RoomPage({
   searchParams,
 }: {
   params: Promise<{ code: string }>;
-  searchParams: Promise<{ entry?: string }>;
+  searchParams: Promise<{ entry?: string; part?: string }>;
 }) {
   const { code } = await params;
   if (!/^[A-Za-z2-9]{6}$/.test(code)) notFound();
-  const { entry } = await searchParams;
+  const { entry, part } = await searchParams;
   if (entry === "teacher")
     await requireTeacherPage(`/room/${code.toUpperCase()}?entry=teacher`);
-  const experiment = await experimentFor(code.toUpperCase());
+  const root = code.toUpperCase();
+  const room = await entryFor(root);
+  if (!room) notFound();
+  if (!room.seriesCode) return nativeRoom(root, room.experiment, entry);
+  const teacher = entry === "teacher";
+  if (room.seriesCode !== root)
+    redirect(
+      teacher ? teacherRoomHref(room.seriesCode) : "/room/" + room.seriesCode,
+    );
+  const series = await new SeriesService(await database()).find(root);
+  if (!series) notFound();
+  const { position, steps } = series;
+  const index =
+    teacher && part && /^[0-9]+$/.test(part) && Number(part) < position
+      ? Number(part)
+      : position;
+  const active = steps[index];
+  return (
+    <SeriesRoom
+      key={root + "-" + entry + "-" + index}
+      code={root}
+      position={position}
+      count={steps.length}
+      teacher={
+        teacher
+          ? { titles: steps.map((step) => step.title), viewing: index }
+          : undefined
+      }
+    >
+      {!teacher && active.experiment === "judgment" && <SeriesHeader />}
+      {nativeRoom(active.code, active.experiment, entry)}
+    </SeriesRoom>
+  );
+}
+function nativeRoom(code: string, experiment: Experiment, entry?: string) {
   if (experiment === "matching")
     return (
       <MatchingRoom

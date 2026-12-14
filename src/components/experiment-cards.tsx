@@ -1,6 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import {
+  SERIES_PRESETS,
+  seriesItem,
+  seriesLabel,
+  type SeriesItem,
+} from "@/lib/series-presets";
+import styles from "./series.module.css";
 import { EXPERIMENT_CATALOG } from "@/lib/experiment-catalog";
 import { translator } from "@/lib/ui-language";
 import { useExperimentLanguage } from "./experiment-language";
@@ -32,7 +39,17 @@ const descriptions = {
   ],
 } satisfies Record<keyof typeof EXPERIMENT_CATALOG, [string, string]>;
 
-export function ExperimentCards({ mode }: { mode: "teacher" | "demo" }) {
+export function ExperimentCards({
+  mode,
+  selection,
+}: {
+  mode: "teacher" | "demo";
+  selection?: {
+    ids: SeriesItem[];
+    toggle: (id: SeriesItem) => void;
+    full: boolean;
+  };
+}) {
   const language = useExperimentLanguage();
   const t = translator(language);
   const ids = Object.keys(
@@ -45,6 +62,76 @@ export function ExperimentCards({ mode }: { mode: "teacher" | "demo" }) {
     >
       {ids.map((id) => {
         const experiment = EXPERIMENT_CATALOG[id];
+        if (selection) {
+          const presets = Object.keys(SERIES_PRESETS[id]);
+          const option = (item: SeriesItem, label: string) => {
+            const selected = selection.ids.includes(item);
+            return (
+              <label
+                key={item}
+                className={`button secondary small-button ${styles.choice}`}
+              >
+                <input
+                  type="checkbox"
+                  checked={selected}
+                  disabled={selection.full && !selected}
+                  onChange={() => selection.toggle(item)}
+                />
+                <span>{label}</span>
+              </label>
+            );
+          };
+          const choices = presets.map((preset) => {
+            const item = seriesItem(id, preset);
+            return option(item, seriesLabel(item, language));
+          });
+          return (
+            <section
+              key={id}
+              className={styles.options}
+              aria-labelledby={`choices-${id}`}
+            >
+              <h2 id={`choices-${id}`} lang="en">
+                {experiment.title}
+              </h2>
+              <div className={styles.variants}>
+                {id === "institutions" &&
+                  option(
+                    id,
+                    t(
+                      "複数制度をまとめる",
+                      "多种制度同场",
+                      "Multiple institutions",
+                    ),
+                  )}
+                {id === "judgment" ? (
+                  <>
+                    {option(
+                      id,
+                      t(
+                        "複数課題をまとめる",
+                        "多项任务同场",
+                        "Multiple studies",
+                      ),
+                    )}
+                    <details>
+                      <summary className="button secondary small-button">
+                        {t(
+                          "課題を個別に選択",
+                          "单独选择任务",
+                          "Select studies",
+                        )}
+                      </summary>
+                      <div className={styles.variants}>{choices}</div>
+                    </details>
+                  </>
+                ) : (
+                  choices
+                )}
+              </div>
+            </section>
+          );
+        }
         return (
           <Link
             key={id}

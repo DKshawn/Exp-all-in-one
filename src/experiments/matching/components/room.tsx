@@ -1,4 +1,5 @@
 "use client";
+import { useSeriesCode } from "@/components/series-room";
 import { StudentDownloads } from "@/components/student-downloads";
 import Link from "next/link";
 import { Header } from "@/components/shell";
@@ -29,6 +30,7 @@ export function MatchingRoom({
   role: RoomSession;
   teacherTools?: React.ReactNode;
 }) {
+  const publicCode = useSeriesCode() ?? code;
   const lang = useExperimentLanguage(),
     t = translator(lang);
   const { view, busy, notice, error, post } = useRoomSync(
@@ -45,7 +47,9 @@ export function MatchingRoom({
   );
   return (
     <div className={styles.frame}>
-      <Header homeHref={role === "teacher" ? teacherSetupHref(code) : "/"}>
+      <Header
+        homeHref={role === "teacher" ? teacherSetupHref(publicCode) : "/"}
+      >
         {role === "teacher" && view?.role === "teacher" && (
           <StudentDownloads code={code} />
         )}
@@ -60,10 +64,13 @@ export function MatchingRoom({
         </h1>
         <div className="matching-actions">
           <strong>
-            {t("ルーム", "房间", "Room")} {code}
+            {t("ルーム", "房间", "Room")} {publicCode}
           </strong>
           {role === "teacher" && view?.phase === "waiting" && (
-            <CopyJoinLinkButton href={studentJoinHref(code)} lang={lang} />
+            <CopyJoinLinkButton
+              href={studentJoinHref(publicCode)}
+              lang={lang}
+            />
           )}
         </div>
         {notice === "connecting" && (
@@ -101,8 +108,8 @@ export function MatchingRoom({
               className="button secondary small-button"
               href={
                 role === "teacher"
-                  ? teacherReentryHref(code)
-                  : studentReentryHref(code)
+                  ? teacherReentryHref(publicCode)
+                  : studentReentryHref(publicCode)
               }
             >
               {t("再入室", "重新入室", "Re-enter")}

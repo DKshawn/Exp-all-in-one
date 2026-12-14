@@ -2,6 +2,8 @@
 
 [日本語](../ja/matching.md) · [中文](../zh-CN/matching.md) · [English](../en/matching.md)
 
+In [Combine experiments](classroom.md), select Matching and **Add another**. Choose Chen–Sönmez on one setup page and Kojima–Pathak on the other to run both with the same code. The ZIP contains a separate `matching.csv` with results for each experiment.
+
 Teachers choose [student entry fields](classroom.md) when creating the room. Nickname and student ID are selected by default. The reentry PIN is off by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
 
 In live Chen and Kojima rooms, progress syncs on reconnection or return to the tab. If a student receives no confirmation, the page checks the saved state and retries once only if the same step is still unanswered. Each read or submission times out after 8 seconds. Failed reads retry at increasing intervals. Keep the page open during verification. If the retry also fails to save your answer, the page prompts you to submit again. Teacher start and finish commands are never resent automatically.

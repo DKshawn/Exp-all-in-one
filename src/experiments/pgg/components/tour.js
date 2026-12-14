@@ -95,14 +95,16 @@ export function mountTour(root, s, ui) {
   const save = () =>
     sessionStorage.setItem(key(ui.code), state.step + "/" + state.own);
   const endLabel =
-    s.pairedRevision || s.protocol === seniorProtocol
-      ? "理解問題へ"
-      : "練習を始める";
+    s.preStarted !== undefined
+      ? "説明を終える"
+      : s.pairedRevision || s.protocol === seniorProtocol
+        ? "理解問題へ"
+        : "練習を始める";
   const times = timingFor(s.protocol, s.timing, 1);
   // Late arrivals can enter a timed quiz at any point in the guide.
   const live = s.prepDeadline
-    ? () =>
-        `<div class="tour-live">${ui.clock()}<button type="button" id="finishTour">説明を終える</button></div>`
+    ? (last = false) =>
+        `<div class="tour-live">${ui.clock()}${last ? "" : '<button type="button" id="finishTour">説明を終える</button>'}</div>`
     : () => "";
   let dismiss;
   function showSplit() {
@@ -146,12 +148,12 @@ export function mountTour(root, s, ui) {
           <progress aria-label="実験説明の進行" value="${state.step + 1}" max="${stepCount}"></progress>
           <button type="button" class="button secondary" id="tourClose" aria-label="説明を一時的に閉じる" title="説明を一時的に閉じる"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
         </div>
-        ${live()}
+        ${live(last)}
         <h2 id="tourTitle" tabindex="-1" aria-describedby="tourDescription">${page.title}</h2>
         <div class="tour-copy"><p id="tourDescription">${page.text}</p>${page.detail ?? ""}</div>
         <div class="tour-actions">
           ${state.step ? `<button type="button" class="button secondary" id="tourBack">戻る</button>` : ""}
-          ${last ? (s.prepDeadline ? "" : `<button type="button" id="finishTour" class="button primary">${endLabel}</button>`) : `<button type="button" class="button primary" id="tourNext">次へ</button>`}
+          ${last ? `<button type="button" id="finishTour" class="button primary">${endLabel}</button>` : `<button type="button" class="button primary" id="tourNext">次へ</button>`}
         </div>
       </aside>`;
     if (state.step === 0) {

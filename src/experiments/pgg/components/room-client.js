@@ -1,3 +1,4 @@
+import { keepDemoSeries } from "@/lib/experiment-series";
 import {
   consentFor,
   protocolNames,
@@ -20,7 +21,7 @@ import {
   surveyForm,
   waitingScreen,
 } from "./paired-screens";
-export function mountPgg(root, { code, role, selection }) {
+export function mountPgg(root, { code, role, selection, series }) {
   const lifetime = new AbortController();
   const $ = (id) => root.querySelector("#" + id),
     view = $("view"),
@@ -226,7 +227,11 @@ export function mountPgg(root, { code, role, selection }) {
     banner();
     $("participation").hidden = true;
     if (!demo) {
-      end("再入室してください。", studentReentryHref(code), "入室画面へ");
+      end(
+        "再入室してください。",
+        studentReentryHref(series ?? code),
+        "入室画面へ",
+      );
       return;
     }
     if (!showConsentForm) {
@@ -675,7 +680,7 @@ export function mountPgg(root, { code, role, selection }) {
         if (teacher) {
           end(
             "教員ルームに再入室してください。",
-            "/teacher?code=" + session.code,
+            "/teacher?code=" + (series ?? session.code),
             "教員再入室",
           );
         } else {
@@ -851,7 +856,9 @@ export function mountPgg(root, { code, role, selection }) {
   }
   function restartDemo() {
     sessionStorage.removeItem(storeKey);
-    location.replace(demoHref(selection));
+    location.replace(
+      keepDemoSeries(demoHref(selection), new URLSearchParams(location.search)),
+    );
   }
   function bindDemoControls(s) {
     const command = async (op) => {
@@ -1086,7 +1093,7 @@ export function mountPgg(root, { code, role, selection }) {
     if (!demo && s.phase !== "done" && location.hash === "#participation") {
       view.innerHTML =
         '<section class="panel task"><h1>参加情報</h1><p>ルーム ' +
-        esc(session.code) +
+        esc(series ?? session.code) +
         '</p><div class="dialog-actions"><a href="#">実験に戻る</a><button class="end-action" id="leave">参加を中止する</button></div></section>';
       click("leave", async () => {
         if (
@@ -1189,9 +1196,9 @@ export function mountPgg(root, { code, role, selection }) {
     else if (s.stage === "waitingPre")
       body =
         '<section class="panel task pgg-waiting"><h1>事前課題の開始をお待ちください</h1></section>';
-    else if (s.stage === "waitingQuiz")
+    else if (s.stage === "waitingPractice")
       body =
-        '<section class="panel task pgg-waiting"><h1>理解問題の開始をお待ちください</h1></section>';
+        '<section class="panel task pgg-waiting"><h1>全員の練習終了をお待ちください</h1></section>';
     else if (!s.ready)
       body =
         '<section class="panel task" data-draft>' +
@@ -1369,11 +1376,9 @@ export function mountPgg(root, { code, role, selection }) {
       $("tourProgress").hidden = !s.touring;
       $("tourProgress").textContent = "実験説明を確認中 " + s.touring + " 人";
     }
-    if ($("practiceProgress")) {
+    if ($("practiceProgress"))
       $("practiceProgress").textContent =
         "練習完了 " + s.practiced + " / " + s.size;
-      $("beginQuiz").disabled = s.practiced !== s.size;
-    }
     if ($("reflectionProgress"))
       $("reflectionProgress").textContent =
         (s.pairedRevision ? "質問票終了 " : "振り返り終了 ") +
@@ -1402,7 +1407,7 @@ export function mountPgg(root, { code, role, selection }) {
       ` · α = ${s.alpha}`;
     view.innerHTML =
       '<div class="monitor-heading"><h1>ルーム ' +
-      esc(session.code) +
+      esc(series ?? session.code) +
       "</h1>" +
       dashboardButton +
       '</div><dl class="metrics"><div><dt>入室者</dt><dd id="joinedCount"></dd></div><div><dt>準備完了</dt><dd id="readyCount"></dd></div><div><dt>回答数</dt><dd id="submittedCount"></dd></div></dl><section class="panel"><h2>ラウンド管理</h2><p class="phase session-line">' +
@@ -1429,7 +1434,7 @@ export function mountPgg(root, { code, role, selection }) {
       (!s.pairedRevision &&
       s.protocol === integratedProtocol &&
       s.phase === "lobby" &&
-      !s.quizStarted
+      s.quizStarted === undefined
         ? '<p id="practiceProgress"></p>'
         : "") +
       ((s.pairedRevision ||
@@ -1439,11 +1444,7 @@ export function mountPgg(root, { code, role, selection }) {
         ? '<p id="reflectionProgress"></p>'
         : "") +
       '<div class="host-actions">' +
-      (isPaired(s.protocol) && s.phase === "lobby" && !s.quizStarted
-        ? btn("beginQuiz", "理解問題を開始")
-        : isPaired(s.protocol) && s.phase === "lobby" && !s.preStarted
-          ? btn("collectiveReview", "全体解説を完了")
-          : "") +
+      (s.solutions ? btn("collectiveReview", "全体解説を完了") : "") +
       (isPaired(s.protocol) && s.phase === "done" && !s.released
         ? btn("releaseDebrief", "報酬・事後説明を公開")
         : "") +
@@ -1470,11 +1471,6 @@ export function mountPgg(root, { code, role, selection }) {
       btn("export", "研究データ JSON") +
       '<a class="button secondary" href="/teacher">戻る</a>' +
       "</footer>";
-    if ($("beginQuiz"))
-      click("beginQuiz", async () => {
-        await api("beginQuiz");
-        await refresh();
-      });
     for (const op of ["collectiveReview", "releaseDebrief"])
       if ($(op))
         click(op, async () => {
@@ -1507,7 +1503,7 @@ export function mountPgg(root, { code, role, selection }) {
       const link = $("joinLink"),
         status = $("copyStatus"),
         url = new URL("/", location.origin);
-      url.searchParams.set("code", session.code);
+      url.searchParams.set("code", series ?? session.code);
       link.value = url.href;
       let clearFeedback;
       $("copyJoin").onclick = async () => {

@@ -1,3 +1,4 @@
+import { AuctionError } from "./errors";
 import {
   LEGACY_ENTRY_FIELDS,
   isEntryFields,
@@ -33,12 +34,39 @@ export async function entryFor(code: string, db?: Database) {
   const result = await (db ?? (await database())).query<{
     experiment: Experiment;
     entry_fields: unknown;
-  }>("SELECT experiment,entry_fields FROM lab_room_registry WHERE code=$1", [
-    code,
-  ]);
+    series_code: string | null;
+    judgment: boolean;
+  }>(
+    `SELECT experiment,entry_fields,series_code,series_code IS NOT NULL AND EXISTS (
+    SELECT 1 FROM lab_room_registry s WHERE s.series_code=r.series_code AND s.experiment='judgment'
+  ) AS judgment FROM lab_room_registry r WHERE code=$1`,
+    [code],
+  );
   const room = result.rows[0];
   if (!room) return null;
   if (!isEntryFields(room.entry_fields))
     throw new Error("Invalid room entry settings");
-  return { experiment: room.experiment, entryFields: room.entry_fields };
+  return {
+    experiment: room.experiment,
+    entryFields: room.entry_fields,
+    ...(room.series_code && {
+      seriesCode: room.series_code,
+      judgment: room.judgment,
+    }),
+  };
+}
+
+// Teachers may review or export a previous room but cannot start it again.
+export async function requireCurrentRoom(code: string, db?: Database) {
+  const { rows } = await (db ?? (await database())).query(
+    `SELECT 1 FROM lab_room_registry r JOIN lab_room_series s ON s.code=r.series_code
+   WHERE r.code=$1 AND (s.steps->s.position->>'code')<>r.code`,
+    [code],
+  );
+  if (rows.length)
+    throw new AuctionError(
+      "操作できるのは現在の実験だけです。",
+      409,
+      "SERIES_INACTIVE",
+    );
 }

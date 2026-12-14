@@ -1,4 +1,5 @@
 "use client";
+import { useSeriesCode } from "@/components/series-room";
 import { isParticipantNo } from "@/lib/entry-fields";
 
 import { StudentDownloads } from "@/components/student-downloads";
@@ -28,6 +29,7 @@ export function JudgmentTeacherRoom({
   studies: Study[];
 }) {
   const language = useTeacherLanguage();
+  const publicCode = useSeriesCode() ?? code;
   const t = (text: string, values: Record<string, string | number> = {}) =>
     teacherText(text, language, values);
   const [data, setData] = useState<TeacherView | null>(null),
@@ -144,7 +146,7 @@ export function JudgmentTeacherRoom({
         <div className="judgment-section-heading">
           <h1>{data?.title ?? JUDGMENT_NAME}</h1>
           <div className="judgment-actions">
-            <span className="judgment-room-code">{code}</span>
+            <span className="judgment-room-code">{publicCode}</span>
           </div>
         </div>
         {connectionError && (
@@ -153,7 +155,7 @@ export function JudgmentTeacherRoom({
           </p>
         )}
         {needsLogin && (
-          <Link className="button primary" href={`/teacher?code=${code}`}>
+          <Link className="button primary" href={`/teacher?code=${publicCode}`}>
             {t("教員として再入室")}
           </Link>
         )}
@@ -174,7 +176,7 @@ export function JudgmentTeacherRoom({
               <span>{t("回答完了 {count} 人", { count: completed })}</span>
               <Link
                 className="button secondary small-button"
-                href={`/?code=${code}`}
+                href={`/?code=${publicCode}`}
                 target="_blank"
               >
                 {t("学生の入室画面")}

@@ -27,6 +27,18 @@ In CDA and EMH, switch the order book between the list (一覧) and the bar char
 In formal setup or Demo, choose **Stag Hunt: Neighbors** in the Stochastic Evolutionary Games **Game** menu. Room management lists it under Stochastic Evolutionary Games. [Rules and data](evolution.md)
 In Stag Hunt v3, a green prompt above the student’s buttons and three brief border pulses indicate when they can revise. The progress panel shows their latest settled choice and payoff until the next settlement. At creation, choose group-average scoring or one random match within each group per participant. The history chart is hidden by default. [Rules and data](evolution.md)
 
+## Run a series in one class
+
+1. On the teacher page, choose **Combine experiments** and select 2–6 items. You can select more than one item on the same card. For example, checking both Chen–Sönmez and Kojima–Pathak under Matching opens two setup steps with the corresponding versions preselected. Use the up and down buttons to change the order or **Add another** to repeat an item. Open a card directly for a single experiment.
+
+   To run several institutions in one room, select **Multiple institutions** under Double Auction. To run several tasks in one room, select **Multiple studies** under Judgement. Selecting individual institutions or tasks lets the teacher move the class between them one at a time.
+
+2. Choose **Configure series**, set up each experiment, then choose the shared room password and student entry fields. Nickname and student ID are selected by default. When a series includes Judgement and collects student IDs, each ID must have seven digits. Select **Create series**.
+3. Share one room code or join link. Students join once. New students need an open seat in every experiment. Check each capacity and have everyone join before starting.
+4. End the current experiment and confirm **Next experiment**. Student screens follow automatically. You may skip an experiment that has yet to start. End any running or paused experiment first. The class cannot move backwards.
+5. Use the same code to re-enter. Teachers can open previous experiments by number and download results separately. Room management shows one entry for the series. Deleting it removes data for every experiment in the series.
+6. Choose **Download all CSVs** from the current experiment or any earlier experiment. The ZIP file `series-<shared code>-csv.zip` contains one folder per experiment, such as `01_Kojima–Pathak` and `02_PGG · 先輩案`. The number and title from setup keep repeated names separate. Each folder contains `attendance.csv` and the CSVs available at download time. Experiments that have not run may have header-only files. Download research JSON separately from each experiment.
+
 ## 1. Choose an experiment and create a room
 
 Open the teacher entry, enter the administrator-provided **教員用キー**, and click **ログイン**. After authentication, select an experiment or manage saved rooms from the same entry.

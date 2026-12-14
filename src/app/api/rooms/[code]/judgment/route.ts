@@ -1,3 +1,4 @@
+import { requireCurrentRoom } from "@/lib/server/experiment-registry";
 import type { NextRequest } from "next/server";
 import {
   body,
@@ -27,6 +28,7 @@ export async function GET(request: NextRequest, ctx: Context) {
 export async function POST(request: NextRequest, ctx: Context) {
   try {
     const code = codeFor((await ctx.params).code);
+    await requireCurrentRoom(code);
     return json(
       await (
         await judgmentService()

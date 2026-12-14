@@ -1,4 +1,5 @@
 "use client";
+import { useSeriesCode } from "@/components/series-room";
 import { StudentDownloads } from "@/components/student-downloads";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -18,6 +19,7 @@ export function EvolutionRoom({
   code: string;
   role: "teacher" | "student";
 }) {
+  const publicCode = useSeriesCode() ?? code;
   const lang = useLanguage(),
     [v, setView] = useState<View | null>(null),
     [error, setError] = useState(""),
@@ -132,7 +134,9 @@ export function EvolutionRoom({
     }
   }
   const href =
-    role === "teacher" ? "/teacher?code=" + code : studentReentryHref(code);
+    role === "teacher"
+      ? "/teacher?code=" + publicCode
+      : studentReentryHref(publicCode);
   return (
     <>
       <Header homeHref={role === "teacher" ? "/teacher" : "/"}>

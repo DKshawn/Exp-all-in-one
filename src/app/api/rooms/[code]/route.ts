@@ -1,9 +1,9 @@
-import { experimentFor } from "@/lib/server/experiment-registry";
-import { matchingService } from "@/experiments/matching/server/service";
-import { pggService } from "@/experiments/pgg/server/service";
-import { evolutionService } from "@/experiments/evolution/server/service";
-import { emhService } from "@/experiments/emh/server/service";
-import { judgmentService } from "@/experiments/judgment/server/service";
+import { database } from "@/lib/server/database";
+import { SeriesService } from "@/lib/server/series";
+import { removeRoom } from "@/lib/server/room-operations";
+import { AuctionError } from "@/lib/server/errors";
+import { entryFor } from "@/lib/server/experiment-registry";
+
 import type { NextRequest } from "next/server";
 import {
   body,
@@ -45,18 +45,15 @@ export async function DELETE(
     const code = codeFor((await ctx.params).code);
     const data = await body(request, deleteRoomSchema);
     const accessKey = teacherAccessKey(request, data.accessKey);
-    const experiment = await experimentFor(code);
-    if (experiment === "matching")
-      await (await matchingService()).remove(code, accessKey);
-    else if (experiment === "pgg")
-      await (await pggService()).remove(code, accessKey);
-    else if (experiment === "evolution")
-      await (await evolutionService()).deleteRoom(code, accessKey);
-    else if (experiment === "judgment")
-      await (await judgmentService()).deleteRoom(code, accessKey);
-    else if (experiment === "emh")
-      await (await emhService()).deleteRoom(code, accessKey);
-    else await (await service()).deleteRoom(code, accessKey);
+    const room = await entryFor(code);
+    if (!room) throw new AuctionError("ルームが見つかりません。", 404);
+    const db = await database();
+    if (room.seriesCode) {
+      if (room.seriesCode !== code || !data.series)
+        throw new AuctionError("組み合わせ全体の削除を確認してください。", 409);
+      await new SeriesService(db).remove(code, accessKey);
+    } else
+      await removeRoom(db, { code, experiment: room.experiment }, accessKey);
     return json({ deleted: code });
   } catch (error) {
     return failure(error);

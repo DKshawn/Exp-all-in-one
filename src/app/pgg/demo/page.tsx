@@ -1,3 +1,4 @@
+import { keepDemoSeries } from "@/lib/experiment-series";
 import { requireTeacherPage } from "@/lib/server/teacher-page-access";
 import {
   PggDemoHeader,
@@ -17,11 +18,15 @@ export default async function Demo({
   const selection = demoSelection(query);
   const play = query.get("step") === "play";
   await requireTeacherPage(
-    query.size ? demoHref(selection, play) : "/pgg/demo",
+    query.size ? keepDemoSeries(demoHref(selection, play), query) : "/pgg/demo",
   );
   return (
     <div className="demo-theme">
-      <PggDemoHeader settingsHref={play ? demoHref(selection) : undefined} />
+      <PggDemoHeader
+        settingsHref={
+          play ? keepDemoSeries(demoHref(selection), query) : undefined
+        }
+      />
       {play ? (
         <PggRoom role="demo" selection={selection} />
       ) : (

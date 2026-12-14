@@ -1,6 +1,6 @@
 import { requireTeacherPage } from "@/lib/server/teacher-page-access";
 import { Header } from "@/components/shell";
-import { ExperimentCards } from "@/components/experiment-cards";
+import { ExperimentPicker } from "@/components/experiment-picker";
 import { ExperimentText } from "@/components/experiment-language";
 
 export default async function DemoSelectionPage() {
@@ -9,14 +9,15 @@ export default async function DemoSelectionPage() {
     <>
       <Header demoLabel="DEMOモード" />
       <main className="teacher-hub-main">
-        <h1>
-          <ExperimentText
-            ja="デモする実験を選ぶ"
-            zh="选择演示实验"
-            en="Choose a demo"
-          />
-        </h1>
-        <ExperimentCards mode="demo" />
+        <ExperimentPicker mode="demo">
+          <h1>
+            <ExperimentText
+              ja="デモする実験を選ぶ"
+              zh="选择演示实验"
+              en="Choose a demo"
+            />
+          </h1>
+        </ExperimentPicker>
       </main>
     </>
   );

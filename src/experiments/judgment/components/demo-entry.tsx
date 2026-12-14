@@ -1,4 +1,5 @@
 "use client";
+import { useSeriesPreset } from "@/components/series-step";
 import { useTeacherLanguage, teacherText } from "./teacher-language";
 
 import { useState, type FormEvent } from "react";
@@ -15,8 +16,9 @@ export function JudgmentDemoEntry({ studies }: { studies: Study[] }) {
   const language = useTeacherLanguage();
   const t = (text: string, values: Record<string, string | number> = {}) =>
     teacherText(text, language, values);
+  const preset = useSeriesPreset("judgment");
   const [settings, setSettings] = useState<Settings>({
-    studyIds: [],
+    studyIds: preset ? [preset] : [],
     randomizeExperiments: false,
     randomizeChoices: false,
   });

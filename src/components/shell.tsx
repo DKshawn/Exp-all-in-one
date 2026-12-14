@@ -1,3 +1,6 @@
+import { Suspense } from "react";
+import { SeriesHeader } from "./series-room";
+import { DemoSeries } from "./demo-series";
 import Link from "next/link";
 import { ArrowLeftRight } from "lucide-react";
 import { DemoModeBadge } from "./demo-mode-badge";
@@ -108,6 +111,13 @@ export function Header({
         </div>
         <ExperimentLanguageSelect disabled={languageDisabled} />
       </div>
+      {demoLabel ? (
+        <Suspense fallback={null}>
+          <DemoSeries />
+        </Suspense>
+      ) : (
+        <SeriesHeader />
+      )}
     </header>
   );
 }

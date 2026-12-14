@@ -1,4 +1,5 @@
 "use client";
+import { useSeriesPreset, useSeriesStep } from "@/components/series-step";
 import {
   EntryFieldSettings,
   readEntryFields,
@@ -19,8 +20,10 @@ import styles from "./room.module.css";
 export function MatchingSetup({ ready }: { ready: boolean }) {
   const lang = useExperimentLanguage();
   const t = translator(lang);
+  const series = useSeriesStep();
   const router = useRouter();
-  const [variant, setVariant] = useState<MatchingVariant>("chen");
+  const preset = useSeriesPreset("matching");
+  const [variant, setVariant] = useState<MatchingVariant>(preset ?? "chen");
   const [config, setConfig] = useState<RobotConfig>({
     ...DEFAULT_ROBOT_CONFIG,
   });
@@ -40,8 +43,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
           setError("");
           const data = new FormData(e.currentTarget);
           try {
-            const { code } = await api<{ code: string }>(
-              "/api/matching/rooms",
+            const options =
               variant === "robot"
                 ? {
                     variant,
@@ -61,7 +63,14 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
                     title: data.get("title"),
                     password: data.get("password"),
                     grouping: "attendance",
-                  },
+                  };
+            if (series) {
+              setBusy(false);
+              return series.save(options);
+            }
+            const { code } = await api<{ code: string }>(
+              "/api/matching/rooms",
+              options,
             );
             router.push(teacherRoomHref(code));
           } catch (e) {
@@ -70,24 +79,40 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
           }
         }}
       >
-        <VariantField value={variant} change={setVariant} />
+        <VariantField
+          value={variant}
+          change={(next) => {
+            setVariant(next);
+            series?.setPreset(next);
+          }}
+        />
         <label className="field">
           {t("ルーム名", "房间名", "Room name")}
-          <input name="title" defaultValue="Matching" maxLength={60} required />
-        </label>
-        <label className="field">
-          {t("再入室用パスワード", "教师重入密码", "Room password")}
           <input
-            type="password"
-            name="password"
-            autoComplete="new-password"
-            minLength={8}
-            maxLength={128}
+            name="title"
+            defaultValue={series?.name ?? "Matching"}
+            maxLength={60}
             required
           />
-          <TeacherPasswordHelp language={lang} />
         </label>
-        <EntryFieldSettings />
+        {!series && (
+          <>
+            {" "}
+            <label className="field">
+              {t("再入室用パスワード", "教师重入密码", "Room password")}
+              <input
+                type="password"
+                name="password"
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={128}
+                required
+              />
+              <TeacherPasswordHelp language={lang} />
+            </label>
+            <EntryFieldSettings />{" "}
+          </>
+        )}
         {variant === "robot" && (
           <>
             <RobotFields config={config} change={setConfig} />
@@ -106,7 +131,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
           </p>
         )}
         <button className="button primary" disabled={!ready || busy}>
-          {t("ルームを作成", "创建房间", "Create room")}
+          {series?.label ?? t("ルームを作成", "创建房间", "Create room")}
         </button>
       </form>
     </section>

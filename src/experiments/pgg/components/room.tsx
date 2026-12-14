@@ -1,4 +1,5 @@
 "use client";
+import { useSeriesCode } from "@/components/series-room";
 import { StudentDownloads } from "@/components/student-downloads";
 import { useEffect, useRef } from "react";
 import type { DemoSelection } from "../demo";
@@ -14,10 +15,12 @@ export function PggRoom({
 }:
   | { role: "student" | "teacher"; code: string; selection?: never }
   | { role: "demo"; code?: never; selection: DemoSelection }) {
+  const series = useSeriesCode();
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (root.current) return mountPgg(root.current, { code, role, selection });
-  }, [code, role, selection]);
+    if (root.current)
+      return mountPgg(root.current, { code, role, selection, series });
+  }, [code, role, selection, series]);
   return (
     <>
       {role !== "demo" && (

@@ -234,23 +234,38 @@ test("PGG teacher, participant consent and export retain the same custom schedul
     const tc = (op: string) =>
       service.command(room.code, "teacher", room.token, op, {});
     const user = await service.join(room.code, testStudent(0), null);
+    const other = await service.join(room.code, testStudent(1), null);
+    const state = async (token: string | undefined) =>
+      (await service.command(room.code, "student", token, "state", {})) as {
+        stage: string;
+        prepDeadline?: number;
+        quizSeconds?: number;
+      };
+    assert.equal((await state(user.token)).stage, "tour");
+    assert.equal((await state(other.token)).prepDeadline, undefined);
+    assert.equal("quizStarted" in (await tc("host")), false);
+    await assert.rejects(tc("collectiveReview"));
     await service.command(room.code, "student", user.token, "finishTour", {});
-    await tc("beginQuiz");
     const host = (await tc("host")) as {
       prepDeadline: number;
       quizSeconds: number;
     };
-    const student = (await service.command(
-      room.code,
-      "student",
-      user.token,
-      "state",
-      {},
-    )) as { prepDeadline: number; quizSeconds: number };
+    const student = await state(user.token);
+    assert.equal(student.stage, "quiz");
     assert.equal(host.quizSeconds, 9);
     assert.equal(student.quizSeconds, host.quizSeconds);
     assert.equal(host.prepDeadline, student.prepDeadline);
     assert.equal(host.prepDeadline, 1009);
+    now += 4000;
+    const tour = await state(other.token);
+    assert.equal(tour.stage, "tour");
+    assert.equal(tour.prepDeadline, host.prepDeadline);
+    await service.command(room.code, "student", other.token, "finishTour", {});
+    assert.equal((await state(other.token)).stage, "quiz");
+    assert.equal((await state(other.token)).prepDeadline, host.prepDeadline);
+    await service.command(room.code, "student", user.token, "finishTour", {});
+    assert.equal((await state(user.token)).prepDeadline, host.prepDeadline);
+    await assert.rejects(tc("beginQuiz"));
     const { config } = (await tc("export")) as {
       config: Record<string, unknown>;
     };

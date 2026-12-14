@@ -1,4 +1,6 @@
 "use client";
+import { useSearchParams } from "next/navigation";
+import { parseSeries } from "@/lib/experiment-series";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   GraduationCap,
@@ -93,6 +95,11 @@ const MEMO_DEMO_KEY = "evolution-memo-v3-demo-room";
 
 export function EvolutionDemo() {
   const lang = useLanguage();
+  const query = useSearchParams();
+  const series = parseSeries(query.get("series"));
+  const storageKey = series
+    ? MEMO_DEMO_KEY + ":" + series.join(",") + ":" + query.get("seriesIndex")
+    : MEMO_DEMO_KEY;
   const draft = useSetupDraft();
   const { set, setTitle } = draft;
   const [room, setRoom] = useState<EvolutionPractice | null>(null);
@@ -100,9 +107,7 @@ export function EvolutionDemo() {
     // Resume the room configuration after reload; practice rounds restart in the lobby.
     const frame = requestAnimationFrame(() => {
       try {
-        const saved = JSON.parse(
-          sessionStorage.getItem(MEMO_DEMO_KEY) ?? "null",
-        );
+        const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
         if (typeof saved?.title !== "string") return;
         const parsed = settingsSchema.safeParse(saved.settings);
         if (!parsed.success || !isMemoV3(parsed.data)) return;
@@ -121,12 +126,12 @@ export function EvolutionDemo() {
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [set, setTitle]);
+  }, [set, setTitle, storageKey]);
   function create(title: string, s: Settings, n: number) {
     if (isMemoV3(s)) {
       try {
         sessionStorage.setItem(
-          MEMO_DEMO_KEY,
+          storageKey,
           JSON.stringify({ title, settings: s }),
         );
       } catch {
@@ -138,7 +143,7 @@ export function EvolutionDemo() {
   function backToSetup() {
     if (room && isMemoV3(room.game.settings)) {
       try {
-        sessionStorage.removeItem(MEMO_DEMO_KEY);
+        sessionStorage.removeItem(storageKey);
       } catch {
         // Storage access is optional in the demo.
       }

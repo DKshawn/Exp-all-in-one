@@ -1,3 +1,4 @@
+import { requireCurrentRoom } from "@/lib/server/experiment-registry";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import {
@@ -178,6 +179,7 @@ export async function POST(request: NextRequest, ctx: Context) {
       d.action === "submit" || d.action === "robot" ? "student" : "teacher";
     if (sessionFor(request) !== role)
       throw new AuctionError("入室する役割を確認してください。", 403);
+    if (role === "teacher") await requireCurrentRoom(code);
     const token = tokenFor(request, code, role),
       service = await matchingService();
     if ("sessionTag" in d && d.sessionTag !== sessionTag(code, token))

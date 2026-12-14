@@ -1,3 +1,4 @@
+import type { RoomSeries } from "./experiment-series";
 import type { Phase } from "../experiments/double-auction/lib/types";
 import type { Institution } from "../experiments/double-auction/lib/study-types";
 import type { EMH_EXPERIMENT_LABELS } from "../experiments/emh/types";
@@ -16,6 +17,7 @@ type RoomExperiment =
 export type RoomSummary = RoomExperiment & {
   code: string;
   title: string;
+  series?: RoomSeries;
   createdAt: number;
   phase: Phase;
   round: number;

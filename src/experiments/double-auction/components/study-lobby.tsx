@@ -1,4 +1,5 @@
 "use client";
+import { PublicRoomCode } from "@/components/series-room";
 
 import {
   DoorOpen,
@@ -417,7 +418,10 @@ export function StudyWaitingRoom({
           </span>
         )}
         <span className="header-room-code">
-          ルーム <b>{view.code}</b>
+          ルーム{" "}
+          <b>
+            <PublicRoomCode code={view.code} />
+          </b>
         </span>
       </Header>
       <main className="study-main">

@@ -1,4 +1,5 @@
 "use client";
+import { PublicRoomCode } from "@/components/series-room";
 import { useEffect, useRef, useState } from "react";
 import {
   Check,
@@ -199,7 +200,10 @@ export function RoomDashboard({
                   ? `被験者 #${room.me.seat}`
                   : room.me?.name}
               <span className="context-divider" />
-              ルーム <strong className="mono">{room.code}</strong>
+              ルーム{" "}
+              <strong className="mono">
+                <PublicRoomCode code={room.code} />
+              </strong>
             </div>
             <h1>{room.title}</h1>
           </div>
