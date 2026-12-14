@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { type Protocol } from "../protocol";
@@ -30,6 +30,7 @@ export function PggTimingFields({
   onChange: (timing: Timing) => void;
 }) {
   const t = translator(useExperimentLanguage());
+  const timingTitle = useId();
   const [selected, setSelected] = useState(1);
   const count = Math.max(1, Math.min(24, Math.trunc(rounds) || 1));
   const round = Math.min(selected, count);
@@ -97,9 +98,9 @@ export function PggTimingFields({
   }
 
   return (
-    <section className={styles.timing} aria-labelledby="timingTitle">
+    <section className={styles.timing} aria-labelledby={timingTitle}>
       <div className={styles.timeRow}>
-        <h3 id="timingTitle">
+        <h3 id={timingTitle}>
           {t("時間設定（秒）", "时间设置（秒）", "Timing (s)")}
         </h3>
         <button

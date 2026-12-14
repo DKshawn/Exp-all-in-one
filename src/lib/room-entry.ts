@@ -14,6 +14,8 @@ export type RoomEntry = { code: string } & (
       experiment: Experiment;
       entryFields: EntryFields;
       returning?: boolean;
+      seriesCode?: string;
+      judgment?: boolean;
       status?: never;
     }
   | { experiment?: never; status: "checking" | "retrying" | "invalid" }
@@ -43,11 +45,14 @@ export function watchRoomEntry(
     const request = new AbortController();
     active = request;
     try {
-      const { experiment, entryFields, returning } = await timedRequest<{
-        returning?: boolean;
-        entryFields: EntryFields;
-        experiment: Experiment;
-      }>(`/api/rooms/${code}/entry`, undefined, request.signal);
+      const { experiment, entryFields, returning, seriesCode, judgment } =
+        await timedRequest<{
+          returning?: boolean;
+          seriesCode?: string;
+          judgment?: boolean;
+          entryFields: EntryFields;
+          experiment: Experiment;
+        }>(`/api/rooms/${code}/entry`, undefined, request.signal);
       if (request.signal.aborted) return;
       if (
         !isEntryFields(entryFields) ||
@@ -60,6 +65,8 @@ export function watchRoomEntry(
         code,
         experiment,
         entryFields,
+        ...(seriesCode &&
+          /^[A-Z2-9]{6}$/.test(seriesCode) && { seriesCode, judgment }),
         ...(returning === true && { returning: true }),
       });
     } catch (e) {

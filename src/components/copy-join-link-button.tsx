@@ -1,5 +1,7 @@
 "use client";
 
+import { useSeriesCode } from "./series-room";
+import { studentJoinHref } from "@/lib/room-navigation";
 import { Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -30,6 +32,7 @@ export function CopyJoinLinkButton({
   className?: string;
   disabledReason?: string;
 }) {
+  const series = useSeriesCode();
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const t = labels[lang];
   const copied = feedback?.status === "copied";
@@ -40,7 +43,10 @@ export function CopyJoinLinkButton({
   }, [feedback]);
 
   async function copy() {
-    const url = new URL(href, window.location.origin).href;
+    const url = new URL(
+      series ? studentJoinHref(series) : href,
+      window.location.origin,
+    ).href;
     try {
       await navigator.clipboard.writeText(url);
       setFeedback({ status: "copied" });

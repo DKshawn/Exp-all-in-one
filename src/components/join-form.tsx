@@ -173,7 +173,9 @@ export function JoinForm({
   const [pending, setPending] = useState(false);
   const [entry, setEntry] = useState<RoomEntry | null>(null);
   const current = entry?.code === code ? entry : null;
-  const judgment = current?.experiment === "judgment";
+  const judgment =
+    current?.experiment === "judgment" ||
+    !!(current?.experiment && current.judgment);
   const validCode = /^[A-Z2-9]{6}$/.test(code);
   const fields = current?.experiment ? current.entryFields : undefined;
   const firstJoinOnly = fields && nicknameOnFirstJoin(fields);
@@ -217,10 +219,12 @@ export function JoinForm({
     setPending(true);
     setError("");
     try {
+      const seriesCode = current?.experiment ? current.seriesCode : undefined;
       const result = await timedRequest<{ code: string }>(
-        `/api/rooms/${code}/join`,
+        `/api/rooms/${seriesCode ?? code}/join`,
         input,
         new AbortController().signal,
+        seriesCode ? 60000 : undefined,
       );
       // Start with fresh room state after the authentication cookie changes.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Discard the previous user's client-side room state.

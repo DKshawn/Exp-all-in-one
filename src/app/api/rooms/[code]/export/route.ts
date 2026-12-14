@@ -29,7 +29,10 @@ export async function GET(
             );
             return exportData(room, events, now, kind);
           })();
-    if (result.rowCount === 0)
+    if (
+      result.rowCount === 0 &&
+      request.nextUrl.searchParams.get("includeEmpty") !== "1"
+    )
       return json(
         { error: EXPORTS.find((item) => item.kind === kind)!.empty },
         422,

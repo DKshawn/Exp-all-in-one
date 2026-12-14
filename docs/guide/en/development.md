@@ -2,6 +2,10 @@
 
 [日本語](../ja/development.md) · [中文](../zh-CN/development.md) · [English](../en/development.md)
 
+The selection page uses the `series` parameter to list experiments and presets in order, for example `matching.chen,matching.robot`. Existing links without preset names still work. The teacher endpoint `POST /api/rooms/series` validates 2–6 configurations and creates all rooms in a single transaction. A unique `requestId` prevents duplicate creation. The first code identifies the series. Student admission also uses one transaction. GET on `/api/rooms/[code]/series` reports the current position. A teacher POST advances one step only if the expected position matches. Scoring and exports stay separate.
+
+The teacher-only endpoint `GET /api/rooms/[code]/series?session=teacher&export=csv` verifies the shared room’s teacher session and returns the rooms in order. The browser requests each CSV with the corresponding room credentials and builds the ZIP with `fflate`. A network or authentication failure stops the download before a partial archive is saved.
+
 Browser compatibility and mobile trading checks run in Chromium, Firefox and WebKit. `npx playwright install chromium firefox webkit` · `npm run test:e2e -- classroom-compat.spec.ts shared-order-book.spec.ts`
 
 Stochastic games use the shared migrator and the `evolution_` tables. Run `npx tsx --test tests/evolution.test.ts` for engine and PGlite checks, and `npx playwright test evolution.spec.ts` for both classroom flows and the demo. [Rules and data](evolution.md)

@@ -143,7 +143,10 @@ export function TeacherRooms({ status }: { status: ServerStatus }) {
     const response = await fetch(`/api/rooms/${room.code}`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ confirmed: true }),
+      body: JSON.stringify({
+        confirmed: true,
+        ...(room.series && { series: true }),
+      }),
       cache: "no-store",
     });
     const result = await response.json();
@@ -182,11 +185,12 @@ export function TeacherRooms({ status }: { status: ServerStatus }) {
   const filtered = entries.filter(
     ({ room, createdMonth, experimentName, experimentLabel }) =>
       (!normalizedQuery ||
-        `${room.title} ${room.code} ${experimentName} ${experimentLabel}`
+        `${room.title} ${room.code} ${experimentName} ${experimentLabel} ${room.series?.steps.map((step) => step.title + " " + EXPERIMENT_CATALOG[step.experiment].title).join(" ") ?? ""}`
           .toLocaleLowerCase(language)
           .includes(normalizedQuery)) &&
       (!experiment ||
         room.experiment === experiment ||
+        room.series?.steps.some((step) => step.experiment === experiment) ||
         `${room.experiment}:${room.variant}` === experiment) &&
       (!month || createdMonth === month) &&
       (!phase || room.phase === phase),
@@ -384,6 +388,12 @@ export function TeacherRooms({ status }: { status: ServerStatus }) {
                   </div>
                   <h3>{room.title}</h3>
                   <div className="teacher-room-meta">
+                    {room.series && (
+                      <span>
+                        {t("組み合わせ", "组合实验", "Series")}{" "}
+                        {room.series.position + 1} / {room.series.steps.length}
+                      </span>
+                    )}
                     <span className="teacher-room-code">{room.code}</span>
                     <span>
                       {t("作成", "创建于", "Created")}{" "}
@@ -564,6 +574,19 @@ function DeleteRoomDialog({
       </h2>
       <p className="teacher-room-delete-name">{room.title}</p>
       <p id="room-delete-description">
+        {room.series && (
+          <strong>
+            {t(
+              "組み合わせの全" +
+                room.series.steps.length +
+                "実験を削除します。",
+              "将删除此组合中的全部 " + room.series.steps.length + " 个实验。",
+              "All " +
+                room.series.steps.length +
+                " experiments in this series will be deleted. ",
+            )}
+          </strong>
+        )}
         {room.phase !== "waiting" &&
           room.phase !== "finished" &&
           t(
@@ -611,7 +634,9 @@ function DeleteRoomDialog({
           >
             {pending
               ? t("削除中…", "正在删除…", "Deleting…")
-              : t("このルームを削除", "删除此房间", "Delete this room")}
+              : room.series
+                ? t("全実験を削除", "删除整个组合", "Delete series")
+                : t("このルームを削除", "删除此房间", "Delete this room")}
           </button>
         </div>
       </form>

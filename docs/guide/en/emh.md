@@ -6,6 +6,8 @@ Use the globe icon at the top right of room creation and demo setup to choose Ja
 
 [日本語](../ja/emh.md) · [中文](../zh-CN/emh.md) · [English](../en/emh.md)
 
+Add EMH twice with [Combine experiments](classroom.md) to run fixed and random dividends in sequence with one join code. The ZIP groups CSVs from all markets by data type. Before market assignment, it includes only attendance for EMH.
+
 Teachers in both experiments can download attendance, participant, payout and trade CSVs with student IDs and nicknames by default. Students can download only their own records.
 
 The displayed seconds follow the server deadlines. The clock stays still in the lobby and during pauses.

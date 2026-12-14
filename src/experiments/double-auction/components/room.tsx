@@ -1,4 +1,5 @@
 "use client";
+import { PublicRoomCode, useSeriesCode } from "@/components/series-room";
 
 import { StudentDownloads } from "@/components/student-downloads";
 import Link from "next/link";
@@ -42,7 +43,8 @@ export function Room({ code, entry }: { code: string; entry?: string }) {
     command,
     retry,
   } = useRoom(code, entry === "teacher" ? "teacher" : "student");
-  const navigation = roomNavigation(code, view?.me.role, entry);
+  const publicCode = useSeriesCode() ?? code;
+  const navigation = roomNavigation(publicCode, view?.me.role, entry);
   const authenticatedRole = view?.me.role;
   useEffect(() => {
     if (!authenticatedRole) return;
@@ -70,7 +72,7 @@ export function Room({ code, entry }: { code: string; entry?: string }) {
             </Link>
           ) : (
             <div className="join-card">
-              <JoinForm initialCode={code} reentry />
+              <JoinForm initialCode={publicCode} reentry />
             </div>
           )}
         </main>
@@ -89,7 +91,10 @@ export function Room({ code, entry }: { code: string; entry?: string }) {
               : "実験ルームに接続しています"}
           </h2>
           {connectionError && <p role="alert">{connectionError}</p>}
-          <p>ルームコード：{code}</p>
+          <p>
+            ルームコード：
+            <PublicRoomCode code={code} />
+          </p>
           <button className="button secondary" onClick={retry}>
             <RefreshCw size={15} />
             再接続
@@ -146,7 +151,10 @@ export function Room({ code, entry }: { code: string; entry?: string }) {
           {connected ? "接続中" : "再接続中"}
         </span>
         <span className="header-room-code">
-          ルーム <b>{code}</b>
+          ルーム{" "}
+          <b>
+            <PublicRoomCode code={code} />
+          </b>
         </span>
         <span className={`role-tag ${teacher ? "teacher" : view.me.role}`}>
           {teacher ? <ShieldCheck size={13} /> : null}

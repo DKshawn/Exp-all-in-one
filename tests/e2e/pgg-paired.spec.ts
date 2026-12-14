@@ -175,6 +175,10 @@ test("paired teacher room reaches a real round with every mobile allocation on t
   await page.getByRole("button", { name: "ルームを作成" }).click();
   await expect(page.getByText("出席表 CSV", { exact: true })).toBeVisible();
   await expect(page.locator("#ticketsLabel")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "理解問題を開始" }),
+  ).toHaveCount(0);
+  await expect(page.locator("#collectiveReview")).toHaveCount(0);
   const code = new URL(page.url()).pathname.split("/").pop()!;
   const context = await browser.newContext({
     baseURL,
@@ -189,11 +193,8 @@ test("paired teacher room reaches a real round with every mobile allocation on t
     await student.screenshot({ path: info.outputPath("entry-320.png") });
     await student.getByRole("button", { name: "入室する" }).click();
     await takeTour(student, { answer: 23, feedback: 6, senior: true });
-    await expect(
-      student.getByRole("heading", { name: "理解問題の開始をお待ちください" }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "理解問題を開始" }).click();
     await expect(student.locator("#checkQuiz")).toBeVisible();
+    await expect(page.locator("#collectiveReview")).toBeDisabled();
     for (const screen of [student, page]) {
       const bar = screen.getByRole("progressbar", {
         name: "理解問題の残り時間",
@@ -307,6 +308,7 @@ test("paired teacher room reaches a real round with every mobile allocation on t
           ),
       );
     }
+    await expect(page.locator("#collectiveReview")).toHaveCount(0);
     for (const screen of [student, page]) {
       const bar = screen.getByRole("progressbar", {
         name: "事前課題の残り時間",

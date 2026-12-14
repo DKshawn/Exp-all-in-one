@@ -368,12 +368,15 @@ function render(state,resume={}){
     exposureActive=false;
     dialog.showModal();
   };
-  dialog.addEventListener('close',()=>{
+  // Closing is synchronous, but the browser may deliver the close event
+  // after the student has resumed answering. Account for that interval once.
+  const resumeExposure=()=>{
     accountExposure(performance.now());
-    exposureActive=!document.hidden;
-  });
+    exposureActive=!document.hidden&&!dialog.open;
+  };
+  dialog.addEventListener('close',resumeExposure);
   const cancelWithdrawal=()=>{if(runtime.interruptPending){runtime.interruptPending=false;completeTimed('interrupted');}};
-  $('#keep-going').onclick=()=>{dialog.close();cancelWithdrawal();};
+  $('#keep-going').onclick=()=>{dialog.close();resumeExposure();cancelWithdrawal();};
   dialog.addEventListener('cancel',cancelWithdrawal);
   $('#confirm-withdraw').onclick=async ()=>{
     if(isPreview){preview.index=preview.pages.length;render({...previewRun(preview),status:'withdrawn'});return;}

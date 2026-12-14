@@ -790,7 +790,12 @@ export class EmhService {
             2,
           ),
         };
-      check(result.rows.length, "取引記録は市場の割り当て後に保存できます。");
+      if (!result.rows.length)
+        throw new AuctionError(
+          "取引記録は市場の割り当て後に保存できます。",
+          409,
+          "EMH_MARKETS_UNASSIGNED",
+        );
       check(
         [
           "trades",

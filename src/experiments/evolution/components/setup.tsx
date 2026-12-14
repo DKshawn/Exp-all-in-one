@@ -1,4 +1,5 @@
 "use client";
+import { useSeriesPreset, useSeriesStep } from "@/components/series-step";
 import {
   EntryFieldSettings,
   readEntryFields,
@@ -166,7 +167,14 @@ function MemoAnswerSetting({
 }
 
 export function useSetupDraft() {
-  const [s, set] = useState<Settings>(() => defaults("coordination")),
+  const preset = useSeriesPreset("evolution");
+  const [s, set] = useState<Settings>(() =>
+      preset === "memo"
+        ? memoDefaults()
+        : preset === "neighbors"
+          ? neighborDefaults()
+          : defaults(preset ?? "coordination"),
+    ),
     [title, setTitle] = useState(""),
     [n, setN] = useState(6);
   const parsed = settingsSchema.safeParse(s);
@@ -192,6 +200,7 @@ export function SetupForm({
   ready?: boolean;
   onDemo?: (title: string, s: Settings, n: number) => void;
 }) {
+  const series = useSeriesStep();
   const lang = useLanguage(),
     t = (k: Key) => label(lang, k),
     router = useRouter();
@@ -201,7 +210,7 @@ export function SetupForm({
     [error, setError] = useState("");
   const demandStepId = useId();
   const neighbors = isNeighborMemo(s);
-  const defaultRoomTitle = t(neighbors ? "h5Title" : "title");
+  const defaultRoomTitle = series?.name ?? t(neighbors ? "h5Title" : "title");
   const names = displayChoices(lang, s);
   const otherIssues = parsed.success
     ? []
@@ -236,12 +245,20 @@ export function SetupForm({
     setBusy(true);
     setError("");
     try {
-      const { code } = await api<{ code: string }>("/api/evolution/rooms", {
+      const options = {
         entryFields: readEntryFields(new FormData(e.currentTarget)),
         title: roomTitle,
         password,
         settings: isMemoV3(s) ? s : parsed.data,
-      });
+      };
+      if (series) {
+        setBusy(false);
+        return series.save(options);
+      }
+      const { code } = await api<{ code: string }>(
+        "/api/evolution/rooms",
+        options,
+      );
       router.push(teacherRoomHref(code));
     } catch (e) {
       const issue = e instanceof ApiError && memoAnswerError(e.code);
@@ -270,6 +287,7 @@ export function SetupForm({
           value={neighbors ? "neighbors" : isMemo(s) ? "memo" : s.mode}
           onChange={(e) => {
             const game = e.target.value;
+            series?.setPreset(game);
             if (game === "memo" || game === "neighbors") {
               set(game === "memo" ? memoDefaults() : neighborDefaults());
               return;
@@ -465,31 +483,31 @@ export function SetupForm({
           {problem}
         </p>
       )}
-      {onDemo ? (
-        !isMemo(s) && (
-          <NumberSetting
-            lang={lang}
-            name="demoSize"
-            value={n}
-            bounds={DEMO_PARTICIPANT_RANGE}
-            onChange={setN}
-          />
-        )
-      ) : (
-        <label className="field">
-          {t("password")}
-          <input
-            type="password"
-            required
-            autoComplete="new-password"
-            minLength={8}
-            maxLength={128}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
-      )}
-      {!onDemo && <EntryFieldSettings />}
+      {onDemo
+        ? !isMemo(s) && (
+            <NumberSetting
+              lang={lang}
+              name="demoSize"
+              value={n}
+              bounds={DEMO_PARTICIPANT_RANGE}
+              onChange={setN}
+            />
+          )
+        : !series && (
+            <label className="field">
+              {t("password")}
+              <input
+                type="password"
+                required
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={128}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+          )}
+      {!series && !onDemo && <EntryFieldSettings />}
       {(!ready || error) && (
         <p className="error-message" role="alert">
           {error || t("unavailable")}
@@ -499,7 +517,7 @@ export function SetupForm({
         disabled={busy || !ready || !!problem}
         className="button primary full"
       >
-        {t(onDemo ? "demoCreate" : "create")}
+        {series?.label ?? t(onDemo ? "demoCreate" : "create")}
       </button>
     </form>
   );

@@ -1,11 +1,10 @@
 import { api, ApiError } from "./client";
 
-const timeoutMs = 8000;
-
 export async function timedRequest<T>(
   url: string,
   data: unknown,
   signal: AbortSignal,
+  timeoutMs = 8000,
 ) {
   if (
     typeof AbortSignal.any === "function" &&

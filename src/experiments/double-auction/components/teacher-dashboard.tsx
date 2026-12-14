@@ -1,4 +1,5 @@
 "use client";
+import { PublicRoomCode } from "@/components/series-room";
 
 import Image from "next/image";
 import { useState } from "react";
@@ -40,7 +41,9 @@ export function TeacherDashboard({
       <section className="panel teacher-controls">
         <div className="room-invite">
           <span className="invite-label">学生用ルームコード</span>
-          <strong>{view.code}</strong>
+          <strong>
+            <PublicRoomCode code={view.code} />
+          </strong>
           <CopyJoinLinkButton href={studentJoinHref(view.code)} />
         </div>
         <div className="teacher-actions">

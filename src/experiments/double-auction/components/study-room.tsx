@@ -1,4 +1,5 @@
 "use client";
+import { PublicRoomCode, useSeriesCode } from "@/components/series-room";
 
 import { StudentDownloads } from "@/components/student-downloads";
 import Image from "next/image";
@@ -116,6 +117,7 @@ export function StudyRoom({
   onConfigure,
   loadExport,
 }: Props) {
+  const publicCode = useSeriesCode() ?? view.code;
   const study = view.study!,
     teacher = study.teacher;
   const [selected, setSelected] = useState(1);
@@ -231,7 +233,10 @@ export function StudyRoom({
       </span>
       {!teacher && (
         <span className="header-room-code">
-          ルーム <b>{view.code}</b>
+          ルーム{" "}
+          <b>
+            <PublicRoomCode code={view.code} />
+          </b>
         </span>
       )}
       <span className={`role-tag ${teacher ? "teacher" : view.me.role}`}>
@@ -311,7 +316,8 @@ export function StudyRoom({
         <section className="panel study-section">
           <h2>データをダウンロード（CSV・JSON）</h2>
           <p>
-            ルーム {view.code} の全市場・全{view.config.rounds}
+            ルーム <PublicRoomCode code={view.code} /> の全市場・全
+            {view.config.rounds}
             期が対象です。CSVはExcelで開けます。
           </p>
           <ExportDownloads code={view.code} loadExport={loadExport} />
@@ -401,13 +407,13 @@ export function StudyRoom({
         <Header
           demoLabel={demo ? "DEMOモード" : undefined}
           demoExitHref={DEMO_TEACHER_HREFS.institutions}
-          homeHref={demo ? "/demo" : teacherSetupHref(view.code)}
+          homeHref={demo ? "/demo" : teacherSetupHref(publicCode)}
           onHome={onConfigure}
         >
           {teacher && (
             <Link
               className="button secondary small-button"
-              href={demo ? "/demo" : teacherSetupHref(view.code)}
+              href={demo ? "/demo" : teacherSetupHref(publicCode)}
               onNavigate={
                 onConfigure
                   ? (event) => {
@@ -911,7 +917,9 @@ function TeacherControls({
       <div className="study-section-heading">
         <div>
           <span className="eyebrow">ルームコード</span>
-          <b className="study-code">{view.code}</b>
+          <b className="study-code">
+            <PublicRoomCode code={view.code} />
+          </b>
         </div>
         <span>
           <UsersRound size={16} /> {view.participantCount}

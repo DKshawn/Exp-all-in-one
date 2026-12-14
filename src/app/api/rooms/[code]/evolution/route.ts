@@ -1,3 +1,4 @@
+import { requireCurrentRoom } from "@/lib/server/experiment-registry";
 import { z } from "zod";
 import type { NextRequest } from "next/server";
 import {
@@ -66,6 +67,7 @@ async function handle(request: NextRequest, ctx: Context) {
       role = sessionFor(request) ?? "student";
     const action =
       request.method === "POST" ? await body(request, schema) : undefined;
+    if (role === "teacher" && action) await requireCurrentRoom(code);
     const service = await evolutionService();
     const token = tokenFor(request, code, role);
     if (action?.kind === "draft") {

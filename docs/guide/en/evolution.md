@@ -6,6 +6,8 @@ The language selected using the globe icon at the top right carries over to othe
 
 [日本語](../ja/evolution.md) · [中文](../zh-CN/evolution.md) · [English](../en/evolution.md)
 
+Use [Combine experiments](classroom.md) to run several games. Choose a mode on each setup page. Each game assigns its own groups. The ZIP contains a separate `responses.csv` with responses for each game.
+
 If the browser blocks preference storage, language changes apply to the open page. On narrow screens, edit each payoff directly and scroll inside the input to inspect long values.
 
 Each formal room accepts up to 5,000 registrations. **Demo participants** accepts 2 to 5,000 including the seat you control, with a default of six.

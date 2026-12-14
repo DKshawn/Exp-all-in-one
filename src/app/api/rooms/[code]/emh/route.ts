@@ -1,3 +1,4 @@
+import { requireCurrentRoom } from "@/lib/server/experiment-registry";
 import type { NextRequest } from "next/server";
 import { body, codeFor, failure, json, tokenFor } from "@/lib/server/http";
 import { emhService } from "@/experiments/emh/server/service";
@@ -13,6 +14,7 @@ async function handle(request: NextRequest, ctx: Context, write: boolean) {
     const code = codeFor((await ctx.params).code);
     const { role, market } = requestScope(request);
     const input = write ? await body(request, commandSchema) : undefined;
+    if (role === "teacher" && write) await requireCurrentRoom(code);
     const { state, error } = await (
       await emhService()
     ).request(code, tokenFor(request, code, role), role, market, input);

@@ -457,6 +457,75 @@ async function counts(tx: Sql, r: Room) {
         : undefined,
   };
 }
+// The room is locked for the transaction. Only the first eligible participant
+// starts the shared timer, even if several tours finish at the same time.
+async function startQuizIfReady(tx: Sql, r: Room, p: Seat, now: number) {
+  const c = r.clock;
+  if (
+    !isPairedRoom(r.config) ||
+    c.phase !== "lobby" ||
+    c.quizStarted !== undefined ||
+    c.preStarted !== undefined ||
+    c.paused ||
+    p.ready ||
+    p.tourPending
+  )
+    return;
+  // Original five-condition rooms still synchronize after two practice rounds.
+  if (
+    designOf(r.config) === "fixed" &&
+    (p.practiceReviewed < 2 ||
+      (await counts(tx, r)).practiced !== r.config.size)
+  )
+    return;
+  c.quizStarted = now;
+  c.rev++;
+  await saveClock(tx, r);
+}
+
+async function startPreIfReady(tx: Sql, r: Room, now: number) {
+  const c = r.clock;
+  if (
+    c.phase !== "lobby" ||
+    c.quizStarted === undefined ||
+    c.preStarted !== undefined ||
+    c.paused ||
+    now >= c.quizStarted + roomTiming(r.config).quizSeconds * 1000
+  )
+    return;
+  const roster = await seats(tx, r.code);
+  const revised = revisedRoom(r.config);
+  const participants = revised ? roster.filter((seat) => !seat.left) : roster;
+  if (
+    participants.length < (revised ? minReady : r.config.size) ||
+    !participants.every((seat) => seat.quiz)
+  )
+    return;
+  c.preStarted = now;
+  c.rev++;
+  await saveClock(tx, r);
+}
+
+function preparationStage(r: Room, p: Seat, now: number) {
+  const paired = isPairedRoom(r.config);
+  const c = r.clock;
+  if ((!paired || designOf(r.config) === "fixed") && p.practiceReviewed < 2)
+    return p.practiceRounds.length > p.practiceReviewed
+      ? "practiceFeedback"
+      : "practice";
+  if (p.quiz !== undefined || p.collectiveReview)
+    return paired && c.preStarted === undefined ? "waitingPre" : "pre";
+  if (paired && c.quizStarted === undefined) return "waitingPractice";
+  if (
+    paired &&
+    c.preStarted === undefined &&
+    c.quizStarted !== undefined &&
+    now >= c.quizStarted + roomTiming(r.config).quizSeconds * 1000
+  )
+    return "waitingReview";
+  return "quiz";
+}
+
 export class PggService {
   constructor(
     private db: Database,
@@ -691,7 +760,6 @@ export class PggService {
             ? { quizOrder: quizOrder(Number(r.seed), joined) }
             : {}),
           tourPending: true,
-          ...(r.clock.quizReleased ? { collectiveReview: true } : {}),
         }),
       ]);
       await tx.query(
@@ -893,6 +961,14 @@ export class PggService {
         p.seenRound = c.round;
         await saveRoster(tx, code, [p]);
       }
+      // Resume participants who already finished the tour in an older room.
+      if (
+        p &&
+        paired &&
+        c.quizStarted === undefined &&
+        (op === "state" || op === "quiz")
+      )
+        await startQuizIfReady(tx, r, p, now);
       const times = roomTiming(cfg);
       const phaseSeconds = stageSeconds(c.phase, roomTiming(cfg, c.round));
       const prepNow = c.prepPausedAt ?? now;
@@ -921,17 +997,21 @@ export class PggService {
           ...cfg,
           ...clock,
           mode: r.mode,
-          ...(paired && c.phase === "lobby" && c.quizStarted && !c.preStarted
+          ...(paired &&
+          c.phase === "lobby" &&
+          c.quizStarted !== undefined &&
+          c.preStarted === undefined
             ? { solutions: seniorQuizFor(cfg.alpha).map((q) => q.explanation) }
             : {}),
           quizSeconds: paired ? times.quizSeconds : undefined,
           preSeconds: paired ? times.preSeconds : undefined,
-          quizElapsed: c.quizStarted
-            ? Math.min(
-                times.quizSeconds,
-                Math.floor((prepNow - c.quizStarted) / 1000),
-              )
-            : undefined,
+          quizElapsed:
+            c.quizStarted !== undefined
+              ? Math.min(
+                  times.quizSeconds,
+                  Math.floor((prepNow - c.quizStarted) / 1000),
+                )
+              : undefined,
           ...(await counts(tx, r)),
           monitor: await monitor(tx, r, c.round),
         };
@@ -1033,11 +1113,7 @@ export class PggService {
           rounds,
         };
       }
-      if (
-        op === "beginQuiz" ||
-        op === "releaseDebrief" ||
-        op === "collectiveReview"
-      ) {
+      if (op === "releaseDebrief" || op === "collectiveReview") {
         check(
           paired &&
             (role === "teacher" ||
@@ -1045,15 +1121,7 @@ export class PggService {
           "教員専用です。",
           403,
         );
-        if (op === "beginQuiz") {
-          check(c.phase === "lobby" && !c.quizStarted, "開始できません。");
-          if (integrated)
-            check(
-              (await counts(tx, r)).practiced === cfg.size,
-              "全員の練習が終わるまでお待ちください。",
-            );
-          c.quizStarted = now;
-        } else if (op === "releaseDebrief") {
+        if (op === "releaseDebrief") {
           check(c.phase === "done", "実験終了後に公開できます。");
           if (revised && (await counts(tx, r)).reflected !== c.activeCount)
             check(
@@ -1065,8 +1133,8 @@ export class PggService {
         } else {
           check(
             c.phase === "lobby" &&
-              !c.preStarted &&
-              c.quizStarted &&
+              c.preStarted === undefined &&
+              c.quizStarted !== undefined &&
               !c.paused &&
               now >= c.quizStarted + times.quizSeconds * 1000,
             "理解問題の制限時間が過ぎてから解説を完了してください。",
@@ -1347,26 +1415,7 @@ export class PggService {
               }
             : !p.ready && c.phase === "lobby"
               ? {
-                  stage:
-                    integrated && p.practiceReviewed < 2
-                      ? p.practiceRounds.length > p.practiceReviewed
-                        ? "practiceFeedback"
-                        : "practice"
-                      : p.quiz !== undefined || p.collectiveReview
-                        ? paired && !c.preStarted
-                          ? "waitingPre"
-                          : "pre"
-                        : paired &&
-                            c.quizStarted &&
-                            prepNow >= c.quizStarted + times.quizSeconds * 1000
-                          ? "waitingReview"
-                          : paired && !c.quizStarted
-                            ? "waitingQuiz"
-                            : paired || p.practiceReviewed === 2
-                              ? "quiz"
-                              : p.practiceRounds.length > p.practiceReviewed
-                                ? "practiceFeedback"
-                                : "practice",
+                  stage: preparationStage(r, p, prepNow),
                   practiceRounds: p.practiceRounds,
                   practiceTotal: 2,
                   practiceRound: p.practiceReviewed + 1,
@@ -1454,6 +1503,7 @@ export class PggService {
         if (paired) p.leftAfter = c.round - Number(unsettled(c));
         p.left = true;
         await saveRoster(tx, code, [p]);
+        if (revised) await startPreIfReady(tx, r, now);
         return paired
           ? {
               payment: reward(p, await history(tx, code)),
@@ -1467,11 +1517,7 @@ export class PggService {
         if (!p.tourPending) return {};
         delete p.tourPending;
         await saveRoster(tx, code, [p]);
-        if (r.mode === "demo" && (revised || cfg.protocol === seniorProtocol)) {
-          c.quizStarted = now;
-          c.rev++;
-          await saveClock(tx, r);
-        }
+        await startQuizIfReady(tx, r, p, now);
         return {};
       }
       check(!p.tourPending, "先に実験説明を確認してください。");
@@ -1519,46 +1565,38 @@ export class PggService {
         check(c.phase === "lobby", "準備は終了しました。");
         if (paired) {
           if (integrated && (op === "practiceNext" || op === "practiceRound")) {
-            check(!c.quizStarted, "練習は終了しました。");
+            check(c.quizStarted === undefined, "練習は終了しました。");
             practice(p, op, d, cfg.alpha);
             await saveRoster(tx, code, [p]);
-            if (p.practiceReviewed === 2 && r.mode === "demo") {
-              c.quizStarted = now;
-              c.rev++;
-              await saveClock(tx, r);
-            }
+            if (p.practiceReviewed === 2) await startQuizIfReady(tx, r, p, now);
             return {};
           }
           if (integrated)
             check(p.practiceReviewed === 2, "練習を完了してください。");
-          check(c.quizStarted, "教員の開始をお待ちください。");
-          if (c.quizReleased && !p.quiz) p.collectiveReview = true;
+          check(
+            c.quizStarted !== undefined,
+            "全員の練習終了をお待ちください。",
+          );
+          // New arrivals during the pre-task still answer the quiz. Their
+          // answers do not restart either clock or count as a class review.
           if (op === "quiz")
             check(
-              !c.quizReleased && now < c.quizStarted + times.quizSeconds * 1000,
+              !p.collectiveReview &&
+                (c.preStarted !== undefined ||
+                  now < c.quizStarted + times.quizSeconds * 1000),
               "全体解説をお待ちください。",
             );
           if (op === "ready") {
-            check(c.preStarted, "事前課題の開始をお待ちください。");
+            check(
+              c.preStarted !== undefined,
+              "事前課題の開始をお待ちください。",
+            );
             p.preSubmittedAt = now;
             p.preLate = now >= c.preStarted + times.preSeconds * 1000;
           }
           const result = preparePaired(p, op, d, cfg.alpha);
           await saveRoster(tx, code, [p]);
-          if (op === "quiz" && p.quiz && !c.preStarted) {
-            const roster = await seats(tx, code);
-            if (
-              revised
-                ? roster.filter((seat) => !seat.left).length >= minReady &&
-                  roster.every((seat) => seat.left || seat.quiz)
-                : roster.length === cfg.size &&
-                  roster.every((seat) => seat.quiz)
-            ) {
-              c.preStarted = now;
-              c.rev++;
-              await saveClock(tx, r);
-            }
-          }
+          if (op === "quiz" && p.quiz) await startPreIfReady(tx, r, now);
           return result ?? {};
         }
         prepare(p, op, d, cfg, r.mode);

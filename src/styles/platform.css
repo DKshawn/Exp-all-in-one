@@ -253,3 +253,30 @@
     display: none;
   }
 }
+
+.series-bar,
+.series-bar-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.series-bar {
+  justify-content: space-between;
+  background: var(--paper);
+  padding: 8px max(16px, (100% - 1176px) / 2);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.series-bar strong {
+  color: var(--accent);
+}
+.series-bar .series-bar-group > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .series-bar {
+    padding: 6px 10px;
+  }
+}

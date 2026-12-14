@@ -1,4 +1,5 @@
 "use client";
+import { PublicRoomCode } from "@/components/series-room";
 import { useState, type ReactNode } from "react";
 import { CopyJoinLinkButton } from "@/components/copy-join-link-button";
 import { StudentWaitingCard } from "@/components/student-waiting-card";
@@ -373,7 +374,10 @@ export function Panels({
       <div className="ev-heading">
         <h1>{v.title}</h1>
         <span className="ev-code">
-          {t("code")} <b>{v.code}</b>
+          {t("code")}{" "}
+          <b>
+            <PublicRoomCode code={v.code} />
+          </b>
         </span>
       </div>
       {waiting ? (

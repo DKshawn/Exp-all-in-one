@@ -77,7 +77,7 @@ test("paired formal room: 100 student logins, 24 timed rounds, two swaps, six fo
       };
     const version = consentFor(seniorProtocol);
     await assert.rejects(s.join(room.code, testStudent(0), consentFor()));
-    await tc("beginQuiz");
+    await assert.rejects(tc("beginQuiz"));
     const correct = seniorQuiz.map((q) => q.correct);
     assert.deepEqual(correct, [1, 1, 20, 0, 1]);
     assert.deepEqual(
@@ -119,9 +119,23 @@ test("paired formal room: 100 student logins, 24 timed rounds, two swaps, six fo
       }
       await sc(i, "quiz", { quiz: shown(correct) });
     }
+    const stage = async (i: number) =>
+      ((await sc(i, "state")) as { stage: string }).stage;
+    assert.equal(await stage(0), "waitingPre");
+    assert.equal(await stage(99), "quiz");
+    await assert.rejects(
+      sc(0, "ready", { pre: 10, curve: Array(11).fill(7) }),
+      /事前課題/,
+    );
     await assert.rejects(tc("collectiveReview"));
     now += 360000;
+    assert.equal(await stage(99), "waitingReview");
+    assert.equal(await stage(0), "waitingPre");
+    await assert.rejects(sc(99, "quiz", { quiz: correct }), /全体解説/);
     await tc("collectiveReview");
+    assert.equal(await stage(0), "pre");
+    assert.equal(await stage(99), "pre");
+    await assert.rejects(tc("collectiveReview"));
     for (let i = 0; i < 99; i++)
       await sc(i, "ready", {
         pre: i % 21,

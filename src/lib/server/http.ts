@@ -121,8 +121,16 @@ export function loginResponse(
   result: { code: string; token: string },
   session: RoomSession,
 ) {
-  const response = json({ code: result.code });
-  setSessionCookie(response, request, result.code, session, result.token);
+  return sessionResponse(request, [result], session);
+}
+export function sessionResponse(
+  request: NextRequest,
+  results: { code: string; token: string }[],
+  session: RoomSession,
+) {
+  const response = json({ code: results[0].code });
+  for (const result of results)
+    setSessionCookie(response, request, result.code, session, result.token);
   return response;
 }
 
@@ -185,6 +193,7 @@ export const entryFieldsSchema = z
 export const deleteRoomSchema = z
   .object({
     confirmed: z.literal(true),
+    series: z.literal(true).optional(),
     accessKey: z.string().max(256).default(""),
   })
   .strict();

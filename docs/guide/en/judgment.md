@@ -2,13 +2,15 @@
 
 [日本語](../ja/judgment.md) · [中文](../zh-CN/judgment.md) · [English](../en/judgment.md)
 
+When [a series](classroom.md) includes Judgement and collects student IDs, the seven-digit requirement applies throughout. Select tasks on the Judgement setup page. The ZIP contains a separate `judgment.csv` with responses for each experiment.
+
 Teachers choose [student entry fields](classroom.md) when creating the room. Nickname and student ID are selected by default. The reentry PIN is off by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
 
 Attendance CSV lists everyone who joined. Each teacher response CSV includes `student_id` and `nickname` by default.
 
 Each formal room accepts up to 5,000 registrations. The demo previews individual tasks in each browser.
 
-To rank an item, drag it or select the item and then its rank. Static questions record elapsed time on response without continually redrawing the form.
+To rank an item, drag it or select the item and then its rank. Static questions record elapsed time on response without continually redrawing the form. Active response time excludes the withdrawal dialog and resumes as soon as the student chooses to continue.
 
 The demo highlights the current item number in gold. Confirming **End experiment** in the demo returns you to task selection with your choices preserved.
 

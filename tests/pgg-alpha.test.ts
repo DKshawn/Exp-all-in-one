@@ -164,7 +164,6 @@ test("PGG custom rate reaches all three demos, student and teacher quiz text, an
     const tc = (op: string) =>
       service.command(room.code, "teacher", room.token, op, {});
     await sc("finishTour");
-    await tc("beginQuiz");
     const { questions } = (await sc("state")) as {
       questions: { options: string[] }[];
     };

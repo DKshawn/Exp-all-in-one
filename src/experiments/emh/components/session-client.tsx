@@ -1,4 +1,5 @@
 "use client";
+import { useSeriesCode } from "@/components/series-room";
 import { StudentDownloads } from "@/components/student-downloads";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -40,6 +41,7 @@ export function SessionClient({
   const [reopen, setReopen] = useState<SessionCommand | null>(null);
   const reopenDialog = useRef<HTMLDialogElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const publicCode = useSeriesCode() ?? code;
   const url = `/api/rooms/${code}/emh?session=${role}${selected ? `&market=${selected}` : ""}`;
   const accept = useCallback((next: SessionView) => {
     const previous = latest.current;
@@ -215,7 +217,9 @@ export function SessionClient({
               <Link
                 className="button primary"
                 href={
-                  teacher ? `/teacher?code=${code}` : studentReentryHref(code)
+                  teacher
+                    ? `/teacher?code=${publicCode}`
+                    : studentReentryHref(publicCode)
                 }
               >
                 再入室
@@ -428,7 +432,7 @@ export function SessionClient({
                   <p className="student-waiting-eyebrow">入室が完了しました</p>
                   <h1>教員が開始するまでお待ちください</h1>
                   <p className="student-waiting-context">
-                    {state.title} · ルーム <b>{code}</b>
+                    {state.title} · ルーム <b>{publicCode}</b>
                   </p>
                   <p>
                     {state.status === "open"
@@ -444,7 +448,8 @@ export function SessionClient({
                   <div className="room-heading">
                     <div>
                       <div className="room-context">
-                        EMH · ルーム <strong className="mono">{code}</strong>
+                        EMH · ルーム{" "}
+                        <strong className="mono">{publicCode}</strong>
                       </div>
                       <h1>{state.title}</h1>
                     </div>
@@ -463,7 +468,7 @@ export function SessionClient({
                         </p>
                         <div className="emh-actions">
                           <CopyJoinLinkButton
-                            href={studentJoinHref(code)}
+                            href={studentJoinHref(publicCode)}
                             className=""
                           />
                           {state.status === "open" ? (

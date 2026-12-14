@@ -1,4 +1,5 @@
 "use client";
+import { useSeriesPreset, useSeriesStep } from "@/components/series-step";
 import {
   EntryFieldSettings,
   readEntryFields,
@@ -85,13 +86,24 @@ export function TeacherForm({
 }) {
   const language = useExperimentLanguage();
   const t = translator(language);
+  const series = useSeriesStep();
+  const chosenInstitution = useSeriesPreset("institutions");
+  const [institutions, setInstitutions] = useState<Institution[]>(() =>
+    chosenInstitution && !initialConfig
+      ? [chosenInstitution]
+      : [...studyInstitutions(initialConfig ?? {})],
+  );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [titleDraft, setTitle] = useState(initialConfig?.title);
   const title =
     titleDraft ??
+    series?.name ??
     (onCreateDemo
-      ? t("ひとりデモ", "单人演示", "Solo demo")
+      ? t("ひとりデモ", "单人演示", "Solo demo") +
+        (chosenInstitution && institutions.length === 1
+          ? " · " + INSTITUTIONS[institutions[0]].short
+          : "")
       : legacy
         ? t(
             "ダブルオークション実験",
@@ -149,9 +161,10 @@ export function TeacherForm({
   const [commission, setCommission] = useState(() =>
     initialConfig ? studyCommission(initialConfig) : DEFAULT_STUDY_COMMISSION,
   );
-  const [institutions, setInstitutions] = useState<Institution[]>(() => [
-    ...studyInstitutions(initialConfig ?? {}),
-  ]);
+  function changeInstitutions(next: Institution[]) {
+    setInstitutions(next);
+    series?.setPreset(next.length === 1 ? next[0] : undefined);
+  }
   const [periods, setPeriods] = useState<StudyPeriods>(() => ({
     ...DEFAULT_STUDY_PERIODS,
     ...initialConfig?.studyPeriods,
@@ -226,7 +239,7 @@ export function TeacherForm({
       setUnitsDraft(saved.unitsDraft);
       setTiming(saved.timing);
       setCommission(saved.commission);
-      setInstitutions(saved.institutions);
+      changeInstitutions(saved.institutions);
       setPeriods(saved.periods);
       setAdoptedConditions(saved.adoptedConditions);
     }
@@ -411,14 +424,16 @@ export function TeacherForm({
         onCreateDemo(parsed.data, adoptedConditions?.generator);
         return;
       }
-      const result = await api<{ code: string }>("/api/rooms", {
+      const options = {
         config,
         entryFields: readEntryFields(form),
         password: form.get("password"),
         ...(!legacy && adoptedConditions?.generator
           ? { generator: adoptedConditions.generator }
           : {}),
-      });
+      };
+      if (series) return series.save(options);
+      const result = await api<{ code: string }>("/api/rooms", options);
       // Open the teacher credential slot without changing the student session.
       window.location.assign(teacherRoomHref(result.code));
     } catch (e) {
@@ -622,7 +637,7 @@ export function TeacherForm({
                 </label>
               </>
             ) : null}
-            {!onCreateDemo && (
+            {!series && !onCreateDemo && (
               <section
                 className={
                   studyCreation ? "teacher-settings-section panel" : undefined
@@ -684,7 +699,7 @@ export function TeacherForm({
               {pending ? (
                 <Spinner />
               ) : (
-                t("ルーム作成", "创建房间", "Create room")
+                (series?.label ?? t("ルーム作成", "创建房间", "Create room"))
               )}
             </button>
             {legacy && !onCreateDemo && (
@@ -754,7 +769,7 @@ export function TeacherForm({
                   institutions={institutions}
                   periods={periods}
                   timing={timing}
-                  onInstitutionsChange={setInstitutions}
+                  onInstitutionsChange={changeInstitutions}
                   onPeriodsChange={setPeriods}
                   onTimingChange={setTiming}
                   disabled={settingsDisabled}

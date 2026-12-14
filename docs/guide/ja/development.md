@@ -2,6 +2,10 @@
 
 [日本語](../ja/development.md) · [中文](../zh-CN/development.md) · [English](../en/development.md)
 
+選択画面の `series` は `matching.chen,matching.robot` のように実験とプリセットを順番に指定します。プリセットを省略した既存のリンクも使えます。教員用の `POST /api/rooms/series` は 2〜6 件の設定を検証し、一つのトランザクションで作成します。`requestId` で重複作成を防ぎます。最初のルームコードが共通コードです。学生の登録も全件を一括処理します。`/api/rooms/[code]/series` の GET は現在位置を返し、教員の POST は現在位置が一致する場合に 1 件進めます。各実験の集計と出力は独立しています。
+
+教員専用の `GET /api/rooms/[code]/series?session=teacher&export=csv` は、共通ルームの教員権限を確認して実施順と各ルームの情報を返します。ブラウザーは各ルームの認証付き CSV を順番に取得し、`fflate` で ZIP を作ります。通信や認証に失敗した場合はファイルを保存しません。
+
 ブラウザー互換性とスマートフォンの取引操作は、Chromium・Firefox・WebKit で確認します。 `npx playwright install chromium firefox webkit` · `npm run test:e2e -- classroom-compat.spec.ts shared-order-book.spec.ts`
 
 確率的進化ゲームは共通マイグレーターと `evolution_` テーブルを使います。`npx tsx --test tests/evolution.test.ts` でエンジンとPGlite、`npx playwright test evolution.spec.ts` で2つの正式実験とデモを検証します。 [ルールとデータ](evolution.md)

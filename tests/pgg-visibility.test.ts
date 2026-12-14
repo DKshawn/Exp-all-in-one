@@ -268,6 +268,81 @@ test("a demo with leftover seats excludes standby bots from forecasts and voting
     await pg.close();
   }
 });
+test("paired students share the pre-task when everyone present has passed, including after a withdrawal", async () => {
+  const pg = new PGlite(),
+    db = localDatabase(pg);
+  let now = 1000000;
+  try {
+    await migrate(db);
+    const service = new PggService(db, async () => now);
+    const room = await service.create(
+      "timing",
+      "local-fixture",
+      "practice",
+      integratedConfig(),
+    );
+    const join = async (id: number) => {
+      const { token } = await service.join(room.code, testStudent(id), null);
+      const command = (op: string, data = {}) =>
+        service.command(room.code, "student", token, op, data);
+      const state = async () =>
+        (await command("state")) as {
+          stage: string;
+          prepDeadline: number;
+          questions: ReturnType<typeof questionsFor>;
+        };
+      const pass = async () => {
+        const { stage, questions } = await state();
+        assert.equal(stage, "quiz");
+        const quiz = seniorQuiz.map(({ correct, options }, i) =>
+          options ? questions[i].options!.indexOf(options[correct]) : correct,
+        );
+        assert.deepEqual(await command("quiz", { quiz }), { wrong: [] });
+      };
+      return { command, state, pass };
+    };
+    const first = await join(0);
+    await first.command("finishTour");
+    await first.pass();
+    for (let id = 1; id < 69; id++) {
+      const person = await join(id);
+      await person.command("finishTour");
+      await person.pass();
+    }
+    assert.equal((await first.state()).stage, "waitingPre");
+    const leaving = await join(69);
+    const last = await join(70);
+    await last.command("finishTour");
+    await last.pass();
+    assert.equal((await first.state()).stage, "waitingPre");
+    now += 30000;
+    await leaving.command("leave");
+    const pre = await first.state();
+    assert.equal(pre.stage, "pre");
+    assert.equal(pre.prepDeadline, now / 1000 + 300);
+    assert.equal((await last.state()).prepDeadline, pre.prepDeadline);
+    now += 360000;
+    const late = await join(71);
+    await late.command("finishTour");
+    const answer = { pre: 10, curve: Array(11).fill(10) };
+    await assert.rejects(late.command("ready", answer), /理解問題/);
+    await late.pass();
+    assert.equal((await late.state()).stage, "pre");
+    assert.equal((await late.state()).prepDeadline, pre.prepDeadline);
+    await late.command("ready", answer);
+    const { participants } = (await service.command(
+      room.code,
+      "teacher",
+      room.token,
+      "export",
+      {},
+    )) as { participants: Seat[] };
+    assert.equal(participants[71].preLate, true);
+    assert.equal(participants[71].collectiveReview, undefined);
+  } finally {
+    await pg.close();
+  }
+});
 test("partial attendance, a withdrawal, a late seat and the hidden survey survive export and both exchanges", async () => {
   const pg = new PGlite(),
     db = localDatabase(pg);
@@ -299,7 +374,7 @@ test("partial attendance, a withdrawal, a late seat and the hidden survey surviv
       tokens.push((await service.join(room.code, testStudent(i), null)).token!);
       await sc(i, "finishTour");
     }
-    await tc("beginQuiz");
+    assert.equal(((await sc(0, "state")) as { stage: string }).stage, "quiz");
     now += 360000;
     await tc("collectiveReview");
     const ready = { pre: 4, curve: Array(11).fill(7) };

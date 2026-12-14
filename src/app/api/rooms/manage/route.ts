@@ -1,3 +1,5 @@
+import { database } from "@/lib/server/database";
+import type { RoomSeries } from "@/lib/experiment-series";
 import { emhService } from "@/experiments/emh/server/service";
 import { matchingService } from "@/experiments/matching/server/service";
 import { pggService } from "@/experiments/pgg/server/service";
@@ -26,7 +28,22 @@ export async function POST(request: NextRequest) {
       ...(await (await judgmentService()).listRooms(accessKey)),
       ...(await (await evolutionService()).listRooms(accessKey)),
     ];
-    return json({ rooms: rooms.sort((a, b) => b.createdAt - a.createdAt) });
+    const { rows } = await (
+      await database()
+    ).query<RoomSeries>("SELECT code,position,steps FROM lab_room_series");
+    const grouped = new Map(
+      rows.flatMap((series) =>
+        series.steps.map((step) => [step.code, series] as const),
+      ),
+    );
+    const visible = rooms.flatMap((room) => {
+      const series = grouped.get(room.code);
+      if (!series) return [room];
+      return series.steps[series.position].code === room.code
+        ? [{ ...room, code: series.code, series }]
+        : [];
+    });
+    return json({ rooms: visible.sort((a, b) => b.createdAt - a.createdAt) });
   } catch (error) {
     return failure(error);
   }

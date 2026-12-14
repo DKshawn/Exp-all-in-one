@@ -796,10 +796,8 @@ for (const preset of researchFixture
       ).toHaveCount(0);
       await expect(
         student.getByRole("heading", {
-          name:
-            preset !== professorProtocol
-              ? "理解問題の開始をお待ちください"
-              : "練習 1 / 2",
+          name: preset !== professorProtocol ? "理解問題" : "練習 1 / 2",
+          exact: true,
         }),
       ).toBeVisible();
       const result = await page.request.post(
