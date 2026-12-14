@@ -4,11 +4,13 @@ import importlib.util
 import json
 import sys
 from collections import Counter
+from decimal import Decimal
 from pathlib import Path
 
 
 def verify(data, game):
     config = data["config"]
+    alpha = Decimal(str(config.get("alpha", 0.4)))
     if config.get("protocol", "abc-150") != "abc-150":
         raise ValueError("This reference verifies the professor A/B/C protocol only.")
     participants = data["participants"]
@@ -48,7 +50,13 @@ def verify(data, game):
                 assert feedback["own"] == row["amount"]
                 assert feedback["total"] == total
                 assert feedback["mean"] == (total / 5 if total is not None else None)
-                assert feedback["score"] == (game.payoff(row["amount"], total) if total is not None else None)
+                if total is None:
+                    assert feedback["score"] is None
+                elif alpha == Decimal("0.4"):
+                    assert feedback["score"] == game.payoff(row["amount"], total)
+                else:
+                    # The original Python reference only supports the default rate.
+                    assert Decimal(str(feedback["score"])) == 20 - row["amount"] + alpha * total
 
     return {
         "participants": len(people),

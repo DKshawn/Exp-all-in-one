@@ -10,6 +10,8 @@ import { DemoSelectionLink } from "@/components/demo-selection-link";
 import { Header } from "@/components/shell";
 import { DEMO_TEACHER_HREFS } from "@/lib/demo-navigation";
 import { PggTimingFields } from "./timing-fields";
+import { PggAlphaField } from "./alpha-field";
+import { validAlpha } from "../allocation";
 import { showConsentForm } from "../consent";
 import { limitRounds, validTiming } from "../timing";
 import {
@@ -62,8 +64,8 @@ export function PggDemoSettings() {
   // History navigation can restore the cached page with the original server props.
   const query = useSearchParams();
   const [selection, setSelection] = useState(() => demoSelection(query));
-  const { protocol, size, rounds, timing } = selection;
-  const valid = validTiming(timing, protocol, rounds);
+  const { protocol, size, rounds, timing, alpha } = selection;
+  const valid = validAlpha(alpha) && validTiming(timing, protocol, rounds);
 
   const paired = isPaired(protocol);
   const groups = Math.floor(size / 5);
@@ -96,7 +98,10 @@ export function PggDemoSettings() {
 
   function update(next: DemoSelection) {
     setSelection(next);
-    if (validTiming(next.timing, next.protocol, next.rounds))
+    if (
+      validAlpha(next.alpha) &&
+      validTiming(next.timing, next.protocol, next.rounds)
+    )
       window.history.replaceState(null, "", demoHref(next));
   }
 
@@ -125,11 +130,12 @@ export function PggDemoSettings() {
                 id="preset"
                 value={protocol}
                 onChange={(e) =>
-                  update(
-                    demoSelection(
+                  update({
+                    ...demoSelection(
                       new URLSearchParams({ preset: e.target.value }),
                     ),
-                  )
+                    alpha,
+                  })
                 }
               >
                 {Object.entries(presets).map(([key, name]) => (
@@ -180,6 +186,10 @@ export function PggDemoSettings() {
               </select>
             </label>
           )}
+          <PggAlphaField
+            value={alpha}
+            onChange={(alpha) => update({ ...selection, alpha })}
+          />
           <PggTimingFields
             key={protocol}
             protocol={protocol}

@@ -60,7 +60,7 @@ function lesson(s, { step, own }) {
         target: ".group-result",
         title: "全員の配分を確認する",
         text: "グループ口座への割り振りが決まり制限時間がくると、同じグループのメンバー全員がグループ口座にいくら点数を割り振ったかが確認することができます。",
-        record: practiceExample(own),
+        record: practiceExample(own, s.alpha),
       };
     case 2:
       return {
@@ -68,9 +68,8 @@ function lesson(s, { step, own }) {
         target: ".result-score",
         title: "得点の確認",
         text: "先ほどの結果をもとに、今回のラウンドであなたが獲得した点数が決定します。<br>点数は次の式で決まります。",
-        detail:
-          '<p class="tour-formula"><span>(個人口座への振込)</span><span>+0.4 × (グループ口座への振込額の合計)</span></p>',
-        record: practiceExample(own),
+        detail: `<p class="tour-formula"><span>(個人口座への振込)</span><span>+${s.alpha} × (グループ口座への振込額の合計)</span></p>`,
+        record: practiceExample(own, s.alpha),
       };
     case 3:
       return {

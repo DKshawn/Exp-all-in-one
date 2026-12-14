@@ -64,8 +64,8 @@ export function mountPgg(root, { code, role, selection }) {
   const dashboardButton =
     '<button id="showDashboard" class="secondary" hidden>Dashboard</button>';
   const preTaskTitle = "1回だけの課題";
-  const payoffFormula =
-    '<p class="decision-formula"><span>得点 ＝ 個人口座の点数</span> <span>＋ グループ口座の合計 × 0.4</span></p>';
+  const payoffFormula = (alpha) =>
+    `<p class="decision-formula"><span>得点 ＝ 個人口座の点数</span> <span>＋ グループ口座の合計 × ${alpha}</span></p>`;
   // One in-flight action per view. The toolbar and task share a room revision.
   function busy(value) {
     view.inert = value;
@@ -139,6 +139,7 @@ export function mountPgg(root, { code, role, selection }) {
           ...entryData(),
           protocol,
           size: selection.size,
+          alpha: selection.alpha,
           ...(protocol === professorProtocol
             ? { rounds: selection.rounds }
             : {}),
@@ -332,13 +333,15 @@ export function mountPgg(root, { code, role, selection }) {
   function points(value, missing = "未確定") {
     return value == null ? missing : `${value}<small> 点</small>`;
   }
-  function scoreFormula(f) {
+  function scoreFormula(f, alpha) {
     const value = (n) => (n == null ? "-" : n + "点");
     const privatePoints = value(f?.own == null ? null : 20 - f.own);
     const groupTotal = value(f?.total);
     const score = f && f.score == null ? "未確定" : value(f?.score);
-    return `<p class="score-formula" role="math" aria-label="あなたの得点 ${score} ＝ 個人口座への振込 ${privatePoints} ＋ 0.4 × グループ口座の合計 ${groupTotal}">
-      <span class="score-values"><strong>${score}</strong> <span class="score-operator">=</span> <span>(${privatePoints})</span> <span class="score-operator">+</span> <span class="score-factor">0.4</span> <span class="score-operator">×</span> <span>(${groupTotal})</span></span>
+    const scoreDigits = score.replace(/\D/g, "").length;
+    const factorLength = String(alpha).length;
+    return `<p class="score-formula" style="--score-digits: ${scoreDigits}; --factor-length: ${factorLength}" role="math" aria-label="あなたの得点 ${score} ＝ 個人口座への振込 ${privatePoints} ＋ ${alpha} × グループ口座の合計 ${groupTotal}">
+      <span class="score-values"><strong>${score}</strong> <span class="score-operator">=</span> <span>(${privatePoints})</span> <span class="score-operator">+</span> <span class="score-factor">${alpha}</span> <span class="score-operator">×</span> <span>(${groupTotal})</span></span>
       <span class="score-labels"><span>あなたの得点</span><span>個人口座への振込</span><span>グループ口座の合計</span></span>
     </p>`;
   }
@@ -416,7 +419,7 @@ export function mountPgg(root, { code, role, selection }) {
             )
             .join("")}</div>`
         : `<div class="result-heading"><h2>結果</h2>${f ? `<span>第${s.previous}回</span>` : ""}</div>`;
-    const score = scoreFormula(f);
+    const score = scoreFormula(f, s.alpha);
     const chart = memberChart(s);
     if (isPaired(s.protocol) && ["open", "forecast"].includes(s.phase))
       return `<section class="round-results previous-results" aria-label="${title}">${heading}${score}${chart}</section>`;
@@ -734,7 +737,7 @@ export function mountPgg(root, { code, role, selection }) {
     return `<section class="panel decision"><h2>グループ口座に何点配分しますか？</h2>
   <p class="decision-hint"${announcement ? ' role="status"' : ""}>${s.automatic ? "この回は自動入力です。次の回から自分で選べます。" : s.submitted ? `${s.submittedValue} 点を送信しました。` : announcement || "選んだ点数が送信され、残りは個人口座に入ります。"}</p>
   ${picker}
-  ${payoffFormula}
+  ${payoffFormula(s.alpha)}
   ${s.practiceHistory ? `<p>練習では他の4人の配分は合計${s.practiceOthers}点です。${s.practiceRound === 1 ? "練習の得点は本実験に含めません。" : ""}</p>` : ""}</section>`;
   }
   function practiceGroup(protocol) {
@@ -792,11 +795,11 @@ export function mountPgg(root, { code, role, selection }) {
   }
   function preparation(s) {
     if (s.stage === "quiz" && isPaired(s.protocol))
-      return `<h1>理解問題</h1>${clockMarkup(s)}${payoffFormula}<form class="task-form">${s.questions.map(quizQuestion).join("")}<div class="task-actions"><button type="submit" id="checkQuiz">回答を確認</button></div></form>`;
+      return `<h1>理解問題</h1>${clockMarkup(s)}${payoffFormula(s.alpha)}<form class="task-form">${s.questions.map(quizQuestion).join("")}<div class="task-actions"><button type="submit" id="checkQuiz">回答を確認</button></div></form>`;
     if (s.stage === "quiz")
       return `<h1>理解問題</h1>
  <p>個人口座には、持ち点20点から自分がグループ口座に配分した点数を引いた分が残ります。</p>
- ${payoffFormula}
+ ${payoffFormula(s.alpha)}
  <form class="task-form">
  ${s.quizCases
    .map(
@@ -804,7 +807,7 @@ export function mountPgg(root, { code, role, selection }) {
        { own, others },
        i,
      ) => `<fieldset class="quiz-question"><legend>問${i + 1}</legend><p id="case${i + 1}">グループ口座に、あなたは${own}点、他の4人は合わせて${others}点を配分しました。</p>
- <label for="q${i + 1}">あなたの得点（点）<input id="q${i + 1}" type="number" aria-describedby="case${i + 1}" required></label></fieldset>`,
+ <label for="q${i + 1}">あなたの得点（点）<input id="q${i + 1}" type="number" inputmode="decimal" step="any" aria-describedby="case${i + 1}" required></label></fieldset>`,
    )
    .join("")}
  <div class="task-actions"><button type="submit" id="checkQuiz">回答を確認</button>
@@ -1121,6 +1124,7 @@ export function mountPgg(root, { code, role, selection }) {
           roundWorkspace({
             stage: "tour",
             protocol: s.protocol,
+            alpha: s.alpha,
             pairedRevision: s.pairedRevision,
             phase: record ? "feedback" : "open",
             phaseSeconds: seconds,
@@ -1394,7 +1398,8 @@ export function mountPgg(root, { code, role, selection }) {
         ? "統合案（5条件）"
         : !s.pairedRevision && s.protocol === seniorProtocol
           ? "先輩案（2回交換）"
-          : protocolNames[s.protocol ?? professorProtocol]);
+          : protocolNames[s.protocol ?? professorProtocol]) +
+      ` · α = ${s.alpha}`;
     view.innerHTML =
       '<div class="monitor-heading"><h1>ルーム ' +
       esc(session.code) +

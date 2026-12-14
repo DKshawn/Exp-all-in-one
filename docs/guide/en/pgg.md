@@ -14,6 +14,12 @@ The Japanese tour starts on admission. It uses examples on the same decision and
 
 Professor proceeds to two practice rounds. Senior and Integrated go straight to the quiz. Teachers see the number of people taking the tour and start a shared clock. If the quiz starts during the tour, participants see the remaining time and an 説明を終える button.
 
+## Marginal per capita return (α)
+
+For any preset, set α before starting a demo or when creating a pilot or research room. It defaults to 0.4. Values start at 0.21 in steps of 0.01 and can equal or exceed 1. Each point contributed to a five-person group returns α points to each member and 5α points to the group. At α = 1.2, keeping 10 points and pooling 26 points across the group gives you 41.2 points.
+
+The rate stays fixed throughout the room. The tour, practice, quiz and explanations, pre-task and main rounds all use it. The research JSON records it in `config.alpha`. Older rooms without the setting use 0.4. Demo progress is saved separately for each rate.
+
 ## Timing
 
 Demos, pilots and research rooms share **Timing (s)**. Enter whole seconds from 1 to 3600. The durations below are defaults. Set the decision and feedback times for all rounds. Senior and Integrated also support custom forecast and group notice times.
@@ -30,7 +36,7 @@ In 1回だけの課題, question 1 asks how many of the 20 points to put in the 
 
 The shared 0–20 panel stays to the right of the questions on a computer. On a phone it moves directly below the active row, highlighted in green. Choosing a score selects the next unanswered row. Select any completed row to revise it. Once all rows are complete, select 回答を確定 to submit.
 
-Wait for group assignment after submission. The first round announces that groups are ready. Your label is 「あなた」. Peers initially appear as 「メンバーA」 through 「メンバーD」. The first practice and main rounds show dashes for previous scores and contributions. Other members’ choices remain hidden until settlement. The results show the calculation on one line, for example `30 = (10) + 0.4 × (50)`. Each operator (`=`, `+`, `×`) is centered in the gap between its two operands. The second line identifies your score, your individual deposit and the group account total directly below each value. The bar chart shows how much each group member put into the group account. Zero contributions appear as 0.
+Wait for group assignment after submission. The first round announces that groups are ready. Your label is 「あなた」. Peers initially appear as 「メンバーA」 through 「メンバーD」. The first practice and main rounds show dashes for previous scores and contributions. Other members’ choices remain hidden until settlement. The results show the calculation on one line, for example at the default rate `30 = (10) + 0.4 × (50)`. Each operator (`=`, `+`, `×`) is centered in the gap between its two operands. The second line identifies your score, your individual deposit and the group account total directly below each value. The bar chart shows how much each group member put into the group account. Zero contributions appear as 0.
 
 ## Senior and Integrated
 
@@ -69,7 +75,7 @@ In research rooms and the demo, students allocate 20 points between an individua
 
 In research rooms and the demo, a centered countdown (10 seconds by default) follows grouping. The full answer window for round 1 starts when it ends. Reloading shows the remaining time.
 
-The standard is 150 seats, groups of five and 24 rounds. Pilots and demos support 30–150 seats in steps of 30 and 1–24 rounds. One click submits an integer from a 20-point endowment. Payoff is 20 − own contribution + 0.4 × the five-person total. Each decision and feedback phase lasts ten seconds. Unanswered is null, intentional zero is 0, and withdrawal has a separate status. Any missing contribution leaves the group total, mean and all five scores undefined. Pause freezes the remaining time.
+The standard is 150 seats, groups of five and 24 rounds. Pilots and demos support 30–150 seats in steps of 30 and 1–24 rounds. One click submits an integer from a 20-point endowment. Payoff is 20 − own contribution + α × the five-person total. Each decision and feedback phase lasts ten seconds. Unanswered is null, intentional zero is 0, and withdrawal has a separate status. Any missing contribution leaves the group total, mean and all five scores undefined. Pause freezes the remaining time.
 
 Type is based first on the single pre-choice, otherwise the conditional mean. Low is ≤4, high ≥16; both measures disabled yields unknown. The following settings are provisional. At R9 each fixed island of six original groups is ranked by pre-measured low counts, then observed contributions in R1–6 (optionally R1–8), and adjacent groups are paired. The three pairs randomly receive ABC and X/Y roles. The first protected seat of each original group and withdrawn seats cannot move. A swaps one low from X with one high from Y; B swaps random eligible seats; C stays fixed. If either pool is empty, neither moves and allocation is retained. AAA/BBB/CCC are pilot alternatives. Only movers change anonymous IDs. There is no second exchange.
 

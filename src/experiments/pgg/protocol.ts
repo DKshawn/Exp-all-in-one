@@ -24,6 +24,7 @@ export const surveyChoices = [
 ] as const;
 export type PairedConfig = {
   protocol: typeof seniorProtocol | typeof integratedProtocol;
+  alpha?: number;
   pairedRevision?: 2;
   size: number;
   rounds: 24;

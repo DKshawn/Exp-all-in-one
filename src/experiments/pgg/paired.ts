@@ -15,7 +15,8 @@ import {
   maxSeats,
   waitingYen,
 } from "./protocol";
-import { seniorQuiz } from "./server/paired-content";
+import { seniorQuiz, seniorQuizFor } from "./server/paired-content";
+import { defaultAlpha } from "./allocation";
 import {
   amount,
   check,
@@ -120,21 +121,27 @@ export function quizOrder(seed: number, id: number) {
     q.options ? rng.shuffle(q.options.map((_, i) => i)) : null,
   );
 }
-export function questionsFor(p: Seat) {
-  return seniorQuiz.map(({ question, options }, i) => ({
+export function questionsFor(p: Seat, alpha = defaultAlpha) {
+  return seniorQuizFor(alpha).map(({ question, options }, i) => ({
     question,
     options: p.quizOrder?.[i]?.map((j) => options![j]) ?? options,
   }));
 }
-export function preparePaired(p: Seat, op: string, d: Record<string, unknown>) {
+export function preparePaired(
+  p: Seat,
+  op: string,
+  d: Record<string, unknown>,
+  alpha = defaultAlpha,
+) {
   check(!p.ready && !p.left, "準備は終了しています。");
   if (op === "quiz") {
+    const questions = seniorQuizFor(alpha);
     const answers = d.quiz;
     check(
       !p.quiz &&
         Array.isArray(answers) &&
-        answers.length === seniorQuiz.length &&
-        seniorQuiz.every(({ options }, i) => {
+        answers.length === questions.length &&
+        questions.every(({ options }, i) => {
           const value = answers[i];
           return options
             ? Number.isInteger(value) && value >= 0 && value < options.length
@@ -143,7 +150,7 @@ export function preparePaired(p: Seat, op: string, d: Record<string, unknown>) {
       "全問に回答してください。",
     );
     const canonical = answers.map((v, i) => p.quizOrder?.[i]?.[v] ?? v);
-    const wrong = seniorQuiz.flatMap((q, i) =>
+    const wrong = questions.flatMap((q, i) =>
       canonical[i] === q.correct ? [] : [i],
     );
     (p.quizAttempts ??= []).push(canonical);
@@ -151,7 +158,7 @@ export function preparePaired(p: Seat, op: string, d: Record<string, unknown>) {
     return {
       wrong: wrong.map((i) => ({
         question: i + 1,
-        explanation: seniorQuiz[i].explanation,
+        explanation: questions[i].explanation,
       })),
     };
   }
@@ -176,6 +183,7 @@ export function startPaired(
   all: Seat[],
   seed: number,
   design: Design = "visible",
+  alpha = defaultAlpha,
 ) {
   const revised = design === "visible" || design === "hidden";
   let people = all;
@@ -231,7 +239,7 @@ export function startPaired(
       p.pregame = {
         conditional: p === chosen,
         amount: v,
-        payoff: payoff(v, peersTotal + conditional),
+        payoff: payoff(v, peersTotal + conditional, alpha),
       };
     }
   }
@@ -465,6 +473,7 @@ export function settlePaired(
   votes: Vote[],
   history: Row[],
   round: number,
+  alpha = defaultAlpha,
 ) {
   const actual = new Map(votes.map((v) => [v.id, v]));
   const sources = new Map<number, Row["status"]>();
@@ -495,7 +504,7 @@ export function settlePaired(
     return { id: p.id, amount: value, elapsed: 0 };
   });
   const byId = new Map(people.map((p) => [p.id, p]));
-  return settle(people, effective, round).map((row) => {
+  return settle(people, effective, round, alpha).map((row) => {
     const p = byId.get(row.id)!;
     if (p.letters) row.letters = { ...p.letters };
     row.status = sources.get(row.id)!;
@@ -523,14 +532,19 @@ export function reward(p: Seat, history: Row[]) {
   const own = history.filter(
     (r) => r.id === p.id && r.round <= (p.leftAfter ?? 24),
   );
-  const roundYen =
-    own.reduce((n, r) => n + Math.round(r.feedback.score! * 10), 0) / 5;
+  // The smallest score is a multiple of 1/800 (1/8 point × 0.01).
+  // Accumulate integer units so only the combined yen payment is rounded.
+  const scale = 800;
+  const roundUnits = own.reduce(
+    (n, r) => n + Math.round(r.feedback.score! * scale) * 2,
+    0,
+  );
   const forecastYen = own.reduce((n, r) => n + (r.forecast?.bonus ?? 0) * 2, 0);
-  const preYen = (p.pregame?.payoff ?? 0) * 5;
+  const preUnits = Math.round((p.pregame?.payoff ?? 0) * scale) * 5;
   return {
-    roundYen,
-    preYen,
+    roundYen: roundUnits / scale,
+    preYen: preUnits / scale,
     forecastYen,
-    yen: Math.round(roundYen + preYen + forecastYen),
+    yen: Math.round((roundUnits + preUnits) / scale) + forecastYen,
   };
 }

@@ -50,6 +50,8 @@ Across all experiments, the entry page keeps the student's input and automatical
 
 In live Chen and Kojima rooms, progress syncs on reconnection or return to the tab. If a student receives no confirmation, the page checks the saved state and retries once only if the same step is still unanswered.
 
+All three presets let you set the marginal per capita return α for demos, pilots and research rooms. It defaults to 0.4. Values start at 0.21 in steps of 0.01 and can equal or exceed 1.
+
 [Chen–Sönmez](docs/guide/en/matching.md) defaults to 120 seconds per round in live rooms and the demo. Teachers can set unlimited time, add 30 seconds or confirm a 10-second countdown to close a round. A robot ranks companies by points for each missing submission. The student earns zero for that round and can play again next round. The CSV separates match points from actual points.
 
 Teachers can sign in with their teacher key to try the demos or reopen a room through **Room management** on the teacher home page.
