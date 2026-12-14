@@ -15,7 +15,13 @@ export async function POST(request: NextRequest) {
       request,
       await (
         await service()
-      ).create(data.config, data.password, accessKey, data.generator),
+      ).create(
+        data.config,
+        data.password,
+        accessKey,
+        data.generator,
+        data.entryFields,
+      ),
       "teacher",
     );
   } catch (error) {

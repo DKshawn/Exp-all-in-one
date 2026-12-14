@@ -31,7 +31,7 @@ import {
   type Database,
 } from "../src/lib/server/database";
 import { AuctionService } from "../src/experiments/double-auction/server/service";
-import { joinSchema } from "../src/lib/server/http";
+import { validatedEntry } from "../src/lib/server/entry-credentials";
 import {
   configSchema,
   commandSchema,
@@ -507,28 +507,56 @@ test("period configuration rejects invalid counts and inconsistent totals, and a
   );
 });
 
-test("seven-character names are accepted, trimmed and retained on reentry; eight characters are rejected", async () => {
+test("student IDs are trimmed, limited to seven characters and independent of nicknames", async () => {
   const teacher = await service.create(
     config(["cda"]),
     "Test-Selection-2026",
     "",
   );
   for (const name of ["1234567", "山田太郎一二三"]) {
-    const input = joinSchema.parse({ nickname: ` ${name} `, pin: "1234" });
-    const login = await service.join(teacher.code, input.nickname, input.pin);
+    const input = validatedEntry({
+      studentId: ` ${name} `,
+      nickname: " same name ",
+      pin: "1234",
+    });
+    assert.ok(input.studentId);
+    const login = await service.join(
+      teacher.code,
+      input.studentId,
+      input.pin,
+      undefined,
+      input.nickname,
+    );
     const view = await service.view(teacher.code, login.token);
-    assert.equal(view.me.nickname, name);
+    assert.equal(input.studentId, name);
+    assert.equal(view.me.nickname, "same name");
     const again = await service.join(teacher.code, name, "1234");
     assert.equal(
       (await service.view(teacher.code, again.token)).me.id,
       view.me.id,
     );
   }
-  for (const nickname of ["12345678", "山田太郎一二三四", " "])
-    assert.equal(
-      joinSchema.safeParse({ nickname, pin: "1234" }).success,
-      false,
+  const roster = await service.attendance(teacher.code, teacher.token);
+  assert.deepEqual(roster.map((p) => p.studentId).sort(), [
+    "1234567",
+    "山田太郎一二三",
+  ]);
+  assert.ok(roster.every((p) => p.nickname === "same name"));
+  for (const nickname of [" ", undefined, "x".repeat(25)])
+    assert.throws(() =>
+      validatedEntry({ nickname, studentId: "1234567", pin: "1234" }),
     );
+  for (const studentId of ["12345678", "山田太郎一二三四", " ", undefined])
+    assert.throws(() =>
+      validatedEntry({ nickname: "Taro", studentId, pin: "1234" }),
+    );
+  assert.deepEqual(
+    validatedEntry(
+      { studentId: " 1234567 " },
+      { nickname: false, studentId: true, pin: false },
+    ),
+    { studentId: "1234567", pin: "1234567", nickname: undefined },
+  );
 });
 
 test("markets with different orders use their own cumulative period boundaries and shared feedback", async () => {

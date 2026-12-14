@@ -378,7 +378,7 @@ export function toView(
         : {
             id: actor.id,
             alias: actor.alias,
-            nickname: actor.nickname,
+            nickname: actor.displayNickname ?? actor.nickname,
             role: actor.role,
             limits: actor.limits,
             used: usedGoods(room, actor.id),
@@ -433,7 +433,7 @@ export function toView(
       participants: room.participants.map((p) => ({
         id: p.id,
         alias: p.alias,
-        nickname: p.nickname,
+        nickname: p.displayNickname ?? p.nickname,
         role: p.role,
         limits: p.limits,
         profit: profit(room, p),

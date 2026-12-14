@@ -1,24 +1,23 @@
 "use client";
+import { StudentDownloads } from "@/components/student-downloads";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
 import { Header } from "@/components/shell";
 import { CopyJoinLinkButton } from "@/components/copy-join-link-button";
 import { useExperimentLanguage } from "@/components/experiment-language";
-import { api, errorMessage } from "@/lib/client";
 import { roomApiHref, type RoomSession } from "@/lib/room-session";
 import {
   studentJoinHref,
+  studentReentryHref,
   teacherReentryHref,
   teacherSetupHref,
 } from "@/lib/room-navigation";
 import { translator } from "@/lib/ui-language";
-import type { ApplicantView, View } from "../model";
 import { MATCHING_VARIANT_LABELS } from "../variant-labels";
 import { RobotParticipant } from "../robot/participant";
 import { RobotTeacher } from "../robot/teacher";
 import type { RobotEvent } from "../robot/protocol";
-import type { Ranking } from "../engine";
 import { ApplicantPanel, TeacherPanel } from "./panels";
+import { useRoomSync } from "./use-room-sync";
 import styles from "./room.module.css";
 
 export function MatchingRoom({
@@ -32,84 +31,9 @@ export function MatchingRoom({
 }) {
   const lang = useExperimentLanguage(),
     t = translator(lang);
-  const [view, setView] = useState<View | null>(null),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  const version = useRef(0),
-    url = roomApiHref(code, role, "/matching");
-  const finished = view?.phase === "finished";
-  useEffect(() => {
-    if (finished) return;
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    let reference: ApplicantView | undefined;
-    async function poll() {
-      const start = version.current;
-      try {
-        const pollUrl = reference
-          ? url +
-            "&knownPayoffTable=" +
-            reference.market +
-            "-" +
-            reference.applicant
-          : url;
-        const next = await api<View>(pollUrl, undefined, controller.signal);
-        if (!controller.signal.aborted && start === version.current) {
-          // Once assigned, a seat keeps the same payoff table and priorities.
-          if (
-            "applicant" in next &&
-            (next.informationLevel === "full" ||
-              (next.study && next.study.condition !== "own")) &&
-            next.phase !== "waiting"
-          ) {
-            if (next.fullInformation || next.matrix) reference = next;
-            else if (
-              reference?.market === next.market &&
-              reference.applicant === next.applicant
-            ) {
-              next.fullInformation = reference.fullInformation;
-              next.matrix = reference.matrix;
-              next.companies = reference.companies;
-              next.publishedLottery = reference.publishedLottery;
-            }
-          }
-          setView(next);
-          setError("");
-        }
-      } catch (e) {
-        if (!controller.signal.aborted) setError(errorMessage(e));
-      } finally {
-        if (!controller.signal.aborted) timer = setTimeout(poll, 2500);
-      }
-    }
-    void poll();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [url, finished]);
-  async function post(body: object) {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    version.current++;
-    try {
-      await api(url, body);
-      const next = await api<View>(url);
-      version.current++;
-      setView(next);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  const act = (action: "start" | "finish" | "submit", report?: Ranking) =>
-    post({
-      action,
-      report,
-      round: view && view.variant !== "robot" ? view.study?.round : undefined,
-    });
+  const { view, busy, notice, error, post } = useRoomSync(
+    roomApiHref(code, role, "/matching"),
+  );
   const download = (
     <a
       className="button secondary small-button"
@@ -121,7 +45,11 @@ export function MatchingRoom({
   );
   return (
     <div className={styles.frame}>
-      <Header homeHref={role === "teacher" ? teacherSetupHref(code) : "/"} />
+      <Header homeHref={role === "teacher" ? teacherSetupHref(code) : "/"}>
+        {role === "teacher" && view?.role === "teacher" && (
+          <StudentDownloads code={code} />
+        )}
+      </Header>
       <main className={styles.room} lang={lang}>
         <h1
           className={view?.role === "teacher" ? styles.studyHeading : undefined}
@@ -138,15 +66,43 @@ export function MatchingRoom({
             <CopyJoinLinkButton href={studentJoinHref(code)} lang={lang} />
           )}
         </div>
-        {error && (
-          <div role="alert" className="error-message">
-            {error}{" "}
+        {notice === "connecting" && (
+          <p role="status" className={styles.syncNotice}>
+            {t("再接続しています…", "正在重新连接…", "Reconnecting…")}
+          </p>
+        )}
+        {notice === "checking" && (
+          <p role="status" className={styles.syncNotice}>
+            {t(
+              "操作が反映されたか確認しています…",
+              "正在确认操作是否已保存…",
+              "Checking whether your action was saved…",
+            )}
+          </p>
+        )}
+        {notice === "retry" && (
+          <div role="alert" className={`error-message ${styles.syncNotice}`}>
+            {t(
+              "操作が反映されていません。もう一度お試しください。",
+              "操作尚未保存，请重试。",
+              "Your action hasn't been saved. Please try again.",
+            )}
+          </div>
+        )}
+        {(error || notice === "expired") && (
+          <div role="alert" className={`error-message ${styles.syncNotice}`}>
+            {error ||
+              t(
+                "入室情報が変わりました。もう一度入室してください。",
+                "入室信息已变更，请重新入室。",
+                "Your session has changed. Please re-enter the room.",
+              )}{" "}
             <Link
               className="button secondary small-button"
               href={
                 role === "teacher"
                   ? teacherReentryHref(code)
-                  : studentJoinHref(code)
+                  : studentReentryHref(code)
               }
             >
               {t("再入室", "重新入室", "Re-enter")}
@@ -154,7 +110,7 @@ export function MatchingRoom({
           </div>
         )}
         {view?.role === "teacher" && teacherTools}
-        {!view && !error && (
+        {!view && !error && !notice && (
           <p role="status">{t("読み込み中…", "加载中…", "Loading…")}</p>
         )}
         {view?.variant === "robot" &&
@@ -183,7 +139,9 @@ export function MatchingRoom({
             key={view.study?.round}
             v={view}
             busy={busy}
-            submit={(r) => void act("submit", r)}
+            submit={(report) =>
+              void post({ action: "submit", report, round: view.study?.round })
+            }
           />
         )}
         {view?.variant !== "robot" && view?.role === "teacher" && (

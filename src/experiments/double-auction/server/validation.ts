@@ -1,3 +1,4 @@
+import { entryFieldsSchema } from "@/lib/server/http";
 import { z } from "zod";
 import { interactionSchema } from "./action-log";
 import { marketSettingsSchema } from "./market-settings";
@@ -48,6 +49,7 @@ export const configSchema = z.union([
 export const createRoomSchema = z
   .object({
     config: configSchema,
+    entryFields: entryFieldsSchema,
     password: z.string().min(8).max(128),
     accessKey: z.string().max(256).default(""),
     generator: studyGeneratorConfigSchema.optional(),

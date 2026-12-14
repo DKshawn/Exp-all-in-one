@@ -71,7 +71,7 @@ test("CDA shared book retains anonymous prices, own markers and immediate execut
       expect(
         (
           await context.request.post(`${path}/join`, {
-            data: { nickname, pin: "1234" },
+            data: { studentId: nickname, nickname: "Classmate", pin: "1234" },
           })
         ).ok(),
       ).toBe(true);

@@ -11,6 +11,12 @@ test("Japanese student entry, teacher navigation and mobile layout", async ({
 }, info) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/api/rooms/K7M4PX/entry", (route) =>
+    route.fulfill({
+      status: 404,
+      json: { code: "ROOM_NOT_FOUND", error: "ルームが見つかりません。" },
+    }),
+  );
   await page.goto("/?code=k7m4px");
   await expect(page.locator("html")).toHaveAttribute("lang", "ja");
   await expect(
@@ -33,10 +39,10 @@ test("Japanese student entry, teacher navigation and mobile layout", async ({
   await expect(
     page.getByRole("link", { name: "教員用ページ", exact: true }),
   ).toHaveCount(0);
-  await expect(page.locator('input[name="nickname"]')).toHaveAttribute(
-    "placeholder",
-    "例：1234567",
+  await expect(page.locator(".join-form [role=alert]")).toContainText(
+    "ROOM_NOT_FOUND",
   );
+  await expect(page.locator(".join-form input")).toHaveCount(1);
   await expect(
     page.getByText("あなたの条件は、他の学生には非公開です。"),
   ).toHaveCount(0);
@@ -87,7 +93,11 @@ test("12 independent students trade, recover, finish rounds and export with serv
       data: { requestId: randomUUID(), expectedRound: round, command },
     });
   const contexts: BrowserContext[] = [];
-  const students: { context: BrowserContext; view: RoomView }[] = [];
+  const students: {
+    context: BrowserContext;
+    view: RoomView;
+    studentId: string;
+  }[] = [];
   try {
     for (let i = 0; i < 12; i++) {
       const context = await browser.newContext({ baseURL });
@@ -97,8 +107,9 @@ test("12 independent students trade, recover, finish rounds and export with serv
         studentPage.on("pageerror", (e) => errors.push(e.message));
         await studentPage.goto(`/?code=${code}`);
         await studentPage
-          .locator('input[name="nickname"]')
+          .locator('input[name="studentId"]')
           .fill(`実験者${i + 1}`);
+        await studentPage.locator('[name="nickname"]').fill("Classmate");
         await studentPage.locator('input[name="pin"]').fill("2468");
         await studentPage
           .getByRole("button", { name: "入室する", exact: true })
@@ -108,11 +119,19 @@ test("12 independent students trade, recover, finish rounds and export with serv
         ).toBeVisible();
       } else {
         const joined = await context.request.post(`${apiPath}/join`, {
-          data: { nickname: `実験者${i + 1}`, pin: "2468" },
+          data: {
+            studentId: `実験者${i + 1}`,
+            nickname: "Classmate",
+            pin: "2468",
+          },
         });
         expect(joined.status()).toBe(200);
       }
-      students.push({ context, view: await snapshot(context) });
+      students.push({
+        context,
+        view: await snapshot(context),
+        studentId: `実験者${i + 1}`,
+      });
     }
     const buyers = students
       .filter((s) => s.view.me.role === "buyer")
@@ -341,8 +360,9 @@ test("12 independent students trade, recover, finish rounds and export with serv
     const reentryPage = await reentry.newPage();
     await reentryPage.goto(`/?code=${code}`);
     await reentryPage
-      .locator('input[name="nickname"]')
-      .fill(buyers[0].view.me.nickname);
+      .locator('input[name="studentId"]')
+      .fill(buyers[0].studentId);
+    await reentryPage.locator('[name="nickname"]').fill("Classmate");
     await reentryPage.locator('input[name="pin"]').fill("2468");
     await reentryPage
       .getByRole("button", { name: "入室する", exact: true })
@@ -358,11 +378,15 @@ test("12 independent students trade, recover, finish rounds and export with serv
       buyerPage.getByRole("form", { name: "実験に参加する" }),
     ).toBeVisible();
     await buyerPage
-      .locator('input[name="nickname"]')
-      .fill(buyers[0].view.me.nickname);
+      .locator('input[name="studentId"]')
+      .fill(buyers[0].studentId);
+    await buyerPage.locator('[name="nickname"]').fill("Classmate");
     await buyerPage.locator('input[name="pin"]').fill("2468");
+    await expect(buyerPage.locator(".join-form [role=status]")).toHaveText(
+      "再入室",
+    );
     await buyerPage
-      .getByRole("button", { name: "入室する", exact: true })
+      .getByRole("button", { name: "再入室する", exact: true })
       .click();
     await expect(
       buyerPage.getByRole("heading", { name: "取引ルーム", exact: true }),
@@ -389,6 +413,22 @@ test("12 independent students trade, recover, finish rounds and export with serv
     ]);
     expect(download.suggestedFilename()).toBe(`auction-${code}-trades.csv`);
     await download.saveAs(info.outputPath("trades.csv"));
+    const trades = await (
+      await teacher.request.get(apiPath + "/export?kind=trades")
+    ).text();
+    expect(trades).toContain(
+      '"buyer_student_id","buyer_nickname","seller_student_id","seller_nickname"',
+    );
+    const results = await (
+      await teacher.request.get(
+        apiPath + "/students?session=teacher&kind=results",
+      )
+    ).text();
+    expect(results.trim().split("\r\n")).toHaveLength(13);
+    for (const { studentId } of [buyers[0], sellers[0]]) {
+      expect(trades).toContain(`"${studentId}","Classmate"`);
+      expect(results).toContain(`"${studentId}","Classmate"`);
+    }
     const exported = await teacher.request.get(
       `${apiPath}/export?kind=settings`,
     );

@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { AuctionError } from "./errors";
-import { MAX_NICKNAME_LENGTH } from "../participant-config";
 import type { RoomSession } from "../room-session";
 
 export const NO_STORE = {
@@ -41,7 +40,11 @@ export function tokenFor(
 export function codeFor(code: string) {
   const cleaned = code.toUpperCase();
   if (!/^[A-Z2-9]{6}$/.test(cleaned))
-    throw new AuctionError("ルームコードは 6 文字で入力してください。");
+    throw new AuctionError(
+      "ルームコードは 6 文字で入力してください。",
+      400,
+      "ROOM_CODE_INVALID",
+    );
   return cleaned;
 }
 
@@ -86,6 +89,15 @@ export async function body<T>(
   }
   const parsed = schema.safeParse(data);
   if (!parsed.success) {
+    const entryIssue = parsed.error.issues.find(
+      (issue) => issue.path[0] === "entryFields",
+    );
+    if (entryIssue)
+      throw new AuctionError(
+        "学籍番号または再入室用の暗証番号を選択してください。",
+        400,
+        "ENTRY_SETTINGS_INVALID",
+      );
     // Preserve the generator's precise range/integer diagnosis on creation too.
     const generatorIssue = parsed.error.issues.find(
       (issue) =>
@@ -158,12 +170,18 @@ export function failure(error: unknown) {
   );
 }
 
-export const joinSchema = z
+export const entryFieldsSchema = z
   .object({
-    nickname: z.string().trim().min(1).max(MAX_NICKNAME_LENGTH),
-    pin: z.string().regex(/^\d{4}$/),
+    nickname: z.boolean(),
+    studentId: z.boolean(),
+    pin: z.boolean(),
   })
-  .strict();
+  .strict()
+  .refine((fields) => fields.studentId || fields.pin, {
+    message: "学籍番号または再入室用の暗証番号を選択してください。",
+  })
+  .optional();
+
 export const deleteRoomSchema = z
   .object({
     confirmed: z.literal(true),

@@ -191,6 +191,20 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
+.room .syncNotice {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  margin: 0;
+  flex: none;
+}
+.syncNotice[role="status"] {
+  padding: 0.6rem 0.875rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--ink);
+  background: var(--lavender);
+}
 .room h1,
 .room h2,
 .room h3,

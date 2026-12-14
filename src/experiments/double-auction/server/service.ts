@@ -1,3 +1,5 @@
+import { requireNewSeatNickname } from "@/lib/server/errors";
+import { idHeader, type EntryFields } from "@/lib/entry-fields";
 import { claimCode } from "../../../lib/server/experiment-registry";
 import { inMarketQueue } from "./market-queue";
 import {
@@ -76,7 +78,8 @@ import {
   readRoomBundle,
   readRoomRoot,
 } from "./room-read-cache";
-import { execute, settleDeadline, toView } from "./engine";
+import { studyProfit } from "../lib/study-core";
+import { execute, profit, settleDeadline, toView } from "./engine";
 import { defaultMarketSettings, limitsForSeat } from "./experiment";
 import { AuctionError, emit, type AuditEvent, type Room } from "./model";
 import {
@@ -105,6 +108,7 @@ export class AuctionService {
     password: string,
     accessKey: string,
     generator?: StudyGeneratorConfig,
+    entryFields?: EntryFields,
   ) {
     assertTeacherAccess(accessKey);
     if (generator && config.protocol !== "institutions-v1")
@@ -271,7 +275,8 @@ export class AuctionService {
         () => alphabet[randomInt(alphabet.length)],
       ).join("");
       const saved = await this.db.transaction(async (tx) => {
-        if (!(await claimCode(tx, code, "institutions"))) return false;
+        if (!(await claimCode(tx, code, "institutions", entryFields)))
+          return false;
         const now = await databaseTime(tx);
         const room: Room = {
           ...(config.protocol === "institutions-v1"
@@ -442,6 +447,8 @@ export class AuctionService {
     nickname: string,
     pin: string,
     currentToken?: string,
+    displayNickname?: string,
+    reentryOnly = false,
   ) {
     return this.locked(code, (room, now, events) => {
       let participant = room.participants.find((p) => p.nickname === nickname);
@@ -461,6 +468,7 @@ export class AuctionService {
           throw new AuctionError(
             "同じ名前が使われています。再入室する場合は正しい暗証番号を入力してください。",
             403,
+            "REENTRY_DENIED",
           );
         }
         // Reuse a cookie only for this student, after checking their PIN.
@@ -492,18 +500,21 @@ export class AuctionService {
               ? "実験は終了しています。記録を確認する場合は以前の名前と暗証番号で再入室してください。"
               : "実験開始後は新しく参加できません。以前の名前と暗証番号で再入室してください。",
             409,
+            "ENTRY_CLOSED",
           );
         const flexible = !!room.study?.lobby?.admission;
         if (flexible && room.study!.lobby!.admission!.status !== "open")
           throw new AuctionError(
             "入室受付は終了しました。教員に確認してください。",
             409,
+            "ENTRY_CLOSED",
           );
         if (
           room.participants.length >=
           (flexible ? MAX_STUDY_PARTICIPANTS : room.config.capacity)
         )
-          throw new AuctionError("このルームは満員です。", 409);
+          throw new AuctionError("このルームは満員です。", 409, "ROOM_FULL");
+        requireNewSeatNickname(reentryOnly);
         const seat = flexible ? -1 : room.seats[room.participants.length];
         const role = room.study
           ? studyRole(room.config, seat)
@@ -568,6 +579,7 @@ export class AuctionService {
         if (room.study?.lobby?.admission) room.study.lobby.revision++;
         recordStudyGeneratedAssignments(room);
       }
+      participant.displayNickname ??= displayNickname;
       return { code, token };
     });
   }
@@ -910,6 +922,38 @@ export class AuctionService {
       operations.find((op) => op.status === "rejected") ??
       null
     );
+  }
+
+  async attendance(code: string, token?: string) {
+    const { root } = await readRoomRoot(this.db, code);
+    if (authenticate(root, token) !== "teacher")
+      throw new AuctionError("データ出力は教員のみ利用できます。", 403);
+    return root.participants.map((p) => ({
+      studentId: p.nickname,
+      nickname: p.displayNickname,
+    }));
+  }
+
+  async individualResults(code: string, token?: string) {
+    const room = assemble(await readRoomBundle(this.db, code, undefined));
+    if (authenticate(room, token) !== "teacher")
+      throw new AuctionError("データ出力は教員のみ利用できます。", 403);
+    return [
+      [
+        idHeader(room.participants[0]?.nickname),
+        "nickname",
+        "alias",
+        "role",
+        "profit",
+      ],
+      ...room.participants.map((p) => [
+        p.nickname,
+        p.displayNickname,
+        p.alias,
+        p.seat < 0 ? null : p.role,
+        p.seat < 0 ? null : room.study ? studyProfit(room, p) : profit(room, p),
+      ]),
+    ];
   }
 
   async exportActions(code: string, token?: string) {

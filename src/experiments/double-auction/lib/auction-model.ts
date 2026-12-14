@@ -19,6 +19,7 @@ export type Participant = {
   seat: number;
   limits: Record<GoodId, number>;
   tokenHash: string;
+  displayNickname?: string;
   pinHash: string;
   failedLogins: number;
   lockedUntil: number;

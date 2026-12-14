@@ -1,3 +1,4 @@
+import { idHeader } from "@/lib/entry-fields";
 import { csv } from "@/experiments/double-auction/lib/csv";
 import {
   assignRoles,
@@ -16,6 +17,7 @@ export type ExportSeat = {
   market: number;
   mechanism: Market["mechanism"];
   applicant: number;
+  student_id?: string | null;
   nickname: string | null;
   is_bot?: boolean;
   report: Ranking | null;
@@ -79,6 +81,7 @@ export function resultsCsv(
     ...(byAttendance ? ["seat_type", "group_bots"] : []),
     "information_level",
     ...(hasAssignedRoles ? ["role_id"] : []),
+    idHeader(seats.find((s) => s.student_id)?.student_id),
   ];
   return csv([
     headers,
@@ -155,6 +158,7 @@ export function resultsCsv(
         ...(hasAssignedRoles
           ? [s.role_order?.[s.applicant - 1] ?? s.applicant]
           : []),
+        s.student_id,
       ];
     }),
   ]);

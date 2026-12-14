@@ -1,3 +1,4 @@
+import { isParticipantNo } from "@/lib/entry-fields";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import type { AttendanceEntry, Phase } from "../model";
@@ -34,7 +35,11 @@ export function AttendanceTable({
           <table aria-label={title}>
             <thead>
               <tr>
-                <th scope="col">{t("学籍番号", "学号", "Student ID")}</th>
+                <th scope="col">
+                  {isParticipantNo(entries[0]?.nickname)
+                    ? t("参加番号", "参与编号", "Participant no.")
+                    : t("学籍番号", "学号", "Student ID")}
+                </th>
                 {methods.map((method, i) => (
                   <th key={method} scope="col">
                     {t(`第${i + 1}回`, `第 ${i + 1} 轮`, `Round ${i + 1}`)}

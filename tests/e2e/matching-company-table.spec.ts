@@ -281,7 +281,7 @@ test("a live applicant can see ten companies and scroll to later rows", async ({
   const api = "/api/rooms/" + code;
   await expect(
     await page.request.post(api + "/join", {
-      data: { nickname: "Student", pin: "4321" },
+      data: { studentId: "Student", nickname: "Classmate", pin: "4321" },
     }),
   ).toBeOK();
   await page.goto("/room/" + code + "?entry=teacher");

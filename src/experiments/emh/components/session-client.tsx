@@ -1,9 +1,10 @@
 "use client";
+import { StudentDownloads } from "@/components/student-downloads";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Header } from "@/components/shell";
 import { CopyJoinLinkButton } from "@/components/copy-join-link-button";
-import { studentJoinHref } from "@/lib/room-navigation";
+import { studentJoinHref, studentReentryHref } from "@/lib/room-navigation";
 import { StudentWaitingCard } from "@/components/student-waiting-card";
 import type {
   SessionCommand,
@@ -169,6 +170,9 @@ export function SessionClient({
   return (
     <>
       <Header>
+        {teacher && state?.role === "teacher" && (
+          <StudentDownloads code={code} />
+        )}
         {teacher && (
           <Link className="button secondary small-button" href="/teacher">
             ルーム管理
@@ -210,7 +214,9 @@ export function SessionClient({
               <h1>再入室してください</h1>
               <Link
                 className="button primary"
-                href={teacher ? `/teacher?code=${code}` : `/?code=${code}`}
+                href={
+                  teacher ? `/teacher?code=${code}` : studentReentryHref(code)
+                }
               >
                 再入室
               </Link>

@@ -158,7 +158,8 @@ test("Judgment teacher workspace runs a lesson, locks settings, recovers and exp
     const student = await studentContext.newPage();
     student.on("pageerror", (error) => errors.push(error.message));
     await student.goto(`/?code=${code}`);
-    await student.locator('input[name="nickname"]').fill("0098701");
+    await student.locator('input[name="studentId"]').fill("0098701");
+    await student.locator('[name="nickname"]').fill("Classmate");
     await student.locator('input[name="pin"]').fill("2468");
     await student
       .getByRole("button", { name: "入室する", exact: true })

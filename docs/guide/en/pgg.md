@@ -2,7 +2,11 @@
 
 [日本語](../ja/pgg.md) · [中文](../zh-CN/pgg.md) · [English](../en/pgg.md)
 
-Teachers select Public Goods Games to create a pilot or research room. All three presets currently omit the consent screen because the study team handles consent separately. Students enter the six-character room code at the platform entrance and provide their individual ticket. After validation, selecting 実験説明へ uses the single-use ticket and reserves a seat.
+Teachers choose [student entry fields](classroom.md) when creating the room. Nickname, student ID and PIN are enabled by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
+
+Teachers create a pilot or research room in Public Goods Games. All three presets handle consent separately. Students enter the room code, complete the fields shown and select **Join room**. Students who withdraw cannot rejoin.
+
+Teachers can download **Attendance CSV** and **Individual results CSV**. By default, the latter lists each student’s ID, nickname, contribution and score for each settled round. Other group members still see only aliases.
 
 ## Instructions
 
@@ -71,11 +75,11 @@ Type is based first on the single pre-choice, otherwise the conditional mean. Lo
 
 At the start of round 9, every member of a group that exchanged participants sees a notice in the center of the screen, in both research rooms and the demo. It shrinks into place below the round progress bar. Participants can submit while it is visible. With reduced motion enabled, the notice appears directly below the progress bar.
 
-The teacher dashboard shows submitted, missing and withdrawn seats and past group membership. Students receive their own history and the last settled group’s anonymous feedback. Teacher JSON contains configuration, practice, pre-measures, pools, allocation and person-round records, without tickets or session credentials. New entries have `consentMode` set to `external` and an admission time in `joinedAt`. Both `consent` and `accepted` are `null`. Existing consent versions and acceptance times are preserved. The export sets `config.consentVersion` to `null` for rooms with only external entries and `mixed` for rooms with multiple versions or a mix of external and earlier entries. Payment, withdrawal handling, thresholds, islands, primary contrasts and H1 definitions await research confirmation.
+The teacher dashboard shows submitted, missing and withdrawn seats and past group membership. Students receive their own history and the last settled group’s anonymous feedback. Teacher JSON contains configuration, practice, pre-measures, pools, allocation and person-round records, without student IDs, nicknames, PINs or session credentials. New entries have `consentMode` set to `external` and an admission time in `joinedAt`. Both `consent` and `accepted` are `null`. Existing consent versions and acceptance times are preserved. The export sets `config.consentVersion` to `null` for rooms with only external entries and `mixed` for rooms with multiple versions or a mix of external and earlier entries. Payment, withdrawal handling, thresholds, islands, primary contrasts and H1 definitions await research confirmation.
 
 The teacher’s demo list opens **Experiment settings** with Professor selected by default. Choose **View instructions** to create the demo room and start the tour. Use **Back to settings** to change the selection. The room has one user and 29 simulated seats by default. Demo rooms are excluded from research room management and research exports.
 
-The server-only `PGG_FORMAL_APPROVAL_JSON` must contain `approved: true` and six nonempty fields. The server checks approval when creating a research room, admitting students by ticket and starting the experiment. Keep institutional approval records outside the repository.
+The server-only `PGG_FORMAL_APPROVAL_JSON` must contain `approved: true` and six nonempty fields. The server checks approval when creating a research room, admitting new students and starting the experiment. Keep institutional approval records outside the repository.
 
 `responsible`, `ethics`, `payment`, `contact`, `retention`, `withdrawal`.
 

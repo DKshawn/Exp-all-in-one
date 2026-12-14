@@ -14,3 +14,13 @@ export class AuctionError extends Error {
     this.name = "AuctionError";
   }
 }
+
+// Call after the existing-seat lookup and before registration, under the same room lock.
+export function requireNewSeatNickname(reentryOnly?: boolean) {
+  if (reentryOnly)
+    throw new AuctionError(
+      "ニックネームを入力してください。",
+      400,
+      "NICKNAME_REQUIRED",
+    );
+}

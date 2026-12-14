@@ -94,7 +94,11 @@ async function main() {
   assert.deepEqual(await request(base + "/entry", { cookie: "" }), {
     experiment: "judgment",
   });
-  await request(base + "/join", student, { nickname: "0012345", pin: "1234" });
+  await request(base + "/join", student, {
+    studentId: "0012345",
+    nickname: "Classmate",
+    pin: "1234",
+  });
   assert.equal(
     (await request<StudentView>(api + "?session=student", student)).run,
     null,
@@ -123,10 +127,14 @@ async function main() {
   await request(
     base + "/join",
     other,
-    { nickname: "0012345", pin: "9999" },
+    { studentId: "0012345", nickname: "Classmate", pin: "9999" },
     403,
   );
-  await request(base + "/join", other, { nickname: "0012346", pin: "1234" });
+  await request(base + "/join", other, {
+    studentId: "0012346",
+    nickname: "Classmate",
+    pin: "1234",
+  });
   const crossOrigin = await fetch(origin + api + "?session=teacher", {
     method: "POST",
     headers: {

@@ -8,6 +8,7 @@ import {
   sessionFor,
   tokenFor,
 } from "@/lib/server/http";
+import { digest } from "@/lib/server/auth";
 import { AuctionError } from "@/lib/server/errors";
 import { COMPANY_IDS, MAX_COMPANY_COUNT } from "@/experiments/matching/design";
 import { matchingService } from "@/experiments/matching/server/service";
@@ -18,6 +19,10 @@ import { CONDITIONS, ORDERS } from "@/experiments/matching/study";
 
 type Context = { params: Promise<{ code: string }> };
 
+// Bind a delayed retry to the original browser session, even if another
+// student has entered the same room in a different tab. This is not a credential.
+const sessionTag = (code: string, token?: string) =>
+  digest("matching-recovery:" + code + ":" + token);
 const actionEvent = z
   .object({
     t: z.number().nonnegative(),
@@ -111,6 +116,7 @@ const action = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("robot"),
+      sessionTag: z.string().optional(),
       version: z.number().int().nonnegative(),
       event: robotEvent,
     })
@@ -123,6 +129,7 @@ const action = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("submit"),
+      sessionTag: z.string().optional(),
       round: z.number().int().min(1).max(3).optional(),
       report: z.array(z.enum(COMPANY_IDS)).min(1).max(COMPANY_IDS.length),
     })
@@ -133,18 +140,21 @@ export async function GET(request: NextRequest, ctx: Context) {
   try {
     const code = codeFor((await ctx.params).code),
       role = sessionFor(request) ?? "student";
+    const token = tokenFor(request, code, role);
     const view = await (
       await matchingService()
     ).view(
       code,
-      tokenFor(request, code, role),
+      token,
       role,
       request.nextUrl.searchParams.get("knownPayoffTable"),
     );
     return json(
       request.nextUrl.searchParams.get("decisionContext") === "1"
         ? matchingDecisionView(view)
-        : view,
+        : role === "student"
+          ? { ...view, sessionTag: sessionTag(code, token) }
+          : view,
     );
   } catch (e) {
     return failure(e);
@@ -161,6 +171,8 @@ export async function POST(request: NextRequest, ctx: Context) {
       throw new AuctionError("入室する役割を確認してください。", 403);
     const token = tokenFor(request, code, role),
       service = await matchingService();
+    if ("sessionTag" in d && d.sessionTag !== sessionTag(code, token))
+      throw new AuctionError("もう一度入室してください。", 401);
     if (d.action === "submit")
       await service.submit(code, token, d.report, d.round);
     else if (d.action === "robot")

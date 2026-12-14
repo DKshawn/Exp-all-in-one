@@ -1,4 +1,7 @@
 "use client";
+import { isParticipantNo } from "@/lib/entry-fields";
+
+import { StudentDownloads } from "@/components/student-downloads";
 import { useTeacherLanguage, teacherText } from "./teacher-language";
 import { JUDGMENT_NAME } from "../constants";
 import Link from "next/link";
@@ -129,6 +132,7 @@ export function JudgmentTeacherRoom({
   return (
     <>
       <Header homeHref="/teacher">
+        {data && <StudentDownloads code={code} />}
         <Link className="button secondary small-button" href="/teacher">
           {t("ルーム管理")}
         </Link>
@@ -247,7 +251,13 @@ export function JudgmentTeacherRoom({
                   <table>
                     <thead>
                       <tr>
-                        <th scope="col">{t("学生証番号")}</th>
+                        <th scope="col">
+                          {t(
+                            isParticipantNo(data.students[0]?.studentId)
+                              ? "参加番号"
+                              : "学生証番号",
+                          )}
+                        </th>
                         <th scope="col">{t("状態")}</th>
                         <th scope="col">{t("回答ページ")}</th>
                       </tr>

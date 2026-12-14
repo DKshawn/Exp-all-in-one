@@ -1,4 +1,8 @@
 "use client";
+import {
+  EntryFieldSettings,
+  readEntryFields,
+} from "@/components/entry-field-settings";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import type { ServerStatus } from "@/lib/server/config";
@@ -100,6 +104,7 @@ export function EmhCreateForm({
         return;
       }
       const result = await api<{ code: string }>("/api/emh/rooms", {
+        entryFields: readEntryFields(new FormData(event.currentTarget)),
         title,
         password,
         settings,
@@ -209,6 +214,7 @@ export function EmhCreateForm({
             <TeacherPasswordHelp language={language} />
           </label>
         )}
+        {!onCreateDemo && <EntryFieldSettings />}
         {!onCreateDemo && !status.ready && (
           <p role="alert" className="error-message">
             {t(

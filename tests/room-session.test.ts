@@ -141,7 +141,8 @@ test("teacher and student snapshots, commands, exports and reentry stay isolated
   const code = teacher.code;
   const studentResponse = await join(
     request(`/api/rooms/${code}/join`, jar, {
-      nickname: "1234567",
+      studentId: "1234567",
+      nickname: "Classmate",
       pin: "2468",
     }),
     ctx,
@@ -162,7 +163,7 @@ test("teacher and student snapshots, commands, exports and reentry stay isolated
   assert.equal((await read("teacher")).me.role, "teacher");
   const student = await read("student");
   assert.notEqual(student.me.role, "teacher");
-  assert.equal(student.me.nickname, "1234567");
+  assert.equal(student.me.nickname, "Classmate");
   assert.equal(student.study?.teacher, undefined);
 
   const settings = {
@@ -237,7 +238,8 @@ test("teacher and student snapshots, commands, exports and reentry stay isolated
 
   const studentReentry = await join(
     request(`/api/rooms/${code}/join`, jar, {
-      nickname: "1234567",
+      studentId: "1234567",
+      nickname: "Classmate",
       pin: "2468",
     }),
     ctx,
@@ -310,7 +312,8 @@ test("a student order and teacher controls both work after sharing the same brow
   remember(jar, loginResponse(request("/api/rooms", jar), teacher, "teacher"));
   const firstJoin = await join(
     request(`/api/rooms/${code}/join`, jar, {
-      nickname: "注文者",
+      studentId: "注文者",
+      nickname: "Classmate",
       pin: "2468",
     }),
     ctx,

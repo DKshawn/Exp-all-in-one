@@ -1,3 +1,4 @@
+import { idHeader } from "@/lib/entry-fields";
 import { csv } from "@/experiments/double-auction/lib/csv";
 import { seededRandom } from "@/lib/seeded-random";
 import {
@@ -199,6 +200,7 @@ export type StudyExportGroup = {
   grades: Grades;
   seats: {
     applicant: number;
+    student_id?: string | null;
     nickname: string | null;
     is_bot: boolean;
     history: History;
@@ -217,6 +219,11 @@ export function studyCsv(
       "applicant",
       "role_id",
       "nickname",
+      idHeader(
+        groups
+          .find((g) => g.seats.some((s) => s.student_id))
+          ?.seats.find((s) => s.student_id)?.student_id,
+      ),
       "seat_type",
       "market_size",
       "company_count",
@@ -271,6 +278,7 @@ export function studyCsv(
           seat.applicant,
           role,
           seat.nickname,
+          seat.student_id,
           seat.is_bot ? "robot" : "human",
           base.truth.length,
           base.companies.length,

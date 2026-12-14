@@ -1,3 +1,4 @@
+import { idHeader } from "@/lib/entry-fields";
 import { csv } from "@/experiments/double-auction/lib/csv";
 import type { rawRows } from "./views";
 import {
@@ -51,6 +52,10 @@ export function responsesCsv(
   slider = rows.some((row) => row.demand !== undefined),
   memo = rows.some((row) => row.block !== undefined),
   neighbors = rows.some((row) => row.ringSeat !== undefined),
+  identities?: ReadonlyMap<
+    string,
+    { studentId: string; nickname: string | null }
+  >,
 ) {
   const fields: (keyof RecordRow)[] = slider
     ? [...standardFields, "demand", "opponentDemand", "submissionSource"]
@@ -85,5 +90,16 @@ export function responsesCsv(
         : row[field],
     ),
   );
-  return header ? csv([fields, ...values], true) : csv(values, true).slice(1);
+  const headers: string[] = [...fields];
+  if (identities) {
+    headers.push(
+      idHeader(identities.values().next().value?.studentId),
+      "nickname",
+    );
+    rows.forEach(({ id }, index) => {
+      const person = identities.get(id);
+      values[index].push(person?.studentId ?? "", person?.nickname ?? "");
+    });
+  }
+  return header ? csv([headers, ...values], true) : csv(values, true).slice(1);
 }

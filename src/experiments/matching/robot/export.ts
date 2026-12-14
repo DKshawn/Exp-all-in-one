@@ -1,3 +1,4 @@
+import { idHeader } from "@/lib/entry-fields";
 import { PERIOD1_QUIZ_COUNT, PERIOD2_QUIZ_COUNT } from "./tasks";
 import { csv } from "@/experiments/double-auction/lib/csv";
 import {
@@ -15,6 +16,7 @@ import {
 
 export type ExportRobotSeat = {
   market: number;
+  student_id?: string | null;
   nickname: string;
   robot_state: Run | Record<string, unknown>;
 };
@@ -55,10 +57,12 @@ export function robotExportRows(
         "cutoff_reject_all",
       ]
     : [];
+  const withIds = seats.some((s) => s.student_id !== undefined);
   const headers = [
     "room",
     "participant",
     "nickname",
+    ...(withIds ? [idHeader(seats.find((s) => s.student_id)?.student_id)] : []),
     "protocol",
     "context",
     "schedule",
@@ -112,15 +116,16 @@ export function robotExportRows(
 
   const rows: unknown[][] = [];
 
-  for (const { market, nickname, robot_state: raw } of seats) {
+  for (const { market, nickname, student_id, robot_state: raw } of seats) {
     if (!isV3Run(raw)) {
       // The server routes complete legacy records to their version-specific exporter.
       rows.push([
         code,
         market,
         nickname,
+        ...(withIds ? [student_id] : []),
         "legacy-robot-pre-v3",
-        ...Array(headers.length - 4).fill(null),
+        ...Array(headers.length - (withIds ? 5 : 4)).fill(null),
       ]);
       continue;
     }
@@ -135,6 +140,7 @@ export function robotExportRows(
       code,
       market,
       nickname,
+      ...(withIds ? [student_id] : []),
       r.thresholdDesign
         ? `kojima-cutoff-${getScheduleCounts(r.schedule, true).totalRounds}`
         : "kojima-list-effort-v3",

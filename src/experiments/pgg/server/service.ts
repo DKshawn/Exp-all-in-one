@@ -1,3 +1,5 @@
+import { requireNewSeatNickname } from "@/lib/server/errors";
+import { idHeader, type EntryFields } from "@/lib/entry-fields";
 import { randomBytes, randomInt } from "node:crypto";
 import { practiceOthers } from "../allocation";
 import {
@@ -462,6 +464,7 @@ export class PggService {
     password: string,
     mode: Mode,
     config: RoomConfig,
+    entryFields?: EntryFields,
   ) {
     const design = designOf(config);
     const integrated = design === "fixed";
@@ -499,10 +502,7 @@ export class PggService {
             typeof config.conditional === "boolean",
       "設定が無効です。",
     );
-    const token = newToken(),
-      tickets = Array.from({ length: config.size }, () =>
-        randomBytes(14).toString("base64url"),
-      );
+    const token = newToken();
     const hash = mode === "demo" ? "" : passwordHash(password);
     return this.db.transaction(async (tx) => {
       let code = "";
@@ -515,7 +515,7 @@ export class PggService {
             { length: 6 },
             () => alphabet[randomInt(alphabet.length)],
           ).join("");
-        } while (!(await claimCode(tx, code, "pgg")));
+        } while (!(await claimCode(tx, code, "pgg", entryFields)));
       }
       const now = await this.time(tx),
         clock: Clock = {
@@ -598,62 +598,89 @@ export class PggService {
           "INSERT INTO pgg_seats SELECT $1,(p->'profile'->>'id')::int,p->>'hash',p->'profile' FROM jsonb_array_elements($2::jsonb) AS p",
           [code, JSON.stringify(bots)],
         );
-      } else
-        await tx.query(
-          "INSERT INTO pgg_tickets SELECT $1,h FROM jsonb_array_elements_text($2::jsonb) h",
-          [code, JSON.stringify(tickets.map(digest))],
-        );
-      return { code, token, tickets: mode === "demo" ? [] : tickets };
+      }
+      return { code, token };
     });
   }
-  async entry(code: string, ticket: string, agree?: string | null) {
-    return this.db.transaction(async (tx) => {
+  async join(
+    code: string,
+    input: {
+      studentId: string;
+      nickname: string;
+      pin: string;
+      reentryOnly?: boolean;
+    },
+    agree: string | null = null,
+  ) {
+    const token = newToken();
+    const ok = await this.db.transaction(async (tx) => {
       const r = await load(tx, code);
-      check(
-        r.mode !== "demo" && r.clock.phase === "lobby",
-        "入室できません。",
-        403,
-      );
-      const hash = digest(ticket);
-      check(
-        (
+      check(r.mode !== "demo", "入室できません。", 403);
+      const now = await this.time(tx);
+      const login = (
+        await tx.query<{
+          id: number;
+          pin_hash: string;
+          locked_until: string;
+          left_room: boolean;
+        }>(
+          `SELECT l.id,l.pin_hash,l.locked_until, (s.profile->>'left')::boolean AS left_room
+         FROM pgg_student_logins l JOIN pgg_seats s USING(room,id)
+         WHERE l.room=$1 AND l.student_id=$2`,
+          [code, input.studentId],
+        )
+      ).rows[0];
+      if (login) {
+        check(
+          Number(login.locked_until) <= now,
+          "1分後に再試行してください。",
+          429,
+        );
+        if (!passwordMatches(input.pin, login.pin_hash)) {
           await tx.query(
-            "SELECT 1 FROM pgg_tickets WHERE room=$1 AND hash=$2",
-            [code, hash],
-          )
-        ).rows.length,
-        "参加券を確認してください。",
+            `UPDATE pgg_student_logins SET failures=(failures+1)%5,
+            locked_until=CASE WHEN failures>=4 THEN $3::bigint ELSE 0 END WHERE room=$1 AND id=$2`,
+            [code, login.id, now + 60000],
+          );
+          return false;
+        }
+        check(
+          !login.left_room,
+          "参加を終了したため再入室できません。",
+          403,
+          "PARTICIPATION_ENDED",
+        );
+        await tx.query(
+          "UPDATE pgg_student_logins SET failures=0,locked_until=0 WHERE room=$1 AND id=$2",
+          [code, login.id],
+        );
+        await tx.query(
+          "UPDATE pgg_seats SET token_hash=$3 WHERE room=$1 AND id=$2",
+          [code, login.id, digest(token)],
+        );
+        return true;
+      }
+      check(
+        r.clock.phase === "lobby",
+        "入室受付は終了しました。登録済みの方は同じ名前と暗証番号で入室してください。",
         403,
+        "ENTRY_CLOSED",
       );
       approved(r);
-      if (agree === undefined)
-        return {
-          code,
-          mode: r.mode,
-          rounds: r.config.rounds,
-          terms: r.terms,
-          timing: r.config.timing,
-          version: consentFor(r.config.protocol),
-          protocol: r.config.protocol ?? professorProtocol,
-        };
       check(
         (!showConsentForm && agree === null) ||
           agree === consentFor(r.config.protocol),
         "現在の説明への同意が必要です。",
       );
-      const token = newToken(),
-        { joined } = await counts(tx, r);
-      check(joined < r.config.size, "満室です。");
-      await tx.query("DELETE FROM pgg_tickets WHERE room=$1 AND hash=$2", [
-        code,
-        hash,
-      ]);
+      const { joined } = await counts(tx, r);
+      check(joined < r.config.size, "満室です。", 400, "ROOM_FULL");
+      requireNewSeatNickname(input.reentryOnly);
       await tx.query("INSERT INTO pgg_seats VALUES($1,$2,$3,$4::jsonb)", [
         code,
         joined,
         digest(token),
         JSON.stringify({
-          ...newSeat(joined, await this.time(tx), agree),
+          ...newSeat(joined, now, agree),
           ...(revisedRoom(r.config)
             ? { quizOrder: quizOrder(Number(r.seed), joined) }
             : {}),
@@ -661,7 +688,67 @@ export class PggService {
           ...(r.clock.quizReleased ? { collectiveReview: true } : {}),
         }),
       ]);
-      return { code, token };
+      await tx.query(
+        "INSERT INTO pgg_student_logins(room,id,student_id,nickname,pin_hash) VALUES($1,$2,$3,$4,$5)",
+        [
+          code,
+          joined,
+          input.studentId,
+          input.nickname,
+          passwordHash(input.pin),
+        ],
+      );
+      return true;
+    });
+    check(ok, "名前または暗証番号を確認してください。", 403, "REENTRY_DENIED");
+    return { code, token };
+  }
+  private async roster(tx: Sql, code: string, token?: string) {
+    const r = await load(tx, code);
+    check(
+      token && r.mode !== "demo" && equal(digest(token), r.teacher_hash),
+      "再入室してください。",
+      401,
+    );
+    return (
+      await tx.query<{ id: number; studentId: string; nickname: string }>(
+        'SELECT id,student_id AS "studentId",nickname FROM pgg_student_logins WHERE room=$1',
+        [code],
+      )
+    ).rows;
+  }
+  async attendance(code: string, token?: string) {
+    return this.db.transaction((tx) => this.roster(tx, code, token));
+  }
+  async individualResults(code: string, token?: string) {
+    return this.db.transaction(async (tx) => {
+      const names = new Map(
+        (await this.roster(tx, code, token)).map((p) => [p.id, p]),
+      );
+      const rows = await history(tx, code);
+      return [
+        [
+          idHeader(names.values().next().value?.studentId),
+          "nickname",
+          "round",
+          "group",
+          "status",
+          "contribution",
+          "score",
+        ],
+        ...rows.map((row) => {
+          const person = names.get(row.id);
+          return [
+            person?.studentId,
+            person?.nickname,
+            row.round,
+            row.group + 1,
+            row.status,
+            row.amount,
+            row.feedback.score,
+          ];
+        }),
+      ];
     });
   }
   async recover(code: string, password: string) {

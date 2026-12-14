@@ -276,7 +276,8 @@ async function main() {
         const i = batch + j,
           base = bases[i % bases.length];
         const joined = await api(base, `/api/rooms/${code}/join`, {
-          nickname: `負荷${String(i + 1).padStart(3, "0")}`,
+          studentId: `負荷${String(i + 1).padStart(3, "0")}`,
+          nickname: "Classmate",
           pin: "1234",
         });
         assert.equal(joined.response.status, 200, JSON.stringify(joined.body));

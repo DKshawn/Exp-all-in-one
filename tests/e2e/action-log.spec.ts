@@ -61,7 +61,7 @@ async function classroom(teacher: Page, browser: Browser, baseURL: string) {
     const context = await browser.newContext({ baseURL });
     contexts.push(context);
     const response = await context.request.post(`${api}/join`, {
-      data: { nickname: `操作監査${i}`, pin: "1234" },
+      data: { studentId: `操作監査${i}`, nickname: "Classmate", pin: "1234" },
     });
     expect(response.ok(), await response.text()).toBe(true);
   }

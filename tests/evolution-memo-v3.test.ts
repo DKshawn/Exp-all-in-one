@@ -527,7 +527,7 @@ test("memo v3 service stores server feedback delivery and restricts eligibility 
     assert.match(csv, /feedbackServedAt/);
     assert.match(
       csv,
-      /"memoAnswerSeconds","memoScoring","memoShowHistory"\r\n.*,"1\.5","random-pair","true"\r\n/,
+      /"memoAnswerSeconds","memoScoring","memoShowHistory","student_id","nickname"\r\n.*,"1\.5","random-pair","true","[^"]+",""\r\n/,
     );
     const reentry = await svc.login(code, {
       role: "student",

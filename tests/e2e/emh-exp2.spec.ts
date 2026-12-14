@@ -36,7 +36,8 @@ test("Exp2 creation and participant view use the default two securities and a si
     const studentPage = await student.newPage();
     studentPage.on("pageerror", (error) => errors.push(error.message));
     await studentPage.goto(`/?code=${code}`);
-    await studentPage.locator('[name="nickname"]').fill("確認参加者");
+    await studentPage.locator('[name="studentId"]').fill("確認参加者");
+    await studentPage.locator('[name="nickname"]').fill("Classmate");
     await studentPage.locator('[name="pin"]').fill("1234");
     await studentPage
       .getByRole("button", { name: "入室する", exact: true })
@@ -47,7 +48,11 @@ test("Exp2 creation and participant view use the default two securities and a si
       expect(
         (
           await context.request.post(`/api/rooms/${code}/join`, {
-            data: { nickname: `参加者${i}`, pin: "1234" },
+            data: {
+              studentId: `参加者${i}`,
+              nickname: "Classmate",
+              pin: "1234",
+            },
           })
         ).ok(),
       ).toBe(true);

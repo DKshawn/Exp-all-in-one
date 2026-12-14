@@ -35,6 +35,7 @@ export const UI_MESSAGES = [
   ["0より大きい数値を入力してください。","请输入大于0的数值。","Enter a number greater than 0."],
   ["最も低い項目を1位にしてください。","请把最低的项目排为第1位。","Assign rank 1 to the lowest item."],
   ["両方を0にはできません。","两项不能同时为0。","Both values cannot be 0."],
+  ["相手の参加番号を入力してください。","请输入对方的参与编号。","Enter your partner’s participant number."],
   ["相手の学生証番号を入力してください。","请输入对方的学生证号。","Enter your partner’s student ID."],
   ['学生ページ','学生页面','Student page'],
   ['不足している資料','缺少的材料','Missing materials'],

@@ -1,4 +1,8 @@
 "use client";
+import {
+  EntryFieldSettings,
+  readEntryFields,
+} from "@/components/entry-field-settings";
 
 import { useEffect, useId, useRef, useState } from "react";
 import { FlaskConical, Info } from "lucide-react";
@@ -409,6 +413,7 @@ export function TeacherForm({
       }
       const result = await api<{ code: string }>("/api/rooms", {
         config,
+        entryFields: readEntryFields(form),
         password: form.get("password"),
         ...(!legacy && adoptedConditions?.generator
           ? { generator: adoptedConditions.generator }
@@ -640,6 +645,7 @@ export function TeacherForm({
                   />
                   <TeacherPasswordHelp language={language} />
                 </label>
+                <EntryFieldSettings />
               </section>
             )}
           </div>

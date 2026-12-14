@@ -24,7 +24,7 @@ test("only the room teacher sees Chen nicknames when a round is graded", async (
       const joined = await context.request.post(
         "/api/rooms/" + code + "/join",
         {
-          data: { nickname: name, pin: "1234" },
+          data: { studentId: name, nickname: "Classmate", pin: "1234" },
         },
       );
       await expect(joined).toBeOK();
@@ -129,9 +129,10 @@ for (const source of ["classroom", "demo"] as const)
           await expect(room).toBeOK();
           code = (await room.json()).code;
           await page.goto("/?code=" + code);
-          const nickname = page.locator('input[name="nickname"]');
-          await expect(nickname).toHaveAttribute("maxlength", "7");
-          await nickname.fill("0012345");
+          const studentId = page.locator('input[name="studentId"]');
+          await expect(studentId).toHaveAttribute("maxlength", "7");
+          await studentId.fill("0012345");
+          await page.locator('[name="nickname"]').fill("Classmate");
           await page.locator('input[name="pin"]').fill("1234");
           await page.getByRole("button", { name: "入室する" }).click();
           await page.waitForURL("**/room/" + code);

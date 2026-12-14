@@ -71,6 +71,7 @@ export type LegacyRun = {
 
 type ExportRobotSeat = {
   market: number;
+  student_id?: string | null;
   nickname: string;
   robot_state: LegacyRun;
 };
@@ -80,10 +81,12 @@ function legacyExportRows(
   seats: ExportRobotSeat[],
   human = seats.some((seat) => seat.robot_state.company),
 ) {
+  const withIds = seats.some((s) => s.student_id !== undefined);
   const headers = [
     "room",
     "participant",
     "nickname",
+    ...(withIds ? ["student_id"] : []),
     "protocol",
     "N",
     "block_order",
@@ -198,7 +201,7 @@ function legacyExportRows(
   }
 
   const rows: unknown[][] = [];
-  for (const { market, nickname, robot_state: r } of seats) {
+  for (const { market, nickname, student_id, robot_state: r } of seats) {
     const parameters = r.marketParameters ?? DEFAULT_MARKET_PARAMETERS;
     const protocolVersion = r.protocolVersion ?? 1;
     const scoring = r.scoring ?? { mode: "all" as const };
@@ -229,6 +232,7 @@ function legacyExportRows(
       code,
       market,
       nickname,
+      ...(withIds ? [student_id] : []),
       protocolName,
       r.n,
       r.order.join(">"),

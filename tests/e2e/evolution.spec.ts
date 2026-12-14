@@ -165,7 +165,11 @@ test("a settled SEG pair waits for room-wide feedback and the next round", async
     for (const [i, context] of contexts.entries()) {
       await expect(
         await context.request.post(`/api/rooms/${code}/join`, {
-          data: { nickname: `Seat ${i + 1}`, pin: "1234" },
+          data: {
+            studentId: `Seat ${i + 1}`,
+            nickname: "Classmate",
+            pin: "1234",
+          },
         }),
       ).toBeOK();
     }
@@ -315,7 +319,11 @@ test("formal Nash saves each slider draft and submits it at the server cutoff", 
       contexts.map(async (context, index) => {
         await expect(
           await context.request.post(`/api/rooms/${code}/join`, {
-            data: { nickname: `Nash ${index}`, pin: "1234" },
+            data: {
+              studentId: `Nash ${index}`,
+              nickname: "Classmate",
+              pin: "1234",
+            },
           }),
         ).toBeOK();
         const screen = await context.newPage();
@@ -577,6 +585,7 @@ for (const mode of ["coordination", "demand"] as const)
             .getByLabel(/学籍番号/)
             .first()
             .fill("Play" + i);
+          await p.locator('[name="nickname"]').fill("Classmate");
           await p.locator('input[name="pin"]').fill("4321");
           await p.getByRole("button", { name: "入室する" }).click();
           await expect(p).toHaveURL(/\/room\//);

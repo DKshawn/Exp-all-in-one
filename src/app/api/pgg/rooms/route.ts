@@ -1,7 +1,13 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { showConsentForm } from "@/experiments/pgg/consent";
-import { body, failure, json, setSessionCookie } from "@/lib/server/http";
+import {
+  body,
+  entryFieldsSchema,
+  failure,
+  json,
+  setSessionCookie,
+} from "@/lib/server/http";
 import {
   teacherAccessKey,
   requireDemoTeacher,
@@ -53,6 +59,7 @@ const create = z.discriminatedUnion("mode", [
     .object({
       mode: z.enum(["practice", "formal"]),
       title: z.string().trim().min(1).max(60),
+      entryFields: entryFieldsSchema,
       password: z.string().min(8).max(128),
       config: z.union([
         common,
@@ -103,17 +110,19 @@ export async function POST(request: NextRequest) {
               }),
           timing: d.timing,
         })
-      : await s.create(d.title, d.password, d.mode, {
-          ...(!("arms" in d.config)
-            ? pairedConfig(d.config.protocol, d.config.size)
-            : d.config),
-          timing: d.config.timing,
-        });
-    const response = json(
-      demo
-        ? { code: result.code }
-        : { code: result.code, tickets: result.tickets },
-    );
+      : await s.create(
+          d.title,
+          d.password,
+          d.mode,
+          {
+            ...(!("arms" in d.config)
+              ? pairedConfig(d.config.protocol, d.config.size)
+              : d.config),
+            timing: d.config.timing,
+          },
+          d.entryFields,
+        );
+    const response = json({ code: result.code });
     setSessionCookie(
       response,
       request,

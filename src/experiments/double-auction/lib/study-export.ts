@@ -1,3 +1,4 @@
+import { idHeader } from "@/lib/entry-fields";
 import { STUDY_RULES } from "./study-rules";
 import { actionExport, eventOperations } from "./action-log";
 import { STUDY_START_SECONDS } from "./study-types";
@@ -163,6 +164,8 @@ export function studyExport(
         2,
       ),
     };
+  const identityHeader = idHeader(room.participants[0]?.nickname);
+  const people = new Map(room.participants.map((p) => [p.id, p]));
   let rows: unknown[][];
   if (kind === "events")
     rows = [
@@ -274,6 +277,10 @@ export function studyExport(
         "売り手ID",
         "買い手",
         "売り手",
+        "buyer_" + identityHeader,
+        "buyer_nickname",
+        "seller_" + identityHeader,
+        "seller_nickname",
         "買い手単位",
         "売り手単位",
         "買い手価値_円",
@@ -310,6 +317,10 @@ export function studyExport(
           t.sellerId,
           t.buyerAlias,
           t.sellerAlias,
+          people.get(t.buyerId)?.nickname,
+          people.get(t.buyerId)?.displayNickname,
+          people.get(t.sellerId)?.nickname,
+          people.get(t.sellerId)?.displayNickname,
           t.buyerUnit,
           t.sellerUnit,
           t.value,

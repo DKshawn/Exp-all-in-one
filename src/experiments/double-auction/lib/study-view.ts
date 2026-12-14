@@ -397,7 +397,7 @@ export function studyView(
       : {
           id: actor.id,
           alias: actor.alias,
-          nickname: actor.nickname,
+          nickname: actor.displayNickname ?? actor.nickname,
           ...(actor.withdrawnAt ? { withdrawnAt: actor.withdrawnAt } : {}),
           role: actor.role,
           limits: null,
@@ -486,7 +486,7 @@ export function studyView(
       participants: room.participants.map((p, i) => ({
         id: p.id,
         market: studyMarketId(room.config, p.seat),
-        nickname: p.nickname,
+        nickname: p.displayNickname ?? p.nickname,
         alias: p.alias,
         role: p.role,
         limits: unitLimits(room, p),

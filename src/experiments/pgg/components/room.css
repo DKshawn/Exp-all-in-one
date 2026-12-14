@@ -204,14 +204,6 @@
 .pgg-surface .entry {
   border-top: 4px solid var(--blue);
 }
-.pgg-surface .ticket-entry {
-  max-width: 28rem;
-  margin-inline: auto;
-}
-.pgg-surface .ticket-entry h1 {
-  font-size: 1.5rem;
-  margin-bottom: 1rem;
-}
 .pgg-surface .entry button {
   display: flex;
   width: 100%;

@@ -1,5 +1,6 @@
 "use client";
 
+import { StudentDownloads } from "@/components/student-downloads";
 import Link from "next/link";
 import { useEffect } from "react";
 import {
@@ -69,7 +70,7 @@ export function Room({ code, entry }: { code: string; entry?: string }) {
             </Link>
           ) : (
             <div className="join-card">
-              <JoinForm initialCode={code} />
+              <JoinForm initialCode={code} reentry />
             </div>
           )}
         </main>
@@ -131,6 +132,7 @@ export function Room({ code, entry }: { code: string; entry?: string }) {
   return (
     <>
       <Header homeHref={navigation.homeHref}>
+        {teacher && <StudentDownloads code={code} individual />}
         {teacher && (
           <Link
             className="button secondary small-button"

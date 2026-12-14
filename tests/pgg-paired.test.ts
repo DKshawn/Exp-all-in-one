@@ -1,3 +1,4 @@
+import { testStudent } from "./helpers/student";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
@@ -34,7 +35,7 @@ test("paired pre-task classifications preserve flat, monotone, correlated and hu
   assert.equal(summarizeSchedule(Array(11).fill(10)).category, "other");
 });
 
-test("paired formal room: 100 consent tickets, 24 timed rounds, two swaps, six forecasts and deferred payment", async () => {
+test("paired formal room: 100 student logins, 24 timed rounds, two swaps, six forecasts and deferred payment", async () => {
   const pg = new PGlite(),
     db = localDatabase(pg);
   let now = 1000000;
@@ -74,9 +75,8 @@ test("paired formal room: 100 consent tickets, 24 timed rounds, two swaps, six f
         rev: number;
         deadline: number;
       };
-    const info = await s.entry(room.code, room.tickets[0]);
-    assert.equal(info.version, consentFor(seniorProtocol));
-    await assert.rejects(s.entry(room.code, room.tickets[0], consentFor()));
+    const version = consentFor(seniorProtocol);
+    await assert.rejects(s.join(room.code, testStudent(0), consentFor()));
     await tc("beginQuiz");
     const correct = seniorQuiz.map((q) => q.correct);
     assert.deepEqual(correct, [1, 1, 20, 0, 1]);
@@ -85,7 +85,7 @@ test("paired formal room: 100 consent tickets, 24 timed rounds, two swaps, six f
       [2, 2, undefined, 3, 2],
     );
     for (let i = 0; i < 100; i++) {
-      const joined = await s.entry(room.code, room.tickets[i], info.version);
+      const joined = await s.join(room.code, testStudent(i), version);
       tokens.push(joined.token!);
     }
     for (let i = 0; i < 100; i++) {

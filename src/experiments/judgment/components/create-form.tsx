@@ -1,4 +1,8 @@
 "use client";
+import {
+  EntryFieldSettings,
+  readEntryFields,
+} from "@/components/entry-field-settings";
 import { useTeacherLanguage, teacherText } from "./teacher-language";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -27,13 +31,14 @@ export function JudgmentCreateForm({
     [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  async function create(event: FormEvent) {
+  async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
     setError("");
     try {
       const result = await api<{ code: string }>("/api/judgment/rooms", {
+        entryFields: readEntryFields(new FormData(event.currentTarget)),
         title,
         password,
         settings,
@@ -88,6 +93,7 @@ export function JudgmentCreateForm({
               </span>
             </label>
           </div>
+          <EntryFieldSettings judgment />
           {!status.ready && (
             <p className="error-message" role="alert">
               {t("管理者が接続設定を完了してから作成してください。")}

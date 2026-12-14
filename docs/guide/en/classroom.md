@@ -41,12 +41,12 @@ Enter the experiment name, review settings and set a room teacher password of at
 
 EMH supports initial securities, target market size, type ratios and period duration. Save settings while admission is open; confirming allocation locks the conditions. See [EMH settings](emh.md).
 
-| Item                                   | Used by                             | Purpose                                                                           |
-| -------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------- |
-| Teacher key — 教員用キー               | Teachers                            | Provided by the administrator for teacher-entry login                             |
-| Room teacher password — 教員パスワード | Teacher                             | Set when creating a room; used to re-enter that room                              |
-| Room code — ルームコード               | Shared by the teacher with students | Identifies the classroom; it is separate from the teacher password                |
-| Four-digit PIN — 暗証番号              | Each student                        | Set by the student; restores their identity together with the original student ID |
+| Item                                   | Used by                             | Purpose                                                            |
+| -------------------------------------- | ----------------------------------- | ------------------------------------------------------------------ |
+| Teacher key — 教員用キー               | Teachers                            | Provided by the administrator for teacher-entry login              |
+| Room teacher password — 教員パスワード | Teacher                             | Set when creating a room; used to re-enter that room               |
+| Room code — ルームコード               | Shared by the teacher with students | Identifies the classroom; it is separate from the teacher password |
+| Four-digit PIN                         | Each student                        | Used to rejoin when enabled                                        |
 
 Students need the student entry, room code, and their own entry details. Do not share the teacher key or room teacher password.
 
@@ -58,13 +58,26 @@ In Double Auction, EMH and Stochastic Evolutionary Games, click **参加リン�
 
 ![Teacher controls example: room code, attendance, copy participation link, and Dashboard](../images/share-room.png)
 
-Students open the link, check the code, enter their student ID and their own four-digit PIN, and click **入室する**. Enter up to seven characters. Judgement under Uncertainty requires a seven-digit student ID (**学生証番号**). The public goods game uses a participation ticket. Students do not select an experiment; the room code identifies it.
+Choose **Student entry fields** at room creation. Nickname (up to 24 characters), student ID (up to seven characters) and reentry PIN (four digits) are enabled by default. Keep at least the ID or PIN enabled. Judgement under Uncertainty requires seven digits when student ID is enabled. Students enter the room code, fill in the fields shown and select **Join room**. If the browser remembers the student session for this room or the student follows a recovery link from the experiment, **Reentry** appears next to the room code and the button reads **Rejoin room**. The PIN field shows only “4 digits” as its format hint. Errors include a reason and code.
 
-![Student entry example: room code, student ID, four-digit PIN, and join button](../images/student-join.png)
+![Joining with a room code, nickname, student ID and PIN](../images/student-join.png)
+
+| Enabled fields                                 | How to rejoin                                                                                |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Student ID and PIN, with or without a nickname | Original student ID and PIN                                                                  |
+| Student ID alone or with nickname              | Enter the ID once. It also acts as the password, so anyone who knows it can rejoin the seat  |
+| Nickname and PIN                               | Original nickname and PIN                                                                    |
+| PIN only                                       | Original browser cookie and PIN. Changing devices or clearing cookies prevents seat recovery |
+
+With student IDs enabled, nicknames may repeat. When the room uses a nickname and student ID without a PIN, enter both on the first visit. Rejoin using only the student ID. A different browser may show the nickname field. Returning students can leave it blank and keep their original nickname.
+
+Attendance CSV has one row per student, excluding bots. Attendance and individual results use the self-reported `student_id` or, when disabled, a room-specific `participant_no`. Disabling nicknames leaves `nickname` blank. Older information never collected cannot be recovered.
+
+The room check times out after 8 seconds. The page retries at increasing intervals. If the check is still pending, reconnecting or returning to the page triggers an immediate retry. Changing the code cancels the previous check. If the room cannot be found, check the code. The page never automatically resubmits a join request.
 
 The student homepage is for joining a classroom with its room code. The teacher chooses the experiment and explains its rules. After joining, keep the page open, wait for the start, and follow the teacher’s explanation and the prompts on your own screen.
 
-Each formal room accepts up to 5,000 registrations. Once a room is full, registered students can still reenter with their original entry and PIN. See the experiment guides for market and group sizes.
+Formal rooms support up to 5,000 registrations. Existing students can rejoin full rooms under the rules above. See each experiment guide for its capacity and grouping rules.
 
 ## 3. Check attendance and run the experiment
 
@@ -82,12 +95,12 @@ In Double Auction, attempting to download records that do not exist yet shows a 
 
 ## Re-entry and room management
 
-| Task                                                       | Action                                                                                                                                             |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Re-enter using a room code                                 | On the teacher home page, click **教員として再入室** and enter the code and the teacher password set at creation                                   |
-| Student returns after closing the page or changing devices | Open the student entry with the same code, student ID (or the nickname originally used), and original PIN                                          |
-| Find an earlier room                                       | Under **ルーム管理** on the teacher home page, search by experiment name or code, or filter by experiment, creation month (Japan time), and status |
-| Re-enter or view results from the list                     | Click the room's **結果・ダウンロード / 再入室**, then enter its teacher password                                                                  |
+| Task                                   | Action                                                                                                                                             |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Re-enter using a room code             | On the teacher home page, click **教員として再入室** and enter the code and the teacher password set at creation                                   |
+| Returning after closing the page       | Open the same room and enter the original details. PIN-only rooms require the original browser                                                     |
+| Find an earlier room                   | Under **ルーム管理** on the teacher home page, search by experiment name or code, or filter by experiment, creation month (Japan time), and status |
+| Re-enter or view results from the list | Click the room's **結果・ダウンロード / 再入室**, then enter its teacher password                                                                  |
 
 Login state is scoped by room and role. Ordinary tabs in one browser can show the teacher and student views together. To simulate multiple students, use a separate device or browser profile for each.
 
@@ -109,7 +122,7 @@ The old `doubleauction.vercel.app` address redirects to the new address while pr
 
 ## Public Goods Games
 
-Choose **Public Goods Games** to create a pilot or research room. Students enter the six-character code, validate a single-use ticket and select 実験説明へ. The study team collects consent separately. For Senior and Integrated, select この人数で開始する once 70–100 participants have completed the pre-task. [Rules and data](pgg.md)
+Choose **Public Goods Games** to create a pilot or research room. Students use the shared entry form. The study team collects consent separately. For Senior and Integrated, select この人数で開始する once 70–100 participants have completed the pre-task. [Rules and data](pgg.md)
 
 ## Matching
 

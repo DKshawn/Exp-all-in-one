@@ -141,7 +141,12 @@ async function room(plan = settings()) {
     settings: plan,
   });
   const join = (studentId = "0012345", pin = "1234") =>
-    service.login(teacher.code, { role: "student", studentId, pin });
+    service.login(teacher.code, {
+      role: "student",
+      studentId,
+      displayNickname: "Sakura",
+      pin,
+    });
   const start = async (custom = plan) => {
     const view = await service.teacherView(teacher.code, teacher.token);
     return service.command(teacher.code, teacher.token, {
@@ -472,6 +477,7 @@ test("answer transactions validate first, persist once across retries, and rejec
   const csv = await service.export(r.teacher.code, r.teacher.token, "csv");
   assert.equal(typeof csv, "string");
   assert.match(csv as string, /0012345/);
+  assert.match(csv as string, /"Sakura"/);
   assert.match(csv as string, /hospital/);
 });
 test("teacher commands are idempotent; stale settings are rejected and later lessons are independent", async () => {
@@ -574,6 +580,12 @@ test("conversation pairing is reciprocal in one lesson and preserves independent
   };
   const a = make("0012345", "0012346", 70, 45),
     b = make("0012346", "0012345", 65, 40);
+  const guests = conversationPairs([
+    make("#1234567", "7654321", 62, 42),
+    make("#7654321", "1234567", 51, 53),
+  ]);
+  assert.equal(guests.paired.length, 1);
+  assert.throws(() => make("#1234567", "1234567", 40, 60), /参加番号/);
   const result = conversationPairs([a, b]);
   assert.equal(result.paired.length, 1);
   assert.deepEqual(result.paired[0].withinResponseSums, [115, 105]);

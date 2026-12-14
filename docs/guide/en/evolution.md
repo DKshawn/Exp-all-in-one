@@ -1,5 +1,7 @@
 # Stochastic Evolutionary Games
 
+Teachers choose [student entry fields](classroom.md) when creating the room. Nickname, student ID and PIN are enabled by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
+
 The language selected using the globe icon at the top right carries over to other experiments in the same browser.
 
 [日本語](../ja/evolution.md) · [中文](../zh-CN/evolution.md) · [English](../en/evolution.md)
@@ -29,7 +31,7 @@ The effective decision duration in seconds is recorded as `settings.memoAnswerSe
 ## Run a classroom session
 
 1. At `/teacher`, select **Stochastic Evolutionary Games**. Choose the game, name the room, set the payoffs and enter a room password. Game, payoff and round settings lock on creation. Teachers and students each choose Japanese, Chinese or English in the page header. This preference is saved in their own browser.
-2. Click **Copy join link** beside the participant allocation heading and share the link. It opens the student entry with the room code filled in. Students join with their student ID and four-digit PIN. In classic coordination and Nash demand, they can open **Rules** in the waiting card to check the rules and payoffs.
+2. Click **Copy join link** beside the participant allocation heading and share the link. It opens the student entry with the room code filled in. Students enter the fields shown for this room. In classic coordination and Nash demand, they can open **Rules** in the waiting card to check the rules and payoffs.
 3. Check actual enrollment and projected group sizes, then close admission. Closing randomly assigns the roster to fixed, balanced groups. Each group needs at least two people. In the demand game each group also receives fixed, nearly equal A/B sides. In an odd group a random draw determines which side has the extra person. Check the allocation and confirm start.
 4. Click a coordination choice once to submit. For Nash demand, each round starts without a selected value. Click or tap the slider track or use the arrow keys to choose. The thumb and selected amount appear after selection. Submit early with Enter or the button. At the cutoff, the last saved value submits automatically. A round without a selection is recorded as a timeout. Both decisions are private until the pair settles. The full history stays in the teacher’s export.
 
@@ -66,7 +68,7 @@ A round closes when all paired decisions are in or the server deadline expires. 
 
 Settled pairs see **Waiting for other pairs** while room-wide decisions remain open. **Next round in** counts down once feedback starts for the whole room. The pair can already see its result during the first state. The countdown in that state shows the decision cutoff. Once decisions close, the whole room starts the feedback countdown and moves to the next round together. The countdown stays in place as the status changes.
 
-Closing the page leaves the seat in the draw. There is no permanent withdrawal or seat replacement in this version. Re-enter using the original student ID and PIN. No new enrollment after cutoff. A gap over 15 seconds between server observations is a possible disconnect or backgrounded tab. The gap runs from last contact + 15 seconds to renewed contact or the export/experiment end. Gaps and timeouts are separate observations.
+Closing the page leaves the seat in the draw. There is no permanent withdrawal or seat replacement in this version. Use the original entry details to rejoin. No new enrollment after cutoff. A gap over 15 seconds between server observations is a possible disconnect or backgrounded tab. The gap runs from last contact + 15 seconds to renewed contact or the export/experiment end. Gaps and timeouts are separate observations.
 
 ## Read and export results
 
@@ -74,7 +76,7 @@ The teacher table shows one group over rounds. Choice shares count all submitted
 
 In continuous Nash demand, the teacher sees separate A/B distributions in ten bands and the breakdown rate. Precise choices and paired outcomes are in the raw export.
 
-**Research JSON** contains the full settings, room code, anonymous fixed roster, group/side assignments, heartbeat gaps, group-by-round totals and participant-by-round raw records. **Responses CSV** contains one row per assigned person per round, including byes. Join with JSON using room, group, round and anonymous ID. Times are Unix milliseconds. `seenAt` is the first server observation of a decision-window visit, and `submittedAt` is server receipt. Counts distinguish assigned, paired, seen and submitted. `pay` and `total` are exact numbers encoded as strings. Missing fields are null in JSON and blank in CSV. Timestamps and status distinguish `bye`, `timeout`, `unmatched` (partner timed out), and `settled`. The nickname, PIN and access credentials are excluded.
+**Research JSON** contains the full settings, room code, anonymous fixed roster, group/side assignments, heartbeat gaps, group-by-round totals and participant-by-round raw records. **Responses CSV** contains one row per assigned person per round, including byes. Join with JSON using room, group, round and anonymous ID. Times are Unix milliseconds. `seenAt` is the first server observation of a decision-window visit, and `submittedAt` is server receipt. Counts distinguish assigned, paired, seen and submitted. `pay` and `total` are exact numbers encoded as strings. Missing fields are null in JSON and blank in CSV. Timestamps and status distinguish `bye`, `timeout`, `unmatched` (partner timed out), and `settled`. The teacher’s responses and attendance CSVs include student IDs and nicknames by default. Research JSON omits both. Neither format includes PINs or login credentials.
 
 For new Nash demand rooms, `demand` and `opponentDemand` are the exact displayed values. The corresponding `choice` fields encode integer thousandths. Discrete rooms continue to use zero-based option indices.
 

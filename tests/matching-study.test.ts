@@ -247,7 +247,7 @@ test("classroom collects three distinct reports, synchronizes groups, keeps disc
       const { code } = teacher;
       const nicknames = ["0012345", "桜002", "Uni003", "葵004"];
       const logins = await Promise.all(
-        nicknames.map((id) => service.join(code, id, "1234")),
+        nicknames.map((id) => service.join(code, id, "1234", "Green")),
       );
       await service.command(code, teacher.token, "start", {
         by: "size",
@@ -404,7 +404,9 @@ test("classroom collects three distinct reports, synchronizes groups, keeps disc
       const [header, ...rows] = lines;
       assert.equal(rows.length, 18);
       const mine = rows.filter(
-        (r) => r[header.indexOf("nickname")] === "0012345",
+        (r) =>
+          r[header.indexOf("student_id")] === "0012345" &&
+          r[header.indexOf("nickname")] === "Green",
       );
       assert.deepEqual(
         mine.map((r) => r[header.indexOf("algorithm")]),

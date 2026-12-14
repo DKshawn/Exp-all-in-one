@@ -1,5 +1,9 @@
 "use client";
 import {
+  EntryFieldSettings,
+  readEntryFields,
+} from "@/components/entry-field-settings";
+import {
   protocolNames,
   isPaired,
   minReady,
@@ -39,30 +43,24 @@ export function PggSetup({ ready }: { ready: boolean }) {
     setBusy(true);
     setError("");
     try {
-      const r = await api<{ code: string; tickets: string[] }>(
-        "/api/pgg/rooms",
-        {
-          title: f.get("title"),
-          password: f.get("password"),
-          mode,
-          config: paired
-            ? { protocol, size: Number(f.get("size")), timing }
-            : {
-                protocol,
-                timing,
-                size: mode === "formal" ? 150 : Number(f.get("size")),
-                rounds: Number(f.get("rounds")),
-                arms: f.get("arms"),
-                window: Number(f.get("window")),
-                single: f.has("single"),
-                conditional: f.has("conditional"),
-              },
-        },
-      );
-      sessionStorage.setItem(
-        "pgg:tickets:" + r.code,
-        JSON.stringify(r.tickets),
-      );
+      const r = await api<{ code: string }>("/api/pgg/rooms", {
+        entryFields: readEntryFields(f),
+        title: f.get("title"),
+        password: f.get("password"),
+        mode,
+        config: paired
+          ? { protocol, size: Number(f.get("size")), timing }
+          : {
+              protocol,
+              timing,
+              size: mode === "formal" ? 150 : Number(f.get("size")),
+              rounds: Number(f.get("rounds")),
+              arms: f.get("arms"),
+              window: Number(f.get("window")),
+              single: f.has("single"),
+              conditional: f.has("conditional"),
+            },
+      });
       window.location.assign(teacherRoomHref(r.code));
     } catch (e) {
       setError(errorMessage(e));
@@ -95,6 +93,7 @@ export function PggSetup({ ready }: { ready: boolean }) {
             />
             <TeacherPasswordHelp />
           </label>
+          <EntryFieldSettings />
           <div className={styles.pair}>
             <label className="field">
               用途

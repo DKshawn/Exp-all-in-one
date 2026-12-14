@@ -61,6 +61,7 @@ async function classroom(
       ...(await emh.login(teacher.code, {
         role: "student",
         nickname: `s${i}`,
+        displayNickname: `Classmate ${i}`,
         pin: "1234",
       })),
       name: `s${i}`,
@@ -341,6 +342,22 @@ test("Exp2 supports variable attendance, custom conditions and locks them on ass
   const studentView = studentState.market!;
   assert.equal(studentState.settings, null);
   assert.equal(studentView.exp2!.allDividends, null);
+  const roster = await emh.export(
+    c.teacher.code,
+    c.teacher.token,
+    "teacher",
+    "participants",
+  );
+  assert.match(roster.body, /"student_id","nickname"/);
+  assert.match(roster.body, /"s1","Classmate 1"/);
+  assert.doesNotMatch(JSON.stringify(studentState), /"Classmate 1"/);
+  const personal = await emh.export(
+    c.teacher.code,
+    c.students[0]!.token,
+    "student",
+    "personal",
+  );
+  assert.doesNotMatch(personal.body, /"Classmate 1"/);
   assert.deepEqual(studentView.exp2!.prior, [0.2, 0.3, 0.5]);
   assert.equal(studentView.initialUnits, 4);
   assert.equal(studentView.emptyUnitsLimit, 3);

@@ -5,6 +5,7 @@ export const EVOLUTION_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS evolution_logins(room text REFERENCES evolution_rooms ON DELETE CASCADE,identity text NOT NULL,attempts integer NOT NULL,since timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(room,identity))`,
   `CREATE TABLE IF NOT EXISTS evolution_live(room text PRIMARY KEY REFERENCES evolution_rooms ON DELETE CASCADE, state jsonb NOT NULL)`,
   `ALTER TABLE evolution_live ADD COLUMN IF NOT EXISTS advance_after bigint NOT NULL DEFAULT 0`,
+  `ALTER TABLE evolution_players ADD COLUMN IF NOT EXISTS display_nickname text`,
   `ALTER TABLE evolution_players ADD COLUMN IF NOT EXISTS allocation jsonb`,
   `CREATE TABLE IF NOT EXISTS evolution_entries(
     room text REFERENCES evolution_rooms ON DELETE CASCADE,
