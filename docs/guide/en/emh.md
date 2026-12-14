@@ -1,6 +1,6 @@
 # EMH asset market experiment
 
-Teachers choose [student entry fields](classroom.md) when creating the room. Nickname, student ID and PIN are enabled by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
+Teachers choose [student entry fields](classroom.md) when creating the room. Nickname and student ID are selected by default. The reentry PIN is off by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
 
 Use the globe icon at the top right of room creation and demo setup to choose Japanese, Chinese, or English. The settings for Experiments 1 and 2 use the same language.
 

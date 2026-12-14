@@ -586,7 +586,7 @@ for (const mode of ["coordination", "demand"] as const)
             .first()
             .fill("Play" + i);
           await p.locator('[name="nickname"]').fill("Classmate");
-          await p.locator('input[name="pin"]').fill("4321");
+          await expect(p.locator('input[name="pin"]')).toHaveCount(0);
           await p.getByRole("button", { name: "入室する" }).click();
           await expect(p).toHaveURL(/\/room\//);
           const language = p.getByRole("banner").getByLabel("表示言語");

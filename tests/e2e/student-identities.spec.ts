@@ -479,11 +479,16 @@ test.describe("room entry settings", () => {
         await form.locator('[name="password"]').fill("synthetic-password");
         const entryFields = { nickname, studentId, pin };
         const choices = Object.entries(entryFields);
-        for (const [key, on] of choices) {
-          const field = form.locator('[name="entry-' + key + '"]');
-          await expect(field).toBeChecked();
-          if (!on) await field.uncheck();
-        }
+        const nicknameBox = form.locator('[name="entry-nickname"]');
+        const studentIdBox = form.locator('[name="entry-studentId"]');
+        const pinBox = form.locator('[name="entry-pin"]');
+        await expect(nicknameBox).toBeChecked();
+        await expect(studentIdBox).toBeChecked();
+        await expect(pinBox).not.toBeChecked();
+        await expect(studentIdBox).toBeDisabled();
+        if (pin) await pinBox.check();
+        if (!studentId) await studentIdBox.uncheck();
+        if (!nickname) await nicknameBox.uncheck();
         if (!pin || !studentId)
           await expect(
             form.locator(

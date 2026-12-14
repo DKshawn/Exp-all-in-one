@@ -2,7 +2,7 @@
 
 [日本語](../ja/judgment.md) · [中文](../zh-CN/judgment.md) · [English](../en/judgment.md)
 
-Teachers choose [student entry fields](classroom.md) when creating the room. Nickname, student ID and PIN are enabled by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
+Teachers choose [student entry fields](classroom.md) when creating the room. Nickname and student ID are selected by default. The reentry PIN is off by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
 
 Attendance CSV lists everyone who joined. Each teacher response CSV includes `student_id` and `nickname` by default.
 

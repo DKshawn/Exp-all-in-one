@@ -58,9 +58,9 @@ In Double Auction, EMH and Stochastic Evolutionary Games, click **参加リン�
 
 ![Teacher controls example: room code, attendance, copy participation link, and Dashboard](../images/share-room.png)
 
-Choose **Student entry fields** at room creation. Nickname (up to 24 characters), student ID (up to seven characters) and reentry PIN (four digits) are enabled by default. Keep at least the ID or PIN enabled. Judgement under Uncertainty requires seven digits when student ID is enabled. Students enter the room code, fill in the fields shown and select **Join room**. If the browser remembers the student session for this room or the student follows a recovery link from the experiment, **Reentry** appears next to the room code and the button reads **Rejoin room**. The PIN field shows only “4 digits” as its format hint. Errors include a reason and code.
+Under **Student entry fields**, new rooms start with nickname (up to 24 characters) and student ID (up to seven characters) selected. The four-digit reentry PIN is off by default. Keep at least the ID or PIN enabled. Judgement under Uncertainty requires seven digits when student ID is enabled. Students enter the room code, fill in the fields shown and select **Join room**. If the browser remembers the student session for this room or the student follows a recovery link from the experiment, **Reentry** appears next to the room code and the button reads **Rejoin room**. The PIN field shows only “4 digits” as its format hint. Errors include a reason and code.
 
-![Joining with a room code, nickname, student ID and PIN](../images/student-join.png)
+![Joining a room where the teacher also enabled the reentry PIN](../images/student-join.png)
 
 | Enabled fields                                 | How to rejoin                                                                                |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------- |

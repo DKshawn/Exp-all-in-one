@@ -596,6 +596,7 @@ test("memo v3 formal teacher and student use normal entries with a 150-seat synt
     .selectOption("random-pair");
   await page.getByLabel("Room title").fill("Synthetic Memo v3");
   await page.getByLabel("Room password").fill("review-password");
+  await page.locator('[name="entry-pin"]').check();
   await page.getByRole("button", { name: "Create room" }).click();
   await expect(page).toHaveURL(/\/room\/[A-Z2-9]{6}\?entry=teacher/);
   await expect(

@@ -58,7 +58,7 @@ SSE 推送订单和成交变化，通常仅发送当前身份有权查看的差�
 
 认证令牌保存在 HttpOnly Cookie 中，数据库只存哈希；密码和 PIN 使用带盐 scrypt。教师数据仅在认证后返回；学生不会收到其他人的价值、成本或其他市场的订单。Call 订单簿仅公开本市场的价格与剩余数量。审计 CSV 的记录范围区分共用操作和市场操作。
 
-建房时将 `entryFields` 与房间同时保存。`GET /api/rooms/[code]/entry` 返回房间要求，`POST /api/rooms/[code]/join` 仅提交开启的字段。服务器重新读取设置并验证。学号与 PIN 至少开启一项。保留原有入室标识。过去用 `nickname` 存学号的实验另存显示昵称。公共品博弈的身份与研究档案分开保存。下载出席表 CSV 必须具有教师登录态和对应房间的教师权限。
+建房时将 `entryFields` 与房间同时保存。教师表单默认勾选昵称和学号，提交 `{"nickname":true,"studentId":true,"pin":false}`。为兼容旧客户端，直接调用建房 API 时若省略 `entryFields`，仍会同时启用 PIN。`GET /api/rooms/[code]/entry` 返回房间要求，`POST /api/rooms/[code]/join` 仅提交开启的字段。服务器重新读取设置并验证。学号与 PIN 至少开启一项。保留原有入室标识。过去用 `nickname` 存学号的实验另存显示昵称。公共品博弈的身份与研究档案分开保存。下载出席表 CSV 必须具有教师登录态和对应房间的教师权限。
 
 [本地 PostgreSQL 与192人负载验证（日文）](../../local-capacity-testing.md)说明了如何使用 `LOCAL_ONLY=1` 和 `LOCAL_DATABASE_URL` 阻止验证连接云端。PGlite 单进程测试和真实 PostgreSQL 并发测试应分别看待。
 

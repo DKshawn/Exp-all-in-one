@@ -44,7 +44,7 @@ flowchart LR
     class B,C shared
 ```
 
-Teachers choose nickname, student ID and four-digit PIN at room creation. All are on by default. Keep the ID or PIN enabled, or both. Students enter the room code first, then complete the fields shown. When the form recognizes a return visit, the button reads **Rejoin room**. With the PIN disabled, returning students enter only their student ID. Teachers can download attendance and individual results with the collected details. [Reentry](docs/guide/en/classroom.md) depends on the room settings. The public goods study team handles consent separately.
+New room forms select nickname and student ID by default. Teachers can also enable a four-digit reentry PIN. Keep the ID or PIN enabled, or both. Students enter the room code first, then complete the fields shown. When the form recognizes a return visit, the button reads **Rejoin room**. With the PIN disabled, returning students enter only their student ID. Teachers can download attendance and individual results with the collected details. [Reentry](docs/guide/en/classroom.md) depends on the room settings. The public goods study team handles consent separately.
 
 Across all experiments, the entry page keeps the student's input and automatically retries the room check if the connection drops. The student still chooses when to join.
 

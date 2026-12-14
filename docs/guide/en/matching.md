@@ -2,7 +2,7 @@
 
 [日本語](../ja/matching.md) · [中文](../zh-CN/matching.md) · [English](../en/matching.md)
 
-Teachers choose [student entry fields](classroom.md) when creating the room. Nickname, student ID and PIN are enabled by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
+Teachers choose [student entry fields](classroom.md) when creating the room. Nickname and student ID are selected by default. The reentry PIN is off by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
 
 In live Chen and Kojima rooms, progress syncs on reconnection or return to the tab. If a student receives no confirmation, the page checks the saved state and retries once only if the same step is still unanswered. Each read or submission times out after 8 seconds. Failed reads retry at increasing intervals. Keep the page open during verification. If the retry also fails to save your answer, the page prompts you to submit again. Teacher start and finish commands are never resent automatically.
 

@@ -63,7 +63,7 @@ test("teacher configures Exp2 and allocates 11 students across two markets", asy
       const ctx = await browser.newContext({ baseURL });
       contexts.push(ctx);
       const response = await ctx.request.post(`${path}/join`, {
-        data: { studentId: `検証${i}`, nickname: "Classmate", pin: "1234" },
+        data: { studentId: `検証${i}`, nickname: "Classmate" },
       });
       expect(response.ok(), await response.text()).toBe(true);
     }

@@ -60,7 +60,7 @@ test("room works without copied-array methods or language storage", async ({
         await p.goto("/?code=" + code);
         await p.locator('input[name="studentId"]').fill("Test" + i);
         await p.locator('[name="nickname"]').fill("Classmate");
-        await p.locator('input[name="pin"]').fill("1234");
+        await expect(p.locator('input[name="pin"]')).toHaveCount(0);
         await p.getByRole("button", { name: "入室する" }).click();
         await expect(p).toHaveURL(/\/room\//);
         await p.getByRole("banner").getByRole("combobox").selectOption("en");
