@@ -1,4 +1,4 @@
-import { payoff, practiceExample } from "./allocation";
+import { defaultAlpha, payoff, practiceExample } from "./allocation";
 import { StudyRandom } from "./random";
 import { AuctionError } from "@/lib/server/errors";
 import { randomBytes } from "node:crypto";
@@ -7,6 +7,7 @@ export { CONSENT } from "./consent";
 export { payoff } from "./allocation";
 export type Config = {
   protocol?: typeof import("./protocol").professorProtocol;
+  alpha?: number;
   size: number;
   rounds: number;
   arms: "ABC" | "AAA" | "BBB" | "CCC";
@@ -145,6 +146,8 @@ export const quizCases = [
   { own: 10, others: 15 },
   { own: 0, others: 20 },
 ];
+export const quizAnswers = (alpha = defaultAlpha) =>
+  quizCases.map(({ own, others }) => payoff(own, own + others, alpha));
 export const newSeat = (
   id: number,
   now: number,
@@ -161,7 +164,12 @@ export const newSeat = (
   practiceRounds: [],
   practiceReviewed: 0,
 });
-export function practice(p: Seat, op: string, d: Record<string, unknown>) {
+export function practice(
+  p: Seat,
+  op: string,
+  d: Record<string, unknown>,
+  alpha = defaultAlpha,
+) {
   check(!p.ready && !p.left && !p.collectiveReview, "練習は終了しました。");
   check(
     op === "practiceRound" || op === "practiceNext",
@@ -185,7 +193,7 @@ export function practice(p: Seat, op: string, d: Record<string, unknown>) {
     p.practiceReviewed === n - 1 && p.practiceRounds.length === n - 1,
     "先に前回の結果を確認してください。",
   );
-  p.practiceRounds.push(practiceExample(d.value));
+  p.practiceRounds.push(practiceExample(d.value, alpha));
 }
 export function prepare(
   p: Seat,
@@ -196,20 +204,17 @@ export function prepare(
 ) {
   check(!p.ready && !p.left, "準備は終了しています。");
   if (op === "practiceRound" || op === "practiceNext")
-    return practice(p, op, d);
+    return practice(p, op, d, c.alpha);
   if (op === "quiz") {
     check(p.practiceReviewed === 2, "練習結果を確認してください。");
     const q = d.quiz;
+    const answers = quizAnswers(c.alpha);
     check(
       (mode === "demo" && q === null) ||
         (Array.isArray(q) &&
-          q.length === 2 &&
-          q.every(
-            (v, i) =>
-              v ===
-              payoff(quizCases[i].own, quizCases[i].own + quizCases[i].others),
-          )),
-      "個人口座に残る点数に、グループ口座の合計の0.4倍を足して、もう一度回答してください。",
+          q.length === answers.length &&
+          answers.every((v, i) => q[i] === v)),
+      `個人口座に残る点数に、グループ口座の合計の${c.alpha ?? defaultAlpha}倍を足して、もう一度回答してください。`,
     );
     check(
       p.quiz === undefined || JSON.stringify(p.quiz) === JSON.stringify(q),
@@ -331,7 +336,12 @@ export function exchange(
   }
   return events;
 }
-export function settle(people: Seat[], votes: Vote[], round: number): Row[] {
+export function settle(
+  people: Seat[],
+  votes: Vote[],
+  round: number,
+  alpha = defaultAlpha,
+): Row[] {
   const byId = new Map(votes.map((v) => [v.id, v]));
   const rows: Row[] = [];
   for (let group = 0; group < people.length / 5; group++) {
@@ -363,7 +373,8 @@ export function settle(people: Seat[], votes: Vote[], round: number): Row[] {
           total,
           mean: total === null ? null : total / 5,
           own,
-          score: total === null || own === null ? null : payoff(own, total),
+          score:
+            total === null || own === null ? null : payoff(own, total, alpha),
           members,
         },
       });

@@ -1298,11 +1298,20 @@
 }
 .pgg-surface .score-values {
   position: relative;
-  font-size: min(5.65cqi, 24px);
+  font-size: min(
+    5.65cqi,
+    calc(20.2cqi / min(4, var(--factor-length))),
+    var(--value-cap, 24px)
+  );
   font-weight: 600;
 }
 .pgg-surface .score-values strong {
-  font-size: min(7.85cqi, 32px);
+  /* Keep the decimal point and 点 inside the first column as scores grow. */
+  font-size: min(
+    7.85cqi,
+    calc(39cqi / (var(--score-digits) + 2)),
+    var(--score-cap, 32px)
+  );
   line-height: 1.2;
   font-weight: 700;
 }
@@ -1310,6 +1319,9 @@
 .pgg-surface .score-factor {
   font-size: 0.9em;
   font-weight: 500;
+}
+.pgg-surface .score-factor {
+  font-size: min(0.9em, calc(18cqi / var(--factor-length)));
 }
 .pgg-surface .score-operator {
   position: absolute;
@@ -1405,10 +1417,8 @@
   margin-bottom: 10px;
 }
 .pgg-surface .previous-results .score-values {
-  font-size: min(5.65cqi, 19px);
-}
-.pgg-surface .previous-results .score-values strong {
-  font-size: min(7.85cqi, 24px);
+  --score-cap: 24px;
+  --value-cap: 19px;
 }
 .pgg-surface .previous-results .member-row {
   padding-block: 4px;

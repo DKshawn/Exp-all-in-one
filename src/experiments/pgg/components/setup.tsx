@@ -14,6 +14,8 @@ import {
 } from "../protocol";
 import { useState, useSyncExternalStore } from "react";
 import { PggTimingFields } from "./timing-fields";
+import { PggAlphaField } from "./alpha-field";
+import { defaultAlpha, validAlpha } from "../allocation";
 import { limitRounds, validTiming, type Timing } from "../timing";
 import { api, errorMessage } from "@/lib/client";
 import { teacherRoomHref } from "@/lib/room-navigation";
@@ -32,9 +34,10 @@ export function PggSetup({ ready }: { ready: boolean }) {
     [mode, setMode] = useState("practice");
   const [protocol, setProtocol] = useState<Protocol>(professorProtocol);
   const [draft, setDraft] = useState<Timing>({});
+  const [alpha, setAlpha] = useState(defaultAlpha);
   const [rounds, setRounds] = useState(24);
   const timing = limitRounds(draft, rounds);
-  const valid = validTiming(timing, protocol, rounds);
+  const valid = validAlpha(alpha) && validTiming(timing, protocol, rounds);
   const paired = isPaired(protocol);
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -49,9 +52,10 @@ export function PggSetup({ ready }: { ready: boolean }) {
         password: f.get("password"),
         mode,
         config: paired
-          ? { protocol, size: Number(f.get("size")), timing }
+          ? { protocol, size: Number(f.get("size")), alpha, timing }
           : {
               protocol,
+              alpha,
               timing,
               size: mode === "formal" ? 150 : Number(f.get("size")),
               rounds: Number(f.get("rounds")),
@@ -213,6 +217,7 @@ export function PggSetup({ ready }: { ready: boolean }) {
               </details>
             </>
           )}
+          <PggAlphaField value={alpha} onChange={setAlpha} />
           <PggTimingFields
             key={protocol}
             protocol={protocol}

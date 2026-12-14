@@ -1,7 +1,7 @@
 import { requireNewSeatNickname } from "@/lib/server/errors";
 import { idHeader, type EntryFields } from "@/lib/entry-fields";
 import { randomBytes, randomInt } from "node:crypto";
-import { practiceOthers } from "../allocation";
+import { defaultAlpha, practiceOthers, validAlpha } from "../allocation";
 import {
   database,
   databaseTime,
@@ -26,6 +26,7 @@ import {
   newSeat,
   prepare,
   practice,
+  quizAnswers,
   quizCases,
   settle,
   type Mode,
@@ -54,7 +55,7 @@ import {
   professorSizes,
 } from "../protocol";
 import {
-  seniorQuiz,
+  seniorQuizFor,
   debrief as seniorDebrief,
   integratedDebrief,
 } from "./paired-content";
@@ -173,6 +174,7 @@ async function load(tx: Sql, code: string) {
     ])
   ).rows[0];
   check(r, "ルームが見つかりません。", 404);
+  r.config.alpha ??= defaultAlpha;
   return r;
 }
 async function seats(tx: Sql, code: string) {
@@ -269,7 +271,7 @@ async function advance(
         "全員の同意と準備が必要です。",
       );
     if (paired) {
-      startPaired(all, Number(r.seed), design);
+      startPaired(all, Number(r.seed), design, config.alpha);
       if (revised) {
         c.activeCount = all.filter(active).length;
         c.waitingCount = all.filter((p) => p.waiting === "remainder").length;
@@ -292,8 +294,9 @@ async function advance(
           entries,
           await history(tx, r.code),
           c.round,
+          config.alpha,
         )
-      : settle(all, entries, c.round);
+      : settle(all, entries, c.round, config.alpha);
     if (paired) await saveRoster(tx, r.code, all);
     await tx.query("INSERT INTO pgg_rounds VALUES($1,$2,$3::jsonb)", [
       r.code,
@@ -471,6 +474,8 @@ export class PggService {
     const revised = revisedRoom(config);
     const paired = isPairedRoom(config);
     const terms = mode === "formal" ? approval(config) : {};
+    const { alpha = defaultAlpha } = config;
+    check(validAlpha(alpha), "限界個人還元率（α）が無効です。");
     check(
       config.timing === undefined ||
         validTiming(config.timing, config.protocol, config.rounds),
@@ -537,13 +542,16 @@ export class PggService {
           now,
           hash,
           mode === "demo" ? "" : digest(token),
-          JSON.stringify(config),
+          JSON.stringify({ ...config, alpha }),
           JSON.stringify(terms),
           seed,
           JSON.stringify(clock),
         ],
       );
       if (mode === "demo") {
+        const answers = paired
+          ? seniorQuizFor(alpha).map((q) => q.correct)
+          : quizAnswers(alpha);
         const bots = Array.from({ length: config.size }, (_, i) => {
           const p = newSeat(
             i,
@@ -557,13 +565,11 @@ export class PggService {
           if (paired && i < config.size - 1) {
             if (integrated) {
               for (const round of [1, 2]) {
-                practice(p, "practiceRound", { value: i % 21, round });
+                practice(p, "practiceRound", { value: i % 21, round }, alpha);
                 practice(p, "practiceNext", { round });
               }
             }
-            preparePaired(p, "quiz", {
-              quiz: seniorQuiz.map((q) => q.correct),
-            });
+            preparePaired(p, "quiz", { quiz: answers }, alpha);
             preparePaired(p, "ready", {
               pre: i % 21,
               curve: Array(11).fill(i % 21),
@@ -579,7 +585,7 @@ export class PggService {
               );
               prepare(p, "practiceNext", { round: n }, config, mode);
             }
-            prepare(p, "quiz", { quiz: [20, 28] }, config, mode);
+            prepare(p, "quiz", { quiz: answers }, config, mode);
             if (!p.ready)
               prepare(
                 p,
@@ -916,7 +922,7 @@ export class PggService {
           ...clock,
           mode: r.mode,
           ...(paired && c.phase === "lobby" && c.quizStarted && !c.preStarted
-            ? { solutions: seniorQuiz.map((q) => q.explanation) }
+            ? { solutions: seniorQuizFor(cfg.alpha).map((q) => q.explanation) }
             : {}),
           quizSeconds: paired ? times.quizSeconds : undefined,
           preSeconds: paired ? times.preSeconds : undefined,
@@ -978,6 +984,7 @@ export class PggService {
                   preSeconds: times.preSeconds,
                 }
               : cfg),
+            alpha: cfg.alpha,
             protocol: cfg.protocol ?? professorProtocol,
             ...clock,
             opened: c.opened / 1000,
@@ -1265,6 +1272,7 @@ export class PggService {
         ).rows[0];
         return {
           ...clock,
+          alpha: cfg.alpha,
           protocol: cfg.protocol ?? professorProtocol,
           ...(prepDeadline === null
             ? {}
@@ -1365,7 +1373,7 @@ export class PggService {
                   practiceOthers,
                   ...(paired
                     ? {
-                        questions: questionsFor(p),
+                        questions: questionsFor(p, cfg.alpha),
                       }
                     : { quizCases }),
                 }
@@ -1512,7 +1520,7 @@ export class PggService {
         if (paired) {
           if (integrated && (op === "practiceNext" || op === "practiceRound")) {
             check(!c.quizStarted, "練習は終了しました。");
-            practice(p, op, d);
+            practice(p, op, d, cfg.alpha);
             await saveRoster(tx, code, [p]);
             if (p.practiceReviewed === 2 && r.mode === "demo") {
               c.quizStarted = now;
@@ -1535,7 +1543,7 @@ export class PggService {
             p.preSubmittedAt = now;
             p.preLate = now >= c.preStarted + times.preSeconds * 1000;
           }
-          const result = preparePaired(p, op, d);
+          const result = preparePaired(p, op, d, cfg.alpha);
           await saveRoster(tx, code, [p]);
           if (op === "quiz" && p.quiz && !c.preStarted) {
             const roster = await seats(tx, code);

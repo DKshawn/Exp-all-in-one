@@ -152,7 +152,20 @@
   font-variant-numeric: tabular-nums;
 }
 
-.timeGrid input[aria-invalid="true"] {
+.form .alpha {
+  display: grid;
+  grid-template-columns: auto minmax(74px, 120px);
+  align-items: center;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+
+.alpha input {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.form input[aria-invalid="true"] {
   border-color: var(--red);
 }
 

@@ -1,3 +1,4 @@
+import { defaultAlpha, validAlpha } from "./allocation";
 import {
   integratedProtocol,
   demoSizes,
@@ -29,6 +30,7 @@ export const professorDemoConfig = {
 export type DemoSelection = {
   protocol: Protocol;
   size: number;
+  alpha: number;
   rounds: number;
   timing: Timing;
 };
@@ -72,11 +74,19 @@ export function demoSelection(query: URLSearchParams): DemoSelection {
       }
     }
   }
-  return { protocol, size, rounds, timing };
+  const alpha = Number(query.get("alpha"));
+  return {
+    protocol,
+    size,
+    rounds,
+    timing,
+    alpha: validAlpha(alpha) ? alpha : defaultAlpha,
+  };
 }
 
-function demoOptions({ protocol, size, rounds, timing }: DemoSelection) {
+function demoOptions({ protocol, size, rounds, timing, alpha }: DemoSelection) {
   const query = new URLSearchParams();
+  if (alpha !== defaultAlpha) query.set("alpha", String(alpha));
   if (protocol === professorProtocol) {
     if (size !== professorDemoConfig.size) query.set("size", String(size));
     if (rounds !== professorDemoConfig.rounds)
