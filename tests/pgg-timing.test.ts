@@ -1,3 +1,4 @@
+import { testStudent } from "./helpers/student";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
@@ -232,9 +233,7 @@ test("PGG teacher, participant consent and export retain the same custom schedul
     );
     const tc = (op: string) =>
       service.command(room.code, "teacher", room.token, op, {});
-    const info = await service.entry(room.code, room.tickets[0]);
-    assert.deepEqual(info.timing, timing);
-    const user = await service.entry(room.code, room.tickets[0], info.version);
+    const user = await service.join(room.code, testStudent(0), null);
     await service.command(room.code, "student", user.token, "finishTour", {});
     await tc("beginQuiz");
     const host = (await tc("host")) as {

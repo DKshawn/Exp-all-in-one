@@ -1,3 +1,4 @@
+import { testStudent } from "./helpers/student";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
@@ -327,8 +328,8 @@ test("PGG additive migration preserves legacy room codes and rechecks approval o
       approved: false,
       ...fields,
     });
-    await assert.rejects(service.entry(r.code, r.tickets[0], CONSENT), /承認/);
-    await assert.rejects(service.entry(r.code, r.tickets[0], null), /承認/);
+    await assert.rejects(service.join(r.code, testStudent(0), CONSENT), /承認/);
+    await assert.rejects(service.join(r.code, testStudent(0), null), /承認/);
     await assert.rejects(
       service.command(r.code, "teacher", r.token, "advance", { rev: 0 }),
       /承認/,
@@ -338,18 +339,18 @@ test("PGG additive migration preserves legacy room codes and rechecks approval o
       ...fields,
       payment: "CHANGED",
     });
-    await assert.rejects(service.entry(r.code, r.tickets[0], CONSENT), /変更/);
-    await assert.rejects(service.entry(r.code, r.tickets[0], null), /変更/);
+    await assert.rejects(service.join(r.code, testStudent(0), CONSENT), /変更/);
+    await assert.rejects(service.join(r.code, testStudent(0), null), /変更/);
     assert.equal((await db.query("SELECT * FROM pgg_seats")).rows.length, 0);
     process.env.PGG_FORMAL_APPROVAL_JSON = JSON.stringify({
       approved: true,
       ...fields,
     });
     await assert.rejects(
-      service.entry(r.code, r.tickets[0], "ja-draft-2"),
+      service.join(r.code, testStudent(0), "ja-draft-2"),
       /現在の説明/,
     );
-    await service.entry(r.code, r.tickets[0], CONSENT);
+    await service.join(r.code, testStudent(0), CONSENT);
     // A participant who joined before the wording revision keeps that consent record.
     await db.query(
       "UPDATE pgg_seats SET profile = jsonb_set(profile, '{consent}', to_jsonb($2::text)) WHERE room=$1 AND id=0",
@@ -361,14 +362,14 @@ test("PGG additive migration preserves legacy room codes and rechecks approval o
         participants: Seat[];
       };
     assert.equal((await readExport()).config.consentVersion, "ja-draft-2");
-    await service.entry(r.code, r.tickets[1], CONSENT);
+    await service.join(r.code, testStudent(1), CONSENT);
     const mixed = await readExport();
     assert.equal(mixed.config.consentVersion, "mixed");
     assert.deepEqual(
       mixed.participants.map((p) => p.consent),
       ["ja-draft-2", CONSENT],
     );
-    await service.entry(r.code, r.tickets[2], null);
+    await service.join(r.code, testStudent(2), null);
     const updated = await readExport();
     assert.equal(updated.config.consentVersion, "mixed");
     assert.deepEqual(updated.participants.slice(0, 2), mixed.participants);
@@ -380,6 +381,38 @@ test("PGG additive migration preserves legacy room codes and rechecks approval o
   } finally {
     if (old === undefined) delete process.env.PGG_FORMAL_APPROVAL_JSON;
     else process.env.PGG_FORMAL_APPROVAL_JSON = old;
+    await pg.close();
+  }
+});
+
+test("PGG uses one seat per ID, throttles PIN failures, and preserves withdrawal", async () => {
+  const pg = new PGlite(),
+    db = localDatabase(pg);
+  let now = 1797226800000;
+  try {
+    await migrate(db);
+    const svc = new PggService(db, async () => now);
+    const { code, token } = await svc.create(
+      "Synthetic",
+      "synthetic-password",
+      "practice",
+      config,
+    );
+    const a = testStudent(12);
+    const seat = await svc.join(code, a);
+    for (let i = 0; i < 5; i++)
+      await assert.rejects(svc.join(code, { ...a, pin: "1357" }), /暗証番号/);
+    await assert.rejects(svc.join(code, a), /1分後/);
+    now += 60001;
+    const again = await svc.join(code, { ...a, nickname: "Renamed" });
+    const roster = await svc.attendance(code, token);
+    assert.equal(roster.length, 1);
+    assert.equal(roster[0].nickname, a.nickname);
+    await assert.rejects(svc.command(code, "student", seat.token, "state", {}));
+    await svc.command(code, "student", again.token, "leave", {});
+    await assert.rejects(svc.join(code, a), /参加を終了/);
+    assert.equal((await svc.attendance(code, token)).length, 1);
+  } finally {
     await pg.close();
   }
 });

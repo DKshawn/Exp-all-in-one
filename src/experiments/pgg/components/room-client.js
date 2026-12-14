@@ -12,6 +12,7 @@ import { showConsentForm } from "../consent";
 import { mountTour, clearTour } from "./tour";
 import { demoHref, demoSessionKey } from "../demo";
 import { mountPreTask, preTaskForm } from "./pre-task";
+import { studentReentryHref } from "@/lib/room-navigation";
 import { api as platformApi } from "@/lib/client";
 import {
   exchangeNotice,
@@ -25,17 +26,11 @@ export function mountPgg(root, { code, role, selection }) {
     view = $("view"),
     err = $("error");
   const teacher = role === "teacher",
-    demo = role === "demo",
-    invitedRoom = code || "";
+    demo = role === "demo";
   let protocol = demo ? selection.protocol : professorProtocol;
-  const storeKey = demo
-    ? demoSessionKey(selection)
-    : (teacher ? "pgg:tickets:" : "pgg:student:") + code;
+  const storeKey = demo ? demoSessionKey(selection) : null;
   const session = {
     code: demo ? sessionStorage.getItem(storeKey) || "" : code,
-    tickets: teacher
-      ? JSON.parse(sessionStorage.getItem(storeKey) || "null")
-      : null,
   };
   let mode = demo ? "demo" : "practice",
     last = null,
@@ -68,18 +63,6 @@ export function mountPgg(root, { code, role, selection }) {
   const btn = (id, label) => '<button id="' + id + '">' + label + "</button>";
   const dashboardButton =
     '<button id="showDashboard" class="secondary" hidden>Dashboard</button>';
-  const field = (id, title, type = "text", required = false) =>
-    '<label for="' +
-    id +
-    '">' +
-    title +
-    ' <input id="' +
-    id +
-    '" type="' +
-    type +
-    '"' +
-    (required ? " required" : "") +
-    "></label>";
   const preTaskTitle = "1回だけの課題";
   const payoffFormula =
     '<p class="decision-formula"><span>得点 ＝ 個人口座の点数</span> <span>＋ グループ口座の合計 × 0.4</span></p>';
@@ -189,7 +172,7 @@ export function mountPgg(root, { code, role, selection }) {
     ownHistory = [];
     monitor?.hide();
     $("participation").hidden = true;
-    sessionStorage.removeItem(storeKey);
+    if (demo) sessionStorage.removeItem(storeKey);
     clearTour(session.code);
     view.innerHTML =
       "<h1>" +
@@ -241,7 +224,11 @@ export function mountPgg(root, { code, role, selection }) {
     scoreObserver.disconnect();
     banner();
     $("participation").hidden = true;
-    if (demo && !showConsentForm) {
+    if (!demo) {
+      end("再入室してください。", studentReentryHref(code), "入室画面へ");
+      return;
+    }
+    if (!showConsentForm) {
       if (createdDemo) {
         end("デモに接続できませんでした。", demoHref(selection), "実験設定へ");
         return;
@@ -261,12 +248,7 @@ export function mountPgg(root, { code, role, selection }) {
       });
       return;
     }
-    const fields =
-      field("room", "ルームコード") +
-      field("ticket", "個別参加券", "text", true) +
-      '<p id="entryStatus" role="status"></p>';
-    view.innerHTML = showConsentForm
-      ? `
+    view.innerHTML = `
  <section class="hero"><div><h1>${demo && !isPaired(protocol) ? "公共財ゲーム" : "研究参加のご案内"}</h1>
  <div class="facts"><span>1組 5 人</span><span>持ち点 20 点</span><span id="roundCount">${demo ? selection.rounds + " 回" : ""}</span></div></div>
  <div class="coins" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></section>
@@ -274,99 +256,22 @@ export function mountPgg(root, { code, role, selection }) {
  <p>毎回、持ち点20点を個人口座とグループ口座に配分します。この研究では、組の構成が点数の配分にどう影響するかを調べます。実験中に組が変わる場合があります。</p>
  <h3>負担と中止</h3><p>意思決定に疲労や心理的負担を感じることがあります。参加は任意で、いつでも中止できます。不参加による不利益はありません。</p>
  <div id="participationTerms">${demo ? participationTerms() : ""}</div>
- <h3>記録と共有</h3><p>回答、所要時間、組構成、得点は匿名の参加番号で記録します。組内では全員の配分が匿名で共有されます。得点は本人にのみ表示されます。</p>
+ <h3>記録と共有</h3><p>実験中は組内で全員の配分を匿名で共有します。正式な実験では、教員が学籍番号・ニックネームと各回の拠出・得点を確認できます。</p>
  <div id="roomTerms">${demo ? consentTerms() : ""}</div>
  </section>
  <section class="panel entry"><h2>${demo ? "参加の確認" : "ルームに参加"}</h2>
- ${demo ? "" : fields}
- <label class="check" for="agree"><input type="checkbox" id="agree">説明を読み、${demo ? "デモの利用" : "参加"}に同意します</label>
- ${btn("enter", "同意して実験説明へ")}${btn("no", "同意せず終了")}</section></div>`
-      : `<form class="panel entry ticket-entry"><h1>ルームに参加</h1>${fields}
-        <button type="submit" id="enter">実験説明へ</button></form>`;
+  <label class="check" for="agree"><input type="checkbox" id="agree">説明を読み、${demo ? "デモの利用" : "参加"}に同意します</label>
+ ${btn("enter", "同意して実験説明へ")}${btn("no", "同意せず終了")}</section></div>`;
     const agree = $("agree");
     $("enter").disabled = true;
-    if (!demo) {
-      const room = $("room"),
-        ticket = $("ticket"),
-        status = $("entryStatus");
-      room.value = invitedRoom;
-      room.readOnly = true;
-      let pending,
-        version = 0;
-      function lookup() {
-        const current = ++version;
-        clearTimeout(pending);
-        $("enter").disabled = true;
-        if (agree) {
-          agree.checked = false;
-          agree.disabled = true;
-          $("roomTerms").replaceChildren();
-          $("participationTerms").replaceChildren();
-          $("roundCount").textContent = "";
-        }
-        status.textContent = "";
-        const code = room.value.trim().toUpperCase(),
-          pass = ticket.value.trim();
-        if (!code || !pass) return;
-        pending = setTimeout(async () => {
-          if (!room.isConnected) return;
-          try {
-            const info = await api("entry", { code, ticket: pass });
-            if (version !== current || !room.isConnected) return;
-            mode = info.mode;
-            protocol = info.protocol ?? professorProtocol;
-            status.textContent = "";
-            if (agree) {
-              $("participationTerms").innerHTML = participationTerms();
-              $("roundCount").textContent = info.rounds + " 回";
-              if (mode === "formal")
-                $("roomTerms").innerHTML = consentTerms(info.terms);
-              agree.disabled = false;
-            } else $("enter").disabled = false;
-          } catch (e) {
-            if (version === current && room.isConnected)
-              status.textContent = e.message;
-          }
-        }, 250);
-      }
-      room.oninput = ticket.oninput = lookup;
-      ticket.onblur = () => {
-        if (agree?.disabled) lookup();
-      };
-      lookup();
-    }
-    if (agree) {
-      agree.onchange = () => {
-        $("enter").disabled = !agree.checked;
-      };
-      click("no", () =>
-        demo
-          ? end("参加を終了しました", demoHref(selection), "実験設定へ")
-          : end("参加を終了しました"),
-      );
-    }
+    agree.onchange = () => {
+      $("enter").disabled = !agree.checked;
+    };
+    click("no", () =>
+      end("参加を終了しました", demoHref(selection), "実験設定へ"),
+    );
     click("enter", async () => {
-      if (agree && !agree.checked) return;
-      const controls = view.querySelectorAll(".entry input, #no");
-      for (const control of controls) control.disabled = true;
-      try {
-        if (demo) return await startDemo();
-        await api(
-          "join",
-          {
-            code: invitedRoom,
-            ticket: $("ticket").value.trim(),
-            ...entryData(),
-          },
-          lifetime.signal,
-        );
-        if (lifetime.signal.aborted) return;
-        session.code = invitedRoom;
-        view.innerHTML = loading;
-        await refresh();
-      } finally {
-        for (const control of controls) control.disabled = false;
-      }
+      if (agree.checked) await startDemo();
     });
   }
   function allocationButtons(chosen, locked, selectOnly = false) {
@@ -1184,7 +1089,7 @@ export function mountPgg(root, { code, role, selection }) {
         if (
           !(await confirmAction(
             "参加を中止しますか？",
-            "この参加券で実験に戻ることはできません。",
+            "中止すると、この実験には戻れません。",
             "参加を中止する",
           ))
         )
@@ -1511,11 +1416,6 @@ export function mountPgg(root, { code, role, selection }) {
       "</p>" +
       (s.phase === "lobby"
         ? '<p id="tourProgress" hidden></p><div class="join-tools"><button type="button" class="secondary" id="copyJoin">参加リンクをコピー</button> <span role="status" id="copyStatus"></span><input id="joinLink" aria-label="参加リンク" readonly hidden></div>'
-        : "") +
-      (s.phase === "lobby" && session.tickets
-        ? '<details><summary id="ticketsLabel">個別参加券（各1回限り）</summary><textarea aria-labelledby="ticketsLabel" readonly rows="6">' +
-          session.tickets.map(esc).join("\n") +
-          "</textarea></details>"
         : "") +
       (s.solutions
         ? `<details><summary>理解問題の解説</summary><ol>${s.solutions.map((text) => `<li>${esc(text)}</li>`).join("")}</ol></details>`

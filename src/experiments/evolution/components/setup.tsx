@@ -1,4 +1,8 @@
 "use client";
+import {
+  EntryFieldSettings,
+  readEntryFields,
+} from "@/components/entry-field-settings";
 import { useId, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError, errorMessage } from "@/lib/client";
@@ -216,7 +220,7 @@ export function SetupForm({
             ? "badMatrix"
             : "invalid",
         );
-  async function create(e: FormEvent) {
+  async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!parsed.success) return;
     const roomTitle = title.trim() || defaultRoomTitle;
@@ -233,6 +237,7 @@ export function SetupForm({
     setError("");
     try {
       const { code } = await api<{ code: string }>("/api/evolution/rooms", {
+        entryFields: readEntryFields(new FormData(e.currentTarget)),
         title: roomTitle,
         password,
         settings: isMemoV3(s) ? s : parsed.data,
@@ -484,6 +489,7 @@ export function SetupForm({
           />
         </label>
       )}
+      {!onDemo && <EntryFieldSettings />}
       {(!ready || error) && (
         <p className="error-message" role="alert">
           {error || t("unavailable")}

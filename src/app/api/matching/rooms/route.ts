@@ -1,6 +1,11 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
-import { body, failure, loginResponse } from "@/lib/server/http";
+import {
+  body,
+  entryFieldsSchema,
+  failure,
+  loginResponse,
+} from "@/lib/server/http";
 import { teacherAccessKey } from "@/lib/server/teacher-session";
 import { MECHANISMS } from "@/experiments/matching/engine";
 import { MAX_COMPANY_COUNT } from "@/experiments/matching/design";
@@ -12,6 +17,7 @@ const chen = z
   .object({
     variant: z.literal("chen").optional(),
     title: z.string().trim().min(1).max(60),
+    entryFields: entryFieldsSchema,
     password: z.string().min(8).max(128),
     groups: z.number().int().min(1).max(maxMarkets(1)),
     profile: z.enum(["formal", "practice"]).optional(),
@@ -25,6 +31,7 @@ const robot = z
   .object({
     variant: z.literal("robot"),
     title: z.string().trim().min(1).max(60),
+    entryFields: entryFieldsSchema,
     password: z.string().min(8).max(128),
     schedule: z.enum(["full", "short", "classroom20", "quick"]).optional(),
     context: z.enum(["job", "neutral"]).optional(),
@@ -46,7 +53,7 @@ const schema = z.union([chen, attendance, robot]);
 export async function POST(request: NextRequest) {
   try {
     const key = teacherAccessKey(request);
-    const settings = await body(request, schema);
+    const { entryFields, ...settings } = await body(request, schema);
     const service = await matchingService();
     return loginResponse(
       request,
@@ -55,6 +62,7 @@ export async function POST(request: NextRequest) {
           ? settings
           : { ...settings, treatment: "all", protocol: "three-round" },
         key,
+        entryFields,
       ),
       "teacher",
     );

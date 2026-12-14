@@ -4,9 +4,9 @@ import { JoinForm } from "@/components/join-form";
 export default async function Home({
   searchParams,
 }: {
-  searchParams: Promise<{ code?: string }>;
+  searchParams: Promise<{ code?: string; reentry?: string }>;
 }) {
-  const { code } = await searchParams;
+  const { code, reentry } = await searchParams;
   return (
     <>
       <Header className="home-header" />
@@ -20,7 +20,10 @@ export default async function Home({
             </h1>
           </div>
           <div className="join-card">
-            <JoinForm initialCode={code?.toUpperCase() ?? ""} />
+            <JoinForm
+              initialCode={typeof code === "string" ? code.toUpperCase() : ""}
+              reentry={reentry === "1"}
+            />
           </div>
         </section>
         <section className="home-steps" aria-label="実験の流れ">

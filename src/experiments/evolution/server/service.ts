@@ -1,3 +1,4 @@
+import type { EntryFields } from "@/lib/entry-fields";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import { randomInt, randomUUID } from "node:crypto";
 import { claimCode } from "@/lib/server/experiment-registry";
@@ -15,7 +16,7 @@ import {
   passwordMatches,
   equal,
 } from "@/lib/server/auth";
-import { AuctionError } from "@/lib/server/errors";
+import { AuctionError, requireNewSeatNickname } from "@/lib/server/errors";
 import type { RoomSummary } from "@/lib/room-management";
 import {
   newGame,
@@ -79,7 +80,13 @@ type Room = {
 };
 type Login =
   | { role: "teacher"; password: string }
-  | { role: "student"; nickname: string; pin: string };
+  | {
+      role: "student";
+      nickname: string;
+      pin: string;
+      displayNickname?: string;
+      reentryOnly?: boolean;
+    };
 async function load(tx: Sql, code: string, lock = true, roster = true) {
   const room = (
     await tx.query<Room>(
@@ -216,6 +223,7 @@ export class EvolutionService {
     password: string,
     accessKey: string,
     input: unknown,
+    entryFields?: EntryFields,
   ) {
     assertTeacherAccess(accessKey);
     const parsed = settingsSchema.safeParse(input);
@@ -248,7 +256,7 @@ export class EvolutionService {
           { length: 6 },
           () => alphabet[randomInt(alphabet.length)],
         ).join("");
-        if (!(await claimCode(tx, code, "evolution"))) continue;
+        if (!(await claimCode(tx, code, "evolution", entryFields))) continue;
         const now = await this.time(tx);
         const game: Game = {
           ...newGame(settings),
@@ -308,16 +316,25 @@ export class EvolutionService {
           )
         ).rows[0];
         if (p) {
-          if (!passwordMatches(input.pin, p.pin_hash)) return unauthorized();
+          if (!passwordMatches(input.pin, p.pin_hash))
+            return new AuctionError(
+              "再入室してください。",
+              401,
+              "REENTRY_DENIED",
+            );
           await tx.query(
-            "UPDATE evolution_players SET token_hash=$3 WHERE room=$1 AND id=$2",
-            [code, p.id, digest(token)],
+            "UPDATE evolution_players SET token_hash=$3,display_nickname=coalesce(display_nickname,$4) WHERE room=$1 AND id=$2",
+            [code, p.id, digest(token), input.displayNickname ?? null],
           );
           if (room.game.phase !== "finished")
             await heartbeat(tx, code, p.id, now);
         } else {
           if (room.game.phase !== "open")
-            return new AuctionError("新規入室は締め切られました。", 409);
+            return new AuctionError(
+              "新規入室は締め切られました。",
+              409,
+              "ENTRY_CLOSED",
+            );
           const {
             rows: [attendance],
           } = await tx.query<{ count: number }>(
@@ -330,10 +347,11 @@ export class EvolutionService {
               ? MEMO_PARTICIPANTS
               : MAX_ROOM_PARTICIPANTS)
           )
-            return new AuctionError("このルームは満員です。", 409);
+            return new AuctionError("このルームは満員です。", 409, "ROOM_FULL");
+          requireNewSeatNickname(input.reentryOnly);
           const id = randomUUID();
           await tx.query(
-            "INSERT INTO evolution_players(room,id,nickname,pin_hash,token_hash,joined_at,last_seen) VALUES($1,$2,$3,$4,$5,$6,$6)",
+            "INSERT INTO evolution_players(room,id,nickname,pin_hash,token_hash,joined_at,last_seen,display_nickname) VALUES($1,$2,$3,$4,$5,$6,$6,$7)",
             [
               code,
               id,
@@ -341,6 +359,7 @@ export class EvolutionService {
               passwordHash(input.pin),
               digest(token),
               now,
+              input.displayNickname ?? null,
             ],
           );
           if (!room.game.distributed) {
@@ -537,6 +556,17 @@ export class EvolutionService {
     await readEntries(tx, r.code, r.game.round);
     syncTotals(r.game);
   }
+  async attendance(code: string, token?: string) {
+    return this.db.transaction(async (tx) => {
+      teacher(await load(tx, code, false, false), token);
+      return (
+        await tx.query<{ studentId: string; nickname: string | null }>(
+          'SELECT nickname AS "studentId",display_nickname AS nickname FROM evolution_players WHERE room=$1',
+          [code],
+        )
+      ).rows;
+    });
+  }
   async export(
     code: string,
     token: string | undefined,
@@ -559,11 +589,13 @@ export class EvolutionService {
       const g = r.game;
       const people = await tx.query<{
         id: string;
+        studentId: string;
+        nickname: string | null;
         joined_at: string;
         last_seen: string;
         gaps: [number, number][];
       }>(
-        "SELECT id,joined_at,last_seen,gaps FROM evolution_players WHERE room=$1",
+        'SELECT id,joined_at,last_seen,gaps,nickname AS "studentId",display_nickname AS nickname FROM evolution_players WHERE room=$1',
         [code],
       );
       const end =
@@ -582,9 +614,18 @@ export class EvolutionService {
           gaps,
         };
       });
-      return { r, now, participants };
+      const identities =
+        format === "csv"
+          ? new Map(
+              people.rows.map((p) => [
+                p.id,
+                { studentId: p.studentId, nickname: p.nickname },
+              ]),
+            )
+          : undefined;
+      return { r, now, participants, identities };
     });
-    const { r, now, participants } = snapshot;
+    const { r, now, participants, identities } = snapshot;
     const g = r.game;
     const tx = this.db;
     const upper = g.round?.number ?? 0;
@@ -598,6 +639,7 @@ export class EvolutionService {
           slider,
           isMemo(g.settings),
           isNeighborMemo(g.settings),
+          identities,
         );
       else {
         const info = JSON.stringify({
@@ -637,6 +679,7 @@ export class EvolutionService {
               slider,
               isMemo(g.settings),
               isNeighborMemo(g.settings),
+              identities,
             )
           );
         const body = (first ? "" : ",") + JSON.stringify(rows).slice(1, -1);

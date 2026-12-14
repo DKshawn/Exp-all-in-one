@@ -1,3 +1,4 @@
+import { idHeader } from "@/lib/entry-fields";
 import { benchmarks } from "./engine";
 import type { Actor, Room } from "./types";
 import { initialUnitsFor } from "./settings";
@@ -28,8 +29,8 @@ export function exportData(room: Room, actor: Actor, kind: string) {
     const rows: Cell[][] = [
       [
         "room",
-        "student_id",
-        "name",
+        idHeader(person.studentId),
+        "nickname",
         "subject_no",
         "year",
         "period",
@@ -150,14 +151,16 @@ export function exportData(room: Room, actor: Actor, kind: string) {
       contentType: "application/json; charset=utf-8",
     };
   }
+  const identityHeader = idHeader(room.participants[0]?.studentId);
+  const people = new Map(room.participants.map((p) => [p.seat, p]));
   let rows: Cell[][];
   if (kind === "participants") {
     if (room.config.experiment === "exp2") {
       rows = [
         [
           "room",
-          "student_id",
-          "name",
+          identityHeader,
+          "nickname",
           "subject_no",
           "type",
           "dividend_state_1",
@@ -192,8 +195,8 @@ export function exportData(room: Room, actor: Actor, kind: string) {
     rows = [
       [
         "room",
-        "student_id",
-        "name",
+        identityHeader,
+        "nickname",
         "subject_no",
         "type",
         "dividend_A",
@@ -276,6 +279,8 @@ export function exportData(room: Room, actor: Actor, kind: string) {
         "dividend",
         "trading_cash",
         "year_profit",
+        identityHeader,
+        "nickname",
       ],
     ];
     rows.push(
@@ -290,6 +295,8 @@ export function exportData(room: Room, actor: Actor, kind: string) {
           p.dividend,
           p.cash,
           p.yearProfit,
+          people.get(p.seat)?.studentId,
+          people.get(p.seat)?.name,
         ]),
       ),
     );
@@ -318,6 +325,10 @@ export function exportData(room: Room, actor: Actor, kind: string) {
         "seller",
         "price",
         "quantity",
+        "buyer_" + identityHeader,
+        "buyer_nickname",
+        "seller_" + identityHeader,
+        "seller_nickname",
       ],
     ];
     rows.push(
@@ -332,6 +343,10 @@ export function exportData(room: Room, actor: Actor, kind: string) {
         t.sellerSeat,
         t.price,
         1,
+        people.get(t.buyerSeat)?.studentId,
+        people.get(t.buyerSeat)?.name,
+        people.get(t.sellerSeat)?.studentId,
+        people.get(t.sellerSeat)?.name,
       ]),
     );
   }

@@ -1,4 +1,6 @@
 "use client";
+import { isParticipantNo } from "@/lib/entry-fields";
+
 import { useState } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { StudyDetailDialog } from "@/experiments/double-auction/components/study-detail-dialog";
@@ -237,7 +239,9 @@ export function StudyDashboard({
                     t("グループ", "组别", "Group"),
                     t("応募者", "应聘者", "Applicant"),
                     view.attendance
-                      ? t("学籍番号", "学号", "Student ID")
+                      ? isParticipantNo(view.attendance[0]?.nickname)
+                        ? t("参加番号", "参与编号", "Participant no.")
+                        : t("学籍番号", "学号", "Student ID")
                       : t("ニックネーム", "昵称", "Nickname"),
                     t("アルゴリズム", "算法", "Algorithm"),
                     t("申告順位", "志愿", "Ranking"),

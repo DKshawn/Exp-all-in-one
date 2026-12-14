@@ -615,7 +615,8 @@ test("memo v3 formal teacher and student use normal entries with a 150-seat synt
   try {
     const student = await studentContext.newPage();
     await student.goto("/?code=" + code);
-    await student.locator('input[name="nickname"]').fill("Browser");
+    await student.locator('input[name="studentId"]').fill("Browser");
+    await student.locator('[name="nickname"]').fill("Classmate");
     await student.locator('input[name="pin"]').fill("1234");
     await student.getByRole("button", { name: "入室する" }).click();
     await expect(student).toHaveURL(/\/room\//);
@@ -629,7 +630,7 @@ test("memo v3 formal teacher and student use normal entries with a 150-seat synt
 
     for (let i = 1; i < 150; i++) {
       const joined = await synthetic.post(`/api/rooms/${code}/join`, {
-        data: { nickname: `Seat${i}`, pin: "1234" },
+        data: { studentId: `Seat${i}`, nickname: "Classmate", pin: "1234" },
       });
       expect(
         joined.ok(),

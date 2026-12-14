@@ -1,10 +1,11 @@
+import { testStudent } from "../helpers/student";
 import {
   checkCountdownColor,
   checkMemberNames,
   checkExchangeTable,
   checkPrePicker,
   checkScoreLayout,
-  checkTicketEntry,
+  checkStudentEntry,
   takeTour,
 } from "./helpers/pgg-tour";
 import { test, expect, type Page } from "@playwright/test";
@@ -755,7 +756,7 @@ const researchFixture = process.env.PGG_E2E_FORMAL_FIXTURE === "1";
 for (const preset of researchFixture
   ? [integratedProtocol, professorProtocol, seniorProtocol]
   : [integratedProtocol]) {
-  test(`PGG ticket admission starts the tour without recording consent in ${preset}`, async ({
+  test(`PGG student admission starts the tour without recording consent in ${preset}`, async ({
     page,
     browser,
     baseURL,
@@ -769,10 +770,8 @@ for (const preset of researchFixture
     if (researchFixture)
       await page.locator('[name="mode"]').selectOption("formal");
     await page.getByRole("button", { name: "ルームを作成" }).click();
-    await page.locator("#ticketsLabel").click();
-    const [ticket] = (await page.locator("textarea").inputValue())
-      .trim()
-      .split(/\s+/);
+    await expect(page.getByText("出席表 CSV", { exact: true })).toBeVisible();
+    await expect(page.locator("#ticketsLabel")).toHaveCount(0);
     const code = new URL(page.url()).pathname.split("/").pop()!;
     const student = await browser.newPage({
       baseURL,
@@ -780,17 +779,13 @@ for (const preset of researchFixture
     });
     try {
       await student.goto("/?code=" + code);
-      await student.getByRole("button", { name: "入室する" }).click();
-      await checkTicketEntry(student, code, ticket);
+      await checkStudentEntry(student, code, testStudent(0));
       const join = student.waitForRequest(
-        (r) =>
-          r.method() === "POST" &&
-          r.url().includes("/pgg?") &&
-          r.postDataJSON()?.op === "join",
+        (r) => r.method() === "POST" && r.url().endsWith("/join"),
       );
-      await student.locator("#enter").click();
+      await student.getByRole("button", { name: "入室する" }).click();
       const data = (await join).postDataJSON();
-      expect(data.consentMode).toBe("external");
+      expect(data).toEqual(testStudent(0));
       expect(data).not.toHaveProperty("agree");
       expect(data).not.toHaveProperty("version");
       await takeTour(student, { senior: preset !== professorProtocol });
@@ -848,16 +843,14 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
   await page.locator('[name="password"]').fill(recovery);
   if (formal) await page.locator('[name="mode"]').selectOption("formal");
   await page.getByRole("button", { name: "ルームを作成" }).click();
-  await expect(page.locator("#ticketsLabel")).toBeVisible();
-  await page.locator("#ticketsLabel").click();
+  await expect(page.getByText("出席表 CSV", { exact: true })).toBeVisible();
+  await expect(page.locator("#ticketsLabel")).toHaveCount(0);
   const browserEvidence = [] as {
     round: number;
     ownLabel: string;
     members: Record<string, number | null>;
   }[];
-  const code = new URL(page.url()).pathname.split("/").pop()!,
-    tickets = (await page.locator("textarea").inputValue()).trim().split(/\s+/);
-  expect(tickets).toHaveLength(150);
+  const code = new URL(page.url()).pathname.split("/").pop()!;
   const path = "/api/rooms/" + code + "/pgg",
     url = baseURL + path;
   const tc = async (op: string, data = {}) => {
@@ -875,12 +868,11 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
   const actions: string[] = [];
   try {
     await student.goto("/?code=" + code);
-    await student.getByRole("button", { name: "入室する" }).click();
     if (formal) await student.setViewportSize({ width: 320, height: 740 });
-    await checkTicketEntry(student, code, tickets[0]);
+    await checkStudentEntry(student, code, testStudent(0));
     if (formal) await student.setViewportSize({ width: 390, height: 740 });
     expect((await tc("host")).joined).toBe(0);
-    await student.locator("#enter").click();
+    await student.getByRole("button", { name: "入室する" }).click();
     await expect(page.locator("#tourProgress")).toHaveText(
       "実験説明を確認中 1 人",
     );
@@ -969,31 +961,31 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
       cookie = "",
       status = 200,
     ) {
-      const resp = await fetch(url + "?session=student", {
-        method: "POST",
-        headers: { "content-type": "application/json", cookie },
-        body: JSON.stringify({ op, ...data }),
-      });
+      const resp = await fetch(
+        op === "join"
+          ? baseURL + "/api/rooms/" + code + "/join"
+          : url + "?session=student",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", cookie },
+          body: JSON.stringify(op === "join" ? data : { op, ...data }),
+        },
+      );
       const result = await resp.json();
       assert.equal(resp.status, status, op + " " + (result.error ?? ""));
       return resp.headers.get("set-cookie")?.split(";")[0] ?? "";
     }
     await call(
       "join",
-      { agree: false, version: CONSENT, ticket: tickets[1] },
+      { agree: false, version: CONSENT, ticket: "retired" },
       "",
       400,
     );
-    await call(
-      "join",
-      { consentMode: "external", ticket: tickets[0] },
-      "",
-      403,
-    );
+    await call("join", { ...testStudent(0), pin: "1111" }, "", 403);
     await call("export", {}, cookies[0], 403);
     // Join in seat order so each real browser can resume the intended participant.
-    for (const ticket of tickets.slice(1)) {
-      cookies.push(await call("join", { consentMode: "external", ticket }));
+    for (let n = 1; n < 150; n++) {
+      cookies.push(await call("join", testStudent(n)));
     }
     await pool(cookies.slice(1), 12, async (ck, i) => {
       await call("finishTour", {}, ck);
@@ -1275,7 +1267,8 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
     expect(last.filter((r) => r.feedback.score === null)).toHaveLength(5);
     expect(last.find((r) => r.id === 0)?.amount).toBe(0);
     const serialized = JSON.stringify(data);
-    expect(serialized).not.toContain(tickets[0]);
+    expect(serialized).not.toContain(testStudent(0).nickname);
+    expect(serialized).not.toContain('"student_id"');
     expect(serialized).not.toContain(studentCookie.value);
     const own = await sc.request.post(path + "?session=student", {
       data: { op: "personalHistory", after: 0 },

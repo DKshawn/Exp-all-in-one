@@ -472,6 +472,70 @@ summary.disclosure-button {
 .fruit-orange {
   background: #fffaf5;
 }
+.entry-settings {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  grid-column: 1 / -1;
+}
+.entry-settings legend {
+  padding: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.entry-settings > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-top: 7px;
+}
+.entry-settings > div > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  padding: 7px 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.entry-settings > div > label:has(:checked) {
+  background: var(--lavender);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+}
+.entry-settings > div > label > input[type="checkbox"] {
+  margin: 0;
+  padding: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+.entry-settings > p {
+  margin: 6px 0 0;
+  color: var(--sell);
+  font-size: 12px;
+}
+.join-form .entry-settings,
+.field + .entry-settings {
+  margin-top: 16px;
+}
+.entry-error code {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.entry-settings label:has([aria-disabled="true"]) {
+  cursor: default;
+}
+.entry-settings input[aria-disabled="true"] {
+  opacity: 0.6;
+}
 .join-card {
   background: #fff;
   border: 1px solid var(--line);
@@ -513,6 +577,19 @@ summary.disclosure-button {
   margin: 0;
   min-width: 0;
   width: min(100%, 24rem);
+}
+.entry-code-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  white-space: nowrap;
+}
+.entry-code-heading [role="status"]:not(:empty) {
+  padding: 1px 9px;
+  border-radius: 999px;
+  color: var(--accent-hover);
+  background: var(--lavender);
 }
 .field input.code-input {
   font-size: 18px;

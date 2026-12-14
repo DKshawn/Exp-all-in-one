@@ -2,6 +2,10 @@
 
 [日本語](../ja/judgment.md) · [中文](../zh-CN/judgment.md) · [English](../en/judgment.md)
 
+Teachers choose [student entry fields](classroom.md) when creating the room. Nickname, student ID and PIN are enabled by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
+
+Attendance CSV lists everyone who joined. Each teacher response CSV includes `student_id` and `nickname` by default.
+
 Each formal room accepts up to 5,000 registrations. The demo previews individual tasks in each browser.
 
 To rank an item, drag it or select the item and then its rank. Static questions record elapsed time on response without continually redrawing the form.
@@ -17,9 +21,9 @@ The teacher setup header has **戻る** to return to experiment selection. The d
 Select tasks using cards with descriptions. The right panel groups the selected count, task list, randomization and create/start/end/preview controls, staying visible while scrolling on desktop and moving above the cards on narrow screens. Choose Japanese, Chinese, or English using the globe icon at the top right of the teacher, student, and preview headers. The browser shares the language preference, and switching languages preserves task selection, randomization, and draft answers. Settings are locked during an active run, while the circular **i** buttons and preview remain usable. After ending, configure the next run in the same room.
 
 1. Select from 14 available tasks and configure task-order and option-order randomization separately. The circular **i** button shows the description, estimated duration, and implementation conditions without changing the selection. Tasks are not automatically selected in advance. Teachers use their signed-in session to open the demo and request preview questions. The student preview does not save answers and pauses time limits.
-2. After authenticating at the teacher entry, set a room teacher password with at least eight characters and create a room, and share its code. Students join with a seven-digit student ID and a four-digit PIN, then wait for the teacher to start.
+2. After authenticating at the teacher entry, set a room teacher password with at least eight characters and create a room, and share its code. Students enter the fields shown for this room, then wait for the teacher to start.
 3. Starting assigns a condition to each student. Students answer at their own pace, and late entry is allowed. Conditions and ordering are saved and remain unchanged on re-entry. The student interface supports Japanese, Chinese, and English.
-4. The five-second multiplication task starts timing when the task starts. Late input is rejected; interruptions such as reloads and missing responses are recorded. The conversation task matches reciprocal answers within the same run using the actual partner's student ID.
+4. The five-second multiplication task starts timing when the task starts. Late input is rejected; interruptions such as reloads and missing responses are recorded. The conversation task matches reciprocal answers within the same run using the partner’s student ID or, if disabled, the seven digits of the participant number displayed on screen.
 5. Teachers monitor progress and select the red **End experiment** button to end the current run after confirmation. They can then select tasks again and start another run in the same room. Completed answers are retained separately by run.
 6. CSV contains one row per answer. The full JSON includes conditions, random seeds, complete task text, language history, measurements, run history, and conversation-pair analysis. Selecting all 14 tasks produces 86 pages.
 

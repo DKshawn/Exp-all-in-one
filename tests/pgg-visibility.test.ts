@@ -1,3 +1,4 @@
+import { testStudent } from "./helpers/student";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
@@ -295,9 +296,7 @@ test("partial attendance, a withdrawal, a late seat and the hidden survey surviv
         monitor: { groups: unknown[] };
       };
     for (let i = 0; i < 80; i++) {
-      tokens.push(
-        (await service.entry(room.code, room.tickets[i], null)).token!,
-      );
+      tokens.push((await service.join(room.code, testStudent(i), null)).token!);
       await sc(i, "finishTour");
     }
     await tc("beginQuiz");

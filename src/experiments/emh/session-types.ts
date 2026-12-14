@@ -5,6 +5,7 @@ export type Allocation = { id: number; size: number; typeCounts: number[] };
 export type Member = {
   id: string;
   nickname: string;
+  displayNickname?: string;
   pinHash: string;
   tokenHash: string;
   joinedAt: number;

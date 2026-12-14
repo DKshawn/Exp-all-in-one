@@ -1,12 +1,13 @@
 import { z } from "zod";
 import type { NextRequest } from "next/server";
 import { AuctionError } from "@/lib/server/errors";
-import { sessionFor } from "@/lib/server/http";
+import { entryFieldsSchema, sessionFor } from "@/lib/server/http";
 import { DEFAULT_SETTINGS, EXP2_SETTINGS, settingsSchema } from "../settings";
 
 export const createSchema = z
   .object({
     title: z.string().trim().min(1).max(60),
+    entryFields: entryFieldsSchema,
     password: z.string().min(8).max(128),
     accessKey: z.string().max(256).default(""),
     experiment: z.enum(["exp1", "exp2"]).default("exp1"),

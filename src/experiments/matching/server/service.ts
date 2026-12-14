@@ -1,3 +1,4 @@
+import type { EntryFields } from "@/lib/entry-fields";
 import { robotBank } from "./robot-bank";
 import { randomInt } from "node:crypto";
 import {
@@ -31,7 +32,7 @@ import {
   passwordHash,
   passwordMatches,
 } from "@/lib/server/auth";
-import { AuctionError } from "@/lib/server/errors";
+import { AuctionError, requireNewSeatNickname } from "@/lib/server/errors";
 import type { RoomSession } from "@/lib/room-session";
 import type { RoomSummary } from "@/lib/room-management";
 import { evaluate, evaluateAll, MECHANISMS, type Ranking } from "../engine";
@@ -270,7 +271,7 @@ async function saveRun(
 }
 export class MatchingService {
   constructor(private db: Database) {}
-  async create(settings: RoomSettings, key: string) {
+  async create(settings: RoomSettings, key: string, entryFields?: EntryFields) {
     assertTeacherAccess(key);
     const groupSize =
       settings.variant === "robot"
@@ -338,7 +339,7 @@ export class MatchingService {
           { length: 6 },
           () => alphabet[randomInt(alphabet.length)],
         ).join("");
-      } while (!(await claimCode(tx, code, "matching")));
+      } while (!(await claimCode(tx, code, "matching", entryFields)));
       await tx.query(
         "INSERT INTO matching_rooms(code,title,password_hash,teacher_hash,created_at,capacity,profile,robot_config,company_count,arrival_treatment,group_size) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11)",
         [
@@ -387,7 +388,13 @@ export class MatchingService {
       return { code, token };
     });
   }
-  async join(code: string, nickname: string, pin: string) {
+  async join(
+    code: string,
+    nickname: string,
+    pin: string,
+    displayNickname?: string,
+    reentryOnly = false,
+  ) {
     const token = newToken();
     return this.db.transaction(async (tx) => {
       const r = await room(tx, code, true);
@@ -402,10 +409,11 @@ export class MatchingService {
           throw new AuctionError(
             "ニックネームまたは暗証番号を確認してください。",
             403,
+            "REENTRY_DENIED",
           );
         await tx.query(
-          "UPDATE matching_applicants SET token_hash=$3 WHERE room=$1 AND nickname=$2",
-          [code, nickname, digest(token)],
+          "UPDATE matching_applicants SET token_hash=$3,display_nickname=coalesce(display_nickname,$4) WHERE room=$1 AND nickname=$2",
+          [code, nickname, digest(token), displayNickname ?? null],
         );
       } else {
         const open =
@@ -415,7 +423,12 @@ export class MatchingService {
           r.phase !== "waiting" ||
           r.joined >= (open ? MAX_ROOM_PARTICIPANTS : r.capacity)
         )
-          throw new AuctionError("このルームの受付は終了しました。", 409);
+          throw new AuctionError(
+            "このルームの受付は終了しました。",
+            409,
+            r.phase === "waiting" ? "ROOM_FULL" : "ENTRY_CLOSED",
+          );
+        requireNewSeatNickname(reentryOnly);
         const order = r.joined + 1;
         if (open && r.robot_config) {
           await tx.query(
@@ -427,11 +440,18 @@ export class MatchingService {
           rows: [seat],
         } = await tx.query<{ market: number }>(
           r.arrival_treatment
-            ? "INSERT INTO matching_applicants(room,market,applicant,admission_order,nickname,pin_hash,token_hash) VALUES ($1,0,$2,$2,$3,$4,$5) RETURNING market"
+            ? "INSERT INTO matching_applicants(room,market,applicant,admission_order,nickname,pin_hash,token_hash,display_nickname) VALUES ($1,0,$2,$2,$3,$4,$5,$6) RETURNING market"
             : open
-              ? "INSERT INTO matching_applicants(room,market,applicant,admission_order,nickname,pin_hash,token_hash) VALUES ($1,$2,1,$2,$3,$4,$5) RETURNING market"
-              : "UPDATE matching_applicants SET nickname=$3,pin_hash=$4,token_hash=$5 WHERE room=$1 AND admission_order=$2 RETURNING market",
-          [code, order, nickname, passwordHash(pin), digest(token)],
+              ? "INSERT INTO matching_applicants(room,market,applicant,admission_order,nickname,pin_hash,token_hash,display_nickname) VALUES ($1,$2,1,$2,$3,$4,$5,$6) RETURNING market"
+              : "UPDATE matching_applicants SET nickname=$3,pin_hash=$4,token_hash=$5,display_nickname=$6 WHERE room=$1 AND admission_order=$2 RETURNING market",
+          [
+            code,
+            order,
+            nickname,
+            passwordHash(pin),
+            digest(token),
+            displayNickname ?? null,
+          ],
         );
         if (r.robot_config) {
           const cfg = normalizeRobotConfig(r.robot_config);
@@ -1106,6 +1126,17 @@ export class MatchingService {
         );
     });
   }
+  async attendance(code: string, token?: string) {
+    return this.db.transaction(async (tx) => {
+      requireTeacher(await room(tx, code, true), token);
+      return (
+        await tx.query<{ studentId: string; nickname: string | null }>(
+          'SELECT nickname AS "studentId",display_nickname AS nickname FROM matching_applicants WHERE room=$1 AND NOT is_bot AND nickname IS NOT NULL',
+          [code],
+        )
+      ).rows;
+    });
+  }
   async export(code: string, token?: string) {
     const r = await room(this.db, code);
     requireTeacher(r, token);
@@ -1116,18 +1147,32 @@ export class MatchingService {
       const { rows } = await this.db.query<{
         market: number;
         nickname: string;
+        student_id: string;
         robot_state: Run | Record<string, unknown>;
       }>(
-        "SELECT CASE WHEN $2::boolean THEN admission_order ELSE market END AS market,nickname,robot_state FROM matching_applicants WHERE room=$1 AND robot_state IS NOT NULL ORDER BY 1",
+        "SELECT CASE WHEN $2::boolean THEN admission_order ELSE market END AS market,nickname AS student_id,coalesce(display_nickname,'') AS nickname,robot_state FROM matching_applicants WHERE room=$1 AND robot_state IS NOT NULL ORDER BY 1",
         [code, !legacyRoom || human],
       );
+      // Pre-v3 rooms collected only a nickname. Preserve their original export
+      // when there has been no student-ID login.
+      if (legacyRoom && rows.every((row) => !row.nickname))
+        return classroomRobotCsv(
+          code,
+          rows.map(({ market, student_id, robot_state }) => ({
+            market,
+            nickname: student_id,
+            robot_state,
+          })),
+          true,
+          human,
+        );
       return classroomRobotCsv(code, rows, legacyRoom, human);
     }
     if (r.chen_study) {
       const { rows } = await this.db.query<StudyExportGroup>(
         `SELECT m.market,m.role_order,m.published_lottery,m.fit_seed,
         CASE WHEN $2::boolean THEN m.chen_grades ELSE '{}'::jsonb END AS grades,
-        jsonb_agg(jsonb_build_object('applicant',a.applicant,'nickname',a.nickname,'is_bot',a.is_bot,'history',a.chen_history) ORDER BY a.applicant) AS seats
+        jsonb_agg(jsonb_build_object('applicant',a.applicant,'nickname',a.display_nickname,'student_id',a.nickname,'is_bot',a.is_bot,'history',a.chen_history) ORDER BY a.applicant) AS seats
         FROM matching_markets m JOIN matching_applicants a USING(room,market) WHERE m.room=$1 AND m.role_order IS NOT NULL GROUP BY m.room,m.market ORDER BY m.market`,
         [code, r.phase === "finished"],
       );
@@ -1145,7 +1190,7 @@ export class MatchingService {
         "result" | "market" | "mechanism" | "published_lottery" | "role_order"
       >[];
     }>(
-      `SELECT m.market,m.mechanism,m.result,m.role_order,m.published_lottery,jsonb_agg(jsonb_build_object('applicant',a.applicant,'nickname',a.nickname,'is_bot',a.is_bot,'report',a.report,'submitted_at',a.submitted_at) ORDER BY a.applicant) AS seats
+      `SELECT m.market,m.mechanism,m.result,m.role_order,m.published_lottery,jsonb_agg(jsonb_build_object('applicant',a.applicant,'nickname',a.display_nickname,'student_id',a.nickname,'is_bot',a.is_bot,'report',a.report,'submitted_at',a.submitted_at) ORDER BY a.applicant) AS seats
       FROM matching_markets m JOIN matching_applicants a USING(room,market) WHERE m.room=$1 AND m.market>0 GROUP BY m.room,m.market ORDER BY m.market`,
       [code],
     );

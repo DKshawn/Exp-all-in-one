@@ -1,3 +1,4 @@
+import { entryFieldsSchema } from "@/lib/server/http";
 import { z } from "zod";
 export const settingsSchema = z
   .object({
@@ -12,6 +13,7 @@ export const settingsSchema = z
 export const createSchema = z
   .object({
     title: z.string().trim().min(1).max(60),
+    entryFields: entryFieldsSchema,
     password: z.string().min(8).max(128),
     accessKey: z.string().max(256).default(""),
     settings: settingsSchema,

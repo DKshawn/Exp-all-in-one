@@ -1,3 +1,4 @@
+import { testStudent } from "./helpers/student";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
@@ -241,7 +242,7 @@ test("legacy integrated research room: consent, practice, 150 seats, private his
     });
     await assert.rejects(create(25));
     await assert.rejects(create(125));
-    assert.equal((await create(100)).tickets.length, 100);
+    assert.ok(!("tickets" in (await create(100))));
     const room = await create(150);
     const tc = (op: string, d = {}) =>
       service.command(room.code, "teacher", room.token, op, d);
@@ -257,11 +258,13 @@ test("legacy integrated research room: consent, practice, 150 seats, private his
       };
     const version = consentFor(integratedProtocol);
     await assert.rejects(
-      service.entry(room.code, room.tickets[0], consentFor(seniorProtocol)),
+      service.join(room.code, testStudent(0), consentFor(seniorProtocol)),
     );
     await assert.rejects(tc("beginQuiz"));
-    for (const [id, ticket] of room.tickets.entries()) {
-      tokens.push((await service.entry(room.code, ticket, version)).token!);
+    for (let id = 0; id < 150; id++) {
+      tokens.push(
+        (await service.join(room.code, testStudent(id), version)).token!,
+      );
       await sc(id, "finishTour");
       for (const round of [1, 2]) {
         await sc(id, "practiceRound", { round, value: 3 });
@@ -362,6 +365,38 @@ test("legacy integrated research room: consent, practice, 150 seats, private his
       outcomes: ReturnType<typeof studyOutcomes>;
     };
     assert.equal(data.rounds.length, 3600);
+    assert.doesNotMatch(
+      JSON.stringify(data),
+      /Test Student|student_id|pin_hash/,
+    );
+    await assert.rejects(service.individualResults(room.code, tokens[0]));
+    const rows = await service.individualResults(room.code, room.token);
+    assert.equal(rows.length, 3601);
+    for (const [i, row] of data.rounds.entries()) {
+      const { studentId, nickname } = testStudent(row.id);
+      assert.deepEqual(rows[i + 1], [
+        studentId,
+        nickname,
+        row.round,
+        row.group + 1,
+        row.status,
+        row.amount,
+        row.feedback.score,
+      ]);
+    }
+    const rejoined = await service.join(room.code, testStudent(0));
+    assert.equal((await service.attendance(room.code, room.token)).length, 150);
+    await assert.rejects(sc(0, "state"));
+    assert.ok(
+      "payment" in
+        (await service.command(
+          room.code,
+          "student",
+          rejoined.token,
+          "state",
+          {},
+        )),
+    );
     assert.equal(data.allocation.length, 60);
     assert.equal(data.outcomes.length, 2);
     assert.ok(data.outcomes.every((x) => x.complete && x.groups.length === 30));

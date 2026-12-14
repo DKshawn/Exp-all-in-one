@@ -14,6 +14,9 @@ export const teacherRoomHref = (code: string) => `/room/${code}?entry=teacher`;
 export const studentJoinHref = (code: string) =>
   `/?code=${encodeURIComponent(code)}`;
 
+export const studentReentryHref = (code: string) =>
+  studentJoinHref(code) + "&reentry=1";
+
 export function roomNavigation(
   code: string,
   role?: RoomView["me"]["role"],

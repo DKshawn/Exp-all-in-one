@@ -44,6 +44,7 @@ export const MATCHING_SCHEMA = [
   )`,
   `ALTER TABLE matching_rooms ADD COLUMN IF NOT EXISTS chen_study jsonb`,
   `ALTER TABLE matching_markets ADD COLUMN IF NOT EXISTS chen_grades jsonb NOT NULL DEFAULT '{}'`,
+  `ALTER TABLE matching_applicants ADD COLUMN IF NOT EXISTS display_nickname text`,
   `ALTER TABLE matching_applicants ADD COLUMN IF NOT EXISTS chen_history jsonb NOT NULL DEFAULT '{}'`,
   `ALTER TABLE matching_applicants ADD COLUMN IF NOT EXISTS is_bot boolean NOT NULL DEFAULT false`,
   `ALTER TABLE matching_applicants ADD COLUMN IF NOT EXISTS robot_state jsonb, ADD COLUMN IF NOT EXISTS robot_view jsonb`,

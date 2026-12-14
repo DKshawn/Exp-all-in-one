@@ -1,3 +1,8 @@
+import {
+  idHeader,
+  isParticipantNo,
+  type EntryFields,
+} from "@/lib/entry-fields";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import { randomInt, randomUUID } from "node:crypto";
 import {
@@ -15,7 +20,7 @@ import {
   passwordMatches,
 } from "@/lib/server/auth";
 import { claimCode } from "@/lib/server/experiment-registry";
-import { AuctionError } from "@/lib/server/errors";
+import { AuctionError, requireNewSeatNickname } from "@/lib/server/errors";
 import type { RoomSummary } from "@/lib/room-management";
 import type {
   Lesson,
@@ -115,6 +120,7 @@ export class JudgmentService {
     }
   }
   async create(input: {
+    entryFields?: EntryFields;
     title: string;
     password: string;
     accessKey: string;
@@ -134,7 +140,7 @@ export class JudgmentService {
       let code = "";
       for (let i = 0; i < 20; i++) {
         const candidate = roomCode();
-        if (await claimCode(tx, candidate, "judgment")) {
+        if (await claimCode(tx, candidate, "judgment", input.entryFields)) {
           code = candidate;
           break;
         }
@@ -161,12 +167,24 @@ export class JudgmentService {
   async login(
     code: string,
     input:
-      | { role: "student"; studentId: string; pin: string }
+      | {
+          role: "student";
+          studentId: string;
+          pin: string;
+          entryFields?: EntryFields;
+          displayNickname?: string;
+          reentryOnly?: boolean;
+        }
       | { role: "teacher"; password: string },
   ) {
     if (
       input.role === "student" &&
-      (!/^\d{7}$/.test(input.studentId) || !/^\d{4}$/.test(input.pin))
+      ((input.entryFields?.studentId === false
+        ? !isParticipantNo(input.studentId)
+        : !/^\d{7}$/.test(input.studentId)) ||
+        (input.entryFields?.pin === false
+          ? input.pin !== input.studentId
+          : !/^\d{4}$/.test(input.pin)))
     )
       throw new AuctionError(
         "学生証番号は7桁、暗証番号は4桁の数字で入力してください。",
@@ -209,9 +227,11 @@ export class JudgmentService {
             error: new AuctionError(
               "学生証番号または暗証番号が正しくありません。",
               403,
+              "REENTRY_DENIED",
             ),
           };
         if (!participant) {
+          requireNewSeatNickname(input.reentryOnly);
           const {
             rows: [attendance],
           } = await tx.query<{ count: number }>(
@@ -219,7 +239,13 @@ export class JudgmentService {
             [code],
           );
           if (attendance.count >= MAX_ROOM_PARTICIPANTS)
-            return { error: new AuctionError("このルームは満員です。", 409) };
+            return {
+              error: new AuctionError(
+                "このルームは満員です。",
+                409,
+                "ROOM_FULL",
+              ),
+            };
         }
         participant = participant
           ? { ...participant, tokenHash: digest(token), lastSeen: now }
@@ -231,6 +257,7 @@ export class JudgmentService {
               joinedAt: now,
               lastSeen: now,
             };
+        participant.displayNickname ??= input.displayNickname;
         await tx.query(
           "INSERT INTO judgment_participants(room_code,id,student_id,state) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT(room_code,id) DO UPDATE SET state=excluded.state",
           [code, participant.id, participant.studentId, encoded(participant)],
@@ -458,6 +485,17 @@ export class JudgmentService {
       return { protocols: preview(settings) };
     });
   }
+  async attendance(code: string, token?: string) {
+    return this.transaction(async (tx) => {
+      teacher(await roomFor(tx, code), token);
+      return (
+        await tx.query<{ studentId: string; nickname: string | null }>(
+          `SELECT student_id AS "studentId",state->>'displayNickname' AS nickname FROM judgment_participants WHERE room_code=$1`,
+          [code],
+        )
+      ).rows;
+    });
+  }
   async export(
     code: string,
     token: string | undefined,
@@ -479,8 +517,12 @@ export class JudgmentService {
         )
       ).rows.map((r) => r.state);
       const participants = (
-        await tx.query<{ studentId: string; joinedAt: number }>(
-          `SELECT student_id AS "studentId",(state->>'joinedAt')::double precision AS "joinedAt" FROM judgment_participants WHERE room_code=$1 ORDER BY student_id`,
+        await tx.query<{
+          studentId: string;
+          nickname: string | null;
+          joinedAt: number;
+        }>(
+          `SELECT student_id AS "studentId",state->>'displayNickname' AS nickname,(state->>'joinedAt')::double precision AS "joinedAt" FROM judgment_participants WHERE room_code=$1 ORDER BY student_id`,
           [code],
         )
       ).rows;
@@ -489,16 +531,20 @@ export class JudgmentService {
           formatVersion: 1,
           sourceCommit: SOURCE_COMMIT,
           room: { code, title: room.title, createdAt: room.createdAt },
-          participants,
+          participants: participants.map(({ studentId, joinedAt }) => ({
+            studentId,
+            joinedAt,
+          })),
           lessons,
           runs: runs.map(records),
           conversationPairs: conversationPairs(runs),
         };
+      const names = new Map(participants.map((p) => [p.studentId, p.nickname]));
       const headers = [
         "source_commit",
         "room",
         "lesson_id",
-        "student_id",
+        idHeader(participants[0]?.studentId),
         "run_id",
         "run_status",
         "experiment_order_seed",
@@ -515,6 +561,7 @@ export class JudgmentService {
         "presented_at",
         "received_at",
         "analysis",
+        "nickname",
       ];
       const rows = runs.flatMap((run) =>
         records(run).sessions.flatMap((session) =>
@@ -539,6 +586,7 @@ export class JudgmentService {
             response.presentedAt,
             response.receivedAt,
             encoded(session.analysis),
+            names.get(run.studentId) ?? "",
           ]),
         ),
       );

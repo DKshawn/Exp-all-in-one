@@ -376,7 +376,12 @@ test("row locks, reconnects, scoped views, timed advancement and research export
     );
     const { code, token } = room;
     const join = (nickname: string, pin = "6521") =>
-      svc.login(code, { role: "student", nickname, pin });
+      svc.login(code, {
+        role: "student",
+        nickname,
+        displayNickname: "name-" + nickname,
+        pin,
+      });
     const a = await join("NickA"),
       b = await join("NickB");
     const view = (tk: string, role: "student" | "teacher" = "student") =>
@@ -450,6 +455,9 @@ test("row locks, reconnects, scoped views, timed advancement and research export
     const file = await svc.export(code, token, "csv");
     assert.equal(file.trim().split("\r\n").length, 7);
     assert.match(file, /opponentSubmittedAt/);
+    assert.match(file, /"student_id","nickname"/);
+    assert.match(file, /"NickA","name-NickA"/);
+    assert.match(file, /"NickB","name-NickB"/);
     const again = await view(b.token);
     assert.equal(again.role, "student");
     assert.equal(again.history.length, 2);

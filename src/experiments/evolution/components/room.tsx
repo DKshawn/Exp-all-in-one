@@ -1,7 +1,9 @@
 "use client";
+import { StudentDownloads } from "@/components/student-downloads";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Header } from "@/components/shell";
+import { studentReentryHref } from "@/lib/room-navigation";
 import { api, errorMessage } from "@/lib/client";
 import type { Action } from "../engine";
 import type { View } from "../views";
@@ -129,10 +131,15 @@ export function EvolutionRoom({
       setBusy(false);
     }
   }
-  const href = role === "teacher" ? "/teacher?code=" + code : "/?code=" + code;
+  const href =
+    role === "teacher" ? "/teacher?code=" + code : studentReentryHref(code);
   return (
     <>
-      <Header homeHref={role === "teacher" ? "/teacher" : "/"} />
+      <Header homeHref={role === "teacher" ? "/teacher" : "/"}>
+        {role === "teacher" && v?.role === "teacher" && (
+          <StudentDownloads code={code} />
+        )}
+      </Header>
       {error && (
         <div role="alert" className="ev ev-error error-message">
           {error}{" "}

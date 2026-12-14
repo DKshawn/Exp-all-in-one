@@ -58,7 +58,11 @@ for (const experiment of ["exp1", "exp2"] as const) {
         expect(
           (
             await context.request.post(`${path}/join`, {
-              data: { nickname: `UI${index + 1}`, pin: "2468" },
+              data: {
+                studentId: `UI${index + 1}`,
+                nickname: "Classmate",
+                pin: "2468",
+              },
             })
           ).ok(),
         ).toBe(true);

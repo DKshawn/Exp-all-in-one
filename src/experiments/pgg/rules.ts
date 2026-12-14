@@ -130,8 +130,13 @@ export type Row = {
     members: Record<string, number | null>;
   };
 };
-export function check(ok: unknown, message: string, status = 400): asserts ok {
-  if (!ok) throw new AuctionError(message, status);
+export function check(
+  ok: unknown,
+  message: string,
+  status = 400,
+  code?: string,
+): asserts ok {
+  if (!ok) throw new AuctionError(message, status, code);
 }
 export function amount(v: unknown): v is number {
   return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 20;

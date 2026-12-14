@@ -58,7 +58,8 @@ test("room works without copied-array methods or language storage", async ({
         await context.addInitScript(restrictFeatures, true);
         const p = await context.newPage();
         await p.goto("/?code=" + code);
-        await p.locator('input[name="nickname"]').fill("Test" + i);
+        await p.locator('input[name="studentId"]').fill("Test" + i);
+        await p.locator('[name="nickname"]').fill("Classmate");
         await p.locator('input[name="pin"]').fill("1234");
         await p.getByRole("button", { name: "入室する" }).click();
         await expect(p).toHaveURL(/\/room\//);

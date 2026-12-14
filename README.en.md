@@ -32,9 +32,9 @@ config:
 ---
 flowchart LR
     accTitle: Classroom workflow
-    accDescr: The teacher creates a room and shares the entry and code. Students join with their student ID and PIN, or a participation ticket for the public goods game. The teacher starts the experiment, students participate, and the teacher downloads results.
+    accDescr: Teachers select entry fields. Students enter a room code and complete the fields shown. Teachers download attendance and results.
     A["1 · Teacher<br/>Sign in and select<br/>Create and share room"]
-    B["2 · Students<br/>Code, student ID, PIN<br/>Join and wait"]
+    B["2 · Student<br/>Enter room code<br/>Fill in required fields<br/>Join and wait"]
     C["3 · Session<br/>Teacher starts<br/>Students participate"]
     D["4 · Teacher<br/>Download results<br/>Discuss in class"]
     A --> B --> C --> D
@@ -44,7 +44,11 @@ flowchart LR
     class B,C shared
 ```
 
-Teachers create a room and share its code. Students join using their student ID and PIN. In Public Goods Games, the study team handles consent separately. Students validate their ticket and select 実験説明へ to enter. Teachers explain the rules and can download the results after the experiment.
+Teachers choose nickname, student ID and four-digit PIN at room creation. All are on by default. Keep the ID or PIN enabled, or both. Students enter the room code first, then complete the fields shown. When the form recognizes a return visit, the button reads **Rejoin room**. With the PIN disabled, returning students enter only their student ID. Teachers can download attendance and individual results with the collected details. [Reentry](docs/guide/en/classroom.md) depends on the room settings. The public goods study team handles consent separately.
+
+Across all experiments, the entry page keeps the student's input and automatically retries the room check if the connection drops. The student still chooses when to join.
+
+In live Chen and Kojima rooms, progress syncs on reconnection or return to the tab. If a student receives no confirmation, the page checks the saved state and retries once only if the same step is still unanswered.
 
 Teachers can sign in with their teacher key to try the demos or reopen a room through **Room management** on the teacher home page.
 

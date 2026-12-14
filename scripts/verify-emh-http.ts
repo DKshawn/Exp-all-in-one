@@ -72,8 +72,13 @@ async function main() {
   const students: string[] = [];
   for (let i = 0; i < 14; i++)
     students.push(
-      (await call(`${path}/join`, { nickname: `HTTP${i}`, pin: "1234" }))
-        .cookie,
+      (
+        await call(`${path}/join`, {
+          studentId: `HTTP${i}`,
+          nickname: "Classmate",
+          pin: "1234",
+        })
+      ).cookie,
     );
   await call(`${path}/emh?session=teacher`, undefined, students[0], 401);
   await call(`${path}/emh?session=student`, undefined, teacher, 401);
@@ -208,7 +213,8 @@ async function main() {
   });
   const daCode = da.result.code as string;
   const daStudent = await call(`/api/rooms/${daCode}/join`, {
-    nickname: "DA検証",
+    studentId: "DA検証",
+    nickname: "Classmate",
     pin: "1234",
   });
   assert.equal(

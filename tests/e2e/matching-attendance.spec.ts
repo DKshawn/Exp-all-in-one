@@ -40,13 +40,16 @@ test("Chen attendance follows joined students through regrouping and early closu
         await student
           .getByRole("textbox", { name: /^学籍番号/ })
           .fill(nickname);
+        await student.locator('[name="nickname"]').fill("Classmate");
         await student.locator('input[name="pin"]').fill("1234");
         await student.getByRole("button", { name: "入室する" }).click();
         await expect(student).toHaveURL(room);
         await student.close();
       } else {
         await expect(
-          await ctx.request.post(join, { data: { nickname, pin: "1234" } }),
+          await ctx.request.post(join, {
+            data: { studentId: nickname, nickname: "Classmate", pin: "1234" },
+          }),
         ).toBeOK();
       }
     }
@@ -54,13 +57,14 @@ test("Chen attendance follows joined students through regrouping and early closu
     const reentry = await contexts[0].newPage();
     await reentry.goto("/?code=" + code);
     await reentry.getByRole("textbox", { name: /^学籍番号/ }).fill(names[0]);
+    await reentry.locator('[name="nickname"]').fill("Classmate");
     await reentry.locator('input[name="pin"]').fill("4321");
     await reentry.getByRole("button", { name: "入室する" }).click();
     const alert = reentry.getByRole("form").getByRole("alert");
     await expect(alert).toContainText("学籍番号");
     for (const [language, label, hint] of [
-      ["zh-CN", "学号", "首次入室时的学号"],
-      ["en", "Student ID", "same student ID and PIN"],
+      ["zh-CN", "学号", "4 位数字"],
+      ["en", "Student ID", "4 digits"],
     ]) {
       await reentry
         .getByRole("banner")
@@ -69,7 +73,11 @@ test("Chen attendance follows joined students through regrouping and early closu
       await expect(
         reentry.getByRole("textbox", { name: new RegExp("^" + label) }),
       ).toHaveValue(names[0]);
-      await expect(reentry.getByText(hint, { exact: false })).toBeVisible();
+      await expect(reentry.locator('input[name="pin"]')).toHaveAttribute(
+        "placeholder",
+        hint,
+      );
+      await expect(reentry.locator(".join-form .field-help")).toHaveCount(1);
       await expect(alert).toContainText(label, { ignoreCase: true });
     }
     await reentry.locator('input[name="pin"]').fill("1234");

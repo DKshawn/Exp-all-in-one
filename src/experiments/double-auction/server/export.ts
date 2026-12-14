@@ -1,3 +1,4 @@
+import { idHeader } from "@/lib/entry-fields";
 import { GOODS } from "../lib/catalog";
 import { actionExport, eventOperations } from "../lib/action-log";
 import { toView } from "./engine";
@@ -51,6 +52,8 @@ export function exportData(
         2,
       ),
     };
+  const identityHeader = idHeader(room.participants[0]?.nickname);
+  const people = new Map(room.participants.map((p) => [p.id, p]));
   let rows: unknown[][];
   if (kind === "events") {
     rows = [
@@ -108,14 +111,18 @@ export function exportData(
         "売り手ID",
         "買い手",
         "売り手",
+        "buyer_" + identityHeader,
+        "buyer_nickname",
+        "seller_" + identityHeader,
+        "seller_nickname",
         "買い手価値_円",
         "売り手費用_円",
         "買い手利益_円",
         "売り手利益_円",
       ],
       ...room.trades.map((t) => {
-        const buyer = room.participants.find((p) => p.id === t.buyerId)!;
-        const seller = room.participants.find((p) => p.id === t.sellerId)!;
+        const buyer = people.get(t.buyerId)!;
+        const seller = people.get(t.sellerId)!;
         return [
           t.id,
           t.sequence,
@@ -128,6 +135,10 @@ export function exportData(
           seller.id,
           buyer.alias,
           seller.alias,
+          buyer.nickname,
+          buyer.displayNickname,
+          seller.nickname,
+          seller.displayNickname,
           buyer.limits[t.good],
           seller.limits[t.good],
           buyer.limits[t.good] - t.price,

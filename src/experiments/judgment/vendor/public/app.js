@@ -1,3 +1,4 @@
+import { studentReentryHref } from '@/lib/room-navigation';
 import { escape, fieldHTML, stimulusHTML, languageHTML } from './task-ui.js';
 import { translate, translateError, format, localizeTrial, normalizeLanguage, documentLanguage, TRANSLATION_VERSION } from './i18n.js';
 import { createTimedAttempt, captureTimedInput, finishTimedAttempt } from './timed-response.js';
@@ -61,7 +62,7 @@ async function api(path,data){
 function reset(){cleanup();cleanup=()=>{};changeLanguage=null;}
 function showEntry(message=''){
   if(disposed)return;reset();view='entry';currentRun=null;
-  app.innerHTML=header()+'<main class="student-entry"><section class="entry-card"><h1>'+escape(t('ログイン'))+'</h1><p class="form-error" role="alert">'+escape(message)+'</p><a class="button primary" href="/?code='+encodeURIComponent(code)+'">'+escape(t('ログイン'))+'</a><button class="text-button" id="retry">'+escape(t('もう一度送信する'))+'</button></section></main>';
+  app.innerHTML=header()+'<main class="student-entry"><section class="entry-card"><h1>'+escape(t('ログイン'))+'</h1><p class="form-error" role="alert">'+escape(message)+'</p><a class="button primary" href="'+escape(studentReentryHref(code))+'">'+escape(t('ログイン'))+'</a><button class="text-button" id="retry">'+escape(t('もう一度送信する'))+'</button></section></main>';
   setLanguageDisabled(false);
   languageListener(next=>{setLanguage(next);showEntry(message);$('#language-select')?.focus();});
   $('#retry').onclick=()=>{app.innerHTML='<p class="loading">読み込み中…</p>';boot();};
@@ -174,6 +175,11 @@ function render(state,resume={}){
   if(isPreview)onPreviewState({index:state.currentIndex,total:state.totalTrials,status:state.status});
   if(state.status!=='active')return finish(state);
   const trial=localizeTrial(state.trial,language);
+  if(state.studentId?.startsWith('#')&&trial.fields.some(f=>f.id==='partnerStudentId')){
+    const labels={ja:'話し相手の参加番号',zh:'交谈对象的参与编号',en:'Partner’s participant number'};
+    const own={ja:'自分',zh:'自己',en:'You'};
+    trial.fields=trial.fields.map(f=>f.id==='partnerStudentId'?{...f,label:labels[language]+' ('+own[language]+' '+state.studentId.slice(1)+')'}:f);
+  }
   const timedKey='timed.'+state.id+'.'+state.currentIndex;
   const reloadedTimed=trial.responseWindowMs&&!resume.runtime?storage.get(timedKey):null;
   const percentage=Math.round(state.currentIndex/state.totalTrials*100);

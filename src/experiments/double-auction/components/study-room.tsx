@@ -1,5 +1,6 @@
 "use client";
 
+import { StudentDownloads } from "@/components/student-downloads";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -419,6 +420,7 @@ export function StudyRoom({
               {demo ? "教員の管理・設定へ" : "ルーム管理"}
             </Link>
           )}
+          {teacher && !demo && <StudentDownloads code={view.code} individual />}
           {roomStatus}
         </Header>
       )}

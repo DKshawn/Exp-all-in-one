@@ -1,4 +1,5 @@
 "use client";
+import { StudentDownloads } from "@/components/student-downloads";
 import { useEffect, useRef } from "react";
 import type { DemoSelection } from "../demo";
 import Link from "next/link";
@@ -21,6 +22,7 @@ export function PggRoom({
     <>
       {role !== "demo" && (
         <Header>
+          {role === "teacher" && <StudentDownloads code={code} individual />}
           <Link
             className="button secondary small-button"
             href={role === "teacher" ? "/teacher" : "/"}

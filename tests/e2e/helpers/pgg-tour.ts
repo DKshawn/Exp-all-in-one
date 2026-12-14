@@ -7,22 +7,16 @@ export async function checkCountdownColor(
   await expect(page.locator(selector)).toHaveCSS("color", "rgb(186, 64, 84)");
 }
 
-export async function checkTicketEntry(
+export async function checkStudentEntry(
   page: Page,
   code: string,
-  ticket: string,
+  student: { studentId: string; nickname: string; pin: string },
 ) {
-  const enter = page.getByRole("button", { name: "実験説明へ" });
-  await expect(enter).toBeDisabled();
-  await expect(page.locator("#room")).toHaveValue(code);
-  await expect(page.locator("#room")).not.toBeEditable();
-  await expect(page.locator("#agree, .reading, #no")).toHaveCount(0);
-  await page.locator("#ticket").fill("invalid");
-  await expect(page.locator("#entryStatus")).toContainText("参加券");
-  await expect(enter).toBeDisabled();
-  await page.locator("#ticket").fill(ticket);
-  await expect(enter).toBeEnabled();
-  await expect(page.locator("#entryStatus")).toBeEmpty();
+  await expect(page.locator('[name="code"]')).toHaveValue(code);
+  await expect(page.locator("#ticket,#agree,.reading,#no")).toHaveCount(0);
+  for (const [key, value] of Object.entries(student))
+    await page.locator('[name="' + key + '"]').fill(value);
+  await expect(page.getByRole("button", { name: "入室する" })).toBeEnabled();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

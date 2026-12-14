@@ -885,7 +885,7 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
       TEACHER_KEY,
     );
 
-    const p1 = await svc.join(code, "Alice", "1234");
+    const p1 = await svc.join(code, "Alice", "1234", "Blue");
     await svc.join(code, "Bob", "5678");
     // A waiting seat with a cached activity opens on the room's first introduction.
     await db.query(
@@ -910,7 +910,11 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
     async function aliceExport() {
       const [headers, ...rows] = parseCsv(await svc.export(code, teacherToken));
       return rows
-        .filter((row) => row[headers.indexOf("nickname")] === "Alice")
+        .filter(
+          (row) =>
+            row[headers.indexOf("student_id")] === "Alice" &&
+            row[headers.indexOf("nickname")] === "Blue",
+        )
         .map((row) => {
           assert.equal(row.length, headers.length);
           return Object.fromEntries(headers.map((key, i) => [key, row[i]]));
@@ -1162,7 +1166,11 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
 
     const aliceRows = parsed
       .slice(1)
-      .filter((row) => row[header.indexOf("nickname")] === "Alice");
+      .filter(
+        (row) =>
+          row[header.indexOf("student_id")] === "Alice" &&
+          row[header.indexOf("nickname")] === "Blue",
+      );
     assert.equal(aliceRows.length, 28);
     assert.deepEqual(
       aliceRows.map((row) => row[header.indexOf("over_90s")]),
@@ -1210,7 +1218,7 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
       const seats = legacySeats(human);
       for (const seat of seats) {
         await db.query(
-          "UPDATE matching_applicants SET robot_state=$3::jsonb, nickname=$4 WHERE room=$1 AND admission_order=$2",
+          "UPDATE matching_applicants SET robot_state=$3::jsonb, nickname=$4,display_nickname=NULL WHERE room=$1 AND admission_order=$2",
           [code, seat.market, JSON.stringify(seat.robot_state), seat.nickname],
         );
       }

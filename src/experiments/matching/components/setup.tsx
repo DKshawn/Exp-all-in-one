@@ -1,4 +1,8 @@
 "use client";
+import {
+  EntryFieldSettings,
+  readEntryFields,
+} from "@/components/entry-field-settings";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useExperimentLanguage } from "@/components/experiment-language";
@@ -41,6 +45,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
               variant === "robot"
                 ? {
                     variant,
+                    entryFields: readEntryFields(data),
                     title: data.get("title"),
                     password: data.get("password"),
                     schedule: config.schedule,
@@ -52,6 +57,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
                     practiceEnabled: config.practiceEnabled,
                   }
                 : {
+                    entryFields: readEntryFields(data),
                     title: data.get("title"),
                     password: data.get("password"),
                     grouping: "attendance",
@@ -81,6 +87,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
           />
           <TeacherPasswordHelp language={lang} />
         </label>
+        <EntryFieldSettings />
         {variant === "robot" && (
           <>
             <RobotFields config={config} change={setConfig} />

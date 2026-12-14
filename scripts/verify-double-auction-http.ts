@@ -77,7 +77,11 @@ async function main() {
   for (let i = 0; i < 2; i++) {
     const client: Client = { cookie: "", role: "student" },
       nickname = `公開検証${i + 1}`;
-    await request(path + "/join", client, { nickname, pin: "2468" });
+    await request(path + "/join", client, {
+      studentId: nickname,
+      nickname: "Classmate",
+      pin: "2468",
+    });
     participants.push({ client, state: await view(client), nickname });
   }
   await send(teacher, {
@@ -106,7 +110,8 @@ async function main() {
   assert.equal((await view(teacher)).study!.market.trades.length, 1);
   const recovered: Client = { cookie: "", role: "student" };
   await request(path + "/join", recovered, {
-    nickname: buyer.nickname,
+    studentId: buyer.nickname,
+    nickname: "Classmate",
     pin: "2468",
   });
   assert.equal((await view(recovered)).study!.myTrades.length, 1);

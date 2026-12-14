@@ -1,3 +1,4 @@
+import type { EntryFields } from "@/lib/entry-fields";
 import { randomInt, randomUUID } from "node:crypto";
 import {
   database,
@@ -13,7 +14,7 @@ import {
   passwordHash,
   passwordMatches,
 } from "@/lib/server/auth";
-import { AuctionError } from "@/lib/server/errors";
+import { AuctionError, requireNewSeatNickname } from "@/lib/server/errors";
 import { claimCode } from "@/lib/server/experiment-registry";
 import type { RoomSummary } from "@/lib/room-management";
 import {
@@ -152,7 +153,7 @@ function projection(
     participants: teacher
       ? session.members.map((p) => ({
           id: p.id,
-          name: p.nickname,
+          name: p.displayNickname ?? p.nickname,
           marketId: p.marketId,
         }))
       : [],
@@ -190,6 +191,7 @@ export class EmhService {
     accessKey: string,
     input: EmhSettings | undefined = undefined,
     experiment: "exp1" | "exp2" = "exp1",
+    entryFields?: EntryFields,
   ) {
     assertTeacherAccess(accessKey);
     input ??= experiment === "exp2" ? EXP2_SETTINGS : DEFAULT_SETTINGS;
@@ -213,7 +215,7 @@ export class EmhService {
         () => alphabet[randomInt(alphabet.length)],
       ).join("");
       const saved = await this.db.transaction(async (tx) => {
-        if (!(await claimCode(tx, code, "emh"))) return false;
+        if (!(await claimCode(tx, code, "emh", entryFields))) return false;
         const now = await databaseTime(tx);
         const session: Session = {
           code,
@@ -249,7 +251,13 @@ export class EmhService {
     code: string,
     credentials:
       | { role: "teacher"; password: string }
-      | { role: "student"; nickname: string; pin: string },
+      | {
+          role: "student";
+          nickname: string;
+          pin: string;
+          displayNickname?: string;
+          reentryOnly?: boolean;
+        },
   ) {
     const token = newToken();
     const result = await this.db.transaction(async (tx) => {
@@ -279,16 +287,24 @@ export class EmhService {
             return new AuctionError(
               "名前または暗証番号を確認してください。",
               403,
+              "REENTRY_DENIED",
             );
           member.tokenHash = digest(token);
         } else {
           if (session.status !== "open")
             return new AuctionError(
               "入室受付は終了しました。登録済みの方は同じ名前と暗証番号で入室してください。",
+              400,
+              "ENTRY_CLOSED",
             );
           if (session.members.length >= MAX_PARTICIPANTS)
-            return new AuctionError("このルームは定員に達しています。");
+            return new AuctionError(
+              "このルームは定員に達しています。",
+              400,
+              "ROOM_FULL",
+            );
           const now = await databaseTime(tx);
+          requireNewSeatNickname(credentials.reentryOnly);
           member = {
             id: randomUUID(),
             nickname: credentials.nickname,
@@ -306,6 +322,7 @@ export class EmhService {
             member.id,
           );
         }
+        member.displayNickname ??= credentials.displayNickname;
       }
       await tx.query(
         "DELETE FROM emh_login_attempts WHERE room_code=$1 AND identity=$2",
@@ -466,7 +483,7 @@ export class EmhService {
                       room,
                       {
                         id: person.id,
-                        name: person.nickname,
+                        name: person.displayNickname ?? person.nickname,
                         studentId: person.nickname,
                         pinHash: "",
                         tokenHash: "",
@@ -677,6 +694,14 @@ export class EmhService {
       await tx.query("DELETE FROM lab_room_registry WHERE code=$1", [code]);
     });
   }
+  async attendance(code: string, token?: string) {
+    const session = await readSession(this.db, code, false);
+    authenticate(session, token, "teacher");
+    return session.members.map((p) => ({
+      studentId: p.nickname,
+      nickname: p.displayNickname,
+    }));
+  }
   async export(
     code: string,
     token: string | undefined,
@@ -778,6 +803,12 @@ export class EmhService {
         "出力形式を確認してください。",
         400,
       );
+      // Also cover already allocated markets whose owners rejoined with a nickname.
+      const nicknames = new Map(
+        session.members.map((p) => [p.id, p.displayNickname]),
+      );
+      for (const { state } of result.rows)
+        for (const p of state.participants) p.name = nicknames.get(p.id) ?? "";
       const files = result.rows.map((m) => ({
         id: m.market_id,
         file: exportData(m.state, actor, kind),

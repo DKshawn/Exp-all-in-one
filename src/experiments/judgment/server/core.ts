@@ -230,9 +230,13 @@ export function submit(run: Run, payload: Submission, now: number) {
   if (
     step.studyId === "12-01" &&
     trial.id === "conversation" &&
-    answer.partnerStudentId === run.studentId
+    answer.partnerStudentId === run.studentId.replace(/^#/, "")
   )
-    throw new AppError("相手の学生証番号を入力してください。");
+    throw new AppError(
+      run.studentId.startsWith("#")
+        ? "相手の参加番号を入力してください。"
+        : "相手の学生証番号を入力してください。",
+    );
   if (
     step.presentedAt === null ||
     now - step.presentedAt + 100 < (trial.minViewMs ?? 0)
@@ -334,7 +338,7 @@ export function conversationPairs(runs: Run[]) {
           .filter((r) => r.trialId === "conversation")
           .map((r) => ({
             lessonId: run.lessonId,
-            studentId: run.studentId,
+            studentId: run.studentId.replace(/^#/, ""),
             sessionId: s.id,
             ...r.answer,
           })),

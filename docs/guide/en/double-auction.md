@@ -1,8 +1,12 @@
 # Double Auction
 
+Teachers choose [student entry fields](classroom.md) when creating the room. Nickname, student ID and PIN are enabled by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
+
 Use the globe icon at the top right of room creation and demo setup to choose Japanese, Chinese, or English. The detailed setup uses the same language.
 
 [日本語](../ja/double-auction.md) · [中文](../zh-CN/double-auction.md) · [English](../en/double-auction.md)
+
+Teachers can download attendance and individual profit CSVs by student ID and nickname by default. Trade CSVs identify the buyer and seller separately. Market summaries omit these fields.
 
 At widths of 760 CSS pixels or less, the student trading screen uses a single column at native size. Personal conditions and ordering come first, followed by the market and records. Long histories scroll within their panels.
 
@@ -38,7 +42,7 @@ Teachers can confirm withdrawal with **参加終了** in the roster. Before star
 
 ## Experiment structure
 
-- Enter up to seven characters for your student ID. The waiting screen shows selected institutions, their period counts, and the total. Each market spends eight seconds reviewing the final period's results before changing institution; the experiment ends after the last institution's results. Older rooms without saved counts retain five periods per institution.
+- Enter the room code and complete the fields shown. The waiting screen shows selected institutions, their period counts, and the total. Each market spends eight seconds reviewing the final period's results before changing institution; the experiment ends after the last institution's results. Older rooms without saved counts retain five periods per institution.
 - The standard condition template has eight buyers and eight sellers. Custom templates use even counts without limiting actual attendance. Each institution independently supports 1–5 units per participant, defaulting to two. Students see only the current unit's value or cost and advance after a trade. Choose 1–3 institutions and 1–20 periods each, defaulting to five; these remain editable before starting.
 - Roles, markets, and per-unit values and costs stay fixed across periods. Available quantities reset at each period's start. After a CDA trade, the next unit appears with an empty price field and input focus preserved.
 - Pre-creation attendance presets determine the condition template and requested markets, and the initial virtual attendance in demos. Production rooms do not require fixed attendance, allow market-count changes during admission, and do not fill shortages with virtual participants.

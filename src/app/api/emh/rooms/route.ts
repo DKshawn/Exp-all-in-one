@@ -6,16 +6,21 @@ import { createSchema } from "@/experiments/emh/server/validation";
 export const runtime = "nodejs";
 export async function POST(request: NextRequest) {
   try {
-    const { title, password, accessKey, settings, experiment } = await body(
-      request,
-      createSchema,
-    );
+    const { title, password, accessKey, settings, experiment, entryFields } =
+      await body(request, createSchema);
     const authenticatedKey = teacherAccessKey(request, accessKey);
     return loginResponse(
       request,
       await (
         await emhService()
-      ).create(title, password, authenticatedKey, settings, experiment),
+      ).create(
+        title,
+        password,
+        authenticatedKey,
+        settings,
+        experiment,
+        entryFields,
+      ),
       "teacher",
     );
   } catch (error) {

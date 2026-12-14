@@ -82,7 +82,7 @@ async function classroom(
       expect(
         (
           await context.request.post(`${path}/join`, {
-            data: { nickname, pin: "1234" },
+            data: { studentId: nickname, nickname: "Classmate", pin: "1234" },
           })
         ).ok(),
       ).toBe(true);

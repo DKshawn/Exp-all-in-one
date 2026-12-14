@@ -121,6 +121,7 @@ export type Lesson = {
 export type Participant = {
   id: string;
   studentId: string;
+  displayNickname?: string;
   pinHash: string;
   tokenHash: string;
   joinedAt: number;

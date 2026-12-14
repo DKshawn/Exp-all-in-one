@@ -397,14 +397,14 @@ test("full 12/9 live room flow introduces the 6+1 quiz and covers T/L/LS formats
   const api = `/api/rooms/${code}`;
   await expect(
     await page.request.post(api + "/join", {
-      data: { nickname: "Student", pin: "4321" },
+      data: { studentId: "Student", nickname: "Classmate", pin: "4321" },
     }),
   ).toBeOK();
 
   // Keep one participant unfinished so the teacher can close the room explicitly.
   await expect(
     await request.post(api + "/join", {
-      data: { nickname: "Peer", pin: "1234" },
+      data: { studentId: "Peer", nickname: "Classmate", pin: "1234" },
     }),
   ).toBeOK();
   await page.goto(`/room/${code}`);
@@ -712,7 +712,7 @@ test("Kojima introduces practice in a classroom and demo when only practice is e
   const api = `/api/rooms/${code}`;
   await expect(
     await page.request.post(api + "/join", {
-      data: { nickname: "Trial", pin: "4321" },
+      data: { studentId: "Trial", nickname: "Classmate", pin: "4321" },
     }),
   ).toBeOK();
   await page.goto(`/room/${code}`);
@@ -819,7 +819,9 @@ test("L0426 separates a 71-point tied choice from the reference rankings", async
     const client = i === seat ? page.request : request;
     const nickname = "Tie" + i;
     await expect(
-      await client.post(api + "/join", { data: { nickname, pin: "1234" } }),
+      await client.post(api + "/join", {
+        data: { studentId: nickname, nickname: "Classmate", pin: "1234" },
+      }),
     ).toBeOK();
   }
   await expect(
@@ -918,7 +920,7 @@ test("the short-list cutoff room reveals the number who listed the firm only aft
     const client = i === index ? page.request : request;
     await expect(
       await client.post(api + "/join", {
-        data: { nickname: "Cutoff" + i, pin: "1234" },
+        data: { studentId: "Cutoff" + i, nickname: "Classmate", pin: "1234" },
       }),
     ).toBeOK();
   }

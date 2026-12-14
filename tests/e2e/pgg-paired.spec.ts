@@ -1,10 +1,11 @@
+import { testStudent } from "../helpers/student";
 import {
   checkCountdownColor,
   checkMemberNames,
   checkExchangeTable,
   checkPrePicker,
   checkScoreLayout,
-  checkTicketEntry,
+  checkStudentEntry,
   takeTour,
 } from "./helpers/pgg-tour";
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
@@ -171,11 +172,8 @@ test("paired teacher room reaches a real round with every mobile allocation on t
   await page.locator('[name="quizSeconds"]').fill("120");
   await page.locator('[name="preSeconds"]').fill("3600");
   await page.getByRole("button", { name: "ルームを作成" }).click();
-  await page.locator("#ticketsLabel").click();
-  const tickets = (await page.locator("textarea").inputValue())
-    .trim()
-    .split(/\s+/);
-  expect(tickets).toHaveLength(100);
+  await expect(page.getByText("出席表 CSV", { exact: true })).toBeVisible();
+  await expect(page.locator("#ticketsLabel")).toHaveCount(0);
   const code = new URL(page.url()).pathname.split("/").pop()!;
   const context = await browser.newContext({
     baseURL,
@@ -186,10 +184,9 @@ test("paired teacher room reaches a real round with every mobile allocation on t
   try {
     const student = await context.newPage();
     await student.goto("/?code=" + code);
+    await checkStudentEntry(student, code, testStudent(0));
+    await student.screenshot({ path: info.outputPath("entry-320.png") });
     await student.getByRole("button", { name: "入室する" }).click();
-    await checkTicketEntry(student, code, tickets[0]);
-    await student.screenshot({ path: info.outputPath("ticket-320.png") });
-    await student.locator("#enter").click();
     await takeTour(student, { answer: 23, feedback: 6, senior: true });
     await expect(
       student.getByRole("heading", { name: "理解問題の開始をお待ちください" }),
@@ -254,11 +251,16 @@ test("paired teacher room reaches a real round with every mobile allocation on t
       data: Record<string, unknown>,
       cookie = "",
     ) {
-      const response = await fetch(path + "?session=student", {
-        method: "POST",
-        headers: { "content-type": "application/json", cookie },
-        body: JSON.stringify({ op, ...data }),
-      });
+      const response = await fetch(
+        op === "join"
+          ? baseURL + "/api/rooms/" + code + "/join"
+          : path + "?session=student",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", cookie },
+          body: JSON.stringify(op === "join" ? data : { op, ...data }),
+        },
+      );
       if (!response.ok)
         throw new Error(op + " failed: " + (await response.text()));
       return response.headers.get("set-cookie")?.split(";")[0] ?? "";
@@ -266,11 +268,8 @@ test("paired teacher room reaches a real round with every mobile allocation on t
     for (let i = 1; i < 75; i += 10) {
       synthetic.push(
         ...(await Promise.all(
-          tickets.slice(i, Math.min(75, i + 10)).map(async (ticket) => {
-            const cookie = await postStudent("join", {
-              ticket,
-              consentMode: "external",
-            });
+          Array.from({ length: Math.min(75, i + 10) - i }, async (_, n) => {
+            const cookie = await postStudent("join", testStudent(i + n));
             await postStudent("finishTour", {}, cookie);
             const state = await fetch(path + "?session=student", {
               method: "POST",

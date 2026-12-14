@@ -4,6 +4,7 @@ import type { UiLanguage } from "@/lib/ui-language";
 import type { Language } from "../types";
 const labels = {
   "読み込み中…": ["正在加载…", "Loading…"],
+  参加番号: ["参与编号", "Participant no."],
   学生証番号: ["学生证号", "Student ID"],
   状態: ["状态", "Status"],
   回答中: ["作答中", "In progress"],
