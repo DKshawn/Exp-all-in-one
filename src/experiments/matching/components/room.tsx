@@ -148,6 +148,7 @@ export function MatchingRoom({
           <TeacherPanel
             v={view}
             busy={busy}
+            onClock={post}
             command={(action, grouping) => post({ action, grouping })}
             download={download}
           />

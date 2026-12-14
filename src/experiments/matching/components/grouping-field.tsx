@@ -21,7 +21,8 @@ import { INFORMATION_LEVELS, type InformationLevel } from "../information";
 import { informationName, informationScope } from "./labels";
 import { CONDITIONS, ORDERS, type Study } from "../study";
 import { shortName } from "./labels";
-import { conditionName } from "./study-labels";
+import { conditionName, timeoutRule } from "./study-labels";
+import { DEFAULT_ROUND_SECONDS, MAX_ROUND_SECONDS } from "../round-clock";
 import styles from "./room.module.css";
 
 export function GroupingField({
@@ -48,6 +49,10 @@ export function GroupingField({
   const [informationLevel, setInformationLevel] = useState(savedInformation);
   const [condition, setCondition] = useState(study?.condition ?? "own");
   const [order, setOrder] = useState(study?.order ?? 0);
+  const [untimed, setUntimed] = useState(!study?.roundSeconds);
+  const [seconds, setSeconds] = useState(
+    String(study?.roundSeconds || DEFAULT_ROUND_SECONDS),
+  );
   const disclosureId = useId();
   const [companyInput, setCompanyInput] = useState(String(savedCompanies));
   const companies = Number(companyInput);
@@ -71,7 +76,9 @@ export function GroupingField({
     by,
     value: Number(isSize ? size : count),
     companyCount: companies,
-    ...(study ? { condition, order } : { informationLevel }),
+    ...(study
+      ? { condition, order, roundSeconds: untimed ? 0 : Number(seconds) }
+      : { informationLevel }),
   };
   const maxCompanies =
     isSize && validGroupSize(Number(size))
@@ -83,7 +90,12 @@ export function GroupingField({
   const valid = companies >= minCompanies && validGrouping(setting, companies);
   const plan = valid ? planGrouping(joined, companies, setting) : null;
   const ready =
-    plan?.ready && (fixedCapacity === undefined || joined === fixedCapacity);
+    plan?.ready &&
+    (fixedCapacity === undefined || joined === fixedCapacity) &&
+    (untimed ||
+      (Number.isInteger(Number(seconds)) &&
+        Number(seconds) > 0 &&
+        Number(seconds) <= MAX_ROUND_SECONDS));
   const showQuotas = plan && (isSize || plan.ready);
   return (
     <form
@@ -213,6 +225,31 @@ export function GroupingField({
               ))}
             </select>
           </label>
+          <div className={styles.clockSetting}>
+            <label className="field">
+              {t("各回の制限時間（秒）", "每轮限时（秒）", "Seconds per round")}
+              <input
+                type="number"
+                name="roundSeconds"
+                min={1}
+                max={MAX_ROUND_SECONDS}
+                required
+                disabled={busy || untimed}
+                value={untimed ? "" : seconds}
+                onChange={(event) => setSeconds(event.target.value)}
+              />
+            </label>
+            <label className={styles.single}>
+              <input
+                type="checkbox"
+                checked={untimed}
+                disabled={busy}
+                onChange={(event) => setUntimed(event.target.checked)}
+              />
+              {t("無制限", "不限时", "Unlimited")}
+            </label>
+          </div>
+          <p>{timeoutRule(t)}</p>
         </>
       )}
       <fieldset

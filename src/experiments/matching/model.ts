@@ -4,6 +4,7 @@ import {
   type ParallelResult,
   type Mechanism,
   type Ranking,
+  type StudyRoundResult,
 } from "./engine";
 import { randomInt } from "@/experiments/double-auction/lib/random";
 import type { Profile } from "./design";
@@ -36,6 +37,7 @@ export type Market = {
   | { mechanism: "all"; result: ParallelResult | null }
 );
 type BaseView = {
+  serverNow?: number;
   informationLevel: InformationLevel;
   groupSize: number;
   companyCount: number;
@@ -52,6 +54,7 @@ export type AttendanceEntry = {
   admissionOrder: number;
   nickname: string | null;
   submitted: Mechanism[];
+  autoFilled?: Partial<Record<Mechanism, import("./round-clock").AutoFill>>;
 };
 export type TeacherView = BaseView & {
   study?: import("./study").Study;
@@ -69,12 +72,7 @@ export type ApplicantView = BaseView & {
   truth: Ranking;
   companies: ApplicantCompany[];
   matrix?: readonly (readonly number[])[];
-  roundOutcomes?: Partial<
-    Record<
-      Mechanism,
-      { report: Ranking; company: string | null; points: number }
-    >
-  >;
+  roundOutcomes?: Partial<Record<Mechanism, StudyRoundResult["rows"][number]>>;
   fullInformation?: ReturnType<typeof fullInformation>;
   publishedLottery?: number[];
   report: Ranking | null;

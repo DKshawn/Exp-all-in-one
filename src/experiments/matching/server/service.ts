@@ -10,11 +10,19 @@ import {
   studyCsv,
   studyMatrix,
   studyGroupDesign,
+  studentRecord,
   type Study,
   type StudyExportGroup,
   type History,
 } from "../study";
 import { gradeStudyRound } from "../engine";
+import {
+  changeClock,
+  expired,
+  MAX_ROUND_SECONDS,
+  openRound,
+  type ClockCommand,
+} from "../round-clock";
 import { MATCHING_VARIANT_LABELS } from "../variant-labels";
 import { resultsCsv, type ExportSeat } from "../export";
 import {
@@ -147,6 +155,89 @@ async function recordRobotReports(tx: Sql, code: string, method: string) {
     [code, method],
   );
 }
+
+// Both the last human submission and the timer hold the room lock here.
+async function advanceStudy(tx: Sql, r: Room, study: Study, now: number) {
+  if (study.round === 3) {
+    await tx.query(
+      "UPDATE matching_rooms SET phase='finished',settled=capacity/group_size WHERE code=$1",
+      [r.code],
+    );
+    r.phase = "finished";
+    return;
+  }
+  const next = openRound({ ...study, round: study.round + 1 }, now);
+  await tx.query(
+    "UPDATE matching_applicants SET report=NULL,submitted_at=NULL WHERE room=$1 AND NOT is_bot",
+    [r.code],
+  );
+  await recordRobotReports(tx, r.code, methodFor(next));
+  await tx.query(
+    "UPDATE matching_rooms SET chen_study=$2::jsonb WHERE code=$1",
+    [r.code, JSON.stringify(next)],
+  );
+  r.chen_study = next;
+}
+
+// Deadlines survive disconnections and server restarts. Only unfinished
+// markets are graded. Store substitutions in history, never as human reports.
+async function settleExpired(tx: Sql, r: Room, now: number) {
+  while (r.phase === "running" && r.chen_study && expired(r.chen_study, now)) {
+    const study = r.chen_study;
+    const method = methodFor(study);
+    const autoFill = study.forced ? "teacher_forced" : "timeout";
+    const { rows } = await tx.query<{
+      market: number;
+      fit_seed: number | null;
+      role_order: number[];
+      published_lottery: number[];
+      reports: (Ranking | null)[];
+    }>(
+      `SELECT m.market,m.fit_seed,m.role_order,m.published_lottery,
+        jsonb_agg(a.report ORDER BY a.applicant) AS reports
+       FROM matching_markets m JOIN matching_applicants a USING(room,market)
+       WHERE m.room=$1 AND m.market>0 AND NOT (m.chen_grades ? $2::text)
+       GROUP BY m.room,m.market`,
+      [r.code, method],
+    );
+    const base = roomDesign(r);
+    const missing: { market: number; applicant: number; report: Ranking }[] =
+      [];
+    const results = rows.map((g) => {
+      const design = studyGroupDesign(base, study, g.fit_seed, g.role_order);
+      const grade = gradeStudyRound(
+        method,
+        g.reports,
+        design,
+        g.published_lottery,
+        autoFill,
+      );
+      grade.rows.forEach((row, i) => {
+        if (row.autoFill)
+          missing.push({
+            market: g.market,
+            applicant: i + 1,
+            report: row.report,
+          });
+      });
+      return { market: g.market, grade };
+    });
+    await tx.query(
+      `UPDATE matching_applicants a SET chen_history=a.chen_history ||
+        jsonb_build_object($2::text,jsonb_build_object('report',s.report,'submittedAt',null,'autoFill',$3::text))
+       FROM jsonb_to_recordset($4::jsonb) AS s(market int, applicant int, report jsonb)
+       WHERE a.room=$1 AND a.market=s.market AND a.applicant=s.applicant AND NOT a.is_bot AND a.report IS NULL`,
+      [r.code, method, autoFill, JSON.stringify(missing)],
+    );
+    await tx.query(
+      `UPDATE matching_markets m SET chen_grades=m.chen_grades || jsonb_build_object($2::text,s.grade)
+       FROM jsonb_to_recordset($3::jsonb) AS s(market int, grade jsonb)
+       WHERE m.room=$1 AND m.market=s.market`,
+      [r.code, method, JSON.stringify(results)],
+    );
+    await advanceStudy(tx, r, study, study.deadlineAt!);
+  }
+}
 function shuffle<T>(items: T[]) {
   for (let i = items.length - 1; i > 0; i--) {
     const j = randomInt(i + 1);
@@ -270,7 +361,48 @@ async function saveRun(
   return view;
 }
 export class MatchingService {
-  constructor(private db: Database) {}
+  constructor(
+    private db: Database,
+    private now: () => number = Date.now,
+  ) {}
+
+  private async currentRoom(
+    code: string,
+    token: string | undefined,
+    role: RoomSession,
+  ) {
+    const initial = await room(this.db, code);
+    if (
+      initial.phase !== "running" ||
+      !initial.chen_study ||
+      !expired(initial.chen_study, this.now())
+    )
+      return initial;
+    return this.db.transaction(async (tx) => {
+      const r = await room(tx, code, true);
+      if (role === "teacher") requireTeacher(r, token);
+      else await applicant(tx, code, token);
+      await settleExpired(tx, r, this.now());
+      return r;
+    });
+  }
+
+  async clock(code: string, token: string | undefined, command: ClockCommand) {
+    await this.db.transaction(async (tx) => {
+      const r = await room(tx, code, true);
+      requireTeacher(r, token);
+      const now = this.now();
+      if (!r.chen_study || r.phase !== "running")
+        throw new AuctionError("現在は操作できません。", 409);
+      if (expired(r.chen_study, now)) return settleExpired(tx, r, now);
+      const next = changeClock(r.chen_study, command, now);
+      if (next !== r.chen_study)
+        await tx.query(
+          "UPDATE matching_rooms SET chen_study=$2::jsonb WHERE code=$1",
+          [code, JSON.stringify(next)],
+        );
+    });
+  }
   async create(settings: RoomSettings, key: string, entryFields?: EntryFields) {
     assertTeacherAccess(key);
     const groupSize =
@@ -496,7 +628,7 @@ export class MatchingService {
     role: RoomSession,
     knownPayoffTable?: string | null,
   ): Promise<View> {
-    const r = await room(this.db, code);
+    const r = await this.currentRoom(code, token, role);
     const base = {
       profile: r.profile,
       byAttendance: r.arrival_treatment !== null,
@@ -672,6 +804,7 @@ export class MatchingService {
     const design = roomDesign(r);
     const chenBase = {
       ...base,
+      serverNow: r.chen_study ? this.now() : undefined,
       informationLevel: r.information_level,
       groupSize: design.truth.length,
       companyCount: design.companies.length,
@@ -691,7 +824,9 @@ export class MatchingService {
         ? (
             await this.db.query<AttendanceEntry>(
               `SELECT admission_order AS "admissionOrder", nickname,
-               ARRAY(SELECT jsonb_object_keys(chen_history)) AS submitted
+               ARRAY(SELECT key FROM jsonb_each(chen_history) WHERE NOT (value ? 'autoFill')) AS submitted,
+               (SELECT jsonb_object_agg(key, value->'autoFill') FROM jsonb_each(chen_history)
+                 WHERE value ? 'autoFill') AS "autoFilled"
              FROM matching_applicants
              WHERE room=$1 AND NOT is_bot AND token_hash IS NOT NULL
              ORDER BY admission_order`,
@@ -781,6 +916,14 @@ export class MatchingService {
     await this.db.transaction(async (tx) => {
       const r = await room(tx, code, true);
       requireTeacher(r, token);
+      if (
+        r.chen_study &&
+        r.phase === "running" &&
+        expired(r.chen_study, this.now())
+      ) {
+        await settleExpired(tx, r, this.now());
+        return;
+      }
       if (action === "start" && r.arrival_treatment && r.phase === "running")
         return;
       if (setting || action === "configure") {
@@ -798,6 +941,14 @@ export class MatchingService {
         if (!validGrouping(setting, companies))
           throw new AuctionError("グループ分けの設定を確認してください。");
         if (r.chen_study) {
+          const roundSeconds =
+            setting.roundSeconds ?? r.chen_study.roundSeconds ?? 0;
+          if (
+            !Number.isInteger(roundSeconds) ||
+            roundSeconds < 0 ||
+            roundSeconds > MAX_ROUND_SECONDS
+          )
+            throw new AuctionError("制限時間を確認してください。");
           const condition = setting.condition ?? r.chen_study.condition,
             order = setting.order ?? r.chen_study.order;
           if (
@@ -808,12 +959,19 @@ export class MatchingService {
             (setting.informationLevel && setting.informationLevel !== "zero")
           )
             throw new AuctionError("企業数と情報条件を確認してください。");
-          r.chen_study = { ...r.chen_study, condition, order, round: 1 };
+          r.chen_study = {
+            ...r.chen_study,
+            condition,
+            order,
+            round: 1,
+            roundSeconds,
+          };
           await tx.query(
             "UPDATE matching_rooms SET chen_study=$2::jsonb WHERE code=$1",
             [code, JSON.stringify(r.chen_study)],
           );
         } else if (
+          setting.roundSeconds !== undefined ||
           setting.condition !== undefined ||
           setting.order !== undefined
         )
@@ -946,8 +1104,10 @@ export class MatchingService {
               [code, entry],
             );
         }
-        if (r.chen_study)
+        if (r.chen_study) {
           await recordRobotReports(tx, code, methodFor(r.chen_study));
+          r.chen_study = openRound(r.chen_study, this.now());
+        }
         await tx.query(
           "UPDATE matching_rooms SET phase='running',capacity=$2,chen_study=$3::jsonb WHERE code=$1",
           [code, capacity, r.chen_study && JSON.stringify(r.chen_study)],
@@ -968,7 +1128,8 @@ export class MatchingService {
     report: Ranking,
     roundNumber?: number,
   ) {
-    await this.db.transaction(async (tx) => {
+    const now = this.now();
+    const late = await this.db.transaction(async (tx) => {
       const r = await room(tx, code, true);
       const s = await applicant(tx, code, token);
       if (r.robot_config)
@@ -988,12 +1149,31 @@ export class MatchingService {
         if (!method)
           throw new AuctionError("ラウンドを確認してください。", 409);
         const previous = s.chen_history[method];
-        if (previous && previous.report.join(">") === report.join(">")) return;
-        if (previous || study.round !== roundNumber || r.phase !== "running")
+        const alreadySaved =
+          previous &&
+          !previous.autoFill &&
+          previous.report.join(">") === report.join(">");
+        if (r.phase === "running" && expired(study, now)) {
+          await settleExpired(tx, r, now);
+          return !alreadySaved;
+        }
+        if (alreadySaved) return;
+        if (
+          previous ||
+          study.round !== roundNumber ||
+          r.phase !== "running" ||
+          (study.startedAt !== undefined && now < study.startedAt)
+        )
           throw new AuctionError("現在は提出できません。", 409);
         await tx.query(
-          `UPDATE matching_applicants SET report=$4::jsonb,submitted_at=now(),chen_history=chen_history || jsonb_build_object($5::text,jsonb_build_object('report',$4::jsonb,'submittedAt',now())) WHERE room=$1 AND market=$2 AND applicant=$3`,
-          [code, s.market, s.applicant, JSON.stringify(report), method],
+          `UPDATE matching_applicants SET report=$4::jsonb->'report',submitted_at=($4::jsonb->>'submittedAt')::timestamptz,chen_history=chen_history || jsonb_build_object($5::text,$4::jsonb) WHERE room=$1 AND market=$2 AND applicant=$3`,
+          [
+            code,
+            s.market,
+            s.applicant,
+            JSON.stringify(studentRecord(study, report, now)),
+            method,
+          ],
         );
         const outstanding = await tx.query(
           "SELECT 1 FROM matching_applicants WHERE room=$1 AND market=$2 AND report IS NULL LIMIT 1",
@@ -1020,23 +1200,7 @@ export class MatchingService {
           [code, method],
         );
         if (pending.rows.length) return;
-        if (study.round === 3)
-          await tx.query(
-            "UPDATE matching_rooms SET phase='finished',settled=capacity/group_size WHERE code=$1",
-            [code],
-          );
-        else {
-          const next = { ...study, round: study.round + 1 };
-          await tx.query(
-            "UPDATE matching_rooms SET chen_study=$2::jsonb WHERE code=$1",
-            [code, JSON.stringify(next)],
-          );
-          await tx.query(
-            "UPDATE matching_applicants SET report=NULL,submitted_at=NULL WHERE room=$1 AND NOT is_bot",
-            [code],
-          );
-          await recordRobotReports(tx, code, methodFor(next));
-        }
+        await advanceStudy(tx, r, study, this.now());
         return;
       }
       if (s.report && s.report.join(">") === report.join(">")) return;
@@ -1067,6 +1231,8 @@ export class MatchingService {
         );
       }
     });
+    // Reject the late write only after committing the expired round.
+    if (late) throw new AuctionError("このラウンドは終了しました。", 409);
   }
   async robotAction(
     code: string,
@@ -1138,7 +1304,7 @@ export class MatchingService {
     });
   }
   async export(code: string, token?: string) {
-    const r = await room(this.db, code);
+    const r = await this.currentRoom(code, token, "teacher");
     requireTeacher(r, token);
     if (r.robot_config) {
       const legacyRoom = r.robot_config.protocolVersion !== 3;
@@ -1212,6 +1378,24 @@ export class MatchingService {
     const { rows } = await this.db.query<Room & { current_round: number }>(
       `SELECT code,title,profile,group_size,requested_groups,robot_config,chen_study,arrival_treatment,phase,created_at,capacity,joined,CASE WHEN robot_config IS NOT NULL THEN (SELECT COALESCE(max((robot_view->>'round')::int),0) FROM matching_applicants WHERE room=code) ELSE 0 END AS current_round FROM matching_rooms`,
     );
+    // Project elapsed rounds without grading every inactive room just to
+    // display the management list. Opening or exporting settles under lock.
+    const now = this.now();
+    for (const r of rows) {
+      while (
+        r.phase === "running" &&
+        r.chen_study &&
+        expired(r.chen_study, now)
+      ) {
+        const study = r.chen_study;
+        if (study.round === 3) r.phase = "finished";
+        else
+          r.chen_study = openRound(
+            { ...study, round: study.round + 1 },
+            study.deadlineAt!,
+          );
+      }
+    }
     return rows.map((r) => ({
       experiment: "matching",
       variant: r.robot_config ? "robot" : "chen",

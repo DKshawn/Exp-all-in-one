@@ -1,3 +1,4 @@
+import type { AutoFill } from "./round-clock";
 import {
   companyIndex,
   PRACTICE,
@@ -330,10 +331,16 @@ export function evaluateAll(
 // Only the disclosed algorithm uses the submissions from this round.
 export function gradeStudyRound(
   mechanism: Mechanism,
-  reports: readonly Ranking[],
+  submissions: readonly (Ranking | null)[],
   design: Design,
   lottery: number[],
+  autoFill?: AutoFill,
 ) {
+  const reports = submissions.map((report, i) => {
+    if (report) return report;
+    if (!autoFill) throw new Error("Missing ranking before the deadline");
+    return design.truth[i];
+  });
   validate(design, reports);
   const priority = prioritiesFor(design, lottery);
   const hires = match(mechanism, reports, design, priority);
@@ -341,14 +348,23 @@ export function gradeStudyRound(
   let blockingCount = 0;
   const pairs = blockingPairs(design, hires, order);
   while (!pairs.next().done) blockingCount++;
-  const rows = hires.map((company, i) => ({
-    report: reports[i],
-    company,
-    points: pointsFor(design, i + 1, company),
-  }));
+  const rows = hires.map((company, i) => {
+    const matchingPoints = pointsFor(design, i + 1, company);
+    const filled = submissions[i] === null;
+    return {
+      report: reports[i],
+      company,
+      points: filled ? 0 : matchingPoints,
+      ...(filled && { autoFill, matchingPoints }),
+    };
+  });
   return {
     rows,
-    total: rows.reduce((sum, r) => sum + Math.round(r.points * 100), 0) / 100,
+    total:
+      rows.reduce(
+        (sum, r) => sum + Math.round((r.matchingPoints ?? r.points) * 100),
+        0,
+      ) / 100,
     efficient: paretoEfficient(design, hires),
     blockingCount,
   };

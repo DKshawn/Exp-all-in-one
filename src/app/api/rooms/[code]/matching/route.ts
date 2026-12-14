@@ -16,6 +16,7 @@ import { matchingDecisionView } from "@/experiments/matching/server/ai-context";
 import { INFORMATION_LEVELS } from "@/experiments/matching/information";
 import { REJECT_ALL } from "@/experiments/matching/robot/market";
 import { CONDITIONS, ORDERS } from "@/experiments/matching/study";
+import { MAX_ROUND_SECONDS } from "@/experiments/matching/round-clock";
 
 type Context = { params: Promise<{ code: string }> };
 
@@ -103,6 +104,7 @@ const grouping = z
     companyCount: z.number().int().min(1).max(MAX_COMPANY_COUNT).optional(),
     informationLevel: z.enum(INFORMATION_LEVELS).optional(),
     condition: z.enum(CONDITIONS).optional(),
+    roundSeconds: z.number().int().min(0).max(MAX_ROUND_SECONDS).optional(),
     order: z
       .number()
       .int()
@@ -126,6 +128,13 @@ const action = z.discriminatedUnion("action", [
     .object({ action: z.literal("start"), grouping: grouping.optional() })
     .strict(),
   z.object({ action: z.literal("finish") }).strict(),
+  z
+    .object({
+      action: z.enum(["extend", "advance"]),
+      round: z.number().int().min(1).max(3),
+      deadlineAt: z.number().int().positive().nullable(),
+    })
+    .strict(),
   z
     .object({
       action: z.literal("submit"),
@@ -177,6 +186,7 @@ export async function POST(request: NextRequest, ctx: Context) {
       await service.submit(code, token, d.report, d.round);
     else if (d.action === "robot")
       await service.robotAction(code, token, d.version, d.event);
+    else if ("deadlineAt" in d) await service.clock(code, token, d);
     else
       await service.command(
         code,
