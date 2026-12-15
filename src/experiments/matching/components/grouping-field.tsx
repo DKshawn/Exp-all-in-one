@@ -1,5 +1,6 @@
 "use client";
 import { useId, useState } from "react";
+import { useGroupingSave, type SaveGrouping } from "./use-grouping-save";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
@@ -18,9 +19,8 @@ import {
 import { CompanyField } from "./company-field";
 import { CompanyHiringLimits } from "./company-hiring-limits";
 import { INFORMATION_LEVELS, type InformationLevel } from "../information";
-import { informationName, informationScope } from "./labels";
+import { informationName, informationScope, shortName } from "./labels";
 import { CONDITIONS, ORDERS, type Study } from "../study";
-import { shortName } from "./labels";
 import { conditionName, timeoutRule } from "./study-labels";
 import { DEFAULT_ROUND_SECONDS, MAX_ROUND_SECONDS } from "../round-clock";
 import styles from "./room.module.css";
@@ -32,7 +32,9 @@ export function GroupingField({
   fixedCapacity,
   companies: savedCompanies,
   informationLevel: savedInformation,
-  busy,
+  busy: submitting,
+  revision: roomRevision,
+  onSave,
   onStart,
 }: {
   saved: Grouping;
@@ -42,66 +44,114 @@ export function GroupingField({
   companies: number;
   informationLevel: InformationLevel;
   busy: boolean;
+  revision?: number;
+  onSave: SaveGrouping;
   onStart: (grouping: GroupingUpdate) => Promise<void>;
 }) {
   const lang = useExperimentLanguage(),
     t = translator(lang);
-  const [informationLevel, setInformationLevel] = useState(savedInformation);
-  const [condition, setCondition] = useState(study?.condition ?? "own");
-  const [order, setOrder] = useState(study?.order ?? 0);
-  const [untimed, setUntimed] = useState(!study?.roundSeconds);
-  const [seconds, setSeconds] = useState(
-    String(study?.roundSeconds || DEFAULT_ROUND_SECONDS),
-  );
   const disclosureId = useId();
-  const [companyInput, setCompanyInput] = useState(String(savedCompanies));
-  const companies = Number(companyInput);
-  const [by, setBy] = useState(saved.by);
-  const [size, setSize] = useState(
-    String(
+  const revision = roomRevision ?? 0;
+  const saving = useGroupingSave(revision, onSave);
+  const initial = () => ({
+    revision,
+    informationLevel: savedInformation,
+    condition: study?.condition ?? "own",
+    order: study?.order ?? 0,
+    untimed: !study?.roundSeconds,
+    seconds: String(study?.roundSeconds || DEFAULT_ROUND_SECONDS),
+    companyInput: String(savedCompanies),
+    by: saved.by,
+    size: String(
       saved.by === "size"
         ? saved.value
-        : Math.max(companies, Math.ceil(joined / saved.value)),
+        : Math.max(savedCompanies, Math.ceil(joined / saved.value)),
     ),
-  );
-  const [count, setCount] = useState(
-    String(
+    count: String(
       saved.by === "count"
         ? saved.value
         : Math.max(1, Math.ceil(joined / saved.value)),
     ),
-  );
-  const isSize = by === "size";
-  const setting = {
+  });
+  const [draft, setDraft] = useState(initial);
+  // A poll reflecting our own save must not remount the form or steal focus.
+  const newer = revision > saving.revision;
+  const fields = newer && revision > draft.revision ? initial() : draft;
+  const {
+    informationLevel,
+    condition,
+    order,
+    untimed,
+    seconds,
+    companyInput,
     by,
-    value: Number(isSize ? size : count),
-    companyCount: companies,
-    ...(study
-      ? { condition, order, roundSeconds: untimed ? 0 : Number(seconds) }
-      : { informationLevel }),
-  };
+    size,
+    count,
+  } = fields;
+  const companies = Number(companyInput);
+  const isSize = by === "size";
+  const minCompanies = study ? 2 : 1;
+
+  function settingsFor(input: typeof fields) {
+    const n = Number(input.companyInput);
+    const setting = {
+      by: input.by,
+      value: Number(input.by === "size" ? input.size : input.count),
+      companyCount: n,
+      ...(study
+        ? {
+            condition: input.condition,
+            order: input.order,
+            roundSeconds: input.untimed ? 0 : Number(input.seconds),
+          }
+        : { informationLevel: input.informationLevel }),
+    };
+    const valid = n >= minCompanies && validGrouping(setting, n);
+    const seconds = Number(input.seconds);
+    const validTime =
+      !study ||
+      input.untimed ||
+      (Number.isInteger(seconds) &&
+        seconds >= 1 &&
+        seconds <= MAX_ROUND_SECONDS);
+    return { valid, validTime, setting: valid && validTime ? setting : null };
+  }
+  function change(patch: Partial<typeof fields>) {
+    const next = { ...fields, ...patch, revision };
+    setDraft(next);
+    const { setting: update } = settingsFor(next);
+    if (update) saving.schedule(update);
+    else saving.cancel();
+  }
+  const { valid, validTime, setting } = settingsFor(fields);
   const maxCompanies =
     isSize && validGroupSize(Number(size))
       ? Math.min(Number(size), MAX_COMPANY_COUNT)
       : MAX_COMPANY_COUNT;
   const validCompanies =
     validCompanyCount(companies) && companies <= maxCompanies;
-  const minCompanies = study ? 2 : 1;
-  const valid = companies >= minCompanies && validGrouping(setting, companies);
-  const plan = valid ? planGrouping(joined, companies, setting) : null;
+  const plan = valid
+    ? planGrouping(joined, companies, {
+        by,
+        value: Number(isSize ? size : count),
+      })
+    : null;
   const ready =
+    setting &&
     plan?.ready &&
-    (fixedCapacity === undefined || joined === fixedCapacity) &&
-    (untimed ||
-      (Number.isInteger(Number(seconds)) &&
-        Number(seconds) > 0 &&
-        Number(seconds) <= MAX_ROUND_SECONDS));
+    (fixedCapacity === undefined || joined === fixedCapacity);
+  const status = newer ? "idle" : saving.status;
+  const conflict = status === "conflict";
+  const busy = submitting || conflict;
   const showQuotas = plan && (isSize || plan.ready);
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (ready && !busy) void onStart(setting);
+        if (setting && !busy) {
+          setDraft(fields);
+          saving.schedule(setting, true);
+        }
       }}
     >
       <div className={styles.groupingInputs}>
@@ -112,7 +162,7 @@ export function GroupingField({
               name="grouping"
               value={by}
               disabled={busy}
-              onChange={(e) => setBy(e.target.value as Grouping["by"])}
+              onChange={(e) => change({ by: e.target.value as Grouping["by"] })}
             >
               <option value="size">
                 {t("1グループの人数を指定", "按每组人数", "By group size")}
@@ -144,12 +194,16 @@ export function GroupingField({
             }
             disabled={busy}
             value={isSize ? size : count}
-            onChange={(e) => (isSize ? setSize : setCount)(e.target.value)}
+            onChange={(e) =>
+              change(
+                isSize ? { size: e.target.value } : { count: e.target.value },
+              )
+            }
           />
         </label>
         <CompanyField
           value={companyInput}
-          change={setCompanyInput}
+          change={(companyInput) => change({ companyInput })}
           max={maxCompanies}
           min={minCompanies}
           disabled={busy}
@@ -216,7 +270,9 @@ export function GroupingField({
             <select
               value={order}
               disabled={busy}
-              onChange={(event) => setOrder(Number(event.target.value))}
+              onChange={(event) =>
+                change({ order: Number(event.target.value) })
+              }
             >
               {ORDERS.map((sequence, index) => (
                 <option key={index} value={index}>
@@ -236,7 +292,7 @@ export function GroupingField({
                 required
                 disabled={busy || untimed}
                 value={untimed ? "" : seconds}
-                onChange={(event) => setSeconds(event.target.value)}
+                onChange={(event) => change({ seconds: event.target.value })}
               />
             </label>
             <label className={styles.single}>
@@ -244,7 +300,7 @@ export function GroupingField({
                 type="checkbox"
                 checked={untimed}
                 disabled={busy}
-                onChange={(event) => setUntimed(event.target.checked)}
+                onChange={(event) => change({ untimed: event.target.checked })}
               />
               {t("無制限", "不限时", "Unlimited")}
             </label>
@@ -282,7 +338,7 @@ export function GroupingField({
                         name="condition"
                         value={c}
                         checked={condition === c}
-                        onChange={() => setCondition(c)}
+                        onChange={() => change({ condition: c })}
                       />
                       {conditionName(c, t)}
                     </label>
@@ -317,7 +373,7 @@ export function GroupingField({
                           name="informationLevel"
                           value={level}
                           checked={level === informationLevel}
-                          onChange={() => setInformationLevel(level)}
+                          onChange={() => change({ informationLevel: level })}
                           aria-labelledby={id + "-name"}
                           aria-describedby={id + "-scope"}
                         />
@@ -359,6 +415,15 @@ export function GroupingField({
                 )}
         </p>
       )}
+      {!validTime && (
+        <p role="status">
+          {t(
+            `制限時間は1〜${MAX_ROUND_SECONDS}秒の整数で入力してください。`,
+            `每轮限时请输入 1 至 ${MAX_ROUND_SECONDS} 之间的整数秒。`,
+            `Enter a whole number from 1 to ${MAX_ROUND_SECONDS} seconds.`,
+          )}
+        </p>
+      )}
       {plan && !isSize && joined > 0 && plan.groups > joined && (
         <p role="status">
           {t(
@@ -371,14 +436,62 @@ export function GroupingField({
       <div className="matching-actions">
         <button
           type="submit"
+          className="button secondary"
+          disabled={busy || !setting || status === "saving"}
+        >
+          {t("設定を保存", "保存设置", "Save settings")}
+        </button>
+        <button
+          type="button"
           className="button primary"
           disabled={busy || !ready}
+          onClick={() => {
+            if (!setting || !ready || busy) return;
+            // Start writes these settings atomically. Only the demo needs a
+            // separate local write before leaving the setup screen.
+            if (roomRevision === undefined) saving.flush();
+            else saving.cancel();
+            void onStart(setting);
+          }}
         >
           {fixedCapacity === undefined
             ? t("グループ分けして開始", "分组并开始", "Group and start")
             : t("実験を開始", "开始实验", "Start experiment")}
         </button>
+        <span role="status" className={styles.saveStatus}>
+          {setting &&
+            (status === "saved"
+              ? t("保存済み", "已保存", "Saved")
+              : status === "pending" || status === "saving"
+                ? t("保存中…", "保存中…", "Saving…")
+                : null)}
+        </span>
       </div>
+      {conflict && (
+        <div className="matching-actions" role="alert">
+          {t(
+            "別の画面で設定が変更されました。",
+            "其他页面已修改设置。",
+            "Settings changed in another window.",
+          )}
+          <button
+            type="button"
+            className="button secondary small-button"
+            onClick={() => window.location.reload()}
+          >
+            {t("再読み込み", "刷新", "Reload")}
+          </button>
+        </div>
+      )}
+      {status === "failed" && (
+        <p className="error-message" role="alert">
+          {t(
+            "設定を保存できませんでした。もう一度保存してください。",
+            "设置未保存，请重新保存。",
+            "Settings could not be saved. Try saving again.",
+          )}
+        </p>
+      )}
     </form>
   );
 }

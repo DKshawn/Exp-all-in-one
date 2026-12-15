@@ -103,7 +103,7 @@ Senior and Integrated default to 100 seats. Choose any count from 70 to 100. Lef
 
 ## Matching
 
-The Chen–Sönmez demo defaults to three companies and three seats per group. **Information disclosure** defaults to **Basic information only**. Choose **Full information** to show company priorities above the applicant payoff table.
+The Chen–Sönmez demo defaults to three companies and three seats per group. Settings save automatically. Choose **Save settings** to save immediately. Recreating the demo in the same browser restores the settings and resets simulated attendance and progress. Each step in a demo series has its own settings. **Information disclosure** defaults to **Basic information only**. Choose **Full information** to show company priorities above the applicant payoff table.
 
 Set simulated attendance and grouping, then select a group and an applicant to inspect their view. Your selected seat in group 1 is fixed for all three rounds at the first submission or the first deadline. As in a classroom room, A (technical) has higher quality for odd applicant numbers shown within the group, and B (planning) for even numbers. Quality and individual fit determine one payoff table for all three rounds. Each rank has a distinct whole-number payoff. With three companies, the payoffs are 16, 9 and 2. With 20, they decrease by one point per rank from 21 to 2. Other seats submit their point rankings. The student sees their results after round three ends. The teacher sees individual hires as each group finishes a round. Demo seats have no join nickname (—), and robot seats are labeled **Robot**. Select ⓘ next to **Stable groups** for the definition. The attendance table is available in classroom rooms that record actual admissions.
 

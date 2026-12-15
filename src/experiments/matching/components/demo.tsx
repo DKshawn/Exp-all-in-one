@@ -7,7 +7,12 @@ import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { DEMO_TEACHER_HREFS } from "@/lib/demo-navigation";
 import { gradeStudyRound } from "../engine";
-import { changeClock, expired, openRound } from "../round-clock";
+import {
+  changeClock,
+  expired,
+  MAX_ROUND_SECONDS,
+  openRound,
+} from "../round-clock";
 import { randomInt } from "@/experiments/double-auction/lib/random";
 import {
   designFor,
@@ -22,10 +27,17 @@ import {
 } from "../variant-labels";
 import type { BankDataset } from "../robot/bank";
 import { RobotDemo } from "../robot/demo";
-import { planGrouping, studentsInGroup, type Grouping } from "../grouping";
+import {
+  planGrouping,
+  studentsInGroup,
+  validGrouping,
+  type Grouping,
+  type GroupingUpdate,
+} from "../grouping";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import {
   defaultStudy,
+  CONDITIONS,
   applicantStudy,
   methodFor,
   ORDERS,
@@ -42,6 +54,47 @@ import { ApplicantPanel, TeacherPanel } from "./panels";
 import { DemoAttendanceField, MatchingDemoControls } from "./demo-controls";
 import { SELECTION_TITLE } from "./labels";
 import styles from "./room.module.css";
+
+// Repeated Chen steps in one demo series have independent settings.
+function demoSettingsKey() {
+  const query = new URLSearchParams(window.location.search);
+  return JSON.stringify([
+    "matching.chen.settings",
+    query.get("series"),
+    query.get("seriesIndex"),
+  ]);
+}
+
+type DemoSettings = Required<Omit<GroupingUpdate, "informationLevel">>;
+function validDemoSettings(
+  saved: GroupingUpdate | null,
+): saved is DemoSettings {
+  return (
+    !!saved &&
+    (saved.by === "size" || saved.by === "count") &&
+    saved.companyCount !== undefined &&
+    saved.companyCount >= 2 &&
+    validGrouping(saved, saved.companyCount) &&
+    saved.condition !== undefined &&
+    CONDITIONS.includes(saved.condition) &&
+    saved.order !== undefined &&
+    Number.isInteger(saved.order) &&
+    !!ORDERS[saved.order] &&
+    saved.roundSeconds !== undefined &&
+    Number.isInteger(saved.roundSeconds) &&
+    saved.roundSeconds >= 0 &&
+    saved.roundSeconds <= MAX_ROUND_SECONDS
+  );
+}
+
+function readDemoSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(demoSettingsKey()) ?? "null");
+    if (validDemoSettings(saved)) return saved;
+  } catch {
+    // A blocked or damaged browser store must not prevent a new demo.
+  }
+}
 
 type DemoMarket = Extract<Market, { mechanism: "all" }> & {
   fitSeed: number;
@@ -281,6 +334,23 @@ export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
     setPhase(null);
     setTeacher(true);
   }
+  function applySettings(saved?: DemoSettings) {
+    const initial = defaultStudy();
+    setCompanyCount(saved?.companyCount ?? 3);
+    setSetting(
+      saved ? { by: saved.by, value: saved.value } : { by: "size", value: 3 },
+    );
+    setStudy(
+      saved
+        ? {
+            ...initial,
+            order: saved.order,
+            condition: saved.condition,
+            roundSeconds: saved.roundSeconds,
+          }
+        : initial,
+    );
+  }
   return (
     <div className={`demo-theme ${styles.frame}`}>
       <Header
@@ -314,9 +384,7 @@ export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
             <button
               className="button primary"
               onClick={() => {
-                setCompanyCount(3);
-                setStudy(defaultStudy());
-                setSetting({ by: "size", value: 3 });
+                applySettings(readDemoSettings());
                 setArrivals("1");
                 setPhase("waiting");
               }}
@@ -376,6 +444,12 @@ export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
                   markets,
                 }}
                 busy={false}
+                onSave={async (next) => {
+                  if (!validDemoSettings(next))
+                    throw new Error("Invalid demo settings");
+                  applySettings(next);
+                  localStorage.setItem(demoSettingsKey(), JSON.stringify(next));
+                }}
                 onClock={async (command) => {
                   const now = Date.now();
                   if (expired(study, now)) closeRound();

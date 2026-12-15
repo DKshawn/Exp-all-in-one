@@ -115,6 +115,7 @@ type RoomSettings = { title: string; password: string } & (
 );
 
 type Room = {
+  settings_revision: number;
   chen_study: Study | null;
   information_level: InformationLevel;
   requested_groups: number | null;
@@ -840,6 +841,7 @@ export class MatchingService {
         role,
         attendance,
         grouping: r.arrival_treatment ? roomGrouping(r) : undefined,
+        settingsRevision: r.settings_revision,
         markets: rows,
       };
     }
@@ -912,10 +914,22 @@ export class MatchingService {
     token: string | undefined,
     action: "start" | "finish" | "configure",
     setting?: GroupingUpdate,
+    revision?: number,
   ) {
     await this.db.transaction(async (tx) => {
       const r = await room(tx, code, true);
       requireTeacher(r, token);
+      // A delayed save must neither advance a live round nor replace a newer edit.
+      if (action === "configure") {
+        if (r.phase !== "waiting" || r.robot_config)
+          throw new AuctionError("設定を変更できません。", 409);
+        if (revision !== undefined && revision <= r.settings_revision)
+          throw new AuctionError(
+            "設定が更新されました。",
+            409,
+            "SETTINGS_CHANGED",
+          );
+      }
       if (
         r.chen_study &&
         r.phase === "running" &&
@@ -985,7 +999,7 @@ export class MatchingService {
             : Math.max(companies, currentSize);
         r.profile = "formal";
         await tx.query(
-          "UPDATE matching_rooms SET group_size=$2,profile=$3,requested_groups=$4,company_count=$5,information_level=$6 WHERE code=$1",
+          "UPDATE matching_rooms SET group_size=$2,profile=$3,requested_groups=$4,company_count=$5,information_level=$6,settings_revision=$7 WHERE code=$1",
           [
             code,
             r.group_size,
@@ -993,6 +1007,7 @@ export class MatchingService {
             r.requested_groups,
             companies,
             r.information_level,
+            revision ?? r.settings_revision + 1,
           ],
         );
       }
