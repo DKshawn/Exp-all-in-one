@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Header } from "@/components/shell";
 import { CopyJoinLinkButton } from "@/components/copy-join-link-button";
 import { useExperimentLanguage } from "@/components/experiment-language";
+import { api } from "@/lib/client";
 import { roomApiHref, type RoomSession } from "@/lib/room-session";
 import {
   studentJoinHref,
@@ -33,9 +34,8 @@ export function MatchingRoom({
   const publicCode = useSeriesCode() ?? code;
   const lang = useExperimentLanguage(),
     t = translator(lang);
-  const { view, busy, notice, error, post } = useRoomSync(
-    roomApiHref(code, role, "/matching"),
-  );
+  const url = roomApiHref(code, role, "/matching");
+  const { view, busy, notice, error, post } = useRoomSync(url);
   const download = (
     <a
       className="button secondary small-button"
@@ -156,6 +156,14 @@ export function MatchingRoom({
             v={view}
             busy={busy}
             onClock={post}
+            onSave={(grouping, revision) =>
+              api<void>(
+                url,
+                { action: "configure", grouping, revision },
+                AbortSignal.timeout?.(8000),
+                { keepalive: true },
+              )
+            }
             command={(action, grouping) => post({ action, grouping })}
             download={download}
           />

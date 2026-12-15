@@ -541,6 +541,17 @@
 .teacherControls form:has(.disclosureTable) {
   row-gap: 0.45rem;
 }
+.saveStatus {
+  color: var(--muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.saveStatus:empty {
+  display: none;
+}
+.teacherControls :global(.matching-actions) > button {
+  white-space: nowrap;
+}
 .teacherControls :global(.matching-card):has(.disclosureTable) {
   padding-block: 1rem;
 }

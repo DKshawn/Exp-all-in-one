@@ -226,6 +226,96 @@ test("starting an existing waiting room preserves its stored quality rule and pa
   }
 });
 
+test("Chen settings survive teacher reentry before anyone joins and only Start allocates seats", async () => {
+  const pg = new PGlite();
+  const db = localDatabase(pg);
+  try {
+    await migrate(db);
+    const service = new MatchingService(db);
+    const { code, token } = await service.create(
+      {
+        protocol: "three-round",
+        grouping: "attendance",
+        title: "Chen",
+        password: "study-room",
+      },
+      process.env.TEACHER_ACCESS_KEY ?? "",
+    );
+    const settings = {
+      by: "count",
+      value: 3,
+      companyCount: 6,
+      condition: "firms",
+      order: 5,
+      roundSeconds: 90,
+    } as const;
+    await service.command(code, token, "configure", settings, 2);
+    await assert.rejects(
+      service.command(
+        code,
+        token,
+        "configure",
+        { ...settings, companyCount: 7 },
+        1,
+      ),
+      { code: "SETTINGS_CHANGED" },
+    );
+    const fresh = new MatchingService(db);
+    const teacher = await fresh.recover(code, "study-room");
+    const waiting = await fresh.view(code, teacher.token, "teacher");
+    assert.ok(waiting.role === "teacher" && waiting.variant !== "robot");
+    assert.equal(waiting.phase, "waiting");
+    assert.equal(waiting.joined, 0);
+    assert.equal(waiting.capacity, 0);
+    assert.equal(waiting.settingsRevision, 2);
+    assert.deepEqual(waiting.grouping, { by: "count", value: 3 });
+    assert.equal(waiting.companyCount, 6);
+    assert.equal(waiting.study?.order, 5);
+    assert.equal(waiting.study?.condition, "firms");
+    assert.equal(waiting.study?.roundSeconds, 90);
+    assert.equal(waiting.study?.deadlineAt, undefined);
+    assert.deepEqual(waiting.markets, []);
+    await assert.rejects(fresh.command(code, token, "configure", settings, 3));
+    await assert.rejects(
+      fresh.command(
+        code,
+        teacher.token,
+        "configure",
+        { ...settings, companyCount: 1 },
+        3,
+      ),
+    );
+    const student = await fresh.join(code, "S1", "1234");
+    await assert.rejects(
+      fresh.command(code, student.token, "configure", settings, 3),
+    );
+    await assert.rejects(fresh.command(code, teacher.token, "start"));
+    await fresh.command(
+      code,
+      teacher.token,
+      "configure",
+      { ...settings, by: "size", value: 30, roundSeconds: 0 },
+      3,
+    );
+    const lobby = await fresh.view(code, student.token, "student");
+    assert.equal(lobby.phase, "waiting");
+    assert.equal("settingsRevision" in lobby, false);
+    await fresh.command(code, teacher.token, "start");
+    await assert.rejects(
+      fresh.command(code, teacher.token, "configure", settings, 4),
+    );
+    const running = await fresh.view(code, teacher.token, "teacher");
+    assert.ok(running.role === "teacher" && running.variant !== "robot");
+    assert.equal(running.phase, "running");
+    assert.equal(running.groupSize, 30);
+    assert.equal(running.study?.roundSeconds, 0);
+    assert.equal(running.markets.length, 1);
+    assert.equal(running.markets[0].bots?.length, 29);
+  } finally {
+    await pg.close();
+  }
+});
+
 test("classroom collects three distinct reports, synchronizes groups, keeps disclosures separate and exports student IDs", async () => {
   const pg = new PGlite(),
     db = localDatabase(pg),

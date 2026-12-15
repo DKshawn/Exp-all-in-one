@@ -60,6 +60,7 @@ export type TeacherView = BaseView & {
   study?: import("./study").Study;
   role: "teacher";
   grouping?: import("./grouping").Grouping;
+  settingsRevision?: number;
   markets: Market[];
   attendance?: AttendanceEntry[];
 };

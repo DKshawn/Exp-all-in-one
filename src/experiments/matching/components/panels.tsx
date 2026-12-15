@@ -10,6 +10,7 @@ import { formatApplicantNumbers } from "../information";
 import { designFor, isRanking } from "../design";
 import type { ApplicantView, AttendanceLobby, TeacherView } from "../model";
 import { GroupingField } from "./grouping-field";
+import type { SaveGrouping } from "./use-grouping-save";
 import { AttendanceTable } from "./attendance-table";
 import { CompanyHiringLimits } from "./company-hiring-limits";
 import type { GroupingUpdate } from "../grouping";
@@ -387,10 +388,12 @@ export function TeacherPanel({
   busy,
   command,
   onClock,
+  onSave,
   download,
 }: {
   v: TeacherView;
   busy: boolean;
+  onSave: SaveGrouping;
   onClock: (command: ClockCommand) => Promise<void>;
   command: (
     action: "start" | "finish",
@@ -419,13 +422,9 @@ export function TeacherPanel({
           </h2>
           {v.phase === "waiting" ? (
             <GroupingField
-              key={[
-                v.code,
-                grouping.by,
-                grouping.value,
-                v.companyCount,
-                v.informationLevel,
-              ].join("/")}
+              key={v.code}
+              revision={v.settingsRevision}
+              onSave={onSave}
               study={v.study}
               saved={grouping}
               fixedCapacity={v.byAttendance ? undefined : v.capacity}

@@ -11,8 +11,10 @@ export async function api<T>(
   url: string,
   data?: unknown,
   signal?: AbortSignal,
+  options?: Pick<RequestInit, "keepalive">,
 ): Promise<T> {
   const response = await fetch(url, {
+    ...options,
     method: data === undefined ? "GET" : "POST",
     headers:
       data === undefined ? undefined : { "Content-Type": "application/json" },

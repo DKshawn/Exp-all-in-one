@@ -124,7 +124,13 @@ const action = z.discriminatedUnion("action", [
       event: robotEvent,
     })
     .strict(),
-  z.object({ action: z.literal("configure"), grouping }).strict(),
+  z
+    .object({
+      action: z.literal("configure"),
+      grouping,
+      revision: z.number().int().positive().max(2147483646).optional(),
+    })
+    .strict(),
   z
     .object({ action: z.literal("start"), grouping: grouping.optional() })
     .strict(),
@@ -195,6 +201,7 @@ export async function POST(request: NextRequest, ctx: Context) {
         token,
         d.action,
         "grouping" in d ? d.grouping : undefined,
+        d.action === "configure" ? d.revision : undefined,
       );
     return json({ ok: true });
   } catch (e) {
