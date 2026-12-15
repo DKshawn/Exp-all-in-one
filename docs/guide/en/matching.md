@@ -21,6 +21,9 @@ In new rooms A (technical) and B (planning) are top-tier. All remaining companie
 | Basic information only (default) | None                                                                                                                              |
 | Add company priorities           | Each company has a column of applicant numbers in priority order, highest first. The order includes the common lottery tie-break. |
 | Add other applicants’ payoffs    | Payoffs by applicant and company. Every cell shows points only.                                                                   |
+| Full information                 | Company priorities appear above the applicant payoff table. Other applicants’ submitted rankings stay private.                    |
+
+For **Full information**, the live and demo CSV files record `full` in `information_condition`.
 
 ## Round deadlines
 

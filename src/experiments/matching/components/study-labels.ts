@@ -35,6 +35,7 @@ export const conditionName = (c: Condition, t: T) =>
       "另公开其他应聘者得分",
       "Add other applicants’ payoffs",
     ),
+    full: t("完全情報", "完全信息", "Full information"),
   })[c];
 export const mechanismRule = (m: Mechanism, t: T) =>
   ({

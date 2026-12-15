@@ -266,6 +266,14 @@ test("classroom collects three distinct reports, synchronizes groups, keeps disc
         return v;
       };
       const snapshots = await Promise.all(logins.map((_, i) => view(i)));
+      const first = snapshots[0];
+      const cached = await service.view(
+        code,
+        logins[0].token,
+        "student",
+        `${first.market}-${first.applicant}`,
+      );
+      assert.ok("applicant" in cached && cached.matrix === undefined);
       await assert.rejects(service.view(code, logins[0].token, "teacher"));
       const raw = (
         await db.query<{
@@ -319,9 +327,12 @@ test("classroom collects three distinct reports, synchronizes groups, keeps disc
           else if (condition === "peers") assert.deepEqual(s.matrix, d.payoffs);
           else {
             const ranks = prioritiesFor(d, raw[s.market - 1].published_lottery);
+            const firms = d.truth.map((_, j) =>
+              ranks.map((r) => r.indexOf(j + 1) + 1),
+            );
             assert.deepEqual(
               s.matrix,
-              d.truth.map((_, j) => ranks.map((r) => r.indexOf(j + 1) + 1)),
+              condition === "full" ? { firms, peers: d.payoffs } : firms,
             );
           }
           reports[s.market - 1][s.applicant - 1] = [
@@ -418,6 +429,7 @@ test("classroom collects three distinct reports, synchronizes groups, keeps disc
       );
       assert.ok(rows.every((r) => r[header.indexOf("points")] !== ""));
       for (const row of rows) {
+        assert.equal(row[header.indexOf("information_condition")], condition);
         const market = Number(row[header.indexOf("market")]) - 1;
         const seat = Number(row[header.indexOf("applicant")]) - 1;
         const payoffs = expected[market].payoffs[seat];

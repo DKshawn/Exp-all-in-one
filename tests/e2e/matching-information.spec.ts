@@ -111,7 +111,11 @@ for (const source of ["classroom", "demo"] as const)
         let code = "";
         const priorityColumns: string[][] = [];
         let peerPayoffs: number[][] = [];
-        const companyCount = { own: 16, firms: 3, peers: 20 }[condition];
+        const companyCount = { own: 16, firms: 3, peers: 20, full: 3 }[
+          condition
+        ];
+        const showFirms = condition === "firms" || condition === "full";
+        const showPeers = condition === "peers" || condition === "full";
         const companyIds = Array.from({ length: companyCount }, (_, i) =>
           String.fromCharCode(65 + i),
         );
@@ -143,7 +147,7 @@ for (const source of ["classroom", "demo"] as const)
         }
         await page
           .getByLabel("1グループの応募者数")
-          .fill(condition === "peers" ? "35" : String(companyCount));
+          .fill(showPeers ? "35" : String(companyCount));
         await page
           .getByRole("spinbutton", { name: "企業数", exact: true })
           .fill(String(companyCount));
@@ -151,7 +155,10 @@ for (const source of ["classroom", "demo"] as const)
           name: "情報公開の範囲",
         });
         await expect(page.getByText(/A（技術系）とB（企画系）/)).toBeVisible();
-        await expect(conditionTable.getByRole("radio")).toHaveCount(3);
+        await expect(conditionTable.getByRole("radio")).toHaveCount(4);
+        await expect(
+          conditionTable.getByRole("radio", { name: "完全情報", exact: true }),
+        ).toBeVisible();
         await expect(
           conditionTable.locator('input[value="own"]'),
         ).toBeChecked();
@@ -198,56 +205,61 @@ for (const source of ["classroom", "demo"] as const)
         expect(payoffs.every((value) => /^\d+$/.test(value))).toBe(true);
         await expect(
           page.getByRole("table", { name: "応募者別の得点表" }),
-        ).toHaveCount(condition === "peers" ? 1 : 0);
+        ).toHaveCount(showPeers ? 1 : 0);
         await expect(
           page.getByRole("table", { name: "企業の優先順位" }),
-        ).toHaveCount(condition === "firms" ? 1 : 0);
+        ).toHaveCount(showFirms ? 1 : 0);
         await expect(
           page.getByRole("heading", { name: "共通抽選順" }),
         ).toHaveCount(0);
-        if (condition !== "own") {
-          const region = page.getByRole("region", {
-            name: condition === "firms" ? "企業の優先順位" : "応募者別の得点表",
-          });
-          const values = await region
-            .locator("tbody tr td:first-of-type")
-            .allTextContents();
-          if (condition === "firms") {
-            await expect(region.getByRole("columnheader")).toHaveText([
-              "A",
-              "B",
-              "C",
-            ]);
-            await expect(region.getByRole("rowheader")).toHaveCount(0);
-            for (const col of [1, 2, 3])
-              priorityColumns.push(
-                await region
-                  .locator(`tbody td:nth-child(${col})`)
-                  .allTextContents(),
-              );
-          } else {
-            await expect(
-              region.getByRole("columnheader").first(),
-            ).toHaveAccessibleName("応募者");
-            expect(values).toHaveLength(35);
-            peerPayoffs = await region
-              .locator("tbody tr")
-              .evaluateAll((rows) =>
-                rows.map((row) =>
-                  Array.from(row.querySelectorAll("td"), (cell) =>
-                    Number(cell.textContent),
-                  ),
+        const firms = page.getByRole("region", { name: "企業の優先順位" });
+        const peers = page.getByRole("region", { name: "応募者別の得点表" });
+        if (showFirms) {
+          const region = firms;
+          await expect(region.getByRole("columnheader")).toHaveText([
+            "A",
+            "B",
+            "C",
+          ]);
+          await expect(region.getByRole("rowheader")).toHaveCount(0);
+          for (const col of [1, 2, 3])
+            priorityColumns.push(
+              await region
+                .locator(`tbody td:nth-child(${col})`)
+                .allTextContents(),
+            );
+        }
+        if (showPeers) {
+          const region = peers;
+          await expect(
+            region.getByRole("columnheader").first(),
+          ).toHaveAccessibleName("応募者");
+          await expect(region.locator("tbody tr")).toHaveCount(35);
+          peerPayoffs = await region
+            .locator("tbody tr")
+            .evaluateAll((rows) =>
+              rows.map((row) =>
+                Array.from(row.querySelectorAll("td"), (cell) =>
+                  Number(cell.textContent),
                 ),
-              );
-            await expect(region.locator("td strong")).toHaveCount(0);
-            expect(
-              await region.evaluate((el) => {
-                el.scrollTop = el.scrollHeight;
-                return el.scrollTop > 0;
-              }),
-            ).toBe(true);
+              ),
+            );
+          await expect(region.locator("td strong")).toHaveCount(0);
+          expect(
+            await region.evaluate((el) => {
+              el.scrollTop = el.scrollHeight;
+              return el.scrollTop > 0;
+            }),
+          ).toBe(true);
+        }
+        await ensureFits(page);
+        if (condition === "full") {
+          for (const width of [320, 768, 1280]) {
+            await page.setViewportSize({ width, height: 900 });
+            const upper = (await firms.boundingBox())!;
+            const lower = (await peers.boundingBox())!;
+            expect(lower.y).toBeGreaterThan(upper.y + upper.height);
           }
-          await ensureFits(page);
         }
         const methods = ["DA", "TTC", "Boston"],
           reports = [["C"], ["B", "A"], ["A"]];
@@ -336,7 +348,8 @@ for (const source of ["classroom", "demo"] as const)
           .map((line) => line.slice(1, -1).split('","'));
         for (const line of lines) {
           const scores = line[header.indexOf("payoffs")].split(">").map(Number);
-          if (condition === "peers")
+          expect(line[header.indexOf("information_condition")]).toBe(condition);
+          if (showPeers)
             expect(scores).toEqual(
               peerPayoffs[Number(line[header.indexOf("applicant")]) - 1],
             );
@@ -355,7 +368,7 @@ for (const source of ["classroom", "demo"] as const)
             hire === "unmatched" ? 0 : scores[companyIds.indexOf(hire)],
           );
         }
-        if (condition === "firms") {
+        if (showFirms) {
           const seats = lines.filter(
             (line) => line[header.indexOf("round")] === "1",
           );

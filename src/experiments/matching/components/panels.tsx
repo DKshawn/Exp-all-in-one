@@ -107,6 +107,12 @@ export function ApplicantPanel({
         )}
       </StudentWaitingCard>
     );
+  const tables =
+    v.matrix && v.study && v.study.condition !== "own"
+      ? "firms" in v.matrix
+        ? v.matrix
+        : { [v.study.condition]: v.matrix }
+      : undefined;
   const workspace = (
     <div className={styles.applicantWorkspace}>
       <div className={styles.applicantInformation}>
@@ -210,10 +216,17 @@ export function ApplicantPanel({
             </table>
           </div>
         </section>
-        {v.matrix && v.study && v.study.condition !== "own" && (
+        {tables?.firms && (
           <FullInformation
-            values={v.matrix}
-            condition={v.study.condition}
+            values={tables.firms}
+            condition="firms"
+            companies={v.companies}
+          />
+        )}
+        {tables?.peers && (
+          <FullInformation
+            values={tables.peers}
+            condition="peers"
             companies={v.companies}
           />
         )}

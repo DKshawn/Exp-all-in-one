@@ -143,8 +143,14 @@ export const matchingAdapter = {
           mechanism: state.decisionContext?.mechanism,
           companies: state.companies,
           ownFirmOrderByPoints: state.truth,
-          disclosedPayoffs: state.matrix,
-          disclosedPriorities: state.fullInformation,
+          disclosedPayoffs:
+            state.study?.condition === "firms"
+              ? undefined
+              : (state.matrix?.peers ?? state.matrix),
+          disclosedPriorities:
+            state.study?.condition === "firms"
+              ? state.matrix
+              : (state.matrix?.firms ?? state.fullInformation),
           publishedLottery: state.publishedLottery,
           previousDecisions: state.roundOutcomes,
         };

@@ -56,6 +56,8 @@ All three presets let you set the marginal per capita return α for demos, pilot
 
 In the Senior and Integrated versions of [Public Goods Games](docs/guide/en/pgg.md), students go straight from the tour to the quiz. The first student to finish the tour starts the shared timer, which defaults to six minutes. The class begins the pre-task together once at least 70 students are present and everyone present has passed, or after the teacher completes a class review when time runs out.
 
+In Chen–Sönmez, choosing **Full information** shows company priorities above the applicant payoff table on the student screen.
+
 [Chen–Sönmez](docs/guide/en/matching.md) defaults to 120 seconds per round in live rooms and the demo. Teachers can set unlimited time, add 30 seconds or confirm a 10-second countdown to close a round. A robot ranks companies by points for each missing submission. The student earns zero for that round and can play again next round. The CSV separates match points from actual points.
 
 Teachers can sign in with their teacher key to try the demos or reopen a room through **Room management** on the teacher home page.
