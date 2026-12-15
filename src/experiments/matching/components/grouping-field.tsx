@@ -19,8 +19,9 @@ import {
 import { CompanyField } from "./company-field";
 import { CompanyHiringLimits } from "./company-hiring-limits";
 import { INFORMATION_LEVELS, type InformationLevel } from "../information";
-import { informationName, informationScope, shortName } from "./labels";
-import { CONDITIONS, ORDERS, type Study } from "../study";
+import { informationName, informationScope } from "./labels";
+import { AlgorithmOrder } from "./algorithm-order";
+import { CONDITIONS, type Study } from "../study";
 import { conditionName, timeoutRule } from "./study-labels";
 import { DEFAULT_ROUND_SECONDS, MAX_ROUND_SECONDS } from "../round-clock";
 import styles from "./room.module.css";
@@ -265,22 +266,11 @@ export function GroupingField({
                   "The first quarter of companies by ID, rounded up, are top-tier. For each applicant, company quality (30 for top-tier, 10 for standard) plus a separate random fit value (0–40) for each company determines the true ranking. Each rank pays a different whole number of points in all three rounds.",
                 )}
           </p>
-          <label className="field">
-            {t("アルゴリズムの実施順", "算法进行顺序", "Algorithm order")}
-            <select
-              value={order}
-              disabled={busy}
-              onChange={(event) =>
-                change({ order: Number(event.target.value) })
-              }
-            >
-              {ORDERS.map((sequence, index) => (
-                <option key={index} value={index}>
-                  {sequence.map(shortName).join(" → ")}
-                </option>
-              ))}
-            </select>
-          </label>
+          <AlgorithmOrder
+            order={order}
+            disabled={busy}
+            onChange={(order) => change({ order })}
+          />
           <div className={styles.clockSetting}>
             <label className="field">
               {t("各回の制限時間（秒）", "每轮限时（秒）", "Seconds per round")}

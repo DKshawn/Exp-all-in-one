@@ -224,6 +224,22 @@
 .room h2 {
   font-size: 1.2rem;
 }
+.room .applicantIdentity {
+  font-size: clamp(1rem, 4vw, 1.2rem);
+  line-height: 1.65;
+  font-weight: 500;
+}
+.applicantIdentity strong {
+  padding: 0.12em 0.38em;
+  border-radius: 0.4rem;
+  background: var(--lavender);
+  color: var(--accent);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+:global(.student-waiting-card) .applicantIdentity {
+  margin-bottom: 0.5rem;
+}
 .room h3 {
   font-size: clamp(0.9rem, 3vw, 1.05rem);
 }
