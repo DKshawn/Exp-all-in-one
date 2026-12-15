@@ -22,7 +22,9 @@ async function checkCompanyTable(page: Page, count: number) {
   const table = page.getByRole("region", { name: "企業別得点と採用枠" });
   const panel = page.locator("section").filter({ has: table });
   await expect(panel.getByRole("heading")).toHaveCount(1);
-  await expect(panel.getByRole("heading")).toHaveText(/^応募者 \d+$/);
+  await expect(panel.getByRole("heading")).toHaveText(
+    /^あなたは応募者 \d+です$/,
+  );
   await expect(panel).not.toContainText("グループ 1");
   await expect(panel).not.toContainText("未採用者は順に応募します");
   await expect(table.locator("tbody tr")).toHaveCount(count);
@@ -198,6 +200,11 @@ test("demo group and applicant selectors show each seat's own data for 100 arriv
     exact: true,
   });
   await expect(controls.getByRole("combobox")).toHaveCount(0);
+  await page.getByRole("button", { name: "学生画面を見る" }).click();
+  await expect(
+    page.getByRole("heading", { name: "あなたは応募者です", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "教員画面を見る" }).click();
   await page.getByLabel("デモ入室人数").fill("100");
   await page
     .getByRole("combobox", { name: "グループ分け" })
@@ -218,6 +225,9 @@ test("demo group and applicant selectors show each seat's own data for 100 arriv
     await group.selectOption(number);
     await expect(applicant.getByRole("option")).toHaveCount(34);
     await expect(applicant).toHaveValue("1");
+    await expect(
+      page.getByRole("heading", { name: "あなたは応募者 1です" }),
+    ).toBeVisible();
     await applicant.selectOption("34");
     const matrix = page.getByRole("table", { name: "応募者別の得点表" });
     const own = await matrix
@@ -235,10 +245,10 @@ test("demo group and applicant selectors show each seat's own data for 100 arriv
     ).toBeVisible();
   }
   await page.setViewportSize({ width: 320, height: 740 });
-  for (const [language, groupLabel, applicantLabel] of [
-    ["en", "Group", "Applicant"],
-    ["zh-CN", "组别", "应聘者"],
-    ["ja", "グループ", "応募者"],
+  for (const [language, groupLabel, applicantLabel, identity] of [
+    ["en", "Group", "Applicant", "You are Applicant 34"],
+    ["zh-CN", "组别", "应聘者", "你是应聘者 34"],
+    ["ja", "グループ", "応募者", "あなたは応募者 34です"],
   ]) {
     await page.locator('select[name="language"]').selectOption(language);
     const selectors = page.locator(".demo-options select");
@@ -246,6 +256,9 @@ test("demo group and applicant selectors show each seat's own data for 100 arriv
     await expect(selectors.last()).toHaveAccessibleName(applicantLabel);
     await expect(selectors.first()).toBeInViewport();
     await expect(selectors.last()).toBeInViewport();
+    await expect(
+      page.getByRole("heading", { name: identity, exact: true }),
+    ).toBeInViewport({ ratio: 1 });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(320);

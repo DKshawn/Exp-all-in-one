@@ -67,6 +67,24 @@ function ApplicantOutcomes({
   );
 }
 
+function ApplicantIdentity({ number }: { number?: number }) {
+  const t = translator(useExperimentLanguage());
+  return (
+    <h2
+      className={styles.applicantIdentity}
+      aria-live="polite"
+      aria-atomic="true"
+    >
+      {t("あなたは", "你是", number == null ? "You are an " : "You are ")}
+      <strong>
+        {t("応募者", "应聘者", number == null ? "applicant" : "Applicant")}
+        {number != null && ` ${number}`}
+      </strong>
+      {t("です", "", "")}
+    </h2>
+  );
+}
+
 export function ApplicantPanel({
   v,
   busy,
@@ -89,25 +107,29 @@ export function ApplicantPanel({
     busy || (closedAt !== undefined && closedAt === v.study?.deadlineAt);
   const draft = draftRanking ?? localDraft,
     setDraft = onDraftChange ?? setLocalDraft;
-  if (v.phase === "waiting" || "waitingForGroup" in v)
+  if (v.phase === "waiting" || "waitingForGroup" in v) {
+    // Attendance rooms (including the demo) assign seats only at group start.
+    const assigned =
+      !v.byAttendance && "applicant" in v ? v.applicant : undefined;
     return (
       <StudentWaitingCard>
-        <h2>{t("開始待ち", "等待开始", "Waiting for the start")}</h2>
+        <ApplicantIdentity number={assigned} />
+        <p>
+          {assigned == null
+            ? t(
+                "グループ分けが終わると、応募者番号が表示されます。",
+                "老师分组后，这里会显示你的应聘者编号。",
+                "Your applicant number will appear once the teacher assigns groups.",
+              )
+            : t("開始待ち", "等待开始", "Waiting for the start")}
+        </p>
         <p>
           {t("入室済み", "已入室", "Joined")} {v.joined}
           {!v.byAttendance && ` / ${v.capacity}`}
         </p>
-        {v.byAttendance && (
-          <p>
-            {t(
-              "教員がグループを分けるまでお待ちください。",
-              "请等待老师分组。",
-              "Your teacher will assign the groups.",
-            )}
-          </p>
-        )}
       </StudentWaitingCard>
     );
+  }
   const tables =
     v.matrix && v.study && v.study.condition !== "own"
       ? "firms" in v.matrix
@@ -118,13 +140,7 @@ export function ApplicantPanel({
     <div className={styles.applicantWorkspace}>
       <div className={styles.applicantInformation}>
         <section className="panel matching-card">
-          <h2>
-            {t(
-              `応募者 ${v.applicant}`,
-              `应聘者 ${v.applicant}`,
-              `Applicant ${v.applicant}`,
-            )}
-          </h2>
+          <ApplicantIdentity number={v.applicant} />
           {v.byAttendance &&
             (v.result || v.phase === "finished") &&
             v.bots &&

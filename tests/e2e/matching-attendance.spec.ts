@@ -117,7 +117,12 @@ test("Chen attendance follows joined students through regrouping and early closu
       .getByRole("spinbutton", { name: "企業数", exact: true })
       .fill("3");
     await page.getByLabel("1グループの応募者数").fill("3");
-    await page.getByLabel("アルゴリズムの実施順").selectOption("1");
+    const order = page.getByRole("group", { name: "アルゴリズムの実施順" });
+    const boston = order.getByRole("button", { name: "Boston" });
+    await boston.press("ArrowRight");
+    await expect(boston).toBeFocused();
+    await boston.press("ArrowRight");
+    await expect(boston).toBeFocused();
     const controls = page
       .getByRole("heading", { name: "実験設定", exact: true })
       .locator("..");

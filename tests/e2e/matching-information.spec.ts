@@ -29,6 +29,11 @@ test("only the room teacher sees Chen nicknames when a round is graded", async (
       );
       await expect(joined).toBeOK();
     }
+    const student = await students[0].newPage();
+    await student.goto("/room/" + code);
+    await expect(
+      student.getByRole("heading", { name: "あなたは応募者です", exact: true }),
+    ).toBeVisible();
     await page.goto("/room/" + code + "?entry=teacher");
     await page
       .getByRole("spinbutton", { name: "企業数", exact: true })
@@ -45,6 +50,15 @@ test("only the room teacher sees Chen nicknames when a round is graded", async (
       const view = await context.request.get(api + "?session=student");
       await expect(view).toBeOK();
       applicantIds.push((await view.json()).applicant);
+      if (context === students[0]) {
+        const identity = student.getByRole("heading", {
+          name: `あなたは応募者 ${applicantIds[0]}です`,
+          exact: true,
+        });
+        await expect(identity).toBeVisible();
+        await student.reload();
+        await expect(identity).toBeVisible();
+      }
       const submission = await context.request.post(api + "?session=student", {
         data: { action: "submit", round: 1, report: ["A"] },
       });
@@ -62,8 +76,6 @@ test("only the room teacher sees Chen nicknames when a round is graded", async (
     await expect(
       hires.getByRole("cell", { name: "ロボット", exact: true }),
     ).toHaveCount(1);
-    const student = await students[0].newPage();
-    await student.goto("/room/" + code);
     await expect(
       student.getByRole("heading", { name: /ラウンド 2/ }),
     ).toBeVisible();
@@ -102,6 +114,46 @@ async function ensureFits(page: Page) {
     ).toBeLessThanOrEqual(width);
   }
 }
+
+test.describe("Chen algorithm order on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 800 } });
+
+  test("two taps can reach every order and Escape cancels a drag", async ({
+    page,
+  }) => {
+    await signInTeacher(page.request);
+    await page.goto("/matching/demo");
+    await page.getByRole("button", { name: "デモを作成" }).click();
+    const order = page.getByRole("group", { name: "アルゴリズムの実施順" });
+    const slots = order.getByRole("button");
+    await expect(slots).toHaveText(["1Boston", "2DA", "3TTC"]);
+    for (const [from, names] of [
+      [0, ["DA", "Boston", "TTC"]],
+      [1, ["DA", "TTC", "Boston"]],
+      [0, ["TTC", "DA", "Boston"]],
+      [1, ["TTC", "Boston", "DA"]],
+      [0, ["Boston", "TTC", "DA"]],
+    ] as const) {
+      await slots.nth(from).tap();
+      await expect(slots.nth(from)).toHaveAttribute("aria-pressed", "true");
+      await slots.nth(from + 1).tap();
+      await expect(slots).toHaveText(
+        names.map((name, i) => String(i + 1) + name),
+      );
+    }
+    const start = (await slots.first().boundingBox())!;
+    const end = (await slots.last().boundingBox())!;
+    await page.mouse.move(start.x + 10, start.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(end.x + 10, end.y + 10, { steps: 5 });
+    await expect(slots.first()).toHaveText("3Boston");
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await expect(slots).toHaveText(["1Boston", "2TTC", "3DA"]);
+    await expect(order.locator("[aria-pressed=true]")).toHaveCount(0);
+  });
+});
+
 for (const source of ["classroom", "demo"] as const)
   for (const condition of CONDITIONS) {
     test(
@@ -166,7 +218,15 @@ for (const source of ["classroom", "demo"] as const)
         await conditionTable
           .locator('input[value="' + condition + '"]')
           .check();
-        await page.getByLabel("アルゴリズムの実施順").selectOption("1");
+        const order = page.getByRole("group", { name: "アルゴリズムの実施順" });
+        const algorithm = (name: string) =>
+          order.getByRole("button", { name, exact: true });
+        await algorithm("Boston").dragTo(algorithm("TTC"));
+        await expect(order.getByRole("button")).toHaveText([
+          "1DA",
+          "2TTC",
+          "3Boston",
+        ]);
         await page
           .getByRole("button", { name: "グループ分けして開始" })
           .click();
@@ -182,11 +242,12 @@ for (const source of ["classroom", "demo"] as const)
         }
         await expect(page.getByText(/技術系|企画系|奇数|偶数/)).toHaveCount(0);
         const applicantHeading = page.getByRole("heading", {
-          name: /^応募者 \d+$/,
+          name: /^あなたは応募者 \d+です$/,
         });
-        const applicantId = (await applicantHeading.innerText())
-          .split(" ")
-          .at(-1);
+        const applicantId = (await applicantHeading.innerText()).match(
+          /\d+/,
+        )![0];
+        if (source === "demo") expect(applicantId).toBe("2");
         const companies = page.getByRole("region", {
           name: "企業別得点と採用枠",
         });
@@ -270,6 +331,9 @@ for (const source of ["classroom", "demo"] as const)
             }),
           ).toBeVisible();
           await expect(payoffCells).toHaveText(payoffs);
+          await expect(applicantHeading).toHaveText(
+            `あなたは応募者 ${applicantId}です`,
+          );
           await expect(page.locator(".matching-order")).toHaveText("—");
           await expect(
             page.getByRole("table", { name: "アルゴリズム別の採用結果" }),
@@ -284,6 +348,9 @@ for (const source of ["classroom", "demo"] as const)
           name: "アルゴリズム別の採用結果",
         });
         await expect(result.getByRole("rowheader")).toHaveText(methods);
+        await expect(applicantHeading).toHaveText(
+          `あなたは応募者 ${applicantId}です`,
+        );
         await expect(result.locator("tbody tr td:first-of-type")).toHaveText([
           "C",
           "B › A",
