@@ -71,7 +71,7 @@ export type ApplicantView = BaseView & {
   applicant: number;
   truth: Ranking;
   companies: ApplicantCompany[];
-  matrix?: readonly (readonly number[])[];
+  matrix?: ReturnType<typeof import("./study").studyMatrix>;
   roundOutcomes?: Partial<Record<Mechanism, StudyRoundResult["rows"][number]>>;
   fullInformation?: ReturnType<typeof fullInformation>;
   publishedLottery?: number[];

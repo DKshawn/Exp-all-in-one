@@ -15,7 +15,7 @@ import {
   type RoundClock,
 } from "./round-clock";
 
-export const CONDITIONS = ["own", "firms", "peers"] as const;
+export const CONDITIONS = ["own", "firms", "peers", "full"] as const;
 export type Condition = (typeof CONDITIONS)[number];
 export const ORDERS = [
   ["boston", "da", "ttc"],
@@ -207,7 +207,7 @@ export function studyMatrix(
       rows[id - 1][col] = rank + 1;
     }),
   );
-  return rows;
+  return condition === "full" ? { firms: rows, peers: design.payoffs } : rows;
 }
 export function reportMeasures(truth: Ranking, report: Ranking) {
   const chosen = new Set(report);
