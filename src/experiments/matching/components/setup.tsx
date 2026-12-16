@@ -57,6 +57,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
                     softPromptSec: config.softPromptSec,
                     quizEnabled: config.quizEnabled,
                     practiceEnabled: config.practiceEnabled,
+                    showPayment: config.showPayment,
                   }
                 : {
                     entryFields: readEntryFields(data),

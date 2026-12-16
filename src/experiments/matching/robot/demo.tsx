@@ -22,6 +22,7 @@ import {
   DEFAULT_BASE_YEN_PER_POINT,
   normalizeRobotConfig,
   participantState,
+  studentPresentation,
   type RobotConfig,
   type Run,
 } from "./protocol";
@@ -171,6 +172,7 @@ export function RobotDemo({
         <RobotWaiting />
       ) : (
         <RobotParticipant
+          demo
           view={{
             variant: "robot",
             role: "student",
@@ -180,7 +182,10 @@ export function RobotDemo({
             joined: runs.length,
             capacity: runs.length,
             config: normalizeRobotConfig(config),
-            participant: participantState(dataset, run),
+            participant: studentPresentation(
+              participantState(dataset, run),
+              config.showPayment,
+            ),
           }}
           busy={false}
           onEvent={(version, event) => {

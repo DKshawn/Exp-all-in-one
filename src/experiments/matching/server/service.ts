@@ -80,6 +80,7 @@ import {
   periodEntryStage,
   normalizeRobotConfig,
   participantState,
+  studentPresentation,
   ProtocolError,
   transition,
   type ParticipantState,
@@ -791,7 +792,7 @@ export class MatchingService {
         role,
         serverNow: Date.now(),
         participant: {
-          ...participant,
+          ...studentPresentation(participant, cfg.showPayment),
           ...(r.phase === "waiting" && {
             stage: "rules_p1" as const,
             round: 0,

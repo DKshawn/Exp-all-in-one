@@ -49,7 +49,8 @@ function stillOpen(view: View, command: Command) {
         view.role === "student" &&
         view.participant.version === command.version &&
         (view.phase === "running" ||
-          (view.phase === "finished" && !!view.participant.summary))
+          (view.phase === "finished" &&
+            view.participant.completed === view.participant.totalRounds))
       );
     case "start":
       return view.phase === "waiting";

@@ -52,6 +52,8 @@ Across all experiments, the entry page keeps the student's input and automatical
 
 In live Chen and Kojima rooms, progress syncs on reconnection or return to the tab. If a student receives no confirmation, the page checks the saved state and retries once only if the same step is still unanswered.
 
+**Show payment at the end** is off by default in live Kojima rooms and demos. It affects only the student finish screen. Teachers can still see payments on the dashboard and in the CSV.
+
 All three presets let you set the marginal per capita return α for demos, pilots and research rooms. It defaults to 0.4. Values start at 0.21 in steps of 0.01 and can equal or exceed 1.
 
 In the Senior and Integrated versions of [Public Goods Games](docs/guide/en/pgg.md), students go straight from the tour to the quiz. The first student to finish the tour starts the shared timer, which defaults to six minutes. The class begins the pre-task together once at least 70 students are present and everyone present has passed, or after the teacher completes a class review when time runs out.
