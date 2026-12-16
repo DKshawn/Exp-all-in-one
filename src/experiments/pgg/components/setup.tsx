@@ -7,7 +7,9 @@ import {
 import {
   protocolNames,
   isPaired,
-  minReady,
+  minParticipants,
+  maxParticipants,
+  pilotProtocol,
   maxSeats,
   professorProtocol,
   professorSizes,
@@ -44,6 +46,7 @@ export function PggSetup({ ready }: { ready: boolean }) {
   const timing = limitRounds(draft, rounds);
   const valid = validAlpha(alpha) && validTiming(timing, protocol, rounds);
   const paired = isPaired(protocol);
+  const pilot = protocol === pilotProtocol;
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy || !valid) return;
@@ -119,6 +122,7 @@ export function PggSetup({ ready }: { ready: boolean }) {
               <select
                 name="mode"
                 value={mode}
+                disabled={pilot}
                 onChange={(e) => setMode(e.target.value)}
               >
                 <option value="practice">予備実験用</option>
@@ -130,6 +134,7 @@ export function PggSetup({ ready }: { ready: boolean }) {
               <select
                 value={protocol}
                 onChange={(e) => {
+                  if (e.target.value === pilotProtocol) setMode("practice");
                   setProtocol(e.target.value as Protocol);
                   series?.setPreset(e.target.value);
                   setDraft({});
@@ -147,19 +152,21 @@ export function PggSetup({ ready }: { ready: boolean }) {
           {paired ? (
             <>
               <label className="field">
-                定員
+                {pilot ? "参加者の上限（ロボットを除く）" : "定員"}
                 <input
                   type="number"
-                  key="paired"
+                  key={protocol}
                   name="size"
-                  min={minReady}
-                  max={maxSeats}
+                  min={minParticipants(protocol)}
+                  max={maxParticipants(protocol)}
                   defaultValue={maxSeats}
                   required
                 />
               </label>
               <p className={styles.presetSummary}>
-                事前課題を終えた70〜100人で開始できます。5人組・24回。第9・17回に各グループで1人ずつ交代します。
+                {pilot
+                  ? "事前課題を終えた1人から開始できます。ロボットで10人単位に補い、5人組を2組ずつペアにします。全24回のうち第9・17回に1人ずつ交代します。2組だけなら同じペアを使います。"
+                  : "事前課題を終えた70〜100人で開始できます。5人組・24回。第9・17回に各グループで1人ずつ交代します。"}
               </p>
             </>
           ) : (

@@ -4,7 +4,9 @@ import {
   protocolNames,
   professorProtocol,
   seniorProtocol,
-  minReady,
+  minParticipants,
+  pilotProtocol,
+  pilotTotal,
   integratedProtocol,
   isPaired,
   studyWindows,
@@ -1171,6 +1173,8 @@ export function mountPgg(root, { code, role, selection, series }) {
       const title = s.paused
         ? "一時停止中"
         : names[s.stage] || phase[screen.phase];
+      const attendance =
+        s.protocol === pilotProtocol ? `<p>${pilotAttendance(s)}</p>` : "";
       body = `<section class="panel demo-monitor"><h1>教員画面</h1><p class="session-line">${screen.round ? roundTitle(screen) + " · " : ""}${title}${clockMarkup(screen)}</p>
    ${screen.round ? roundStrip(screen) : ""}<dl class="metrics">${[
      ["参加者", s.counts.joined],
@@ -1178,7 +1182,7 @@ export function mountPgg(root, { code, role, selection, series }) {
      ["提出済み", s.counts.submitted],
    ]
      .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`)
-     .join("")}</dl></section>`;
+     .join("")}</dl>${attendance}</section>`;
     } else if (s.phase === "done") body = roundWorkspace(s);
     else if (screen.practiceHistory) {
       const next =
@@ -1360,18 +1364,39 @@ export function mountPgg(root, { code, role, selection, series }) {
     },
     { signal: lifetime.signal },
   );
+  function activeHumans(s) {
+    return s.activeCount - (s.robotCount ?? 0);
+  }
+  function pilotAttendance(s) {
+    const humans = s.activeCount
+      ? activeHumans(s)
+      : demo
+        ? s.counts.joined
+        : s.ready;
+    if (!humans) return "事前課題を終えた参加者が1人いれば開始できます。";
+    const total = s.activeCount ?? pilotTotal(humans);
+    const incomplete = s.incompleteCount ?? (demo ? 0 : s.joined - humans);
+    return (
+      `参加者${humans}人 ＋ ロボット${total - humans}体 ＝ ${total}席（${total / 5}組・${total / 10}ペア）。` +
+      (total === 10 ? "第9・17回は同じペアで交代します。" : "") +
+      (incomplete ? `未完了・退出の${incomplete}人は参加できません。` : "")
+    );
+  }
   function updateHostCounts(s) {
     $("joinedCount").textContent = s.joined + " / " + s.size;
     $("readyCount").textContent = s.ready;
     $("submittedCount").textContent = s.activeCount
-      ? s.submitted + " / " + s.activeCount
+      ? s.submitted + " / " + activeHumans(s)
       : s.submitted;
     if ($("attendance"))
-      $("attendance").textContent = s.activeCount
-        ? `本番 ${s.activeCount}人（${s.activeCount / 5}組）　抽選待機 ${s.waitingCount}人　未完了・退出 ${s.incompleteCount}人`
-        : s.ready < minReady
-          ? `事前課題の完了が${minReady}人に達すると開始できます。`
-          : `本番 ${s.ready - (s.ready % 5)}人（${Math.floor(s.ready / 5)}組）　抽選待機 ${s.ready % 5}人　未完了・退出 ${s.joined - s.ready}人`;
+      $("attendance").textContent =
+        s.protocol === pilotProtocol
+          ? pilotAttendance(s)
+          : s.activeCount
+            ? `本番 ${s.activeCount}人（${s.activeCount / 5}組）　抽選待機 ${s.waitingCount}人　未完了・退出 ${s.incompleteCount}人`
+            : s.ready < minParticipants(s.protocol)
+              ? `事前課題の完了が${minParticipants(s.protocol)}人に達すると開始できます。`
+              : `本番 ${s.ready - (s.ready % 5)}人（${Math.floor(s.ready / 5)}組）　抽選待機 ${s.ready % 5}人　未完了・退出 ${s.joined - s.ready}人`;
     if ($("tourProgress")) {
       $("tourProgress").hidden = !s.touring;
       $("tourProgress").textContent = "実験説明を確認中 " + s.touring + " 人";
@@ -1384,7 +1409,7 @@ export function mountPgg(root, { code, role, selection, series }) {
         (s.pairedRevision ? "質問票終了 " : "振り返り終了 ") +
         s.reflected +
         " / " +
-        (s.activeCount ?? s.size);
+        (s.activeCount ? activeHumans(s) : s.size);
     if ($("collectiveReview"))
       $("collectiveReview").disabled = s.quizElapsed < s.quizSeconds;
     if ($("advance"))
@@ -1392,7 +1417,9 @@ export function mountPgg(root, { code, role, selection, series }) {
         $("advance").hasAttribute("aria-busy") ||
         s.paused ||
         (s.phase === "lobby" &&
-          (s.pairedRevision ? s.ready < minReady : s.ready !== s.size));
+          (s.pairedRevision
+            ? s.ready < minParticipants(s.protocol)
+            : s.ready !== s.size));
   }
   function hostRoom(s) {
     mode = s.mode;
@@ -1482,7 +1509,7 @@ export function mountPgg(root, { code, role, selection, series }) {
               op === "collectiveReview"
                 ? "全員に解説を読み上げましたか？ 未完了の参加者も事前課題に進みます。"
                 : s.pairedRevision
-                  ? `質問票を終了し、報酬と事後説明を公開します。未回答は${last.activeCount - last.reflected}人です。公開後は回答できません。`
+                  ? `質問票を終了し、報酬と事後説明を公開します。未回答は${activeHumans(last) - last.reflected}人です。公開後は回答できません。`
                   : s.protocol === integratedProtocol && s.mode === "practice"
                     ? "振り返りを終了し、全員に報酬と事後説明を公開します。"
                     : "参加者全員に報酬と移動者の選び方を公開します。",
@@ -1533,7 +1560,9 @@ export function mountPgg(root, { code, role, selection, series }) {
             starting &&
             !(await confirmAction(
               "この人数で開始する",
-              `完了${ready}人から${Math.floor(ready / 5)}組を作ります。抽選で${ready % 5}人が定額1,500円の待機となります。未完了・退出の${last.joined - ready}人は参加できません。`,
+              s.protocol === pilotProtocol
+                ? pilotAttendance(last)
+                : `完了${ready}人から${Math.floor(ready / 5)}組を作ります。抽選で${ready % 5}人が定額1,500円の待機となります。未完了・退出の${last.joined - ready}人は参加できません。`,
               "開始する",
             ))
           )

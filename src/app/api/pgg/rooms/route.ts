@@ -8,9 +8,10 @@ import {
 } from "@/lib/server/teacher-session";
 import {
   consentFor,
-  integratedProtocol,
+  isPaired,
   pairedConfig,
-  seniorProtocol,
+  pilotProtocol,
+  pilotDemoSize,
   professorProtocol,
 } from "@/experiments/pgg/protocol";
 import { professorDemoConfig } from "@/experiments/pgg/demo";
@@ -38,8 +39,12 @@ export async function POST(request: NextRequest) {
     const s = await pggService();
     const result = demo
       ? await s.create("公共財ゲーム Demo", "", "demo", {
-          ...(d.protocol === integratedProtocol || d.protocol === seniorProtocol
-            ? pairedConfig(d.protocol, d.size)
+          ...(isPaired(d.protocol)
+            ? pairedConfig(
+                d.protocol,
+                d.size ??
+                  (d.protocol === pilotProtocol ? pilotDemoSize : undefined),
+              )
             : {
                 ...professorDemoConfig,
                 size: d.size ?? professorDemoConfig.size,

@@ -19,15 +19,16 @@ import {
   demoHref,
   demoSelection,
   demoSessionKey,
+  sizesForDemo,
   type DemoSelection,
 } from "../demo";
 import {
   forecastRounds,
   integratedProtocol,
-  demoSizes,
+  pilotProtocol,
+  pilotTotal,
   isPaired,
   professorProtocol,
-  professorSizes,
   protocolNames,
   seniorProtocol,
   studyWindows,
@@ -69,8 +70,10 @@ export function PggDemoSettings() {
   const valid = validAlpha(alpha) && validTiming(timing, protocol, rounds);
 
   const paired = isPaired(protocol);
-  const groups = Math.floor(size / 5);
-  const waiting = size % 5;
+  const pilot = protocol === pilotProtocol;
+  const total = pilot ? pilotTotal(size) : size;
+  const groups = Math.floor(total / 5);
+  const waiting = total % 5;
   const ring = groups % 2;
   const pairs = (groups - ring * 3) / 2;
   const exchanges = paired ? studyWindows.map((w) => w.exchange) : [9];
@@ -89,6 +92,11 @@ export function PggDemoSettings() {
       protocolNames[seniorProtocol],
       "前辈版（公开离开者）",
       "Senior (visible)",
+    ),
+    [pilotProtocol]: t(
+      protocolNames[pilotProtocol],
+      "前辈版 Pilot（自动补位）",
+      "Senior pilot (auto-fill)",
     ),
   };
   const resume = useSyncExternalStore(
@@ -151,7 +159,9 @@ export function PggDemoSettings() {
               </select>
             </label>
             <label className="field">
-              {t("定員", "人数", "Seats")}
+              {pilot
+                ? t("想定参加人数", "模拟到场人数", "Simulated turnout")
+                : t("定員", "人数", "Seats")}
 
               <select
                 id="presetSize"
@@ -160,7 +170,7 @@ export function PggDemoSettings() {
                   update({ ...selection, size: Number(e.target.value) })
                 }
               >
-                {(paired ? demoSizes : professorSizes).map((n) => (
+                {sizesForDemo(protocol).map((n) => (
                   <option key={n} value={n}>
                     {t(`${n}人`, `${n} 人`, String(n))}
                   </option>
@@ -216,11 +226,17 @@ export function PggDemoSettings() {
             <div>
               <dt>{t("参加者", "参与者", "Players")}</dt>
               <dd>
-                {t(
-                  `自分1人・自動${size - 1}人`,
-                  `你和 ${size - 1} 个模拟席位`,
-                  `You + ${size - 1} bots`,
-                )}
+                {pilot
+                  ? t(
+                      `自分1人・模擬${size - 1}人`,
+                      `你和 ${size - 1} 个模拟席位`,
+                      `You + ${size - 1} simulated`,
+                    )
+                  : t(
+                      `自分1人・自動${size - 1}人`,
+                      `你和 ${size - 1} 个模拟席位`,
+                      `You + ${size - 1} bots`,
+                    )}
               </dd>
             </div>
             <div>
@@ -235,6 +251,12 @@ export function PggDemoSettings() {
                     )}
               </dd>
             </div>
+            {pilot && (
+              <div>
+                <dt>{t("補充ロボット", "补位机器人", "Added robots")}</dt>
+                <dd>{total - size}</dd>
+              </div>
+            )}
             {waiting > 0 && (
               <div>
                 <dt>{t("抽選待機", "随机待机", "Standby")}</dt>

@@ -16,7 +16,7 @@ Choose **Combine experiments** on the teacher page to select and order 2–6 exp
 | EMH                           | Two asset market experiments examine how prices reflect information when dividends are fixed or determined by a draw.                                                                                                                                          | [Flow and rules](docs/guide/en/emh.md)                   | [Demo Model](https://exp-all-in-one.vercel.app/emh/demo)       |
 | Judgement under Uncertainty   | Fourteen tasks explore judgment under uncertainty, including anchoring, probabilistic inference, and hindsight bias.                                                                                                                                           | [Flow and data](docs/guide/en/judgment.md)               | [Demo Model](https://exp-all-in-one.vercel.app/judgment/demo)  |
 | Stochastic Evolutionary Games | Observe how strategies evolve in groups through four modes, covering coordination, Nash demand, and two Stag Hunt variants (research and neighbors).                                                                                                           | [Rules and data](docs/guide/en/evolution.md)             | [Demo Model](https://exp-all-in-one.vercel.app/evolution/demo) |
-| Public Goods Games            | Study cooperation through point allocations. Professor uses A/B/C groups. Senior and Integrated share 70–100 participants, 24 rounds, two exchanges, six forecasts and a closing survey. Only Senior identifies the departing member by their anonymous label. | [Rules and data](docs/guide/en/pgg.md)                   | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo)       |
+| Public Goods Games            | Professor has A/B/C arms. Senior and Integrated run 24 rounds with 70–100 participants, two exchanges, six forecasts and a survey. Senior shows who left. Senior pilot can start with one participant and adds robots to complete pairs of five-person groups. | [Rules and data](docs/guide/en/pgg.md)                   | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo)       |
 | Matching                      | Two studies examine how applicants rank firms under different matching rules (Chen–Sönmez) and how firms use the available candidate information to decide whom to accept across market sizes and list lengths (Kojima–Pathak).                                | [Screen tour, rules and data](docs/guide/en/matching.md) | [Demo Model](https://exp-all-in-one.vercel.app/matching/demo)  |
 
 ## Get started
@@ -56,7 +56,9 @@ Chen saves student rankings concurrently and grades each group separately. The c
 
 **Show payment at the end** is off by default in live Kojima rooms and demos. It affects only the student finish screen. Teachers can still see payments on the dashboard and in the CSV.
 
-All three presets let you set the marginal per capita return α for demos, pilots and research rooms. It defaults to 0.4. Values start at 0.21 in steps of 0.01 and can equal or exceed 1.
+For small classes, select **先輩案 Pilot（自動補充）** under **実験プリセット**. You can start once one participant completes the pre-task. With 13 ready participants, seven robots fill four groups of five. Standard Senior and Integrated still require 70 participants. [Preview the pilot](https://exp-all-in-one.vercel.app/pgg/demo?preset=senior-pilot&size=13)
+
+All presets let you set the marginal per capita return α. It defaults to 0.4. Values start at 0.21 in steps of 0.01 and can equal or exceed 1.
 
 In the Senior and Integrated versions of [Public Goods Games](docs/guide/en/pgg.md), students go straight from the tour to the quiz. The first student to finish the tour starts the shared timer, which defaults to six minutes. The class begins the pre-task together once at least 70 students are present and everyone present has passed, or after the teacher completes a class review when time runs out.
 

@@ -65,7 +65,7 @@ export function createTeacherDashboard(loadRound, escape, byId) {
         ["匿名ID", "状態", "拠出（点）", "得点"],
         seats.map((p) => [
           escape(p.label),
-          statuses[p.status],
+          p.robot ? "ロボット" : statuses[p.status],
           p.amount ?? "—",
           p.score ?? "—",
         ]),
@@ -86,6 +86,13 @@ export function createTeacherDashboard(loadRound, escape, byId) {
     render(
       byId("dashboardStats"),
       pairs.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(""),
+    );
+  }
+  function responseCount(members) {
+    const humans = members.filter((p) => !p.robot);
+    if (!humans.length) return "—";
+    return (
+      humans.filter((p) => p.status === "active").length + " / " + humans.length
     );
   }
   function renderDashboard() {
@@ -121,33 +128,32 @@ export function createTeacherDashboard(loadRound, escape, byId) {
         snapshot.conditions
           ? i + 1 + " · " + escape(snapshot.conditions[i])
           : i + 1,
-        group.filter((p) => p.status === "active").length +
-          " / " +
-          group.length,
+        responseCount(group),
         total ?? "—",
         complete ? total / group.length : "—",
       ];
     });
     const members = groups.flat();
+    const humanGroups = groups
+      .map((g) => g.filter((p) => !p.robot))
+      .filter((g) => g.length);
     metrics([
-      [
-        "回答数",
-        members.filter((p) => p.status === "active").length +
-          " / " +
-          members.length,
-      ],
+      ["回答数", responseCount(members)],
       [
         snapshot.settled ? "欠測" : "未回答",
         members.filter(
-          (p) => p.status === (snapshot.settled ? "missing" : "pending"),
+          (p) =>
+            !p.robot && p.status === (snapshot.settled ? "missing" : "pending"),
         ).length,
       ],
       [
         "全員回答の組",
-        groups.filter((g) => g.length && g.every((p) => p.status === "active"))
-          .length +
-          " / " +
-          groups.length,
+        humanGroups.length
+          ? humanGroups.filter((g) => g.every((p) => p.status === "active"))
+              .length +
+            " / " +
+            humanGroups.length
+          : "—",
       ],
     ]);
     render(
