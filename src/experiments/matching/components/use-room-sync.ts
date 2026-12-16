@@ -11,6 +11,7 @@ import type { Ranking } from "../engine";
 import type { GroupingUpdate } from "../grouping";
 import type { ClockCommand } from "../round-clock";
 import type { RobotEvent } from "../robot/protocol";
+import { useSubmissionReceipt } from "./use-submission-receipt";
 
 type Command =
   | ClockCommand
@@ -19,11 +20,12 @@ type Command =
   | { action: "robot"; version: number; event: RobotEvent };
 
 type Snapshot = View & { sessionTag?: string };
-type Notice = "connecting" | "checking" | "retry" | "expired" | null;
+type Notice =
+  "connecting" | "processing" | "checking" | "retry" | "expired" | null;
 
 const pollMs = 2500;
 
-// The server serializes submissions and checks Chen rounds and Kojima versions.
+// The server checks the participant's Chen round or Kojima version.
 // A lost acknowledgement must never carry a choice into a later step.
 function stillOpen(view: View, command: Command) {
   switch (command.action) {
@@ -64,11 +66,14 @@ export function useRoomSync(url: string) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [error, setError] = useState("");
+  const [receipt, setReceipt] = useSubmissionReceipt();
   const submit = useRef<(command: Command) => Promise<void>>(async () => {});
 
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let slowSubmit: ReturnType<typeof setTimeout> | undefined;
+    let acknowledged = false;
     let reading: AbortController | undefined;
     let writing: AbortController | undefined;
     let reference: ApplicantView | undefined;
@@ -87,6 +92,7 @@ export function useRoomSync(url: string) {
 
     function stop() {
       stopped = true;
+      clearTimeout(slowSubmit);
       cancelRead();
       writing?.abort();
       pending = undefined;
@@ -148,6 +154,17 @@ export function useRoomSync(url: string) {
       // infer a missing answer from that read; send() will check again.
       if (writing) return;
       if (pending) {
+        clearTimeout(slowSubmit);
+        // A last submission can open the next round before the first read.
+        // A clock-driven transition by itself is never proof of submission.
+        if (
+          pending.action === "submit" &&
+          acknowledged &&
+          pending.round &&
+          (next.phase === "finished" ||
+            (next.variant !== "robot" && next.study?.round !== pending.round))
+        )
+          setReceipt({ round: pending.round });
         if (
           pending.action === "submit" &&
           pending.round &&
@@ -197,6 +214,7 @@ export function useRoomSync(url: string) {
       uncertain = false;
       try {
         await timedRequest(url, { ...command, sessionTag }, request.signal);
+        acknowledged = true;
       } catch (e) {
         if (request.signal.aborted) return;
         if (e instanceof ApiError && (e.status === 401 || e.status === 403))
@@ -220,9 +238,15 @@ export function useRoomSync(url: string) {
       pending = command;
       manual = undefined;
       retried = false;
+      acknowledged = false;
       setError("");
+      setReceipt(undefined);
       setNotice(null);
       setBusy(true);
+      if (command.action === "submit")
+        slowSubmit = setTimeout(() => {
+          setNotice((current) => current ?? "processing");
+        }, 2000);
       await send(command);
     };
 
@@ -232,12 +256,13 @@ export function useRoomSync(url: string) {
       stop();
       unsubscribe();
     };
-  }, [url]);
+  }, [url, setReceipt]);
 
   return {
     view,
     busy,
     notice,
+    submittedRound: receipt?.round,
     error,
     post: (command: Command) => submit.current(command),
   };

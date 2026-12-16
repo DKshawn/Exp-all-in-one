@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { postgresDatabase, migrate } from "../src/lib/server/database";
+import { MatchingService } from "../src/experiments/matching/server/service";
 import { AuctionService } from "../src/experiments/double-auction/server/service";
 import {
   RealtimeBroker,
@@ -114,6 +115,118 @@ async function until(fn: () => boolean, timeout = 5000) {
     await delay(10);
   }
 }
+
+test(
+  "local PostgreSQL: a blocked Chen seat leaves other submissions free and only the last group advances",
+  { skip: !url },
+  async (t) => {
+    const db = postgresDatabase(url!);
+    const key = process.env.TEACHER_ACCESS_KEY ?? "";
+    let now = Date.now();
+    const service = new MatchingService(db, () => now);
+    await migrate(db);
+    const { code, token } = await service.create(
+      {
+        title: "Chen parallel",
+        password: "local-chen",
+        protocol: "three-round",
+        grouping: "attendance",
+      },
+      key,
+    );
+    t.after(async () => {
+      try {
+        await service.remove(code, key);
+      } finally {
+        await db.close();
+      }
+    });
+    const students = await Promise.all(
+      Array.from({ length: 6 }, (_, i) =>
+        service.join(code, "test" + i, "1234"),
+      ),
+    );
+    await service.command(code, token, "start", {
+      by: "size",
+      value: 3,
+      companyCount: 3,
+      roundSeconds: 120,
+      order: 0,
+    });
+    const dashboard = async () => {
+      const v = await service.view(code, token, "teacher");
+      assert.ok(v.variant !== "robot" && v.role === "teacher" && v.study);
+      return { ...v, study: v.study };
+    };
+    const submit = (i: number, round: number, company = "A") =>
+      service.submit(code, students[i].token, [company], round);
+    const first = await service.view(code, students[0].token, "student");
+    assert.ok("applicant" in first);
+    let blocked!: Promise<void>;
+    await db.transaction(async (tx) => {
+      const {
+        rows: [seat],
+      } = await tx.query<{ pid: number }>(
+        "SELECT pg_backend_pid() AS pid FROM matching_applicants WHERE room=$1 AND market=$2 AND applicant=$3 FOR UPDATE",
+        [code, first.market, first.applicant],
+      );
+      blocked = submit(0, 1);
+      // Ensure the request is actually stuck at this seat before sending peers.
+      const limit = Date.now() + 3000;
+      while (
+        !(
+          await db.query(
+            "SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))",
+            [seat.pid],
+          )
+        ).rows.length
+      ) {
+        assert.ok(
+          Date.now() < limit,
+          "expected the seat lock to block the first submission",
+        );
+        await delay(10);
+      }
+      await Promise.all([1, 2, 3, 4, 5].map((i) => submit(i, 1)));
+      const partial = await dashboard();
+      assert.equal(partial.study.round, 1);
+      assert.equal(partial.markets[first.market - 1].submitted, 2);
+      assert.equal(partial.markets.filter((m) => m.grades?.boston).length, 1);
+    });
+    await blocked;
+    const second = await dashboard();
+    assert.equal(second.study.round, 2);
+    assert.ok(second.markets.every((m) => m.grades?.boston && !m.submitted));
+    await submit(0, 1);
+    await assert.rejects(submit(0, 1, "B"));
+
+    // Race two different answers for one seat, then race both group finishes
+    // and duplicate requests. There must be exactly one transition.
+    const race = await Promise.allSettled([submit(0, 2), submit(0, 2, "B")]);
+    assert.equal(race.filter((r) => r.status === "fulfilled").length, 1);
+    await Promise.all(
+      [1, 2, 3, 4, 5].flatMap((i) => [submit(i, 2), submit(i, 2)]),
+    );
+    const third = await dashboard();
+    assert.equal(third.study.round, 3);
+    assert.ok(third.markets.every((m) => m.grades?.da && !m.submitted));
+
+    await submit(0, 3);
+    now = third.study.deadlineAt!;
+    await Promise.all([
+      submit(0, 3),
+      ...[1, 2, 3, 4, 5].map((i) => assert.rejects(submit(i, 3), /終了/)),
+      dashboard(),
+    ]);
+    const final = await dashboard();
+    assert.equal(final.phase, "finished");
+    assert.ok(final.markets.every((m) => m.grades?.ttc));
+    assert.equal(
+      final.attendance?.filter((a) => a.autoFilled?.ttc === "timeout").length,
+      5,
+    );
+  },
+);
 
 test(
   "local PostgreSQL: independent market locks, atomic fills, cross-connection push, privacy, retries and deadlines",

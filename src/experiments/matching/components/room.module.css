@@ -215,6 +215,35 @@
 .room h1 {
   font-size: 1.75rem;
 }
+.applicantHeader {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: inherit;
+}
+.applicantHeader > div {
+  display: grid;
+  gap: inherit;
+  white-space: nowrap;
+}
+.applicantHeader p:not(:empty) {
+  border-radius: 0.5rem;
+  padding: 0.45rem 0.7rem;
+  font-size: clamp(0.75rem, 4cqi, 0.875rem);
+  line-height: 1.45;
+  text-wrap: balance;
+}
+.submitting {
+  background: var(--lavender);
+  color: var(--ink);
+}
+.receipt {
+  color: var(--green);
+  background: var(--buy-bg);
+  font-weight: 700;
+  white-space: nowrap;
+}
 .room .studyHeading {
   font-size: min(1.75rem, 5cqi);
 }

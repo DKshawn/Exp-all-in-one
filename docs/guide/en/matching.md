@@ -41,6 +41,10 @@ For each missing submission, a robot ranks all companies from highest to lowest 
 
 ## Submissions and results
 
+Students in a live room can submit rankings simultaneously, even within the same group. Each group is graded once its rankings are in. The whole class advances when all groups finish or the deadline passes.
+
+**Submit ranking** changes to **Submitting…** immediately. After two seconds, the page asks you to wait if processing is still underway. Keep the page open while it shows **Checking your submission…**. Once saving is confirmed, you see **Submitted**. In both live rooms and demos, the confirmation includes the submitted round number if the screen changes immediately.
+
 In live rooms and demos, drag the three items under **Algorithm order**. From left to right they represent rounds 1, 2 and 3, initially Boston, DA and TTC. You can also tap an algorithm and then its destination, or focus an algorithm and use the left and right arrow keys. Press Esc to cancel a drag or selection. All groups follow the same order.
 
 At the start each group draws its applicant-to-role pairing and one lottery. Each round starts with an empty ranking and the current algorithm’s rules. Students may list one or more companies. Only listed companies can hire them, and being unmatched earns zero. Robots submit their full true ranking each round. The room advances when all groups submit or the deadline passes. All three results are released together. Ending early preserves submissions and any completed group-round allocations.
