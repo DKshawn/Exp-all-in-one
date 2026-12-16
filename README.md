@@ -16,7 +16,7 @@
 | EMH                           | 固定配当と抽選配当の2つの資産市場実験で、取引価格が情報をどのように反映するかを調べます。                                                                                                                       | [実施とルール](docs/guide/ja/emh.md)                    | [Demo Model](https://exp-all-in-one.vercel.app/emh/demo)       |
 | Judgement under Uncertainty   | アンカリング、確率推論、後知恵バイアスなどを扱う14の課題を通じて、不確実な状況での判断を調べます。                                                                                                              | [実施と記録](docs/guide/ja/judgment.md)                 | [Demo Model](https://exp-all-in-one.vercel.app/judgment/demo)  |
 | Stochastic Evolutionary Games | 協調ゲーム、ナッシュ要求ゲーム、鹿兎ゲーム（研究版・近傍対戦版）の4種類で、集団内の戦略の変化を観察します。                                                                                                     | [ルールとデータ](docs/guide/ja/evolution.md)            | [Demo Model](https://exp-all-in-one.vercel.app/evolution/demo) |
-| Public Goods Games            | 点数の配分から協力行動を調べます。教授案はA/B/Cの3条件です。先輩案と統合案は70〜100人、24回、入替2回で、予想6回と事後の質問は共通です。先輩案だけが退出者の匿名記号を示します。                                 | [ルールとデータ](docs/guide/ja/pgg.md)                  | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo)       |
+| Public Goods Games            | 教授案はA/B/Cの3条件です。先輩案と統合案は70〜100人で全24回、入替は2回です。先輩案は退出者を表示します。先輩案 Pilot は1人から開始でき、ロボットで10人単位に補います。                                          | [ルールとデータ](docs/guide/ja/pgg.md)                  | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo)       |
 | Matching                      | 2つの実験で、制度によって応募者が申告する志望順位がどう変わるか（Chen–Sönmez）と、市場規模と志望リストの長さが異なるとき、企業が候補について与えられた情報をもとに誰を受け入れるか（Kojima–Pathak）を調べます。 | [画面ガイド・ルール・データ](docs/guide/ja/matching.md) | [Demo Model](https://exp-all-in-one.vercel.app/matching/demo)  |
 
 ## 使い始める
@@ -56,7 +56,9 @@ Chen では学生の志望順位を並行して保存し、グループごとに
 
 Kojima の正式ルームとデモでは「終了時に報酬を表示」は初期設定でオフです。設定は学生の終了画面だけに適用され、教員画面と CSV には報酬が残ります。
 
-3案ともデモ、予備実験、研究用ルームで限界個人還元率 α を設定できます。初期値は 0.4 です。0.21 から 0.01 刻みで、1 以上の値も指定できます。
+少人数の予備実験では「実験プリセット」で「先輩案 Pilot（自動補充）」を選びます。事前課題を終えた1人から開始できます。13人ならロボット7体を加え、5人ずつ4組を作ります。通常の先輩案と統合案は70人以上が必要です。[Pilot のデモ](https://exp-all-in-one.vercel.app/pgg/demo?preset=senior-pilot&size=13)
+
+すべてのプリセットで限界個人還元率 α を設定できます。初期値は 0.4 です。0.21 から 0.01 刻みで、1 以上の値も指定できます。
 
 [公共財ゲーム](docs/guide/ja/pgg.md)の先輩案と統合案では、各自が説明を読み終えると理解問題に進みます。最初の1人が説明を終えると、全員共通のタイマー（初期値6分）が動きます。在室者が70人以上で全員が全問正解するか、時間切れ後に教員が全体解説を終えると、全員で事前課題に進みます。
 

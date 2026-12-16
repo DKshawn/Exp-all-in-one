@@ -11,6 +11,9 @@ import {
   forecastRounds,
   integratedSizes,
   fixedGroupCount,
+  pilotTotal,
+  pilotProtocol,
+  maxParticipants,
   minReady,
   maxSeats,
   waitingYen,
@@ -178,16 +181,57 @@ export function preparePaired(
   p.scheduleSummary = summarizeSchedule(p.curve);
   p.ready = true;
 }
-export type Design = Visibility | "legacy" | "fixed";
+// Draw each phase independently so reloading a room never changes robot play.
+export function pilotActions(
+  seed: number,
+  phase: "forecast" | "open",
+  round: number,
+  ids: number[],
+) {
+  const rng = random(seed, `pilot-${phase}-${round}`);
+  return ids.map((id) => ({ id, value: rng.below(21) }));
+}
+
+export function pilotRobots(roster: Seat[], seed: number): Seat[] {
+  const humans = roster.filter((p) => p.ready && !p.left && !p.robot).length;
+  check(humans > 0, "事前課題を終えた参加者が1人以上必要です。");
+  const rng = random(seed, "pilot-pre");
+  const firstId = roster.reduce((max, p) => Math.max(max, p.id + 1), 0);
+  return Array.from({ length: pilotTotal(humans) - humans }, (_, i) => ({
+    id: firstId + i,
+    robot: true,
+    consent: null,
+    accepted: null,
+    left: false,
+    ready: true,
+    practiceRounds: [],
+    practiceReviewed: 0,
+    pre: rng.below(21),
+    curve: Array.from({ length: 11 }, () => rng.below(21)),
+  }));
+}
+
+export type Design = Visibility | "legacy" | "fixed" | "pilot";
 export function startPaired(
   all: Seat[],
   seed: number,
   design: Design = "visible",
   alpha = defaultAlpha,
 ) {
-  const revised = design === "visible" || design === "hidden";
+  const pilot = design === "pilot";
+  const revised = pilot || design === "visible" || design === "hidden";
   let people = all;
-  if (revised) {
+  if (pilot) {
+    for (const p of all) if (!p.ready || p.left) p.waiting = "incomplete";
+    people = all.filter((p) => !p.waiting);
+    const humans = people.filter((p) => !p.robot).length;
+    check(
+      humans > 0 &&
+        people.length === pilotTotal(humans) &&
+        people.length <= maxParticipants(pilotProtocol),
+      "参加者とロボットの人数を確認してください。",
+    );
+  } else if (revised) {
     const ready = all.filter((p) => p.ready && !p.left);
     check(
       ready.length >= minReady && ready.length <= maxSeats,
@@ -211,11 +255,21 @@ export function startPaired(
       "このプリセットの定員を確認してください。",
     );
   }
-  random(seed, "seats")
-    .shuffle([...people])
-    .forEach((p, i) => {
+  const shuffled = random(seed, "seats").shuffle([...people]);
+  if (pilot && people.some((p) => p.robot)) {
+    // Deal people first, then fill the remaining seats evenly across random groups.
+    const order = random(seed, "pilot-groups").shuffle(
+      Array.from({ length: people.length / 5 }, (_, i) => i),
+    );
+    shuffled.sort((a, b) => Number(!!a.robot) - Number(!!b.robot));
+    shuffled.forEach((p, i) => {
+      p.group = p.origin = order[i % order.length];
+    });
+  } else {
+    shuffled.forEach((p, i) => {
       p.group = p.origin = Math.floor(i / 5);
     });
+  }
   const roster = groups(people);
   aliases(roster, 0, random(seed, "colors-0"));
   if (revised) {
@@ -317,7 +371,8 @@ export function swapPaired(
   design: Design = "visible",
 ): SwapRecord[] {
   const integrated = design === "fixed";
-  const revised = design === "visible" || design === "hidden";
+  const pilot = design === "pilot";
+  const revised = pilot || design === "visible" || design === "hidden";
   const rng = random(seed, "swap-" + round);
   const roster = groups(people);
   const totals = new Map<number, number>();
@@ -327,11 +382,15 @@ export function swapPaired(
   );
   if (integrated || revised) {
     check(
-      (revised
-        ? people.length >= minReady &&
-          people.length <= maxSeats &&
-          people.length % 5 === 0
-        : integratedSizes.some((n) => n === people.length)) &&
+      (pilot
+        ? people.length >= 10 &&
+          people.length % 10 === 0 &&
+          people.length <= maxParticipants(pilotProtocol)
+        : revised
+          ? people.length >= minReady &&
+            people.length <= maxSeats &&
+            people.length % 5 === 0
+          : integratedSizes.some((n) => n === people.length)) &&
         (round === 9 || round === 17) &&
         baseline.length === people.length * 4 &&
         baseline.every((r) => r.amount !== null) &&
@@ -359,11 +418,17 @@ export function swapPaired(
         (partners.size === roster.length && last.every((e) => e.round === 9)),
       "初回の割付が確認できません。",
     );
-    const events = drawExchanges(candidates, round, partners, rng);
+    // A ten-seat pilot has only one possible pair, including at round 17.
+    const events = drawExchanges(
+      candidates,
+      round,
+      pilot && roster.length === 2 ? new Map() : partners,
+      rng,
+    );
     for (const e of events) {
       const mover = roster[e.group].find((p) => p.id === e.sent)!;
       mover.group = e.partner;
-      if (design === "visible") mover.label = round === 9 ? "紫" : "紺";
+      if (design !== "hidden") mover.label = round === 9 ? "紫" : "紺";
     }
     const after = groups(people);
     if (design === "hidden")
@@ -373,7 +438,7 @@ export function swapPaired(
       roster,
       after,
       baseline.filter((r) => r.round === round - 1),
-      design,
+      pilot ? "visible" : design,
       random(seed, "letters-" + round),
     );
     return events;
@@ -506,10 +571,11 @@ export function settlePaired(
   const byId = new Map(people.map((p) => [p.id, p]));
   return settle(people, effective, round, alpha).map((row) => {
     const p = byId.get(row.id)!;
+    if (p.robot) row.robot = true;
     if (p.letters) row.letters = { ...p.letters };
     row.status = sources.get(row.id)!;
     row.island = null;
-    row.connected = p.seenRound === round || actual.has(p.id);
+    row.connected = !p.robot && (p.seenRound === round || actual.has(p.id));
     row.elapsed = actual.get(p.id)?.elapsed ?? null;
     if (forecastRounds.includes(round)) {
       const forecast = p.forecast?.round === round ? p.forecast : null;

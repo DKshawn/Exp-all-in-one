@@ -29,6 +29,7 @@ export const SERIES_PRESETS = {
   pgg: {
     "abc-150": ["教授案", "教授版", "Professor"],
     "paired-100": ["先輩案", "前辈版", "Senior"],
+    "senior-pilot": ["先輩案 Pilot", "前辈版 Pilot", "Senior pilot"],
     integrated: ["統合案", "综合版", "Integrated"],
   },
   evolution: {

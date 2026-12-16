@@ -6,7 +6,7 @@ In [a series](classroom.md), every experiment needs an available seat, including
 
 Teachers choose [student entry fields](classroom.md) when creating the room. Nickname and student ID are selected by default. The reentry PIN is off by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
 
-Teachers create a pilot or research room in Public Goods Games. All three presets handle consent separately. Students enter the room code, complete the fields shown and select **Join room**. Students who withdraw cannot rejoin.
+Teachers create a pilot or research room in Public Goods Games. Consent is handled separately for every preset. Students enter the room code, complete the fields shown and select **Join room**. Students who withdraw cannot rejoin.
 
 Teachers can download **Attendance CSV** and **Individual results CSV**. By default, the latter lists each student’s ID, nickname, contribution and score for each settled round. Other group members still see only aliases.
 
@@ -18,7 +18,7 @@ Professor has two practice rounds after the tour. In Senior and Integrated, each
 
 ## Marginal per capita return (α)
 
-For any preset, set α before starting a demo or when creating a pilot or research room. It defaults to 0.4. Values start at 0.21 in steps of 0.01 and can equal or exceed 1. Each point contributed to a five-person group returns α points to each member and 5α points to the group. At α = 1.2, keeping 10 points and pooling 26 points across the group gives you 41.2 points.
+Set α before starting a demo or when creating a room. It defaults to 0.4. Values start at 0.21 in steps of 0.01 and can equal or exceed 1. Each point contributed to a five-person group returns α points to each member and 5α points to the group. At α = 1.2, keeping 10 points and pooling 26 points across the group gives you 41.2 points.
 
 The rate stays fixed throughout the room. The tour, practice, quiz and explanations, pre-task and main rounds all use it. The research JSON records it in `config.alpha`. Older rooms without the setting use 0.4. Demo progress is saved separately for each rate.
 
@@ -39,6 +39,16 @@ In 1回だけの課題, question 1 asks how many of the 20 points to put in the 
 The shared 0–20 panel stays to the right of the questions on a computer. On a phone it moves directly below the active row, highlighted in green. Choosing a score selects the next unanswered row. Select any completed row to revise it. Once all rows are complete, select 回答を確定 to submit.
 
 Wait for group assignment after submission. The first round announces that groups are ready. Your label is 「あなた」. Peers initially appear as 「メンバーA」 through 「メンバーD」. The first practice and main rounds show dashes for previous scores and contributions. Other members’ choices remain hidden until settlement. The results show the calculation on one line, for example at the default rate `30 = (10) + 0.4 × (50)`. Each operator (`=`, `+`, `×`) is centered in the gap between its two operands. The second line identifies your score, your individual deposit and the group account total directly below each value. The bar chart shows how much each group member put into the group account. Zero contributions appear as 0.
+
+## Senior pilot with automatic robot seats
+
+Select **先輩案 Pilot（自動補充）** under **実験プリセット** for a practice room or [demo](https://exp-all-in-one.vercel.app/pgg/demo?preset=senior-pilot&size=13). The admission limit defaults to 100 people and accepts 1 to 5,000. You can start before the room fills. Demo turnout includes the operator and ranges from 1 to 100, with a default of 15.
+
+1. The pre-task starts once at least one person is present and everyone present passes the quiz. If time runs out, the teacher can complete the class review.
+2. When the intended participants have finished the pre-task, choose **この人数で開始する**. Everyone who finished and is still present plays. Incomplete seats sit out. Robots bring the total to the next multiple of ten. With 13 participants the room adds seven robots. With 20 it adds none. There is no standby lottery.
+3. The initial assignment distributes robots as evenly as possible across groups of five. Groups play in pairs. The pilot retains Senior’s 24 rounds, six forecasts and visible departing labels. Exchanges happen at rounds 9 and 17. Two groups exchange with each other twice. With four or more groups, the second exchange uses new partners.
+
+The tour explains that robots may participate. Each robot uses the room seed to draw independent uniform integers from 0 to 20 for the pre-task, forecasts and contributions. Robots participate in scoring and exchanges. Teachers can see how many seats were added and identify robot seats. Attendance and individual results CSVs, survey progress and payments cover people only. The JSON export records launch counts in `config.humanCount` and `config.robotCount`. Robot seats and their round records carry `robot: true`.
 
 ## Senior and Integrated
 

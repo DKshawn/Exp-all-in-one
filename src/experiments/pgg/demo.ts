@@ -4,6 +4,9 @@ import {
   demoSizes,
   professorProtocol,
   professorSizes,
+  pilotProtocol,
+  pilotDemoSize,
+  maxSeats,
   seniorProtocol,
   type Protocol,
 } from "./protocol";
@@ -43,14 +46,27 @@ const roundParam: Record<RoundKey, string> = {
   noticeSeconds: "n",
 };
 
+const pilotDemoSizes = Array.from({ length: maxSeats }, (_, i) => i + 1);
+export function sizesForDemo(protocol: Protocol) {
+  return protocol === pilotProtocol
+    ? pilotDemoSizes
+    : protocol === professorProtocol
+      ? professorSizes
+      : demoSizes;
+}
+
 export function demoSelection(query: URLSearchParams): DemoSelection {
   const preset = query.get("preset");
   const protocol =
-    preset === integratedProtocol || preset === seniorProtocol
+    preset === integratedProtocol ||
+    preset === seniorProtocol ||
+    preset === pilotProtocol
       ? preset
       : professorProtocol;
-  const sizes = protocol === professorProtocol ? professorSizes : demoSizes;
-  const size = sizes.find((n) => String(n) === query.get("size")) ?? sizes[0];
+  const sizes = sizesForDemo(protocol);
+  const size =
+    sizes.find((n) => String(n) === query.get("size")) ??
+    (protocol === pilotProtocol ? pilotDemoSize : sizes[0]);
   const count = Number(query.get("rounds"));
   const rounds =
     protocol === professorProtocol &&

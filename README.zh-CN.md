@@ -16,7 +16,7 @@
 | EMH                           | 包含固定分红和抽签分红两种资产市场实验，考察信息如何反映在交易价格中。                                                                                                   | [流程与规则](docs/guide/zh-CN/emh.md)                | [Demo Model](https://exp-all-in-one.vercel.app/emh/demo)       |
 | Judgement under Uncertainty   | 14 项任务考察人们如何在不确定条件下做判断，涵盖锚定效应、概率推断和后见之明偏差。                                                                                        | [流程与数据](docs/guide/zh-CN/judgment.md)           | [Demo Model](https://exp-all-in-one.vercel.app/judgment/demo)  |
 | Stochastic Evolutionary Games | 通过四种模式观察群体策略如何演变，包括协调博弈、纳什需求博弈，以及鹿兔博弈的研究版和邻居对战版。                                                                         | [规则与数据](docs/guide/zh-CN/evolution.md)          | [Demo Model](https://exp-all-in-one.vercel.app/evolution/demo) |
-| Public Goods Games            | 通过点数分配研究合作。教授版采用 A/B/C 分组。前辈版和综合版均支持 70–100 人、24 轮和两次换人。前辈版标明离开者的匿名代号，综合版隐藏。两版使用相同的六次预测和结束问卷。 | [规则与数据](docs/guide/zh-CN/pgg.md)                | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo)       |
+| Public Goods Games            | 教授版采用 A/B/C 分组。前辈版和综合版均为 70–100 人、24 轮和两次换人。前辈版标明离开者的代号，综合版隐藏。前辈版 Pilot 只需 1 人即可开始，用机器人自动补齐到 10 的倍数。 | [规则与数据](docs/guide/zh-CN/pgg.md)                | [Demo Model](https://exp-all-in-one.vercel.app/pgg/demo)       |
 | Matching                      | 包含两项实验。Chen–Sönmez 比较应聘者在不同匹配机制下如何填报志愿，Kojima–Pathak 比较市场规模和志愿表长度各异时，企业如何根据可见的候选人信息决定接受谁。                 | [界面导览、规则与数据](docs/guide/zh-CN/matching.md) | [Demo Model](https://exp-all-in-one.vercel.app/matching/demo)  |
 
 ## 开始使用
@@ -56,7 +56,9 @@ Chen 支持多名学生同时保存志愿，按组结算。所有组都完成或
 
 Kojima 正式房间和演示的「结束时显示报酬」默认关闭。设置只影响学生结束页，教师端和 CSV 仍保留报酬。
 
-三个版本都可在 Demo、预试和研究房中设置边际人均回报率 α。默认值为 0.4，最小值为 0.21，步长为 0.01，允许设置为 1 或更大的值。
+小班预试请在「実験プリセット」选择「先輩案 Pilot（自動補充）」。1 名真人完成事前任务即可开始。13 人完成时，系统补 7 个机器人，组成 4 个五人组。普通前辈版和综合版仍需 70 人。[预览 Pilot](https://exp-all-in-one.vercel.app/pgg/demo?preset=senior-pilot&size=13)
+
+所有预设都可设置边际人均回报率 α。默认值为 0.4，最小值为 0.21，步长为 0.01，允许设置为 1 或更大的值。
 
 [公共品博弈](docs/guide/zh-CN/pgg.md)的前辈版和综合版中，学生看完说明即可答理解题。第一位学生看完说明时，全班共用的倒计时开始，默认 6 分钟。至少 70 人在场且全员答对，或超时后教师完成集体讲解，全班一起进入事前任务。
 
