@@ -151,13 +151,15 @@ test("paired formal room: 100 student logins, 24 timed rounds, two swaps, six fo
         now += 5000;
       }
       if (forecastRounds.includes(n)) {
-        assert.equal((await clock()).phase, "forecast");
+        const prediction = await clock();
+        assert.equal(prediction.phase, "forecast");
+        assert.equal(Math.round(prediction.deadline * 1000) - now, 30000);
         const forecast = (await sc(0, "state")) as { membersChanged: boolean };
         assert.equal(forecast.membersChanged, n === 9 || n === 17);
         await assert.rejects(sc(0, "vote", { round: n, value: 0 }));
         await sc(0, "forecast", { round: n, value: 9.25 });
         await assert.rejects(sc(0, "forecast", { round: n, value: 9.25 }));
-        now += 15000;
+        now += 30000;
       }
       const state = await clock();
       assert.deepEqual(

@@ -230,7 +230,13 @@ test("one real student can finish the entire pilot including survey and payout, 
     );
     await sc("vote", { round: 1, value: 11 });
     assert.equal((await host()).submitted, 1);
-    now += 335000;
+    now += 280000;
+    const forecast = await host();
+    assert.equal(forecast.phase, "forecast");
+    assert.equal(forecast.round, 8);
+    now += 29000;
+    await sc("forecast", { round: 8, value: 10 });
+    now += 41000;
     const state = (await sc("state")) as {
       phase: string;
       exchangeDisplay: Seat["exchangeDisplay"];

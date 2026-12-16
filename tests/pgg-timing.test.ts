@@ -5,10 +5,13 @@ import { PGlite } from "@electric-sql/pglite";
 import { localDatabase, migrate } from "../src/lib/server/database";
 import { PggService } from "../src/experiments/pgg/server/service";
 import {
+  forecastRounds,
   integratedConfig,
   integratedProtocol,
+  pilotProtocol,
   professorProtocol,
   seniorConfig,
+  seniorProtocol,
 } from "../src/experiments/pgg/protocol";
 import {
   demoHref,
@@ -19,6 +22,7 @@ import {
 import {
   scheduledSeconds,
   timingFor,
+  type Timing,
   validTiming,
 } from "../src/experiments/pgg/timing";
 import { teacherReturnPath } from "../src/lib/server/teacher-session";
@@ -43,7 +47,12 @@ const timing = {
 };
 
 test("PGG timings are validated against the actual preset and active rounds", () => {
-  assert.equal(scheduledSeconds(integratedProtocol, 24, {}), 1070);
+  const presets = [seniorProtocol, integratedProtocol, pilotProtocol] as const;
+  for (const protocol of presets) {
+    assert.equal(scheduledSeconds(protocol, 24, {}), 1160);
+    for (const round of forecastRounds)
+      assert.equal(timingFor(protocol, {}, round).forecastSeconds, 30);
+  }
   assert.equal(scheduledSeconds(professorProtocol, 24, {}), 490);
   assert.equal(
     scheduledSeconds(integratedProtocol, 24, timing),
@@ -80,7 +89,14 @@ test("PGG settings links preserve custom times and keep old and new demo progres
     new URLSearchParams({ preset: integratedProtocol }),
   );
   const changed = { ...base, timing };
-  assert.equal(demoSessionKey(base), "pgg:demo:v2:integrated:100");
+  const old = { ...base, timing: { forecastSeconds: 15 } };
+  assert.equal(demoSessionKey(old), "pgg:demo:v2:integrated:100");
+  assert.notEqual(demoSessionKey(base), demoSessionKey(old));
+  assert.equal(
+    demoSessionKey({ ...base, timing: { forecastSeconds: 30 } }),
+    demoSessionKey(base),
+  );
+  assert.match(demoHref(old), /forecastSeconds=15/);
   assert.equal(
     demoSessionKey({ ...base, timing: { answerSeconds: 30 } }),
     demoSessionKey(base),
@@ -108,6 +124,52 @@ test("PGG settings links preserve custom times and keep old and new demo progres
   );
   assert.equal(teacherReturnPath(longest), longest);
   assert.equal(timingFor(professorProtocol).answerSeconds, 10);
+});
+
+test("PGG exports preserve the original forecast time in rooms created before the new default", async () => {
+  const pg = new PGlite();
+  try {
+    const db = localDatabase(pg);
+    await migrate(db);
+    const service = new PggService(db, async () => 1000000);
+    const room = await service.create("timing", "local-test", "practice", {
+      ...seniorConfig,
+      timing: { overrides: { 9: { forecastSeconds: 25 } } },
+    });
+    const exported = async () =>
+      (await service.command(
+        room.code,
+        "teacher",
+        room.token,
+        "export",
+        {},
+      )) as {
+        config: { forecastSeconds: number; timing: Timing };
+      };
+    const current = (await exported()).config;
+    assert.equal(current.forecastSeconds, 30);
+    assert.equal(
+      timingFor(seniorProtocol, current.timing, 9).forecastSeconds,
+      25,
+    );
+    // Reproduce a stored room that only recorded the per-round override.
+    await db.query(
+      "UPDATE pgg_rooms SET config = config #- '{timing,forecastSeconds}' WHERE code=$1",
+      [room.code],
+    );
+    const original = (await exported()).config;
+    assert.equal(original.forecastSeconds, 15);
+    assert.equal(
+      timingFor(seniorProtocol, original.timing, 8).forecastSeconds,
+      15,
+    );
+    assert.equal(
+      timingFor(seniorProtocol, original.timing, 9).forecastSeconds,
+      25,
+    );
+  } finally {
+    await pg.close();
+  }
 });
 
 test("PGG integrated demo uses the configured clock through pauses, catch-up, notices and forecasts", async () => {

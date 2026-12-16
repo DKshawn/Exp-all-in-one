@@ -238,7 +238,7 @@ test("a demo with leftover seats excludes standby bots from forecasts and voting
     const cmd = (op: string, d = {}) =>
       service.command(room.code, "student", room.token, op, d);
     await cmd("demoSkip", { rev: 0 });
-    now += 355000;
+    now += 370000;
     const state = (await cmd("state", { monitor: true })) as {
       waiting?: string;
       monitor?: { groups: unknown[] };
@@ -419,7 +419,7 @@ test("partial attendance, a withdrawal, a late seat and the hidden survey surviv
       "incomplete",
     );
     assert.equal(snapshot.participants[79].payment.yen, 0);
-    now += 335000;
+    now += 350000;
     const state = (await sc(player, "state")) as {
       phase: string;
       exchangeDisplay: Seat["exchangeDisplay"];

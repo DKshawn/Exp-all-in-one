@@ -64,8 +64,6 @@ export function mountPgg(root, { code, role, selection, series }) {
         })[c],
     );
   const btn = (id, label) => '<button id="' + id + '">' + label + "</button>";
-  const dashboardButton =
-    '<button id="showDashboard" class="secondary" hidden>Dashboard</button>';
   const preTaskTitle = "1回だけの課題";
   const payoffFormula = (alpha) =>
     `<p class="decision-formula"><span>得点 ＝ 個人口座の点数</span> <span>＋ グループ口座の合計 × ${alpha}</span></p>`;
@@ -658,9 +656,10 @@ export function mountPgg(root, { code, role, selection, series }) {
             (n) => api("roundResults", { round: n }),
             esc,
             $,
+            teacher,
           );
         }
-        monitor.update(groups, teacher ? s : s.counts);
+        monitor.update(groups);
       }
       tickClock(s);
       if (
@@ -840,7 +839,7 @@ export function mountPgg(root, { code, role, selection, series }) {
     else if (s.phase === "feedback")
       step = ["next", s.round === s.rounds ? "実験終了" : "次のラウンドへ"];
     return `<section class="demo-controls" aria-label="デモ操作">
-  <div class="demo-options"><strong>${demoOverview ? "教員" : "参加者"}</strong><button class="secondary" id="switchDemo" aria-label="${switchScreen}を見る">${switchScreen}<span class="demo-full-label">を見る</span></button>${demoOverview ? dashboardButton : ""}</div>
+  <div class="demo-options"><strong>${demoOverview ? "教員" : "参加者"}</strong><button class="secondary" id="switchDemo" aria-label="${switchScreen}を見る">${switchScreen}<span class="demo-full-label">を見る</span></button></div>
   ${
     isPaired(s.protocol) || s.rounds < 9
       ? ""
@@ -1436,7 +1435,6 @@ export function mountPgg(root, { code, role, selection, series }) {
       '<div class="monitor-heading"><h1>ルーム ' +
       esc(series ?? session.code) +
       "</h1>" +
-      dashboardButton +
       '</div><dl class="metrics"><div><dt>入室者</dt><dd id="joinedCount"></dd></div><div><dt>準備完了</dt><dd id="readyCount"></dd></div><div><dt>回答数</dt><dd id="submittedCount"></dd></div></dl><section class="panel"><h2>ラウンド管理</h2><p class="phase session-line">' +
       (s.round ? `第 ${s.round} / ${s.rounds} 回 ｜ ` : "") +
       {

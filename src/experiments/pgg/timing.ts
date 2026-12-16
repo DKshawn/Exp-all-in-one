@@ -6,6 +6,8 @@ import {
 } from "./protocol";
 
 export const maxStageSeconds = 3600;
+// Before rooms saved the forecast duration explicitly, a missing value meant 15s.
+export const legacyForecastSeconds = 15;
 export const roundKeys = [
   "answerSeconds",
   "feedbackSeconds",
@@ -51,7 +53,7 @@ export function timingFor(
     answerSeconds: isPaired(protocol) ? 30 : 10,
     feedbackSeconds: 10,
     countdownSeconds: 10,
-    forecastSeconds: 15,
+    forecastSeconds: 30,
     noticeSeconds: 5,
     quizSeconds: 360,
     preSeconds: isPaired(protocol) ? 300 : 240,

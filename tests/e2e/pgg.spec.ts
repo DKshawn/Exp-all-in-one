@@ -232,9 +232,10 @@ test("PGG Demo opens instructions directly and supports two practices, private c
     (await page.request.post(path, { data: { op: "state" } })).status(),
   ).toBe(400);
   await page.locator("#switchDemo").click();
-  await page.locator("#showDashboard").click();
+  await expect(page.locator("#showDashboard")).toHaveCount(0);
+  await expect(page.locator("#liveMembers table")).toBeVisible();
+  await expect(page.locator("#liveMembers")).not.toContainText("学籍番号");
   await expect(page.locator("#dashboard")).toBeVisible();
-  await page.keyboard.press("Escape");
   await page.locator("#demoEnd").click();
   await page.locator("#confirmAction").click();
   await expect(page.locator("#restartDemo")).toBeVisible();
@@ -579,6 +580,7 @@ test("integrated demo keeps the departure unmarked at both exchanges", async ({
     }
     if ([8, 9, 12, 16, 17, 20].includes(r)) {
       await expect(page.locator(".forecast h2")).toHaveText("他の4人の予想");
+      await expect(page.locator("#clockBar")).toHaveAttribute("max", "30");
       await expect(page.locator(".forecast p").first()).toHaveText(
         "この回、他の4人がグループ口座に配分する点数の平均を予想してください。",
       );
@@ -1194,7 +1196,8 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
       .first()
       .fill(recovery);
     await page.getByRole("button", { name: "管理画面に入る" }).click();
-    await page.locator("#showDashboard").click();
+    await expect(page.locator("#showDashboard")).toHaveCount(0);
+    await expect(page.locator("#dashboard")).toBeVisible();
     await page.setViewportSize({ width: 320, height: 740 });
     for (const [id, count] of [
       ["dashboardRound", 25],
