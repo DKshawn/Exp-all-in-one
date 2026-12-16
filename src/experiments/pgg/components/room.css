@@ -1480,8 +1480,24 @@
 .pgg-surface .history-content tbody th {
   background: transparent;
 }
-.pgg-surface .group-monitor {
+.pgg-surface .group-monitor,
+.pgg-surface .dashboard {
   margin-top: 20px;
+}
+.pgg-surface .group-monitor {
+  position: relative;
+}
+.pgg-surface .group-monitor > summary {
+  margin-bottom: 0.65rem;
+}
+.pgg-surface #rosterFilter {
+  position: absolute;
+  top: 18px;
+  right: clamp(20px, 2.5vw, 34px);
+}
+.pgg-surface #rosterFilter .grid-trigger {
+  width: auto;
+  margin: 0;
 }
 .pgg-surface .monitor-heading,
 .pgg-surface .monitor-filters {
@@ -1506,13 +1522,6 @@
   margin: 0;
   width: auto;
 }
-.pgg-surface .dashboard {
-  width: min(880px, calc(100% - 24px));
-  max-width: calc(100% - 24px);
-  max-height: 90vh;
-  max-height: 90dvh;
-  overflow: auto;
-}
 .pgg-surface .dashboard .metrics {
   margin: 18px 0 24px;
 }
@@ -1525,37 +1534,100 @@
   margin-top: 12px;
 }
 .pgg-surface .monitor-table table {
+  min-width: 0;
   margin: 0;
   font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
 .pgg-surface .monitor-table thead th {
+  font-size: 13px;
   position: sticky;
   top: 0;
+  z-index: 1;
   white-space: nowrap;
 }
 .pgg-surface .monitor-table tbody th {
-  background: transparent;
+  font-size: inherit;
+  background: var(--paper);
   white-space: nowrap;
+}
+.pgg-surface .monitor-table th:first-child {
+  position: sticky;
+  left: 0;
+}
+.pgg-surface .monitor-table thead th:first-child {
+  z-index: 2;
 }
 .pgg-surface .monitor-table td {
   white-space: nowrap;
 }
-.pgg-surface .monitor-table :is(th, td):nth-child(n + 3) {
+.pgg-surface .monitor-table :is(th, td) {
+  padding: 0.45rem 0.4rem;
+}
+.pgg-surface .monitor-table .numeric {
   text-align: right;
 }
+.pgg-surface .monitor-table tbody tr:hover > * {
+  background: var(--bg);
+}
+.pgg-surface
+  .progress-stage:is(
+    [data-stage="ready"],
+    [data-stage="finished"],
+    [data-stage="submitted"],
+    [data-stage="forecastSubmitted"]
+  ) {
+  color: var(--buy);
+  font-weight: 650;
+}
+.pgg-surface
+  .progress-stage:is(
+    [data-stage="withdrawn"],
+    [data-stage="timeout"],
+    [data-stage="automatic"],
+    [data-stage="incomplete"]
+  ) {
+  color: var(--sell);
+}
 @media (max-width: 520px) {
-  .pgg-surface .dashboard {
+  .pgg-surface .dashboard,
+  .pgg-surface .group-monitor {
     padding: 16px;
   }
+  .pgg-surface #rosterFilter {
+    position: static;
+  }
+  .pgg-surface .monitor-table table {
+    font-size: 13px;
+  }
+  .pgg-surface .monitor-table thead th {
+    font-size: 12px;
+  }
   .pgg-surface .monitor-table :is(th, td) {
-    padding: 7px 8px;
+    padding: 7px 4px;
   }
   .pgg-surface .filter-field {
     gap: 5px;
   }
   .pgg-surface .monitor-filters {
     gap: 8px;
+  }
+}
+@media (max-width: 410px) {
+  .pgg-surface .metrics > div {
+    padding-inline: 4px;
+    text-align: center;
+  }
+  .pgg-surface .metrics dt {
+    font-size: 12px;
+  }
+  .pgg-surface .metrics dd {
+    font-size: clamp(16px, 5vw, 20px);
+    white-space: nowrap;
+  }
+  .pgg-surface:not([data-mode="demo"]) #mode {
+    font-size: 11px;
+    padding-inline: 8px;
   }
 }
 @media (max-width: 540px) {

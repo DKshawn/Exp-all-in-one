@@ -1,5 +1,9 @@
 import { requireNewSeatNickname } from "@/lib/server/errors";
-import { idHeader, type EntryFields } from "@/lib/entry-fields";
+import {
+  idHeader,
+  isParticipantNo,
+  type EntryFields,
+} from "@/lib/entry-fields";
 import { randomBytes, randomInt } from "node:crypto";
 import { defaultAlpha, practiceOthers, validAlpha } from "../allocation";
 import {
@@ -76,8 +80,15 @@ import {
   type StudyAssignment,
 } from "../paired";
 
-import { timingFor, validTiming, stageSeconds, type Timing } from "../timing";
+import {
+  legacyForecastSeconds,
+  timingFor,
+  validTiming,
+  stageSeconds,
+  type Timing,
+} from "../timing";
 import { studyOutcomes } from "../study-outcomes";
+import { latestQuizScore, roundProgress } from "./teacher-progress";
 
 async function swaps(tx: Sql, code: string) {
   return (
@@ -181,6 +192,10 @@ async function load(tx: Sql, code: string) {
   ).rows[0];
   check(r, "ルームが見つかりません。", 404);
   r.config.alpha ??= defaultAlpha;
+  if (isPairedRoom(r.config)) {
+    r.config.timing ??= {};
+    r.config.timing.forecastSeconds ??= legacyForecastSeconds;
+  }
   return r;
 }
 async function seats(tx: Sql, code: string) {
@@ -427,30 +442,32 @@ async function advance(
   c.remaining = null;
   await saveClock(tx, r);
 }
-async function monitor(tx: Sql, r: Room, n: number) {
-  const live = unsettled(r.clock) && r.clock.round === n;
+async function monitor(tx: Sql, r: Room, n: number, roster?: Seat[]) {
+  const live =
+    (unsettled(r.clock) || r.clock.phase === "countdown") &&
+    r.clock.round === n;
   type Member = {
     robot?: true;
-    label: string;
+    seat: number;
     amount: number | null;
     status: string;
     score: number | null;
   };
   const groups: Member[][] = Array.from(
-    { length: n ? (r.clock.activeCount ?? r.config.size) / 5 : 0 },
+    { length: n || live ? (r.clock.activeCount ?? r.config.size) / 5 : 0 },
     () => [],
   );
   const conditions: (string | null)[] = [];
-  if (live) {
+  if (live && roster) {
     const submitted = new Map(
-      (await votes(tx, r)).map((v) => [v.id, v.amount]),
+      (n ? await votes(tx, r) : []).map((v) => [v.id, v.amount]),
     );
-    for (const p of await seats(tx, r.code)) {
+    for (const p of roster) {
       if (p.waiting) continue;
       conditions[p.group!] = p.arm ?? null;
       groups[p.group!].push({
         ...(p.robot ? { robot: true } : {}),
-        label: p.label!,
+        seat: p.id + 1,
         amount: submitted.get(p.id) ?? null,
         status: submitted.has(p.id)
           ? "active"
@@ -465,7 +482,7 @@ async function monitor(tx: Sql, r: Room, n: number) {
       conditions[p.group] = p.arm;
       groups[p.group].push({
         ...(p.robot ? { robot: true } : {}),
-        label: p.label,
+        seat: p.id + 1,
         amount: p.amount,
         status: p.status,
         score: p.feedback.score,
@@ -581,6 +598,74 @@ function preparationStage(r: Room, p: Seat, now: number) {
   return "quiz";
 }
 
+function participantProgress(r: Room, p: Seat, now: number, status?: string) {
+  if (p.robot) return { stage: "robot" };
+  if (p.left) return { stage: "withdrawn" };
+  if (p.waiting) return { stage: p.waiting };
+  const c = r.clock;
+  if (c.phase === "lobby") {
+    if (p.tourPending) return { stage: "tour" };
+    if (p.ready) return { stage: "ready" };
+    const stage = preparationStage(r, p, now);
+    return stage === "practice" || stage === "practiceFeedback"
+      ? { stage, practice: p.practiceReviewed + 1 }
+      : { stage };
+  }
+  if (c.phase === "done") {
+    if (!c.released && c.round === 24) {
+      if (revisedRoom(r.config) && p.survey === undefined)
+        return { stage: "survey" };
+      if (
+        designOf(r.config) === "fixed" &&
+        r.mode !== "formal" &&
+        p.reflection === undefined
+      )
+        return { stage: "reflection" };
+    }
+    return { stage: "finished" };
+  }
+  return roundProgress(p, c, status);
+}
+
+// Only called after the room teacher has authenticated, or for a demo with
+// synthetic seats. Keep login fields out of the profile, archive and export.
+async function liveMonitor(
+  tx: Sql,
+  r: Room,
+  now: number,
+  role: "teacher" | "demo",
+) {
+  const roster = await seats(tx, r.code);
+  const snapshot = await monitor(tx, r, r.clock.round, roster);
+  const members = new Map(snapshot.groups.flat().map((p) => [p.seat, p]));
+  const ids = new Map<number, string>();
+  if (role === "teacher" && r.mode !== "demo") {
+    const { rows } = await tx.query<{ id: number; student_id: string }>(
+      `SELECT l.id,l.student_id FROM pgg_student_logins l
+       JOIN lab_room_registry reg ON reg.code=l.room
+       WHERE l.room=$1 AND reg.entry_fields->>'studentId'='true'`,
+      [r.code],
+    );
+    for (const row of rows) {
+      const value = row.student_id.trim();
+      if (value && !isParticipantNo(value)) ids.set(row.id, value);
+    }
+  }
+  const answers = isPairedRoom(r.config)
+    ? seniorQuizFor(r.config.alpha).map((q) => q.correct)
+    : quizAnswers(r.config.alpha);
+  return {
+    ...snapshot,
+    progress: roster.map((p) => ({
+      seat: p.id + 1,
+      ...(role === "teacher" ? { studentId: ids.get(p.id) ?? null } : {}),
+      group: p.group === undefined ? null : p.group + 1,
+      ...participantProgress(r, p, now, members.get(p.id + 1)?.status),
+      quiz: latestQuizScore(p, answers),
+    })),
+  };
+}
+
 export class PggService {
   constructor(
     private db: Database,
@@ -636,6 +721,13 @@ export class PggService {
             typeof config.conditional === "boolean",
       "設定が無効です。",
     );
+    const timing =
+      paired && revised
+        ? {
+            forecastSeconds: timingFor(config.protocol).forecastSeconds,
+            ...config.timing,
+          }
+        : config.timing;
     const token = newToken();
     const hash = mode === "demo" ? "" : passwordHash(password);
     return this.db.transaction(async (tx) => {
@@ -671,7 +763,7 @@ export class PggService {
           now,
           hash,
           mode === "demo" ? "" : digest(token),
-          JSON.stringify({ ...config, alpha }),
+          JSON.stringify({ ...config, alpha, timing }),
           JSON.stringify(terms),
           seed,
           JSON.stringify(clock),
@@ -1075,7 +1167,7 @@ export class PggService {
                 )
               : undefined,
           ...(await counts(tx, r)),
-          monitor: await monitor(tx, r, c.round),
+          monitor: await liveMonitor(tx, r, prepNow, "teacher"),
         };
       }
       if (op === "roundResults") {
@@ -1471,7 +1563,7 @@ export class PggService {
                 counts: await counts(tx, r),
                 monitor:
                   d.monitor === true
-                    ? await monitor(tx, r, c.round)
+                    ? await liveMonitor(tx, r, prepNow, "demo")
                     : undefined,
               }
             : {}),

@@ -13,6 +13,7 @@ import {
 
 import {
   isSeconds,
+  legacyForecastSeconds,
   roundKeys,
   timingFor,
   timingKeys,
@@ -100,7 +101,10 @@ export function demoSelection(query: URLSearchParams): DemoSelection {
   };
 }
 
-function demoOptions({ protocol, size, rounds, timing, alpha }: DemoSelection) {
+function demoOptions(
+  { protocol, size, rounds, timing, alpha }: DemoSelection,
+  forSession = false,
+) {
   const query = new URLSearchParams();
   if (alpha !== defaultAlpha) query.set("alpha", String(alpha));
   if (protocol === professorProtocol) {
@@ -110,9 +114,13 @@ function demoOptions({ protocol, size, rounds, timing, alpha }: DemoSelection) {
   }
   const defaults = timingFor(protocol);
   for (const key of timingKeys) {
-    const value = timing[key];
-    if (value !== undefined && value !== defaults[key])
-      query.set(key, String(value));
+    const value = timing[key] ?? defaults[key];
+    // Saved demos used an omitted forecast time for 15s. Keep those keys stable.
+    const baseline =
+      forSession && key === "forecastSeconds" && usesTiming(protocol, key)
+        ? legacyForecastSeconds
+        : defaults[key];
+    if (value !== baseline) query.set(key, String(value));
   }
   for (const [round, fields] of Object.entries(timing.overrides ?? {}))
     for (const key of roundKeys)
@@ -135,6 +143,6 @@ export function demoSessionKey(selection: DemoSelection) {
     protocol === professorProtocol
       ? "pgg:demo"
       : `pgg:demo:v2:${protocol}:${size}`;
-  const options = demoOptions(selection);
+  const options = demoOptions(selection, true);
   return options ? `${base}:${options}` : base;
 }

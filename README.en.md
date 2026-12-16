@@ -58,6 +58,10 @@ Chen saves student rankings concurrently and grades each group separately. The c
 
 For small classes, select **先輩案 Pilot（自動補充）** under **実験プリセット**. You can start once one participant completes the pre-task. With 13 ready participants, seven robots fill four groups of five. Standard Senior and Integrated still require 70 participants. [Preview the pilot](https://exp-all-in-one.vercel.app/pgg/demo?preset=senior-pilot&size=13)
 
+Senior, Senior pilot and Integrated allow 30 seconds by default for each of the six forecasts. In room and demo settings, change the time for all forecasts or for individual rounds.
+
+The PGG teacher page shows each participant’s student ID, current stage and latest saved quiz score as both a percentage and a count. Missing submissions show `未提出`. Round results appear on the same page.
+
 All presets let you set the marginal per capita return α. It defaults to 0.4. Values start at 0.21 in steps of 0.01 and can equal or exceed 1.
 
 In the Senior and Integrated versions of [Public Goods Games](docs/guide/en/pgg.md), students go straight from the tour to the quiz. The first student to finish the tour starts the shared timer, which defaults to six minutes. The class begins the pre-task together once at least 70 students are present and everyone present has passed, or after the teacher completes a class review when time runs out.

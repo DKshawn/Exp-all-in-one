@@ -236,6 +236,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+@media (max-width: 639px), (max-height: 800px) {
+  .demoSummary {
+    order: 1;
+    padding: 12px;
+    row-gap: 7px;
+  }
+}
+
 @media (max-width: 639px) {
   .demoMain {
     padding-top: 12px;
@@ -296,10 +304,11 @@
     gap: 4px;
   }
 
-  .demoSummary {
-    order: 1;
-    padding: 12px;
-    row-gap: 7px;
+  .demoMain .pair > label:last-child {
+    display: grid;
+    grid-template-columns: auto minmax(74px, 120px);
+    align-items: center;
+    justify-content: space-between;
   }
 
   .demoMain .actions {
