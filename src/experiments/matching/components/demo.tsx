@@ -50,7 +50,8 @@ import {
 } from "../study";
 import { applicantCompanies } from "../information";
 import type { Market, Phase } from "../model";
-import { ApplicantPanel, TeacherPanel } from "./panels";
+import { ApplicantHeader, ApplicantPanel, TeacherPanel } from "./panels";
+import { useSubmissionReceipt } from "./use-submission-receipt";
 import { DemoAttendanceField, MatchingDemoControls } from "./demo-controls";
 import { SELECTION_TITLE } from "./labels";
 import styles from "./room.module.css";
@@ -162,6 +163,7 @@ export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
   const plan = planGrouping(validJoined ? joined : 0, companyCount, setting);
   const [applicants, setApplicants] = useState<Record<number, number>>({});
   const [drafts, setDrafts] = useState<Record<string, Ranking>>({});
+  const [receipt, setReceipt] = useSubmissionReceipt();
   const size = plan.size;
   const market = markets[group - 1];
   const roleOrder = market?.roleOrder;
@@ -259,6 +261,9 @@ export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
       late ? (study.forced ? "teacher_forced" : "timeout") : undefined,
     );
     const row = grade.rows[player - 1];
+    setReceipt(
+      late ? undefined : { round: study.round, group, applicant: player },
+    );
     const history = active.history.map((seat, i) =>
       i + 1 === player
         ? {
@@ -331,6 +336,7 @@ export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
     setGroup(1);
     setApplicants({});
     setDrafts({});
+    setReceipt(undefined);
     setPhase(null);
     setTeacher(true);
   }
@@ -360,15 +366,23 @@ export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
         leading={<DemoSelectionLink label={t("戻る", "返回", "Back")} />}
       />
       <main className={styles.room} lang={lang}>
-        {variant === "chen" && (
-          <h1 className={phase && teacher ? styles.studyHeading : undefined}>
-            {!phase
-              ? t(...SELECTION_TITLE)
-              : teacher
-                ? MATCHING_VARIANT_LABELS[lang].chen
-                : "Matching"}
-          </h1>
-        )}
+        {variant === "chen" &&
+          (phase && !teacher ? (
+            <ApplicantHeader
+              submittedRound={
+                receipt?.group === group &&
+                receipt.applicant === selectedApplicant
+                  ? receipt.round
+                  : undefined
+              }
+            />
+          ) : (
+            <h1 className={phase && teacher ? styles.studyHeading : undefined}>
+              {!phase
+                ? t(...SELECTION_TITLE)
+                : MATCHING_VARIANT_LABELS[lang].chen}
+            </h1>
+          ))}
         {variant === "robot" ? (
           <RobotDemo dataset={dataset} selector={variantField} />
         ) : !phase ? (

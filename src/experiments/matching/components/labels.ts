@@ -102,12 +102,6 @@ export function activityIntroHeading(
       );
     case "intro_cutoff":
       return t("基準点の選び方", "如何选择分数线", "How to choose a cutoff");
-    case "intro_payment":
-      return t(
-        "次は報酬の確認です",
-        "接下来查看实验报酬",
-        "Next: Your payment",
-      );
     default:
       return null;
   }
@@ -138,6 +132,7 @@ export function robotStageLabel(
     case "practice_p2":
     case "practice_p2_result":
       return t("第2期 練習", "第 2 阶段练习", "P2 Practice");
+    case "intro_payment":
     case "done":
       return t("完了", "已完成", "Done");
     default:

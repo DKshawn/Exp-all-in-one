@@ -85,6 +85,53 @@ function ApplicantIdentity({ number }: { number?: number }) {
   );
 }
 
+export function ApplicantHeader({
+  code,
+  progress,
+  submittedRound,
+}: {
+  code?: string;
+  progress?: "processing" | "checking";
+  submittedRound?: number;
+}) {
+  const t = translator(useExperimentLanguage());
+  return (
+    <div className={styles.applicantHeader}>
+      <div>
+        <h1>Matching</h1>
+        {code && (
+          <strong>
+            {t("ルーム", "房间", "Room")} {code}
+          </strong>
+        )}
+      </div>
+      <p
+        role="status"
+        className={progress ? styles.submitting : styles.receipt}
+      >
+        {progress === "processing"
+          ? t(
+              "提出を処理しています。しばらくお待ちください。",
+              "正在处理提交，请稍候。",
+              "Processing your submission. Please wait.",
+            )
+          : progress === "checking"
+            ? t(
+                "提出状況を確認しています…",
+                "正在确认提交状态…",
+                "Checking your submission…",
+              )
+            : submittedRound !== undefined &&
+              t(
+                `ラウンド ${submittedRound} 提出済み`,
+                `第 ${submittedRound} 轮已提交`,
+                `Round ${submittedRound} submitted`,
+              )}
+      </p>
+    </div>
+  );
+}
+
 export function ApplicantPanel({
   v,
   busy,
@@ -320,9 +367,12 @@ export function ApplicantPanel({
               <button
                 className="button primary"
                 type="submit"
+                aria-live="polite"
                 disabled={locked || !isRanking(draft, v)}
               >
-                {t("順位を提出", "提交排序", "Submit ranking")}
+                {busy
+                  ? t("提出中…", "提交中…", "Submitting…")
+                  : t("順位を提出", "提交排序", "Submit ranking")}
               </button>
             </div>
           </form>
@@ -360,6 +410,11 @@ export function ApplicantPanel({
               </>
             ) : (
               <p role="status">
+                {v.phase === "running" && (
+                  <strong className={styles.submitted}>
+                    {t("提出済み", "已提交", "Submitted")}
+                  </strong>
+                )}{" "}
                 {v.phase === "finished"
                   ? t(
                       "このグループのマッチングが完了する前に実験が終了しました。",
@@ -368,14 +423,14 @@ export function ApplicantPanel({
                     )
                   : v.study
                     ? t(
-                        "提出済みです。全員の提出または締切後に進みます。結果は3ラウンド終了後に表示されます。",
-                        "已提交。全班提交或截止后继续，三轮结束后显示结果。",
-                        "Submitted. The round closes when everyone submits or time runs out. Results appear after three rounds.",
+                        "全員の提出または締切後に進みます。結果は3ラウンド終了後に表示されます。",
+                        "全班提交或截止后继续，三轮结束后显示结果。",
+                        "The round closes when everyone submits or time runs out. Results appear after three rounds.",
                       )
                     : t(
-                        "提出済みです。同じグループの他の応募者を待っています。",
-                        "已提交，正在等待同组的其他应聘者。",
-                        "Submitted. Waiting for the other applicants in your group.",
+                        "同じグループの他の応募者を待っています。",
+                        "正在等待同组的其他应聘者。",
+                        "Waiting for the other applicants in your group.",
                       )}
               </p>
             )}

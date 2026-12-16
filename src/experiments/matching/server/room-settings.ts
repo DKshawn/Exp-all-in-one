@@ -31,6 +31,7 @@ const robot = z
     softPromptSec: z.number().int().min(10).max(600).nullable().optional(),
     quizEnabled: z.boolean().optional(),
     practiceEnabled: z.boolean().optional(),
+    showPayment: z.boolean().optional(),
   })
   .strict();
 

@@ -53,6 +53,7 @@ export type RobotConfig = {
   softPromptSec: number | null;
   quizEnabled: boolean;
   practiceEnabled: boolean;
+  showPayment: boolean;
 };
 
 export const DEFAULT_ROBOT_CONFIG: RobotConfig = {
@@ -66,6 +67,7 @@ export const DEFAULT_ROBOT_CONFIG: RobotConfig = {
   softPromptSec: DEFAULT_SOFT_PROMPT_SEC,
   quizEnabled: true,
   practiceEnabled: true,
+  showPayment: false,
 };
 
 export function normalizeRobotConfig(raw: unknown): RobotConfig {
@@ -116,6 +118,7 @@ export function normalizeRobotConfig(raw: unknown): RobotConfig {
     softPromptSec,
     quizEnabled: c.quizEnabled ?? true,
     practiceEnabled: c.practiceEnabled ?? true,
+    showPayment: c.showPayment === true,
   };
 }
 
@@ -674,7 +677,7 @@ export function transition(
       }
       const updated = { ...r, records };
       if (updated.round === totalRounds) {
-        return { ...updated, stage: "intro_payment" };
+        return { ...updated, stage: "done" };
       }
       if (updated.round === period1LastRound) {
         return {
@@ -1037,6 +1040,19 @@ export function participantState(dataset: BankDataset, r: Run) {
 }
 
 export type ParticipantState = ReturnType<typeof participantState>;
+
+// Keep the full summary in the saved view for teacher progress and exports.
+// Only the participant response (including re-entry and demo) is filtered.
+export function studentPresentation(
+  state: ParticipantState,
+  showPayment: boolean,
+): ParticipantState {
+  const result = { ...state };
+  if (!showPayment) delete result.summary;
+  // Rooms saved on the previous payment prompt resume on the final screen.
+  if (result.stage === "intro_payment") result.stage = "done";
+  return result;
+}
 
 export type Progress = {
   nickname: string;

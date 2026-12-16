@@ -4,12 +4,9 @@ import { useEffect, useId, useRef, useState, type DragEvent } from "react";
 import { StudentWaitingCard } from "@/components/student-waiting-card";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
-import {
-  activityIntroHeading,
-  formatName,
-  marketTypeName,
-} from "../components/labels";
+import { activityIntroHeading, formatName } from "../components/labels";
 import styles from "../components/room.module.css";
+import { KojimaCompletion } from "./completion";
 import { CounterfactualChart } from "./counterfactual-chart";
 import { CutoffPanel } from "./cutoff-panel";
 import { ListingLayout, type ApplicantListing } from "./listing-layout";
@@ -1053,10 +1050,12 @@ export function RobotWaiting() {
 }
 
 export function RobotParticipant({
+  demo = false,
   view,
   onEvent,
   busy,
 }: {
+  demo?: boolean;
   view: Extract<RobotView, { role: "student" }>;
   onEvent: (version: number, event: RobotEvent) => Promise<void> | void;
   busy: boolean;
@@ -1076,18 +1075,17 @@ export function RobotParticipant({
     return <RobotWaiting />;
   }
 
-  if (view.phase === "finished" && !s.summary) {
+  const stoppedEarly = view.phase === "finished" && s.completed < s.totalRounds;
+  if (s.stage === "done" || stoppedEarly) {
     return (
-      <section className="panel matching-card">
-        <h2>{t("実験は終了しました", "实验已结束", "Session finished")}</h2>
-        <p className="muted">
-          {t(
-            "担当教員の案内をお待ちください。",
-            "请等待主试老师进一步说明。",
-            "Please wait for instructions from the experimenter.",
-          )}
-        </p>
-      </section>
+      <KojimaCompletion
+        demo={demo}
+        completed={s.completed}
+        total={s.totalRounds}
+        summary={
+          !stoppedEarly && view.config.showPayment ? s.summary : undefined
+        }
+      />
     );
   }
 
@@ -1317,82 +1315,6 @@ export function RobotParticipant({
             />
           );
         })()}
-
-      {s.stage === "done" && s.summary && (
-        <section className="panel matching-card">
-          <h2>
-            {t(
-              "実験完了・成績報酬",
-              "实验完成・绩效报酬",
-              "Experiment complete",
-            )}
-          </h2>
-          <p className={styles.stageNote}>
-            {t(
-              `全${s.totalRounds}ラウンドから無作為に1ラウンドが抽選されました。`,
-              `已从全部 ${s.totalRounds} 轮正式实验中随机抽取 1 轮用于结算。`,
-              `One round was randomly drawn from all ${s.totalRounds} main rounds for payment.`,
-            )}
-          </p>
-          <div className={styles.summaryGrid}>
-            <div className={styles.summaryRow}>
-              <span>
-                {t("抽選されたラウンド", "抽中的轮次", "Selected round")}
-              </span>
-              <strong>
-                {t(
-                  `第 ${s.summary.paidRound} ラウンド（第${s.summary.paidPeriod ?? "-"}期）`,
-                  `第 ${s.summary.paidRound} 轮（第 ${s.summary.paidPeriod ?? "-"} 阶段）`,
-                  `Round ${s.summary.paidRound} (Period ${s.summary.paidPeriod ?? "-"})`,
-                )}
-              </strong>
-            </div>
-            {s.summary.paidMarketType && (
-              <div className={styles.summaryRow}>
-                <span>{t("市場・方式", "市场与方式", "Market & format")}</span>
-                <strong>
-                  {marketTypeName(s.summary.paidMarketType, t)}
-                  {s.summary.paidFormat
-                    ? ` · ${formatName(s.summary.paidFormat, t)}`
-                    : ""}
-                </strong>
-              </div>
-            )}
-            <div className={styles.summaryRow}>
-              <span>{t("そのラウンドの得点", "该轮得分", "Round score")}</span>
-              <strong>
-                {t(
-                  `${s.summary.paidPoints} 点`,
-                  `${s.summary.paidPoints} 分`,
-                  `${s.summary.paidPoints} pts`,
-                )}
-              </strong>
-            </div>
-            {s.summary.totalQuizQuestions > 0 && (
-              <div className={styles.summaryRow}>
-                <span>
-                  {t(
-                    "確認テスト初回正答",
-                    "理解测试首次答对",
-                    "Quiz first-try correct",
-                  )}
-                </span>
-                <strong>
-                  {s.summary.quizFirstTryCorrect} /{" "}
-                  {s.summary.totalQuizQuestions}
-                </strong>
-              </div>
-            )}
-          </div>
-          <p className={styles.completionNotice}>
-            {t(
-              "この画面のまま、担当教員の案内をお待ちください。",
-              "请保持当前页面，等待主试老师进一步指示。",
-              "Please keep this screen open and wait for the experimenter.",
-            )}
-          </p>
-        </section>
-      )}
     </div>
   );
 }

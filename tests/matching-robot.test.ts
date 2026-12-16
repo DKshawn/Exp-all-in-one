@@ -40,6 +40,7 @@ import {
   computeFinalSummary,
   newRun,
   participantState,
+  studentPresentation,
   runPlan,
   transition,
   type RobotEvent,
@@ -873,6 +874,7 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
       {
         variant: "robot",
         title: "Kojima Dec 9",
+        showPayment: true,
         password: "password123",
         schedule: "full",
         context: "job",
@@ -1484,6 +1486,14 @@ test("new and previously drawn 28-round payments settle once on final submission
     const result = participantState(robotBank, last);
     assert.equal(result.stage, "result");
     assert.equal(result.completed, 28);
+    const hiddenView = studentPresentation(result, false);
+    assert.equal("summary" in hiddenView, false);
+    assert.equal(hiddenView.stage, "result");
+    assert.deepEqual(hiddenView.result, result.result);
+    assert.equal(
+      studentPresentation({ ...result, stage: "intro_payment" }, false).stage,
+      "done",
+    );
     assert.ok(result.summary?.paidRound);
     if (priorDraw) assert.equal(result.summary.paidRound, priorDraw);
     const selected = last.records[result.summary.paidRound - 1];
@@ -1504,7 +1514,10 @@ test("new and previously drawn 28-round payments settle once on final submission
       false,
     );
     assert.equal(stillPeer, peer);
-    assert.deepEqual(participantState(robotBank, ack).summary, result.summary);
+    const done = participantState(robotBank, ack);
+    assert.equal(done.stage, "done");
+    assert.equal("summary" in studentPresentation(done, false), false);
+    assert.deepEqual(studentPresentation(done, true).summary, result.summary);
   }
 });
 

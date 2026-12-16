@@ -54,6 +54,7 @@ export function RobotFields({
   change: (c: RobotConfig) => void;
 }) {
   const t = translator(useExperimentLanguage());
+  const preset = { ...DEFAULT_ROBOT_CONFIG, showPayment: config.showPayment };
   const standard = isResearchSchedule(config.schedule);
   const sequences = standard ? 8 : 12;
   const yen3 = config.baseYenPerPoint * 3;
@@ -66,7 +67,7 @@ export function RobotFields({
           <button
             type="button"
             className="button secondary small-button"
-            onClick={() => change({ ...DEFAULT_ROBOT_CONFIG })}
+            onClick={() => change(preset)}
           >
             {t("標準（28回）", "标准（28轮）", "Standard (28)")}
           </button>
@@ -75,7 +76,7 @@ export function RobotFields({
             className="button secondary small-button"
             onClick={() =>
               change({
-                ...DEFAULT_ROBOT_CONFIG,
+                ...preset,
                 schedule: "short",
               })
             }
@@ -85,9 +86,7 @@ export function RobotFields({
           <button
             type="button"
             className="button secondary small-button"
-            onClick={() =>
-              change({ ...DEFAULT_ROBOT_CONFIG, context: "neutral" })
-            }
+            onClick={() => change({ ...preset, context: "neutral" })}
           >
             {t("中立語版", "中性措辞", "Neutral wording")}
           </button>
@@ -96,7 +95,7 @@ export function RobotFields({
             className="button secondary small-button"
             onClick={() =>
               change({
-                ...DEFAULT_ROBOT_CONFIG,
+                ...preset,
                 schedule: "quick",
                 baseYenPerPoint: DEFAULT_BASE_YEN_PER_POINT,
               })
@@ -307,6 +306,17 @@ export function RobotFields({
           />
         </label>
       </div>
+      <label className={styles.single}>
+        <input
+          type="checkbox"
+          name="showPayment"
+          checked={config.showPayment}
+          onChange={(event) =>
+            change({ ...config, showPayment: event.target.checked })
+          }
+        />
+        {t("終了時に報酬を表示", "结束时显示报酬", "Show payment at the end")}
+      </label>
     </>
   );
 }

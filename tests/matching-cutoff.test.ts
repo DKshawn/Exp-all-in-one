@@ -399,7 +399,7 @@ for (const schedule of ["full", "short"] as const) {
         }
         r = transition(robotBank, r, r.version, { type: "advance" }, 160);
       }
-      assert.equal(r.stage, "intro_payment");
+      assert.equal(r.stage, "done");
       const summary = computeFinalSummary(r);
       const total = getScheduleCounts(schedule).totalRounds;
       assert.ok(summary.paidRound! >= 1 && summary.paidRound! <= total);

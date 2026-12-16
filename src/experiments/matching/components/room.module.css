@@ -215,6 +215,35 @@
 .room h1 {
   font-size: 1.75rem;
 }
+.applicantHeader {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: inherit;
+}
+.applicantHeader > div {
+  display: grid;
+  gap: inherit;
+  white-space: nowrap;
+}
+.applicantHeader p:not(:empty) {
+  border-radius: 0.5rem;
+  padding: 0.45rem 0.7rem;
+  font-size: clamp(0.75rem, 4cqi, 0.875rem);
+  line-height: 1.45;
+  text-wrap: balance;
+}
+.submitting {
+  background: var(--lavender);
+  color: var(--ink);
+}
+.receipt {
+  color: var(--green);
+  background: var(--buy-bg);
+  font-weight: 700;
+  white-space: nowrap;
+}
 .room .studyHeading {
   font-size: min(1.75rem, 5cqi);
 }
@@ -1072,31 +1101,92 @@
   flex: 1;
   font-variant-numeric: tabular-nums;
 }
-.summaryGrid {
-  display: grid;
-  gap: 0.55rem;
+.completionHeader,
+.completionNotice,
+.payment {
+  min-width: 0;
+  padding: clamp(14px, 3vw, 30px);
 }
-.summaryRow {
+.completionHeader {
+  padding: clamp(12px, 2vw, 20px);
+}
+.completionHeader > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-weight: 650;
+}
+.room .completionHeader h2 {
+  font-size: clamp(20px, 7cqi, 38px);
+  color: var(--ink);
+}
+.completionHeader ol {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.25rem 0.75rem;
-  padding: 0.5rem 0.7rem;
-  border-radius: 0.45rem;
-  background: var(--bg);
-  font-variant-numeric: tabular-nums;
+  gap: 6px 3px;
+  padding: 0;
+  list-style: none;
+  margin: 14px 0 0;
 }
-.summarySub {
-  font-size: 0.82rem;
+.completionHeader li {
+  display: grid;
+  place-items: center;
+  flex: 1 0 24px;
+}
+.completionHeader li span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px dashed var(--line);
+  border-radius: 50%;
+  font: 600 12px/1 system-ui;
   color: var(--muted);
-  padding-inline: 0.7rem;
+}
+.completionHeader [data-complete="true"] span {
+  border: 1px solid color-mix(in srgb, var(--green) 45%, var(--paper));
+  background: color-mix(in srgb, var(--green) 10%, var(--paper));
+  color: var(--ink);
 }
 .completionNotice {
-  color: var(--red);
-  font-size: 1.25rem;
-  font-weight: 700;
+  text-align: center;
+  line-height: 1.75;
   text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.completionNotice p + p {
+  margin-top: 8px;
+  color: var(--formal-accent);
+  font-size: clamp(16px, 2vw, 19px);
+}
+.room .payment h2 {
+  margin-bottom: 14px;
+  font-size: clamp(20px, 3vw, 24px);
+}
+.payment dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 10px 0;
+  font-variant-numeric: tabular-nums;
+  border-top: 1px solid var(--line);
+}
+.payment dt,
+.payment dd {
+  white-space: nowrap;
+}
+.room .payment dd {
+  margin-inline-start: auto;
+  font-size: clamp(12px, 4cqi, 14px);
+}
+.payment dl > div:last-child {
+  font-weight: 700;
+  color: var(--formal-accent);
+  padding-bottom: 0;
 }
 .presetBar {
   display: flex;

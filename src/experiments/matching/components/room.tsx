@@ -18,7 +18,7 @@ import { MATCHING_VARIANT_LABELS } from "../variant-labels";
 import { RobotParticipant } from "../robot/participant";
 import { RobotTeacher } from "../robot/teacher";
 import type { RobotEvent } from "../robot/protocol";
-import { ApplicantPanel, TeacherPanel } from "./panels";
+import { ApplicantHeader, ApplicantPanel, TeacherPanel } from "./panels";
 import { useRoomSync } from "./use-room-sync";
 import styles from "./room.module.css";
 
@@ -35,7 +35,8 @@ export function MatchingRoom({
   const lang = useExperimentLanguage(),
     t = translator(lang);
   const url = roomApiHref(code, role, "/matching");
-  const { view, busy, notice, error, post } = useRoomSync(url);
+  const { view, busy, notice, submittedRound, error, post } = useRoomSync(url);
+  const applicant = view?.role === "student" && view.variant !== "robot";
   const download = (
     <a
       className="button secondary small-button"
@@ -55,30 +56,46 @@ export function MatchingRoom({
         )}
       </Header>
       <main className={styles.room} lang={lang}>
-        <h1
-          className={view?.role === "teacher" ? styles.studyHeading : undefined}
-        >
-          {view?.role === "teacher"
-            ? MATCHING_VARIANT_LABELS[lang][view.variant ?? "chen"]
-            : "Matching"}
-        </h1>
-        <div className="matching-actions">
-          <strong>
-            {t("ルーム", "房间", "Room")} {publicCode}
-          </strong>
-          {role === "teacher" && view?.phase === "waiting" && (
-            <CopyJoinLinkButton
-              href={studentJoinHref(publicCode)}
-              lang={lang}
-            />
-          )}
-        </div>
+        {applicant ? (
+          <ApplicantHeader
+            code={publicCode}
+            progress={
+              notice === "processing" || notice === "checking"
+                ? notice
+                : undefined
+            }
+            submittedRound={submittedRound}
+          />
+        ) : (
+          <>
+            <h1
+              className={
+                view?.role === "teacher" ? styles.studyHeading : undefined
+              }
+            >
+              {view?.role === "teacher"
+                ? MATCHING_VARIANT_LABELS[lang][view.variant ?? "chen"]
+                : "Matching"}
+            </h1>
+            <div className="matching-actions">
+              <strong>
+                {t("ルーム", "房间", "Room")} {publicCode}
+              </strong>
+              {role === "teacher" && view?.phase === "waiting" && (
+                <CopyJoinLinkButton
+                  href={studentJoinHref(publicCode)}
+                  lang={lang}
+                />
+              )}
+            </div>
+          </>
+        )}
         {notice === "connecting" && (
           <p role="status" className={styles.syncNotice}>
             {t("再接続しています…", "正在重新连接…", "Reconnecting…")}
           </p>
         )}
-        {notice === "checking" && (
+        {notice === "checking" && !applicant && (
           <p role="status" className={styles.syncNotice}>
             {t(
               "操作が反映されたか確認しています…",
@@ -141,7 +158,7 @@ export function MatchingRoom({
               }
             />
           ))}
-        {view?.variant !== "robot" && view?.role === "student" && (
+        {applicant && (
           <ApplicantPanel
             key={view.study?.round}
             v={view}

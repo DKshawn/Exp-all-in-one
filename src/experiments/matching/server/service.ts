@@ -80,6 +80,7 @@ import {
   periodEntryStage,
   normalizeRobotConfig,
   participantState,
+  studentPresentation,
   ProtocolError,
   transition,
   type ParticipantState,
@@ -157,7 +158,7 @@ async function recordRobotReports(tx: Sql, code: string, method: string) {
   );
 }
 
-// Both the last human submission and the timer hold the room lock here.
+// Called with the room locked by the last group or by the deadline handler.
 async function advanceStudy(tx: Sql, r: Room, study: Study, now: number) {
   if (study.round === 3) {
     await tx.query(
@@ -298,9 +299,13 @@ async function groupArrivals(
   ]);
   return capacity;
 }
-async function room(tx: Sql, code: string, lock = false) {
+async function room(tx: Sql, code: string, lock: boolean | "submit" = false) {
+  // Submissions may overlap. Teacher actions, re-entry and expiration still
+  // take FOR UPDATE and cannot change the clock or seats under a submission.
+  const clause =
+    lock === "submit" ? " FOR KEY SHARE" : lock ? " FOR UPDATE" : "";
   const { rows } = await tx.query<Room>(
-    `SELECT * FROM matching_rooms WHERE code=$1${lock ? " FOR UPDATE" : ""}`,
+    `SELECT * FROM matching_rooms WHERE code=$1${clause}`,
     [code],
   );
   if (!rows[0]) throw new AuctionError("ルームが見つかりません。", 404);
@@ -326,18 +331,28 @@ async function applicant(
   tx: Sql,
   code: string,
   token?: string,
-  includeRoundResults = false,
+  mode: "read" | "results" | "submit" = "read",
 ) {
   const { rows } = await tx.query<Seat>(
     `SELECT a.market,a.applicant,a.report,a.chen_history,m.mechanism,m.role_order,m.published_lottery,m.fit_seed,
       CASE WHEN $3::boolean THEN (SELECT jsonb_object_agg(key, value->'rows'->(a.applicant-1)) FROM jsonb_each(m.chen_grades)) END AS round_outcomes,
       ARRAY(SELECT b.applicant FROM matching_applicants b WHERE b.room=a.room AND b.market=a.market AND b.is_bot ORDER BY b.applicant) AS bots,m.result->'rows'->(a.applicant-1) AS result
-    FROM matching_applicants a JOIN matching_markets m USING(room,market) WHERE a.room=$1 AND a.token_hash=$2`,
-    [code, digest(token ?? ""), includeRoundResults],
+    FROM matching_applicants a JOIN matching_markets m USING(room,market) WHERE a.room=$1 AND a.token_hash=$2${mode === "submit" ? " FOR NO KEY UPDATE OF a" : ""}`,
+    [code, digest(token ?? ""), mode === "results"],
   );
   if (!rows[0]) throw new AuctionError("もう一度入室してください。", 401);
   return rows[0];
 }
+
+// Lock only after saving the individual report. Check for missing reports in
+// a separate statement so READ COMMITTED sees the preceding writer's commit.
+async function lockGroupForGrading(tx: Sql, code: string, market: number) {
+  await tx.query(
+    "SELECT market FROM matching_markets WHERE room=$1 AND market=$2 FOR NO KEY UPDATE",
+    [code, market],
+  );
+}
+
 function retiredIntroEvent(run: Run): RobotEvent | null {
   if (run.stage === "block_intro") return { type: "start_block" };
   if (run.stage === "rules_p1" && periodEntryStage(run, 1) === "decision")
@@ -791,7 +806,7 @@ export class MatchingService {
         role,
         serverNow: Date.now(),
         participant: {
-          ...participant,
+          ...studentPresentation(participant, cfg.showPayment),
           ...(r.phase === "waiting" && {
             stage: "rules_p1" as const,
             round: 0,
@@ -849,7 +864,7 @@ export class MatchingService {
       this.db,
       code,
       token,
-      !!r.chen_study && r.phase === "finished",
+      r.chen_study && r.phase === "finished" ? "results" : "read",
     );
     const study = r.chen_study
       ? applicantStudy(r.chen_study, chenBase.companyCount)
@@ -1144,19 +1159,13 @@ export class MatchingService {
     roundNumber?: number,
   ) {
     const now = this.now();
-    const late = await this.db.transaction(async (tx) => {
-      const r = await room(tx, code, true);
-      const s = await applicant(tx, code, token);
+    const expiration = await this.db.transaction(async (tx) => {
+      const r = await room(tx, code, "submit");
+      const s = await applicant(tx, code, token, "submit");
       if (r.robot_config)
         throw new AuctionError("操作を確認してください。", 409);
       const base = roomDesign(r);
-      const design = studyGroupDesign(
-        base,
-        r.chen_study,
-        s.fit_seed,
-        s.role_order,
-      );
-      if (!isRanking(report, design))
+      if (!isRanking(report, base))
         throw new AuctionError("志望する企業を重複なく選んでください。");
       if (r.chen_study) {
         const study = r.chen_study,
@@ -1168,10 +1177,8 @@ export class MatchingService {
           previous &&
           !previous.autoFill &&
           previous.report.join(">") === report.join(">");
-        if (r.phase === "running" && expired(study, now)) {
-          await settleExpired(tx, r, now);
-          return !alreadySaved;
-        }
+        if (r.phase === "running" && expired(study, now))
+          return alreadySaved ? "saved" : "late";
         if (alreadySaved) return;
         if (
           previous ||
@@ -1190,6 +1197,7 @@ export class MatchingService {
             method,
           ],
         );
+        await lockGroupForGrading(tx, code, s.market);
         const outstanding = await tx.query(
           "SELECT 1 FROM matching_applicants WHERE room=$1 AND market=$2 AND report IS NULL LIMIT 1",
           [code, s.market],
@@ -1203,12 +1211,19 @@ export class MatchingService {
         const grade = gradeStudyRound(
           method,
           reports,
-          design,
+          studyGroupDesign(base, study, s.fit_seed, s.role_order),
           s.published_lottery!,
         );
         await tx.query(
           "UPDATE matching_markets SET chen_grades=chen_grades || jsonb_build_object($3::text,$4::jsonb) WHERE room=$1 AND market=$2",
           [code, s.market, method, JSON.stringify(grade)],
+        );
+        // Only completed groups coordinate. NO KEY UPDATE is compatible with
+        // other submitters' KEY SHARE locks. The next statement sees any group
+        // that finished while we waited, so exactly one advances the round.
+        await tx.query(
+          "SELECT code FROM matching_rooms WHERE code=$1 FOR NO KEY UPDATE",
+          [code],
         );
         const pending = await tx.query(
           "SELECT 1 FROM matching_markets WHERE room=$1 AND market>0 AND NOT (chen_grades ? $2::text) LIMIT 1",
@@ -1225,11 +1240,13 @@ export class MatchingService {
         "UPDATE matching_applicants SET report=$4::jsonb,submitted_at=now() WHERE room=$1 AND market=$2 AND applicant=$3",
         [code, s.market, s.applicant, JSON.stringify(report)],
       );
+      await lockGroupForGrading(tx, code, s.market);
       const { rows } = await tx.query<{ report: Ranking }>(
         "SELECT report FROM matching_applicants WHERE room=$1 AND market=$2 AND report IS NOT NULL ORDER BY applicant",
         [code, s.market],
       );
-      if (rows.length === design.truth.length) {
+      if (rows.length === base.truth.length) {
+        const design = studyGroupDesign(base, null, s.fit_seed, s.role_order);
         const reports = rows.map((row) => row.report);
         const lottery = s.published_lottery ?? drawLottery(design, randomInt);
         const result =
@@ -1246,8 +1263,13 @@ export class MatchingService {
         );
       }
     });
-    // Reject the late write only after committing the expired round.
-    if (late) throw new AuctionError("このラウンドは終了しました。", 409);
+    // Release the seat and shared room lock before taking the deadline path.
+    // Concurrent late arrivals must never upgrade each other's shared locks.
+    if (expiration) {
+      await this.currentRoom(code, token, "student");
+      if (expiration === "late")
+        throw new AuctionError("このラウンドは終了しました。", 409);
+    }
   }
   async robotAction(
     code: string,

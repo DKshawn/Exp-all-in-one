@@ -241,15 +241,15 @@ async function passQuizP1Ja(
   }
 }
 
-async function expectCompletionScreen(page: Page) {
+async function expectCompletionScreen(page: Page, demo = false) {
   await expect(
-    page.getByRole("heading", { name: "実験完了・成績報酬" }),
+    page.getByRole("heading", {
+      name: demo ? "デモが終了しました" : "実験が終了しました",
+    }),
   ).toBeVisible();
   await expect(
-    page.getByText("そのラウンドの得点", { exact: true }),
+    page.getByText("実験にご参加いただき、ありがとうございました。"),
   ).toBeVisible();
-  await expect(page.getByText("換算レート", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("成績報酬", { exact: true })).toHaveCount(0);
   const notice = page.getByText(
     "この画面のまま、担当教員の案内をお待ちください。",
     { exact: true },
@@ -683,11 +683,35 @@ test("full 12/9 live room flow introduces the 6+1 quiz and covers T/L/LS formats
     await page.getByRole("button", { name: "次へ進む" }).click();
   }
 
-  // Finish / Payment screen
-  await enterActivity(page, "次は報酬の確認です");
-  await expect(progress).toHaveAttribute("value", "16");
+  const csv = await request.get(api + "/matching/export?session=teacher");
+  await expect(csv).toBeOK();
+  const [columns, ...records] = parseCsv(await csv.text());
+  const paid = records.filter(
+    (row) => row[columns.indexOf("selected_for_payment")] === "1",
+  );
+  expect(paid).toHaveLength(1);
+  const payout = paid[0][columns.indexOf("paid_yen")];
+  expect(payout).toMatch(/^\d+$/);
+  const dashboard = await request.get(api + "/matching?session=teacher");
+  await expect(dashboard).toBeOK();
+  expect((await dashboard.json()).progress).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ paidYen: Number(payout) }),
+    ]),
+  );
   await expectCompletionScreen(page);
-  await expect(page.getByText("5 / 7")).toBeVisible();
+  await expect(page.getByText("この実験の報酬")).toHaveCount(0);
+  await expect(page.getByText("そのラウンドの得点")).toHaveCount(0);
+  const finished = await page.request.get(api + "/matching?session=student");
+  await expect(finished).toBeOK();
+  expect((await finished.json()).participant).not.toHaveProperty("summary");
+  await page.reload();
+  await expectCompletionScreen(page);
+  await page.screenshot({
+    path: test.info().outputPath("formal.png"),
+    fullPage: true,
+    style: "nextjs-portal{display:none!important}",
+  });
   await expectStudentPage(page);
 });
 
@@ -1077,10 +1101,22 @@ test("classroom setup presets and solo demo support neutral wording, multi-peer 
   await page.getByRole("button", { name: "中立語版" }).click();
   await expect(page.locator('select[name="context"]')).toHaveValue("neutral");
   await expect(page.locator('select[name="schedule"]')).toHaveValue("full");
+  const payment = page.locator('input[name="showPayment"]');
+  await expect(payment).not.toBeChecked();
+  await payment.check();
+  await page.getByRole("button", { name: "中立語版" }).click();
+  await expect(payment).toBeChecked();
   await page.locator('input[name="password"]').fill("room-password");
   await page.getByRole("button", { name: "ルームを作成" }).click();
   await page.waitForURL("**/room/*");
   await expect(page.getByText("中立語")).toBeVisible();
+
+  const code = new URL(page.url()).pathname.split("/").pop();
+  const room = await page.request.get(
+    `/api/rooms/${code}/matching?session=teacher`,
+  );
+  await expect(room).toBeOK();
+  expect((await room.json()).config.showPayment).toBe(true);
 
   // Solo demo with 3 participants, neutral wording, with the quiz enabled
   await page.goto("/matching/demo");
@@ -1143,6 +1179,9 @@ test("Kojima demo shows the reminder per round and submits more than 250 operati
   await page.locator('select[name="quizEnabled"]').selectOption("off");
   await page.locator('select[name="practiceEnabled"]').selectOption("off");
   await page.locator('input[name="softPromptSec"]').fill("10");
+  const payment = page.locator('input[name="showPayment"]');
+  await expect(payment).not.toBeChecked();
+  await payment.check();
   await page.getByRole("button", { name: "デモを作成" }).click();
   await page.getByRole("button", { name: "実験を開始" }).click();
   const reminder = page
@@ -1240,9 +1279,22 @@ test("Kojima demo shows the reminder per round and submits more than 250 operati
   expect(Number.isFinite(yen)).toBe(true);
   await page.getByRole("button", { name: "学生画面を見る" }).click();
   await page.getByRole("button", { name: "次へ進む" }).click();
-  await enterActivity(page, "次は報酬の確認です");
-  await expectCompletionScreen(page);
+  await expectCompletionScreen(page, true);
+  await expect(page.getByText("この実験の報酬")).toBeVisible();
   await expect(
     page.getByText(yen.toLocaleString() + " 円", { exact: true }),
-  ).toHaveCount(0);
+  ).toBeVisible();
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: test.info().outputPath("demo-" + width + ".png"),
+      fullPage: true,
+      style: "nextjs-portal{display:none!important}",
+    });
+  }
 });
