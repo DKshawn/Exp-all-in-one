@@ -1,5 +1,25 @@
 import { expect, type Page } from "@playwright/test";
 
+export async function createPggRoom(page: Page) {
+  // First access can initialize the local database and compile the room route.
+  const [created] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === "/api/pgg/rooms",
+      { timeout: 45000 },
+    ),
+    page.getByRole("button", { name: "ルームを作成" }).click(),
+  ]);
+  expect(created.ok()).toBe(true);
+  // Navigation can discard the POST body before Playwright gets to read it.
+  await expect(page).toHaveURL(/\/room\/[A-Z2-9]{6}\?entry=teacher$/, {
+    timeout: 45000,
+  });
+  await expect(page.getByText("出席表 CSV", { exact: true })).toBeVisible();
+  return new URL(page.url()).pathname.split("/").pop()!;
+}
+
 export async function checkCountdownColor(
   page: Page,
   selector = "#clockValue",

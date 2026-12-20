@@ -246,7 +246,11 @@
 
 @media (max-width: 639px) {
   .demoMain {
-    padding-top: 12px;
+    padding-top: 8px;
+  }
+
+  .demoMain .setup {
+    padding-block: 10px;
   }
 
   .demoHeading {
@@ -297,7 +301,7 @@
 
   .demoMain .form,
   .demoMain .pair {
-    gap: 10px;
+    gap: 6px;
   }
 
   .demoMain :global(.field) {
@@ -321,6 +325,15 @@
 }
 
 @media (min-width: 640px) {
+  .demoMain:global(.narrow-main) {
+    padding-top: 16px;
+  }
+  .demoMain .setup {
+    padding-block: 20px;
+  }
+  .demoMain .form {
+    gap: 12px;
+  }
   .demoSummary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

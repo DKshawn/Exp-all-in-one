@@ -1,6 +1,7 @@
 import { testStudent } from "../helpers/student";
 import {
   checkCountdownColor,
+  createPggRoom,
   checkMemberNames,
   checkExchangeTable,
   checkPrePicker,
@@ -90,12 +91,20 @@ async function answerQuiz(page: Page) {
     "問5",
   ]);
   await expect(page.locator(".quiz-question")).toHaveCount(5);
-  await expect(page.locator(".quiz-question").last()).not.toContainText(
-    "必ず0点",
+  await expect(page.locator("#question2")).toHaveText(
+    "あなたを含むメンバー全員が、グループ口座に1点も振り込みませんでした(=グループ口座の合計額は0点)。このとき、",
   );
-  await expect(
-    page.getByRole("radio", { name: /^[12]\.\s*前回の配分を引き継ぐ$/ }),
-  ).toBeVisible();
+  await expect(page.locator("#question4")).toHaveText(
+    "もし制限時間内に回答しなかった場合、グループ口座に振り込む点数はいくつになりますか?",
+  );
+  const timeoutOptions = page.locator("#sq4-0, #sq4-1");
+  await expect(timeoutOptions).toHaveCount(2);
+  for (const option of [
+    "前回のグループ口座への配分を引き継ぐ(初回のみ0点)",
+    "強制的に0点",
+  ]) {
+    await expect(page.getByRole("radio", { name: option })).toBeVisible();
+  }
   await expect(page.locator("#sq2")).toHaveAttribute("type", "number");
   for (const { options, correct } of seniorQuiz) {
     if (!options) await page.locator("#sq2").fill(String(correct));
@@ -293,10 +302,9 @@ test("PGG teacher sees entry IDs, individual progress and latest quiz inline", a
     await expect(row(0)).toContainText("第1回　配分（提出済み）");
     await expect(row(1)).toContainText("第1回　配分（未提出）");
     await expect(row(3)).toContainText("準備未完了");
-    const robot = roster
-      .locator("tbody tr")
-      .filter({ hasText: "ロボット" })
-      .first();
+    const robots = roster.locator("tbody tr").filter({ hasText: "ロボット" });
+    await expect(robots).toHaveCount(7);
+    const robot = robots.first();
     await expect(robot.locator("td").first()).toHaveText("—");
     await expect(page.locator("#dashboardResults table")).toBeVisible();
     for (const width of [1280, 768, 390, 320]) {
@@ -396,14 +404,12 @@ test("paired teacher room reaches a real round with every mobile allocation on t
   await page.locator('[name="quizSeconds"]').fill("120");
   await page.locator('[name="preSeconds"]').fill("3600");
   await page.locator('[name="entry-pin"]').check();
-  await page.getByRole("button", { name: "ルームを作成" }).click();
-  await expect(page.getByText("出席表 CSV", { exact: true })).toBeVisible();
+  const code = await createPggRoom(page);
   await expect(page.locator("#ticketsLabel")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "理解問題を開始" }),
   ).toHaveCount(0);
   await expect(page.locator("#collectiveReview")).toHaveCount(0);
-  const code = new URL(page.url()).pathname.split("/").pop()!;
   const context = await browser.newContext({
     baseURL,
     viewport: { width: 320, height: 740 },
@@ -585,6 +591,7 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
   test.setTimeout(180000);
   await page.goto("/pgg/demo?preset=" + seniorProtocol);
   await enterTeacherPage(page);
+  await expect(page.locator("#preset")).toBeEnabled();
   await expect(page.locator("#preset")).toHaveValue(seniorProtocol);
   await page.locator("#preset").selectOption("abc-150");
   await expect(page).toHaveURL(/preset=abc-150/);
