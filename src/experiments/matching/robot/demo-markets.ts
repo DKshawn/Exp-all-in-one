@@ -23,11 +23,15 @@ import {
   getPeriod2Quiz,
 } from "./tasks";
 
-export function createDemoRuns(config: RobotConfig, attendance: number): Run[] {
+export function createDemoRuns(
+  config: RobotConfig,
+  attendance: number,
+  firstIndex = 0,
+): Run[] {
   const cfg = normalizeRobotConfig(config);
   return Array.from({ length: attendance }, (_, idx) => {
     const assigned = assignParticipantPlan(
-      idx,
+      firstIndex + idx,
       config.formatOrder,
       cfg.thresholdDesign,
       cfg.kp,
@@ -193,6 +197,35 @@ function stepSimulatedPeer(dataset: BankDataset, peer: Run, now: number): Run {
   }
 }
 
+// New arrivals need their own simulated history, never a copy of another
+// participant's answers, scores or market sequence.
+export function extendKpDemo(
+  dataset: BankDataset,
+  config: RobotConfig,
+  runs: Run[],
+  target: Run,
+  attendance: number,
+): Run[] {
+  if (attendance <= runs.length) return runs;
+  const now = Date.now();
+  const added = createDemoRuns(config, attendance - runs.length, runs.length);
+  return runs.concat(
+    added.map((peer) => {
+      for (let step = 0; step <= target.version; step++) {
+        if (
+          peer.stage === target.stage &&
+          peer.round === target.round &&
+          peer.quizIndex === target.quizIndex &&
+          peer.practiceRecords.length === target.practiceRecords.length
+        )
+          return peer;
+        peer = stepSimulatedPeer(dataset, peer, now);
+      }
+      throw new Error("Cannot align KP demo participants");
+    }),
+  );
+}
+
 export function advanceDemoRuns(
   dataset: BankDataset,
   runs: Run[],
@@ -205,7 +238,11 @@ export function advanceDemoRuns(
   const student = transition(dataset, current, current.version, event, now);
   return runs.map((r, i) => {
     if (i === studentIndex) return student;
-    if (!advancePeers) return r;
+    if (
+      !advancePeers ||
+      (student.kp && student.stage === "quiz_p1" && student.quizWrong)
+    )
+      return r;
     let peer = stepSimulatedPeer(dataset, r, now);
     if (student.stage === "done") {
       let guard = 0;

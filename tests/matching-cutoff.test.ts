@@ -10,6 +10,7 @@ import { robotExportRows } from "../src/experiments/matching/robot/export";
 import {
   advanceDemoRuns,
   createDemoRuns,
+  extendKpDemo,
 } from "../src/experiments/matching/robot/demo-markets";
 import {
   REJECT_ALL,
@@ -154,6 +155,44 @@ test("KP demo controls the selected arrival and keeps practice outside the paid 
     second.cfPayoffs,
     SCORE_CUTOFFS.map((c) => (c < 50 ? 48 : c < 90 ? 87 : 0)),
   );
+});
+
+test("KP demo switching preserves seat histories, round and market assignment", () => {
+  for (const schedule of ["short", "full"] as const) {
+    const cfg = {
+      ...DEFAULT_ROBOT_CONFIG,
+      schedule,
+      quizEnabled: false,
+      practiceEnabled: false,
+    };
+    let runs = createDemoRuns(cfg, 1);
+    for (const type of ["start_activity", "start_block"] as const)
+      runs = advanceDemoRuns(robotBank, runs, { type });
+    const first = runs[0];
+    runs = extendKpDemo(robotBank, cfg, runs, first, 11);
+    assert.equal(runs[0], first);
+    assert.equal(runs[10].stage, "decision");
+    assert.equal(runPlan(robotBank, runs[10])[0].marketType, "L100");
+    runs = advanceDemoRuns(
+      robotBank,
+      runs,
+      { type: "submit_decision", acceptedIds: [], cutoff: 35 },
+      true,
+      10,
+    );
+    const selected = runs[10];
+    assert.equal(selected.records[0].cutoff, 35);
+    assert.equal(
+      selected.records[0].marketId,
+      runPlan(robotBank, selected)[0].marketId,
+    );
+    assert.notEqual(runs[0].records[0].marketId, selected.records[0].marketId);
+    runs = extendKpDemo(robotBank, cfg, runs, selected, 21);
+    assert.equal(runs[20].stage, "result");
+    assert.equal(runs[10], selected);
+    runs = advanceDemoRuns(robotBank, runs, { type: "advance" }, true, 20);
+    assert.ok(runs.every((r) => r.round === 2 && r.stage === "decision"));
+  }
 });
 
 test("Teaching presets and saved short runs retain their legacy markets and rates", () => {

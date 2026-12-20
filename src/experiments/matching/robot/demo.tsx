@@ -11,7 +11,7 @@ import {
 import { SELECTION_TITLE } from "../components/labels";
 import styles from "../components/room.module.css";
 import { type BankDataset, getScheduleCounts } from "./bank";
-import { advanceDemoRuns, createDemoRuns } from "./demo-markets";
+import { advanceDemoRuns, createDemoRuns, extendKpDemo } from "./demo-markets";
 import { robotCsv } from "./export";
 import { RobotFields } from "./fields";
 import { RobotParticipant, RobotWaiting } from "./participant";
@@ -42,12 +42,13 @@ export function RobotDemo({
   const [runs, setRuns] = useState<Run[]>([]);
   const [created, setCreated] = useState(false);
   const [arrivals, setArrivals] = useState("1");
-  const [seat, setSeat] = useState("1");
+  const [seat, setSeat] = useState(1);
+  const [draft, setDraft] = useState<string | null>(null);
   const [teacher, setTeacher] = useState(false);
   const [ended, setEnded] = useState(false);
 
   const kp = normalizeRobotConfig(config).kp;
-  const studentIndex = kp ? Number(seat) - 1 : 0;
+  const studentIndex = kp ? seat - 1 : 0;
   const run = runs[studentIndex];
   const joined = Number(arrivals);
   const validJoined =
@@ -57,6 +58,37 @@ export function RobotDemo({
     Number.isInteger(studentIndex) &&
     studentIndex >= 0 &&
     studentIndex < joined;
+
+  const participantField = kp && (
+    <label className="field">
+      {t("操作する参加者番号", "操作的参与者编号", "Participant number")}
+      <input
+        name="demoParticipant"
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={MAX_ROOM_PARTICIPANTS}
+        required
+        value={draft ?? String(seat)}
+        onBlur={() => setDraft(null)}
+        onChange={(e) => {
+          const value = e.target.value;
+          const next = Number(value);
+          setDraft(value);
+          if (
+            !Number.isInteger(next) ||
+            next < 1 ||
+            next > MAX_ROOM_PARTICIPANTS
+          )
+            return;
+          if (run && next > runs.length)
+            setRuns(extendKpDemo(dataset, config, runs, run, next));
+          if (next > joined) setArrivals(value);
+          setSeat(next);
+        }}
+      />
+    </label>
+  );
 
   if (!created) {
     return (
@@ -69,12 +101,12 @@ export function RobotDemo({
             setTeacher(true);
             setCreated(true);
             setEnded(false);
-            setArrivals("1");
-            setSeat("1");
+            setDraft(null);
           }}
         >
           {selector}
           <RobotFields config={config} change={setConfig} />
+          {participantField}
           <button type="submit" className="button primary">
             {t("デモを作成", "创建演示", "Create demo")}
           </button>
@@ -86,7 +118,9 @@ export function RobotDemo({
   const finished = runs.filter(hasCompletedDecisions).length;
   const seatName = (i: number) =>
     i === studentIndex
-      ? "Demo"
+      ? kp
+        ? `Demo ${i + 1}`
+        : "Demo"
       : t(`自動 ${i + 1}`, `自动 ${i + 1}`, `Auto ${i + 1}`);
   const phase = !run
     ? "waiting"
@@ -111,37 +145,13 @@ export function RobotDemo({
         {!run && (
           <DemoAttendanceField
             value={arrivals}
-            onChange={(value) => {
-              setArrivals(value);
-              if (Number(value) >= 1 && Number(value) < Number(seat))
-                setSeat(value);
+            onChange={setArrivals}
+            onBlur={() => {
+              if (kp && Number(arrivals) < seat) setArrivals(String(seat));
             }}
           />
         )}
-        {kp && (
-          <label className="field">
-            {t("操作する参加者番号", "操作的参与者编号", "Participant number")}
-            <input
-              name="demoParticipant"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={MAX_ROOM_PARTICIPANTS}
-              required
-              value={seat}
-              disabled={!!run}
-              onChange={(e) => {
-                const value = e.target.value;
-                setSeat(value);
-                if (
-                  Number(value) > joined &&
-                  Number(value) <= MAX_ROOM_PARTICIPANTS
-                )
-                  setArrivals(value);
-              }}
-            />
-          </label>
-        )}
+        {participantField}
       </MatchingDemoControls>
       {teacher ? (
         <RobotTeacher
@@ -211,6 +221,7 @@ export function RobotDemo({
         <RobotWaiting />
       ) : (
         <RobotParticipant
+          key={studentIndex}
           demo
           view={{
             variant: "robot",

@@ -8,9 +8,11 @@ import styles from "./room.module.css";
 export function DemoAttendanceField({
   value,
   onChange,
+  onBlur,
 }: {
   value: string;
   onChange: (value: string) => void;
+  onBlur?: () => void;
 }) {
   const t = translator(useExperimentLanguage());
   return (
@@ -25,6 +27,7 @@ export function DemoAttendanceField({
         step={1}
         required
         value={value}
+        onBlur={onBlur}
         onChange={(e) => onChange(e.target.value)}
       />
     </label>

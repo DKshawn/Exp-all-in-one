@@ -847,6 +847,48 @@ async function checkCutoffPractice(page: Page) {
   await expect(page.getByText("ここから市場が変わります。")).toBeVisible();
 }
 
+test("Kojima demo retains the configured seat and switches market and answer together", async ({
+  page,
+}) => {
+  await signInTeacher(page.request);
+  await page.goto("/matching/demo");
+  await page.locator('select[name="variant"]').selectOption("robot");
+  for (const field of ["quizEnabled", "practiceEnabled"])
+    await page.locator(`select[name="${field}"]`).selectOption("off");
+  const seat = page.getByRole("spinbutton", { name: "操作する参加者番号" });
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await seat.fill("11");
+  await click("デモを作成");
+  const attendance = page.getByRole("spinbutton", { name: "デモ入室人数" });
+  await expect(attendance).toHaveValue("11");
+  await attendance.fill("4");
+  await attendance.fill("40");
+  await click("実験を開始");
+  await click("次へ進む");
+  await click("次へ進む");
+  await expect(seat).toHaveValue("11");
+  const info = page.getByRole("definition");
+  await expect(info).toHaveText(["2000社", "2000人", "100社"]);
+  const choice = page.getByRole("radio", { name: "基準点 35点", exact: true });
+  await choice.check();
+  await seat.fill("1");
+  await expect(info).toHaveText(["10社", "10人", "10社"]);
+  await expect(choice).not.toBeChecked();
+  await seat.fill("11");
+  await expect(info).toHaveText(["2000社", "2000人", "100社"]);
+  await choice.check();
+  await click("この内容で確定する");
+  await expect(page.getByRole("figure")).toBeVisible();
+  await seat.fill("41");
+  await seat.fill("11");
+  await expect(page.getByRole("main")).toContainText("基準点を35点に設定");
+  await click("教員画面を見る");
+  await expect(
+    page.getByRole("row").filter({ hasText: "Demo 11" }),
+  ).toContainText("S11");
+});
+
 test("Kojima live cutoff practice opens the guide only in round one", async ({
   page,
   request,
