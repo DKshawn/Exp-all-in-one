@@ -76,7 +76,9 @@ export function DecisionTour({
   if (line) {
     steps.push({
       target: histogram ? "distribution" : "line",
-      title: t("線の引き方", "如何划线", "Drawing a line"),
+      title: histogram
+        ? t("基準点の選び方", "选择分数线", "Choosing a cutoff")
+        : t("線の引き方", "如何划线", "Drawing a line"),
       body: histogram
         ? t(
             "棒の長さは各点数帯の人数です。点線を選ぶと、線より上が受入可能、下がお断りになります。最上段の線は全員を断る選択です。",
@@ -148,9 +150,9 @@ export function ResultTour({ cutoff }: { cutoff: boolean }) {
           title: t("別の選択との比較", "比较其他选择", "Comparing choices"),
           body: cutoff
             ? t(
-                "棒を選ぶと、その基準点にした場合の得点を確認できます。今回の得点は変わりません。",
-                "点选柱条，查看本轮如果选用那条分数线会得到多少分。查看对照不会改变实际得分。",
-                "Select a bar to see the score you would have received with that cutoff. Your actual score stays the same.",
+                "基準点を選ぶと、その場合の得点を確認できます。今回の得点は変わりません。",
+                "点选分数线，查看对应得分。查看对照不会改变实际得分。",
+                "Select a cutoff to see its score. Your actual score stays the same.",
               )
             : t(
                 "評価点順に並べて、低い方から断る人数を変えた場合の得点です。棒を選ぶと詳細を確認できます。今回の得点は変わりません。",

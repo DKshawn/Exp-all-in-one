@@ -42,6 +42,9 @@ export const DEFAULT_SOFT_PROMPT_SEC = 90;
 export { MAX_ACTION_LOG, type ActionEvent } from "./telemetry";
 
 export type RobotConfig = {
+  practiceVersion?: 1 | 2;
+  kp?: boolean;
+  balancedQuestionOrder?: boolean;
   protocolVersion?: 3;
   thresholdDesign?: boolean;
   /** Saved rooms without this flag used the quiz before the practice round. */
@@ -57,9 +60,12 @@ export type RobotConfig = {
 };
 
 export const DEFAULT_ROBOT_CONFIG: RobotConfig = {
+  practiceVersion: 2,
   protocolVersion: 3,
   thresholdDesign: true,
-  practiceFirst: true,
+  kp: true,
+  balancedQuestionOrder: true,
+  practiceFirst: false,
   schedule: "full",
   context: "job",
   formatOrder: "balanced",
@@ -81,6 +87,8 @@ export function normalizeRobotConfig(raw: unknown): RobotConfig {
   const thresholdDesign =
     isResearchSchedule(requestedSchedule) &&
     (c.thresholdDesign ?? c.protocolVersion !== 3);
+  // Saved v3 rooms without this marker retain their original bank and flow.
+  const kp = thresholdDesign && (c.kp ?? c.protocolVersion !== 3);
   // Existing short rooms used the classroom bank before the 21-round design.
   const schedule =
     requestedSchedule === "short" && !thresholdDesign
@@ -111,9 +119,17 @@ export function normalizeRobotConfig(raw: unknown): RobotConfig {
     protocolVersion: 3,
     schedule,
     thresholdDesign,
-    practiceFirst: c.practiceFirst ?? c.protocolVersion !== 3,
+    kp,
+    balancedQuestionOrder:
+      kp && (c.balancedQuestionOrder ?? c.protocolVersion !== 3),
+    practiceVersion: c.practiceVersion ?? (c.protocolVersion === 3 ? 1 : 2),
+    practiceFirst: kp
+      ? false
+      : !thresholdDesign && c.kp
+        ? true
+        : (c.practiceFirst ?? c.protocolVersion !== 3),
     context,
-    formatOrder,
+    formatOrder: kp ? "balanced" : formatOrder,
     baseYenPerPoint: thresholdDesign ? STANDARD_YEN_PER_POINT : baseYenPerPoint,
     softPromptSec,
     quizEnabled: c.quizEnabled ?? true,
@@ -148,6 +164,7 @@ export type RobotEvent =
   | { type: "quiz_p1"; answer: number | [number, number, number] }
   | {
       type: "practice_submit";
+      cutoff?: CutoffChoice;
       acceptedIds: string[];
       actionLog?: ActionEvent[];
       moveCount?: number;
@@ -170,8 +187,9 @@ export type RobotEvent =
 
 export type PracticeRecord = {
   period: 1 | 2;
-  format: "T" | "L";
-  marketId: "P1" | "P2";
+  format: "T" | "L" | "cutoff";
+  cutoff?: CutoffChoice;
+  marketId: "P1" | "P2" | "KP1" | "KP2";
   acceptedIds: string[];
   declinedIds: string[];
   excludedCount: number;
@@ -215,9 +233,22 @@ export type RoundRecord = {
   openedAt: number;
   submittedAt: number;
   resultViewedMs?: number;
+  introMs?: number;
+  candidateCount?: number;
+  timedOut?: boolean;
 };
 
 export type Run = {
+  practiceVersion?: 1 | 2;
+  balancedQuestionOrder?: boolean;
+  kp?: boolean;
+  introMs?: number;
+  quizAttempts?: {
+    question: number;
+    attempt: number;
+    answer: number | [number, number, number];
+    seconds: number;
+  }[];
   thresholdDesign?: boolean;
   practiceFirst?: boolean;
   protocolVersion: 3;
@@ -254,12 +285,21 @@ export function isV3Run(raw: unknown): raw is Run {
   );
 }
 
+function kpPractice(dataset: BankDataset, r: Run) {
+  const bank = dataset.threshold!;
+  return r.practiceVersion === 2 && bank.practiceV2
+    ? bank.practiceV2
+    : bank.practice;
+}
+
 export function runPlan(dataset: BankDataset, r: Run): RoundPlanEntry[] {
   return buildRoundPlan(dataset, {
     sequenceId: r.sequenceId,
     bankId: r.bankId,
     swapHalves: r.swapHalves,
     thresholdDesign: Boolean(r.thresholdDesign),
+    kp: !!r.kp,
+    balancedQuestionOrder: !!r.balancedQuestionOrder,
     schedule: r.schedule,
   });
 }
@@ -267,10 +307,11 @@ export function runPlan(dataset: BankDataset, r: Run): RoundPlanEntry[] {
 export function periodEntryStage(
   config: Pick<
     RobotConfig,
-    "quizEnabled" | "practiceEnabled" | "practiceFirst"
+    "quizEnabled" | "practiceEnabled" | "practiceFirst" | "kp"
   >,
   period: 1 | 2,
 ) {
+  if (config.kp) return "intro_cutoff";
   if (config.practiceEnabled && (config.practiceFirst || !config.quizEnabled))
     return period === 1 ? "intro_practice_p1" : "practice_p2";
   if (config.quizEnabled) return period === 1 ? "intro_quiz_p1" : "quiz_p2";
@@ -278,6 +319,12 @@ export function periodEntryStage(
 }
 
 function openNextRound(run: Run, now: number): Run {
+  if (
+    run.kp &&
+    run.stage !== "block_intro" &&
+    run.round % getScheduleCounts(run.schedule).perBlock === 0
+  )
+    return { ...run, stage: "block_intro", openedAt: now };
   return { ...run, stage: "decision", round: run.round + 1, openedAt: now };
 }
 
@@ -289,11 +336,14 @@ export function newRun(opts: {
   swapHalves: boolean;
 }): Run {
   const cfg = normalizeRobotConfig(opts.config);
-  const spec = getSequenceSpec(opts.sequenceId, cfg.thresholdDesign);
+  const spec = getSequenceSpec(opts.sequenceId, cfg.thresholdDesign, cfg.kp);
   const stage = periodEntryStage(cfg, 1);
   return {
     protocolVersion: 3,
     thresholdDesign: cfg.thresholdDesign,
+    kp: cfg.kp,
+    balancedQuestionOrder: cfg.balancedQuestionOrder,
+    practiceVersion: cfg.practiceVersion,
     practiceFirst: cfg.practiceFirst,
     schedule: cfg.schedule,
     context: cfg.context,
@@ -310,7 +360,9 @@ export function newRun(opts: {
     version: 0,
     lastEvent: null,
     quizIndex: 0,
-    quizErrors: Array(PERIOD1_QUIZ_COUNT + PERIOD2_QUIZ_COUNT).fill(0),
+    quizErrors: Array(
+      PERIOD1_QUIZ_COUNT + (cfg.kp ? 0 : PERIOD2_QUIZ_COUNT),
+    ).fill(0),
     quizWrong: false,
     practiceRecords: [],
     round: stage === "decision" ? 1 : 0,
@@ -347,9 +399,7 @@ function sameEvent(a: RobotEvent, b: RobotEvent): boolean {
     (a.type === "submit_decision" && b.type === "submit_decision")
   ) {
     return (
-      (a.type !== "submit_decision" ||
-        b.type !== "submit_decision" ||
-        a.cutoff === b.cutoff) &&
+      a.cutoff === b.cutoff &&
       a.acceptedIds.length === b.acceptedIds.length &&
       a.acceptedIds.every((id, i) => id === b.acceptedIds[i])
     );
@@ -357,6 +407,35 @@ function sameEvent(a: RobotEvent, b: RobotEvent): boolean {
   return true;
 }
 
+function evaluateCutoff(
+  market: ReturnType<typeof getBankMarket>,
+  event: { cutoff?: CutoffChoice; acceptedIds: string[] },
+) {
+  const choice = event.cutoff;
+  if (choice === undefined || event.acceptedIds.length || !market.histogram)
+    throw new ProtocolError("Invalid score cutoff");
+  let excludedCount = market.n;
+  let payoff = 0;
+  let matchedId: string | null = null;
+  if (choice !== REJECT_ALL) {
+    const index = SCORE_CUTOFFS.indexOf(choice);
+    if (index < 0) throw new ProtocolError("Invalid score cutoff");
+    excludedCount = market.histogram
+      .slice(0, Math.max(0, choice - 1))
+      .reduce((sum, count) => sum + count, 0);
+    payoff = market.cfPayoffs[index];
+    matchedId = market.cfMatchedIds[index];
+  }
+  return {
+    excludedCount,
+    truncated: choice !== 0,
+    rankError: false,
+    rankErrorLoss: 0,
+    payoff,
+    matchedId,
+    monotonePayoffAtE: payoff,
+  };
+}
 function validateFormatSubmission(
   candidates: readonly CandidateCard[],
   format: ReportFormat,
@@ -424,7 +503,7 @@ export function transition(
     run = stage === "decision" ? openNextRound(run, now) : { ...run, stage };
   }
   const r: Run = { ...run, version: version + 1, lastEvent: event };
-  const spec = getSequenceSpec(r.sequenceId, r.thresholdDesign);
+  const spec = getSequenceSpec(r.sequenceId, r.thresholdDesign, !!r.kp);
   const totalRounds = plan.length;
   const period1LastRound = plan.filter((p) => p.period === 1).length;
 
@@ -440,6 +519,11 @@ export function transition(
         case "intro_practice_p2":
           return { ...r, stage: "practice_p2", openedAt: now };
         case "intro_cutoff":
+          if (r.kp) {
+            if (r.quizEnabled) return { ...r, stage: "quiz_p1", openedAt: now };
+            if (r.practiceEnabled) return { ...r, stage: "intro_practice_p1" };
+            return openNextRound(r, now);
+          }
           return { ...r, stage: "decision", openedAt: now };
         case "intro_payment":
           return { ...r, stage: "done" };
@@ -466,6 +550,18 @@ export function transition(
       const idx = r.quizIndex;
       const q = questions[idx];
       if (!q) break;
+      if (r.kp) {
+        r.quizAttempts = [
+          ...(r.quizAttempts ?? []),
+          {
+            question: idx + 1,
+            attempt: r.quizErrors[idx] + 1,
+            answer: event.answer,
+            seconds: Math.max(0, now - r.openedAt) / 1000,
+          },
+        ];
+        r.openedAt = now;
+      }
       const errors = [...r.quizErrors];
       if (!isQuizAnswerCorrect(q, event.answer)) {
         errors[idx] = (errors[idx] ?? 0) + 1;
@@ -496,6 +592,28 @@ export function transition(
       if (run.stage !== "practice_p1" && run.stage !== "practice_p2") break;
       const period: 1 | 2 = run.stage === "practice_p1" ? 1 : 2;
       const format = period === 1 ? spec.period1Format : spec.period2Format;
+      if (r.kp) {
+        const market = kpPractice(dataset, r)[r.practiceRecords.length];
+        if (!market) break;
+        const outcome = evaluateCutoff(market, event);
+        const rec: PracticeRecord = {
+          period: 1,
+          format: "cutoff",
+          marketId: r.practiceRecords.length ? "KP2" : "KP1",
+          cutoff: event.cutoff,
+          acceptedIds: [],
+          declinedIds: [],
+          ...outcome,
+          cfPayoffs: market.cfPayoffs,
+          moveCount: event.moveCount ?? 0,
+          rtMs: event.rtMs ?? Math.max(0, now - r.openedAt),
+        };
+        return {
+          ...r,
+          practiceRecords: [...r.practiceRecords, rec],
+          stage: "practice_p1_result",
+        };
+      }
       const market = getPracticeMarket(dataset, period);
       validateFormatSubmission(market.candidates, format, event.acceptedIds);
       const evalRes = evaluateSubmission(market, event.acceptedIds);
@@ -540,6 +658,8 @@ export function transition(
       ) {
         break;
       }
+      if (r.kp && r.practiceRecords.length === 1)
+        return { ...r, stage: "practice_p1", openedAt: now };
       if (r.practiceFirst && r.quizEnabled) {
         return {
           ...r,
@@ -558,6 +678,7 @@ export function transition(
     case "start_block": {
       if (run.stage !== "block_intro") break;
       if (r.round >= totalRounds) break;
+      if (r.kp) r.introMs = Math.max(0, now - r.openedAt);
       return openNextRound(r, now);
     }
 
@@ -568,34 +689,7 @@ export function transition(
       const market = getBankMarket(dataset, entry.marketId);
       let evalRes;
       if (entry.format === "cutoff") {
-        const choice = event.cutoff;
-        if (
-          choice === undefined ||
-          event.acceptedIds.length ||
-          !market.histogram
-        )
-          throw new ProtocolError("Invalid score cutoff");
-        let excludedCount = market.n;
-        let payoff = 0;
-        let matchedId: string | null = null;
-        if (choice !== REJECT_ALL) {
-          const index = SCORE_CUTOFFS.indexOf(choice);
-          if (index < 0) throw new ProtocolError("Invalid score cutoff");
-          excludedCount = market.histogram
-            .slice(0, Math.max(0, choice - 1))
-            .reduce((sum, count) => sum + count, 0);
-          payoff = market.cfPayoffs[index];
-          matchedId = market.cfMatchedIds[index];
-        }
-        evalRes = {
-          excludedCount,
-          truncated: choice !== 0,
-          rankError: false,
-          rankErrorLoss: 0,
-          payoff,
-          matchedId,
-          monotonePayoffAtE: payoff,
-        };
+        evalRes = evaluateCutoff(market, event);
       } else {
         if (event.cutoff !== undefined)
           throw new ProtocolError("Unexpected score cutoff");
@@ -624,6 +718,11 @@ export function transition(
 
       const record: RoundRecord = {
         ...(entry.format === "cutoff" ? { cutoff: event.cutoff } : {}),
+        ...(r.kp && {
+          introMs: entry.roundInBlock === 1 ? r.introMs : undefined,
+          candidateCount: market.candidateCount,
+          timedOut: r.softPromptSec != null && over90s,
+        }),
         round: entry.round,
         period: entry.period,
         blockIndex: entry.blockIndex,
@@ -751,14 +850,19 @@ export function transition(
 export function hasCompletedDecisions(r: Run) {
   return (
     r.records.length ===
-    getScheduleCounts(r.schedule, Boolean(r.thresholdDesign)).totalRounds
+    getScheduleCounts(r.schedule, Boolean(r.thresholdDesign), !!r.kp)
+      .totalRounds
   );
 }
 
 function runPeriod(r: Run): 1 | 2 {
   if (r.stage.includes("_p1")) return 1;
   if (r.stage.includes("_p2")) return 2;
-  const counts = getScheduleCounts(r.schedule, Boolean(r.thresholdDesign));
+  const counts = getScheduleCounts(
+    r.schedule,
+    Boolean(r.thresholdDesign),
+    !!r.kp,
+  );
   const firstRounds =
     r.formatOrder === "T_first" ? counts.tPeriodRounds : counts.lPeriodRounds;
   return r.round + (r.stage === "block_intro" ? 1 : 0) > firstRounds ? 2 : 1;
@@ -776,6 +880,7 @@ function passedQuizQuestions(r: QuizProgressState, period: 1 | 2) {
   if (
     r.stage === "rules_p1" ||
     r.stage === "rules_p2" ||
+    r.stage === "intro_cutoff" ||
     r.stage === "intro_quiz_p1" ||
     r.stage === "intro_quiz_p2" ||
     (r.practiceFirst && r.stage.includes("practice"))
@@ -854,23 +959,27 @@ export function participantState(dataset: BankDataset, r: Run) {
     const stage = periodEntryStage(r, 1);
     r = stage === "decision" ? openNextRound(r, 0) : { ...r, stage };
   }
-  const spec = getSequenceSpec(r.sequenceId, r.thresholdDesign);
+  const spec = getSequenceSpec(r.sequenceId, r.thresholdDesign, !!r.kp);
   const totalRounds = plan.length;
   const period1Rounds = plan.filter((p) => p.period === 1).length;
   const period2Rounds = totalRounds - period1Rounds;
 
   const currentPeriod = runPeriod(r);
-  const periodFormat: "T" | "L" =
+  const periodFormat =
     currentPeriod === 1 ? spec.period1Format : spec.period2Format;
 
   // Practice payload
   let practice: {
     period: 1 | 2;
-    format: "T" | "L";
+    format: "T" | "L" | "cutoff";
+    histogram?: number[];
+    practiceIndex: number;
     n: number;
     k: number;
     candidates: { id: string; value: number }[];
     result: {
+      cutoff?: CutoffChoice;
+      candidateCount?: number;
       acceptedIds: string[];
       declinedIds: string[];
       excludedCount: number;
@@ -891,14 +1000,21 @@ export function participantState(dataset: BankDataset, r: Run) {
     const pPeriod: 1 | 2 =
       r.stage === "practice_p1" || r.stage === "practice_p1_result" ? 1 : 2;
     const pFormat = pPeriod === 1 ? spec.period1Format : spec.period2Format;
-    const pMarket = getPracticeMarket(dataset, pPeriod);
+    const practiceIndex = r.kp
+      ? r.practiceRecords.length + Number(!r.stage.endsWith("_result"))
+      : pPeriod;
+    const pMarket = r.kp
+      ? kpPractice(dataset, r)[practiceIndex - 1]
+      : getPracticeMarket(dataset, pPeriod);
     const display = getDisplayCandidates(pMarket, pFormat);
     const lastPractice = [...r.practiceRecords]
       .reverse()
       .find((rec) => rec.period === pPeriod);
     practice = {
       period: pPeriod,
-      format: pFormat,
+      format: r.kp ? "cutoff" : pFormat,
+      practiceIndex,
+      histogram: pMarket.histogram,
       n: pMarket.n,
       k: pMarket.k,
       candidates: display.map((c) => ({ id: c.id, value: c.value })),
@@ -907,6 +1023,8 @@ export function participantState(dataset: BankDataset, r: Run) {
           r.stage === "practice_p2_result") &&
         lastPractice
           ? {
+              cutoff: lastPractice.cutoff,
+              candidateCount: pMarket.candidateCount,
               acceptedIds: lastPractice.acceptedIds,
               declinedIds: lastPractice.declinedIds,
               excludedCount: lastPractice.excludedCount,
@@ -972,9 +1090,10 @@ export function participantState(dataset: BankDataset, r: Run) {
           roundInBlock: lastRec.roundInBlock,
           format: lastRec.format,
           marketType: lastRec.marketType,
-          ...(lastRec.marketType === "short2000" && {
-            candidateCount: resultMarket.candidateCount,
-          }),
+          ...(lastRec.format === "cutoff" &&
+            lastRec.k < lastRec.n && {
+              candidateCount: resultMarket.candidateCount,
+            }),
           n: lastRec.n,
           k: lastRec.k,
           multiplier: lastRec.multiplier,
@@ -996,6 +1115,14 @@ export function participantState(dataset: BankDataset, r: Run) {
 
   return {
     protocolVersion: 3 as const,
+    kp: r.kp,
+    block:
+      r.kp && r.stage === "block_intro"
+        ? (() => {
+            const { n, k } = getBankMarket(dataset, plan[r.round].marketId);
+            return { n, k, index: plan[r.round].blockIndex };
+          })()
+        : null,
     stage: r.stage,
     openedAt: r.openedAt,
     version: r.version,

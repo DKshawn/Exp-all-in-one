@@ -1310,6 +1310,7 @@
   line-height: 1.7;
 }
 .stepChart {
+  container-type: inline-size;
   margin: 0.75rem 0 0;
   padding-top: 0.9rem;
   border-top: 1px solid var(--line);
@@ -1382,6 +1383,38 @@
   font-weight: 750;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.cutoffScores {
+  display: none;
+}
+@container (width < 33rem) {
+  .cutoffScores + .stepChartScroll {
+    display: none;
+  }
+  .cutoffScores {
+    display: grid;
+    gap: 0.35rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    font-variant-numeric: tabular-nums;
+  }
+  .cutoffScores button {
+    display: flex;
+    justify-content: space-between;
+    white-space: nowrap;
+    min-width: 0;
+    padding: 0.4rem;
+    font-size: clamp(0.72rem, 4.5cqi, 0.85rem);
+    line-height: 1.25;
+    gap: 0.15rem;
+  }
+  .cutoffScores button:last-child {
+    grid-column: 1/-1;
+    justify-content: center;
+    gap: 0.75rem;
+  }
+  .cutoffScores button[aria-pressed="true"] {
+    outline: 2px solid var(--accent);
+  }
 }
 .stepChartScroll {
   min-width: 0;
@@ -1543,6 +1576,30 @@
   .roundScore dd {
     margin: 0;
   }
+}
+.room:has(.practiceIntro) {
+  display: flex;
+  flex-direction: column;
+  min-block-size: calc(100svh - 5rem);
+}
+.kojimaWorkspace:has(.practiceIntro) {
+  flex: 1;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: minmax(0, 1fr);
+}
+.practiceIntro {
+  place-self: center;
+  inline-size: min(100%, 23rem);
+  display: grid;
+  justify-items: center;
+  gap: 1.5rem;
+  padding: clamp(1.5rem, 4vw, 2.25rem) 1rem;
+}
+.practiceIntro h2 {
+  font-size: clamp(1.125rem, 5vw, 1.375rem);
+}
+.practiceIntro button {
+  min-inline-size: 8rem;
 }
 .activityIntro {
   display: grid;
@@ -2061,16 +2118,19 @@
   padding: 0;
   border: 0;
 }
-.cutoffHoverText {
-  display: none;
+.cutoffBoundary
+  .cutSlot:not(.cutSlotActive, :hover, :has(:focus-visible))
+  .cutPill {
+  opacity: 1;
+  transform: none;
+  background: var(--surface, white);
+  color: var(--accent);
+  border-color: var(--line);
 }
-@media (hover: hover) {
-  .cutoffBoundary label:hover .cutoffHoverText {
-    display: inline;
-  }
-  .cutoffBoundary label:hover .cutoffValue {
-    display: none;
-  }
+.histogramCount {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+  font-weight: 600;
 }
 .cutoffInput {
   position: absolute;

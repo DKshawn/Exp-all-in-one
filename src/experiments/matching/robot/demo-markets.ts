@@ -23,12 +23,18 @@ import {
   getPeriod2Quiz,
 } from "./tasks";
 
-export function createDemoRuns(config: RobotConfig, attendance: number): Run[] {
+export function createDemoRuns(
+  config: RobotConfig,
+  attendance: number,
+  firstIndex = 0,
+): Run[] {
+  const cfg = normalizeRobotConfig(config);
   return Array.from({ length: attendance }, (_, idx) => {
     const assigned = assignParticipantPlan(
-      idx,
+      firstIndex + idx,
       config.formatOrder,
-      normalizeRobotConfig(config).thresholdDesign,
+      cfg.thresholdDesign,
+      cfg.kp,
     );
     return newRun({
       config,
@@ -41,7 +47,11 @@ export function createDemoRuns(config: RobotConfig, attendance: number): Run[] {
 
 function stepSimulatedPeer(dataset: BankDataset, peer: Run, now: number): Run {
   if (peer.stage === "done") return peer;
-  const spec = getSequenceSpec(peer.sequenceId, peer.thresholdDesign);
+  const spec = getSequenceSpec(
+    peer.sequenceId,
+    peer.thresholdDesign,
+    !!peer.kp,
+  );
   const plan = runPlan(dataset, peer);
   switch (peer.stage) {
     case "rules_p1":
@@ -95,7 +105,10 @@ function stepSimulatedPeer(dataset: BankDataset, peer: Run, now: number): Run {
         peer.version,
         {
           type: "practice_submit",
-          acceptedIds: m.candidates.slice(0, keep).map((c) => c.id),
+          ...(peer.kp && { cutoff: 50 }),
+          acceptedIds: peer.kp
+            ? []
+            : m.candidates.slice(0, keep).map((c) => c.id),
           rtMs: 12000,
         },
         now,
@@ -184,17 +197,52 @@ function stepSimulatedPeer(dataset: BankDataset, peer: Run, now: number): Run {
   }
 }
 
+// New arrivals need their own simulated history, never a copy of another
+// participant's answers, scores or market sequence.
+export function extendKpDemo(
+  dataset: BankDataset,
+  config: RobotConfig,
+  runs: Run[],
+  target: Run,
+  attendance: number,
+): Run[] {
+  if (attendance <= runs.length) return runs;
+  const now = Date.now();
+  const added = createDemoRuns(config, attendance - runs.length, runs.length);
+  return runs.concat(
+    added.map((peer) => {
+      for (let step = 0; step <= target.version; step++) {
+        if (
+          peer.stage === target.stage &&
+          peer.round === target.round &&
+          peer.quizIndex === target.quizIndex &&
+          peer.practiceRecords.length === target.practiceRecords.length
+        )
+          return peer;
+        peer = stepSimulatedPeer(dataset, peer, now);
+      }
+      throw new Error("Cannot align KP demo participants");
+    }),
+  );
+}
+
 export function advanceDemoRuns(
   dataset: BankDataset,
   runs: Run[],
   event: RobotEvent,
   advancePeers = true,
+  studentIndex = 0,
 ): Run[] {
   const now = Date.now();
-  const student = transition(dataset, runs[0], runs[0].version, event, now);
+  const current = runs[studentIndex];
+  const student = transition(dataset, current, current.version, event, now);
   return runs.map((r, i) => {
-    if (i === 0) return student;
-    if (!advancePeers) return r;
+    if (i === studentIndex) return student;
+    if (
+      !advancePeers ||
+      (student.kp && student.stage === "quiz_p1" && student.quizWrong)
+    )
+      return r;
     let peer = stepSimulatedPeer(dataset, r, now);
     if (student.stage === "done") {
       let guard = 0;

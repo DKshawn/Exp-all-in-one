@@ -26,7 +26,7 @@ export type QuizContextParams = {
   context: WordingContext;
   totalRounds: number;
   baseYenPerPoint: number;
-  periodFormat: "T" | "L";
+  periodFormat: "T" | "L" | "cutoff";
   firstPeriodCount?: number;
   secondPeriodCount?: number;
 };
@@ -193,7 +193,7 @@ export function getPeriod1Quiz(params: QuizContextParams): QuizQuestion[] {
   const { locale, context, periodFormat } = params;
   const v = getVocab(locale, context);
   const job = context === "job";
-  const line = periodFormat === "T";
+  const line = periodFormat !== "L";
 
   if (locale === "ja") {
     const hold = job ? "仮採用（キープ）" : "仮に保留";
@@ -261,9 +261,9 @@ export function getPeriod1Quiz(params: QuizContextParams): QuizQuestion[] {
       ),
       choice(
         6,
-        `10人の応募者が${v.myFirm}を${list}に入れています。それぞれの応募者は、どのような場合に${v.myFirm}に応募しますか。`,
+        `応募者が${list}に書ける数が${v.firm}の数より少ない市場で、${v.myFirm}をリストに入れた応募者は、どのような場合に${v.myFirm}に応募しますか。`,
         [
-          "リストに入れているので、10人全員が必ず応募する。",
+          "リストに入れているので、全員が必ず応募する。",
           `第1希望ならすぐに、それ以外なら上位に挙げた${v.firm}すべてに断られたときに応募する。`,
         ],
         1,
@@ -319,9 +319,9 @@ export function getPeriod1Quiz(params: QuizContextParams): QuizQuestion[] {
       ),
       choice(
         6,
-        `有10位${v.applicant}把${v.myFirm}列入了${v.wishList}。他们各自在什么情况下才会向您申请？`,
+        `在志愿表上限小于${v.firm}总数的市场中，已将${v.myFirm}列入${v.wishList}的${v.applicant}在什么情况下才会向您申请？`,
         [
-          "只要列入清单，10人就一定都会申请。",
+          "只要列入清单，所有人就一定都会申请。",
           `如果您是第一志愿，就直接申请；否则，只有排在您前面的${v.firm}全部拒绝后，才会向您申请。`,
         ],
         1,
@@ -381,9 +381,9 @@ export function getPeriod1Quiz(params: QuizContextParams): QuizQuestion[] {
     ),
     choice(
       6,
-      `Ten applicants listed ${v.myFirm}. When does each of them apply to you?`,
+      `When lists are shorter than the number of available ${v.firm}s, when does an applicant who listed ${v.myFirm} apply to you?`,
       [
-        "All ten will apply because they listed you.",
+        "All will apply because they listed you.",
         `They apply immediately if you are their first choice, or after every ${v.firm} they ranked above you has rejected them.`,
       ],
       1,

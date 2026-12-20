@@ -14,7 +14,6 @@ import {
   getPracticeMarket,
   getScheduleCounts,
   getSequenceSpec,
-  SEQUENCE_COUNT,
 } from "../src/experiments/matching/robot/bank";
 import {
   advanceDemoRuns,
@@ -36,7 +35,7 @@ import {
   verifyFourByFourExample,
 } from "../src/experiments/matching/robot/market";
 import {
-  DEFAULT_ROBOT_CONFIG,
+  DEFAULT_ROBOT_CONFIG as currentConfig,
   computeFinalSummary,
   newRun,
   participantState,
@@ -356,6 +355,12 @@ test("The scheduled 1x and 3x questions offer comparable raw-point gains across 
   }
 });
 
+const DEFAULT_ROBOT_CONFIG = {
+  ...currentConfig,
+  kp: false,
+  practiceFirst: true,
+};
+
 test("Proposal §6.4: 100 random rank-error submissions match brute-force DA and equal values never flag rank errors", () => {
   const rng = seededRandom(20261209);
   const markets = getAllBankMarkets(robotBank).slice(0, 20);
@@ -396,7 +401,7 @@ test("Proposal §6.4: 100 random rank-error submissions match brute-force DA and
 
 test("Proposal §5.1 & §5.4: 12 sequences, 10 banks, half-swapping, and schedule presets are balanced", () => {
   // Check 12-sequence structure and Period 2 reverse order
-  for (let seq = 1; seq <= SEQUENCE_COUNT; seq++) {
+  for (let seq = 1; seq <= 12; seq++) {
     const spec = getSequenceSpec(seq);
     assert.equal(spec.period1Format, seq <= 6 ? "T" : "L");
     assert.equal(spec.period2Format, seq <= 6 ? "L" : "T");
@@ -404,8 +409,8 @@ test("Proposal §5.1 & §5.4: 12 sequences, 10 banks, half-swapping, and schedul
   }
 
   // Check schedules
-  assert.equal(getScheduleCounts("full").totalRounds, 28);
-  assert.equal(getScheduleCounts("short").totalRounds, 21);
+  assert.equal(getScheduleCounts("full").totalRounds, 36);
+  assert.equal(getScheduleCounts("short").totalRounds, 27);
   assert.equal(getScheduleCounts("quick").totalRounds, 7);
 
   const fullPlan = buildRoundPlan(robotBank, {
@@ -448,7 +453,7 @@ test("Proposal §5.1 & §5.4: 12 sequences, 10 banks, half-swapping, and schedul
   }
   assert.equal(tFirst, 60);
   assert.equal(swapped, 60);
-  for (let s = 1; s <= SEQUENCE_COUNT; s++) assert.equal(seqCounts.get(s), 10);
+  for (let s = 1; s <= 12; s++) assert.equal(seqCounts.get(s), 10);
   for (let b = 1; b <= BANK_COUNT; b++) assert.equal(bankCounts.get(b), 12);
 });
 
@@ -864,7 +869,7 @@ test("Reopening a classroom saved on either cutoff briefing opens the same round
   }
 });
 
-test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors, hidden paidRound, and CSV export", async () => {
+test("End-to-end KP room flow on PGLite: balanced assignment, six questions, hidden paidRound, and CSV export", async () => {
   const pg = new PGlite();
   const db = localDatabase(pg);
   try {
@@ -899,15 +904,12 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
     );
     await svc.command(code, teacherToken, "start");
 
-    // Teacher view checks 50/50 balanced assignment across first two arrivals
+    // Teacher view checks sequence assignment across first two arrivals
     const tView = await svc.view(code, teacherToken, "teacher");
     assert.ok(tView.variant === "robot" && tView.role === "teacher");
     assert.equal(tView.progress.length, 2);
-    assert.ok(tView.progress.every((p) => p.stage === "intro_practice_p1"));
-    assert.notEqual(
-      tView.progress[0].formatOrder,
-      tView.progress[1].formatOrder,
-    );
+    assert.ok(tView.progress.every((p) => p.stage === "intro_cutoff"));
+    assert.notEqual(tView.progress[0].sequenceId, tView.progress[1].sequenceId);
 
     async function aliceExport() {
       const [headers, ...rows] = parseCsv(await svc.export(code, teacherToken));
@@ -941,15 +943,7 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
     const first = await svc.view(code, p1.token, "student");
     assert.ok(first.variant === "robot" && first.role === "student");
     let s1 = first.participant;
-    assert.equal(s1.stage, "intro_practice_p1");
-    s1 = await actAs(p1.token, { type: "start_activity" });
-    assert.equal(s1.stage, "practice_p1");
-    s1 = await actAs(p1.token, { type: "practice_submit", acceptedIds: [] });
-    assert.equal(s1.stage, "practice_p1_result");
-    assert.equal(s1.taskProgress.completed, 1);
-    assert.equal((await aliceExport())[0].quiz_questions_answered, "0");
-    s1 = await actAs(p1.token, { type: "practice_advance" });
-    assert.equal(s1.stage, "intro_quiz_p1");
+    assert.equal(s1.stage, "intro_cutoff");
     s1 = await actAs(p1.token, { type: "start_activity" });
     assert.equal(s1.stage, "quiz_p1");
     // Wrong answer on Q1 increments error count and keeps user on Q1
@@ -957,7 +951,7 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
     assert.equal(s1.stage, "quiz_p1");
     assert.equal(s1.quizIndex, 0);
     assert.equal(s1.quizWrong, true);
-    assert.equal(s1.taskProgress.completed, 1);
+    assert.equal(s1.taskProgress.completed, 0);
 
     const [partial] = await aliceExport();
     assert.equal(partial.quiz_first_try_correct, "0");
@@ -973,7 +967,9 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
       assert.equal("paidRound" in s1, false);
       assert.equal("total" in s1, false);
 
-      if (s1.stage.startsWith("intro_")) {
+      if (s1.stage === "block_intro") {
+        s1 = await actAs(p1.token, { type: "start_block" });
+      } else if (s1.stage.startsWith("intro_")) {
         s1 = await actAs(p1.token, { type: "start_activity" });
       } else if (s1.stage === "quiz_p1") {
         const qs = getPeriod1Quiz({
@@ -995,6 +991,7 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
         const cards = s1.practice!.candidates;
         s1 = await actAs(p1.token, {
           type: "practice_submit",
+          cutoff: 50,
           acceptedIds: cards.slice(0, 5).map((c) => c.id),
           actionLog: Array.from({ length: 258 }, () => ({
             t: 1000,
@@ -1141,7 +1138,7 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
     assert.equal(s1.stage, "done");
     assert.ok(s1.summary);
     assert.equal(s1.summary.quizErrorsTotal, 1);
-    assert.equal(s1.summary.quizFirstTryCorrect, 6);
+    assert.equal(s1.summary.quizFirstTryCorrect, 5);
     assert.equal(s1.summary.exclude3PlusErrors, false);
     assert.equal(
       s1.summary.paidYen,
@@ -1161,7 +1158,7 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
     assert.ok(header.includes("cf_payoff_10"));
     assert.ok(header.includes("action_log"));
     assert.ok(header.includes("quiz_errors_q1"));
-    assert.ok(header.includes("quiz_errors_q7"));
+    assert.ok(!header.includes("quiz_errors_q7"));
     assert.ok(!header.includes("quiz_errors_q8"));
     assert.ok(header.includes("selected_for_payment"));
     assert.ok(header.includes("paid_yen"));
@@ -1173,14 +1170,31 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
           row[header.indexOf("student_id")] === "Alice" &&
           row[header.indexOf("nickname")] === "Blue",
       );
-    assert.equal(aliceRows.length, 28);
+    assert.equal(aliceRows.length, 36);
+    assert.equal(
+      aliceRows.filter((row) => row[header.indexOf("intro_ms")] !== "").length,
+      9,
+    );
+    const attempts = JSON.parse(aliceRows[0][header.indexOf("quiz_attempts")]);
+    assert.equal(attempts.length, 7);
+    assert.equal(attempts[0].answer, 2);
+    assert.equal(attempts[1].attempt, 2);
+    assert.ok(attempts[1].seconds >= 0);
+    assert.equal(aliceRows[0][header.indexOf("timed_out")], "1");
+    assert.equal(aliceRows[0][header.indexOf("arrival_index")], "0");
+    for (const row of aliceRows)
+      assert.equal(
+        row[header.indexOf("baseline_payoff")],
+        row[header.indexOf("cf_cutoff_0")],
+      );
+
     assert.deepEqual(
       aliceRows.map((row) => row[header.indexOf("over_90s")]),
-      ["1", ...Array(27).fill("0")],
+      ["1", ...Array(35).fill("0")],
     );
     assert.deepEqual(
       aliceRows.map((row) => Number(row[header.indexOf("move_count")])),
-      [257, ...Array(27).fill(310)],
+      [257, ...Array(35).fill(310)],
     );
     for (const row of aliceRows)
       assert.equal(JSON.parse(row[header.indexOf("action_log")]).length, 250);
@@ -1190,7 +1204,7 @@ test("End-to-end 12/9 room flow on PGLite: balanced assignment, 6+1 quiz errors,
     const cutoffRows = aliceRows.filter(
       (row) => row[header.indexOf("format")] === "cutoff",
     );
-    assert.equal(cutoffRows.length, 8);
+    assert.equal(cutoffRows.length, 36);
     for (const row of cutoffRows) {
       assert.equal(row[header.indexOf("score_cutoff")], "45");
       assert.equal(

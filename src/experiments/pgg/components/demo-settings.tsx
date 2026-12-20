@@ -99,11 +99,14 @@ export function PggDemoSettings() {
       "Senior pilot (auto-fill)",
     ),
   };
-  const resume = useSyncExternalStore(
+  // The server cannot know whether this demo can resume. Keep settings
+  // and navigation inactive until the client has read the session.
+  const resume = useSyncExternalStore<boolean | null>(
     onPageShow,
     () => Boolean(sessionStorage.getItem(demoSessionKey(selection))),
-    () => false,
+    () => null,
   );
+  const hydrated = resume !== null;
 
   function update(next: DemoSelection) {
     setSelection(next);
@@ -135,7 +138,11 @@ export function PggDemoSettings() {
             {t("実験設定", "实验设置", "Experiment settings")}
           </h2>
         </div>
-        <div className={styles.form}>
+        <fieldset
+          className={styles.form}
+          disabled={!hydrated}
+          inert={!hydrated}
+        >
           <div className={styles.pair}>
             <label className="field">
               {t("実験プリセット", "实验方案", "Preset")}
@@ -301,7 +308,7 @@ export function PggDemoSettings() {
             )}
           </dl>
           <div className={styles.actions}>
-            {valid ? (
+            {hydrated && valid ? (
               <Link
                 className="button primary"
                 href={keepDemoSeries(demoHref(selection, true), query)}
@@ -314,7 +321,7 @@ export function PggDemoSettings() {
               </button>
             )}
           </div>
-        </div>
+        </fieldset>
       </section>
     </main>
   );

@@ -54,6 +54,12 @@ In live Chen and Kojima rooms, progress syncs on reconnection or return to the t
 
 Chen saves student rankings concurrently and grades each group separately. The class advances together when all groups finish or the deadline passes. In both live rooms and demos, a confirmation names the submitted round if the next round opens immediately.
 
+Kojima–Pathak uses score cutoffs throughout nine markets, with four rounds each (36 total) or three in Short (27 total). Instructions precede six quiz questions, two unpaid practice rounds and the main rounds. Select **Next** to start the first practice round with the guide open. In the second round, you can open the guide manually.
+
+In new rooms and demos, the first unpaid practice shows how a high cutoff can leave a position vacant. The second shows how raising the cutoff can improve the score. Existing rooms keep their original practice. Change Participant number (default 1) during setup, while waiting or while answering in the demo. Higher numbers add participants and simulate earlier rounds for them. Switching shows the selected participant’s progress and clears unsubmitted choices. Submitted answers stay with their original participant.
+
+New rooms and demos balance question positions within each market while preserving the bank, groups and market order. Across the first 40 arrivals in Standard or 30 in Short, each selected question appears once in each position. No two of the first 90 arrivals receive the same question at the same round number. The schedule repeats every 90 arrivals. Existing rooms retain their original order.
+
 **Show payment at the end** is off by default in live Kojima rooms and demos. It affects only the student finish screen. Teachers can still see payments on the dashboard and in the CSV.
 
 For small classes, select **先輩案 Pilot（自動補充）** under **実験プリセット**. You can start once one participant completes the pre-task. With 13 ready participants, seven robots fill four groups of five. Standard Senior and Integrated still require 70 participants. [Preview the pilot](https://exp-all-in-one.vercel.app/pgg/demo?preset=senior-pilot&size=13)
@@ -64,7 +70,7 @@ The PGG teacher page shows each participant’s student ID, current stage and la
 
 All presets let you set the marginal per capita return α. It defaults to 0.4. Values start at 0.21 in steps of 0.01 and can equal or exceed 1.
 
-In the Senior and Integrated versions of [Public Goods Games](docs/guide/en/pgg.md), students go straight from the tour to the quiz. The first student to finish the tour starts the shared timer, which defaults to six minutes. The class begins the pre-task together once at least 70 students are present and everyone present has passed, or after the teacher completes a class review when time runs out.
+In the Senior and Integrated versions of [Public Goods Games](docs/guide/en/pgg.md), students go straight from the tour to the quiz. Question 3 asks for the student’s payoff when nobody contributes to the group account. Question 5 asks how much goes into that account after a timeout. The first student to finish the tour starts the shared timer, which defaults to six minutes. The class begins the pre-task together once at least 70 students are present and everyone present has passed, or after the teacher completes a class review when time runs out. Once the demo checks for saved progress, you can adjust settings and start or resume the session.
 
 Chen–Sönmez settings save automatically even before anyone joins. Choose **Save settings** to save immediately. Live settings stay with the room. Demo settings stay in the same browser. **Full information** shows company priorities above the applicant payoff table on the student screen. Drag Boston, DA and TTC to set the three rounds in order from left to right.
 

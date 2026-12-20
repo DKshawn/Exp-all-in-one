@@ -74,6 +74,13 @@ const robotEvent = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("practice_submit"),
+      cutoff: z
+        .union([
+          z.number().int().min(0).max(95).multipleOf(5),
+          z.literal(REJECT_ALL),
+        ])
+        .optional(),
+
       acceptedIds: z.array(z.string().min(1).max(8)).max(12),
       actionLog: z.array(actionEvent).optional(),
       moveCount: z.number().int().nonnegative().optional(),

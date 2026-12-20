@@ -302,6 +302,42 @@ export function CounterfactualChart({
         </div>
       )}
 
+      {cutoffMarket && (
+        <div className={styles.cutoffScores}>
+          {bars.map((bar, i) => (
+            <button
+              key={bar.key}
+              type="button"
+              className={`button small-button ${selectedIndex === i ? "primary" : "secondary"}`}
+              aria-label={`${selectedIndex === i ? choiceLabel + ": " : ""}${optionLabel(i)} ${formatScore(bar.score)}`}
+              aria-current={selectedIndex === i ? "true" : undefined}
+              aria-pressed={pinnedIndex === i}
+              onClick={() => togglePin(i)}
+              onFocus={() => setHoveredIndex(i)}
+              onBlur={() => setHoveredIndex(null)}
+              onMouseEnter={() => setHoveredIndex(i)}
+              onMouseLeave={() => setHoveredIndex(null)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setPinnedIndex(null);
+                  setHoveredIndex(null);
+                }
+              }}
+            >
+              <span>
+                {bar.isRejectAll
+                  ? optionLabel(i)
+                  : t(
+                      `基準点 ${bar.tick}`,
+                      `分数线 ${bar.tick}`,
+                      `Cutoff ${bar.tick}`,
+                    )}
+              </span>
+              <strong>{formatScore(bar.score)}</strong>
+            </button>
+          ))}
+        </div>
+      )}
       <div className={styles.stepChartScroll}>
         <svg
           className={`${styles.stepChartSvg} ${

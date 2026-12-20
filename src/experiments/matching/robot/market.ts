@@ -14,13 +14,24 @@ export const FORMATS = ["T", "L", "LS", "cutoff"] as const;
 export type ReportFormat = (typeof FORMATS)[number];
 
 export const MARKET_TYPES = [
-  "small_1x",
-  "large_1x",
-  "small_3x",
-  "short2000",
-  "complete2000",
+  { id: "S10", n: 10, k: 10, seedBase: 5910000 },
+  { id: "S20", n: 20, k: 10, seedBase: 6010000 },
+  { id: "S50", n: 50, k: 10, seedBase: 6110000 },
+  { id: "S200", n: 200, k: 10, seedBase: 6210000 },
+  { id: "L10", n: 2000, k: 10, seedBase: 3910000 },
+  { id: "L50", n: 2000, k: 50, seedBase: 6310000 },
+  { id: "L100", n: 2000, k: 100, seedBase: 6410000 },
+  { id: "L200", n: 2000, k: 200, seedBase: 6510000 },
+  { id: "L2000", n: 2000, k: 2000, seedBase: 4910000 },
 ] as const;
-export type MarketType = (typeof MARKET_TYPES)[number];
+export type KpMarket = (typeof MARKET_TYPES)[number]["id"];
+export type MarketType =
+  | KpMarket
+  | "small_1x"
+  | "large_1x"
+  | "small_3x"
+  | "short2000"
+  | "complete2000";
 
 export type CandidateCard = {
   /** Stable identifier shown on the card (A..J for main, A..H for practice) */

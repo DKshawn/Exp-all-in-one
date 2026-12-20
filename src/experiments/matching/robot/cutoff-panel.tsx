@@ -62,17 +62,7 @@ export function CutoffPanel({
             />
             <span aria-hidden="true" className={styles.cutLine} />
             <span className={styles.cutPill}>
-              <span className={styles.cutoffHoverText} aria-hidden="true">
-                {choice === REJECT_ALL && cutoff === REJECT_ALL
-                  ? label
-                  : t("ここに線を引く", "在此划线", "Line here")}
-              </span>
-              <span
-                id={`${id}-cutoff-${choice}`}
-                className={styles.cutoffValue}
-              >
-                {label}
-              </span>
+              <span id={`${id}-cutoff-${choice}`}>{label}</span>
             </span>
           </label>
         </td>
@@ -84,9 +74,9 @@ export function CutoffPanel({
     <div className={styles.ruleBody}>
       <h2 id={id + "-distribution"}>
         {t(
-          "応募者2000人の評価点の分布",
-          "2000 名申请者的评分分布",
-          "Scores of all 2,000 applicants",
+          `応募者${listing.n}人の評価点の分布`,
+          `${listing.n} 名申请者的评分分布`,
+          `Scores of all ${listing.n.toLocaleString("en")} applicants`,
         )}
       </h2>
       <ListingLayout listing={listing}>

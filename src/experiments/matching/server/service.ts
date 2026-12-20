@@ -354,6 +354,7 @@ async function lockGroupForGrading(tx: Sql, code: string, market: number) {
 }
 
 function retiredIntroEvent(run: Run): RobotEvent | null {
+  if (run.kp) return null;
   if (run.stage === "block_intro") return { type: "start_block" };
   if (run.stage === "rules_p1" && periodEntryStage(run, 1) === "decision")
     return { type: "read_p1" };
@@ -451,6 +452,8 @@ export class MatchingService {
       }
       robotConfig = normalizeRobotConfig({
         ...settings,
+        balancedQuestionOrder: true,
+        practiceVersion: 2,
         thresholdDesign: true,
         practiceFirst: true,
       });
@@ -607,6 +610,7 @@ export class MatchingService {
             order - 1,
             cfg.formatOrder,
             cfg.thresholdDesign,
+            cfg.kp,
           );
           const run = newRun({
             now: 0, // The classroom clock starts when the teacher opens the room.
@@ -656,7 +660,11 @@ export class MatchingService {
     };
     if (r.robot_config) {
       const cfg = normalizeRobotConfig(r.robot_config);
-      const totalRoundsDefault = getScheduleCounts(cfg.schedule).totalRounds;
+      const totalRoundsDefault = getScheduleCounts(
+        cfg.schedule,
+        cfg.thresholdDesign,
+        cfg.kp,
+      ).totalRounds;
       const shared = {
         ...base,
         variant: "robot" as const,
@@ -753,7 +761,7 @@ export class MatchingService {
       }>(
         `SELECT robot_view, COALESCE((robot_view->>'openedAt')::float8, (robot_state->>'openedAt')::float8, 0) AS opened_at,
           CASE WHEN robot_state->>'protocolVersion'='3' AND (
-            NOT (robot_view ? 'taskProgress') OR robot_view->>'stage' IN ('rules_p1','block_intro','intro_cutoff') OR
+            NOT (robot_view ? 'taskProgress') OR (robot_view->>'stage' IN ('rules_p1','block_intro','intro_cutoff') AND robot_state->>'kp' IS DISTINCT FROM 'true') OR
             (robot_view->>'stage'='result' AND (
               NOT ((robot_view->'result') ? 'selectedReferenceIndex') OR
               (robot_view#>>'{result,marketType}'='short2000' AND NOT ((robot_view->'result') ? 'candidateCount'))
@@ -1446,8 +1454,11 @@ export class MatchingService {
           ? 0
           : (r.chen_study?.round ?? 1),
       totalRounds: r.robot_config
-        ? getScheduleCounts(normalizeRobotConfig(r.robot_config).schedule)
-            .totalRounds
+        ? getScheduleCounts(
+            normalizeRobotConfig(r.robot_config).schedule,
+            r.robot_config.thresholdDesign ?? false,
+            !!r.robot_config.kp,
+          ).totalRounds
         : r.chen_study
           ? 3
           : 1,
