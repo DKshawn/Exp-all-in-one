@@ -23,11 +23,16 @@ export function RobotTeacher({
   const t = translator(useExperimentLanguage());
   const [confirm, setConfirm] = useState(false);
   const openAdmission = v.phase === "waiting" && v.capacity === 0;
-  const counts = getScheduleCounts(v.config.schedule, v.config.thresholdDesign);
+  const counts = getScheduleCounts(
+    v.config.schedule,
+    v.config.thresholdDesign,
+    v.config.kp,
+  );
   const yen3 = v.config.baseYenPerPoint * 3;
 
-  const orderLabel =
-    v.config.formatOrder === "balanced"
+  const orderLabel = v.config.kp
+    ? t("18系列", "18 序列", "18 sequences")
+    : v.config.formatOrder === "balanced"
       ? v.config.thresholdDesign
         ? t("半数入替（8系列）", "对半平衡（8序列）", "50/50 (8 seq)")
         : t("半数入替（12系列）", "对半平衡（12序列）", "50/50 (12 seq)")
@@ -43,15 +48,24 @@ export function RobotTeacher({
   return (
     <section className="panel matching-card">
       <h2>
-        {t(
-          "Kojima–Pathak・リスト処理実験",
-          "Kojima–Pathak 与列表操作实验",
-          "Kojima–Pathak & List-Effort",
-        )}
+        {v.config.kp
+          ? "Kojima–Pathak"
+          : t(
+              "Kojima–Pathak・リスト処理実験",
+              "Kojima–Pathak 与列表操作实验",
+              "Kojima–Pathak & List-Effort",
+            )}
       </h2>
       <div className={styles.marketInfoPills}>
         <span className={`${styles.infoPill} ${styles.infoPillAccent}`}>
-          {scheduleName(v.config.schedule, t)}
+          {!v.config.kp &&
+          (v.config.schedule === "full" || v.config.schedule === "short")
+            ? t(
+                `${counts.totalRounds}ラウンド`,
+                `${counts.totalRounds}轮`,
+                `${counts.totalRounds} rounds`,
+              )
+            : scheduleName(v.config.schedule, t)}
         </span>
         <span className={styles.infoPill}>{contextLabel}</span>
         <span className={styles.infoPill}>{orderLabel}</span>
@@ -85,26 +99,34 @@ export function RobotTeacher({
           </>
         )}
         {" · "}
-        {v.config.thresholdDesign
+        {v.config.kp
           ? t(
-              `線引き ${counts.perBlock * 2}回・基準点 ${counts.perBlock * 2}回・リスト ${counts.lPeriodRounds}回`,
-              `划线 ${counts.perBlock * 2} 轮、分数线 ${counts.perBlock * 2} 轮、列表 ${counts.lPeriodRounds} 轮`,
-              `${counts.perBlock * 2} line, ${counts.perBlock * 2} score-cutoff and ${counts.lPeriodRounds} list rounds`,
+              `基準点方式・9市場 × ${counts.perBlock}回`,
+              `分数线方式 · 9 个市场 × ${counts.perBlock} 轮`,
+              `Score cutoff · 9 markets × ${counts.perBlock} rounds`,
             )
-          : t(
-              `T=${counts.tPeriodRounds}回 / L+LS=${counts.lPeriodRounds}回`,
-              `T=${counts.tPeriodRounds}轮 / L+LS=${counts.lPeriodRounds}轮`,
-              `T=${counts.tPeriodRounds} / L+LS=${counts.lPeriodRounds}`,
-            )}
+          : v.config.thresholdDesign
+            ? t(
+                `線引き ${counts.perBlock * 2}回・基準点 ${counts.perBlock * 2}回・リスト ${counts.lPeriodRounds}回`,
+                `划线 ${counts.perBlock * 2} 轮、分数线 ${counts.perBlock * 2} 轮、列表 ${counts.lPeriodRounds} 轮`,
+                `${counts.perBlock * 2} line, ${counts.perBlock * 2} score-cutoff and ${counts.lPeriodRounds} list rounds`,
+              )
+            : t(
+                `T=${counts.tPeriodRounds}回 / L+LS=${counts.lPeriodRounds}回`,
+                `T=${counts.tPeriodRounds}轮 / L+LS=${counts.lPeriodRounds}轮`,
+                `T=${counts.tPeriodRounds} / L+LS=${counts.lPeriodRounds}`,
+              )}
       </p>
 
-      <p className={styles.stageNote}>
-        {t(
-          "略語：T＝線引き方式 / L＝リスト作成方式（無作為順） / LS＝リスト作成方式（評価点降順） / S＝系列 / B＝問題セット",
-          "缩写说明：T＝划线方式 / L＝列表编制方式（乱序） / LS＝列表编制方式（按评分降序） / S＝序列 / B＝题库",
-          "Legend: T = Line format · L = List format (random) · LS = List format (sorted) · S = Sequence · B = Bank",
-        )}
-      </p>
+      {!v.config.kp && (
+        <p className={styles.stageNote}>
+          {t(
+            "略語：T＝線引き方式 / L＝リスト作成方式（無作為順） / LS＝リスト作成方式（評価点降順） / S＝系列 / B＝問題セット",
+            "缩写说明：T＝划线方式 / L＝列表编制方式（乱序） / LS＝列表编制方式（按评分降序） / S＝序列 / B＝题库",
+            "Legend: T = Line format · L = List format (random) · LS = List format (sorted) · S = Sequence · B = Bank",
+          )}
+        </p>
+      )}
 
       <div className="matching-actions">
         {v.phase === "waiting" && (
@@ -143,11 +165,15 @@ export function RobotTeacher({
                   <th scope="col">{t("参加者", "参与者", "Participant")}</th>
                   <th scope="col">{t("系列", "序列", "Seq")}</th>
                   <th scope="col">{t("問題セット", "题库", "Bank")}</th>
-                  <th scope="col">{t("順", "顺序", "Order")}</th>
+                  {!v.config.kp && (
+                    <th scope="col">{t("順", "顺序", "Order")}</th>
+                  )}
                   <th scope="col">{t("段階", "阶段", "Stage")}</th>
                   <th scope="col">{t("進捗", "进度", "Done")}</th>
                   <th scope="col">{t("誤答", "错题", "Quiz err")}</th>
-                  <th scope="col">{t("順位誤", "排序错", "Rank err")}</th>
+                  {!v.config.kp && (
+                    <th scope="col">{t("順位誤", "排序错", "Rank err")}</th>
+                  )}
                   <th scope="col">{t("報酬", "报酬", "Pay")}</th>
                 </tr>
               </thead>
@@ -157,13 +183,21 @@ export function RobotTeacher({
                     <td>{row.nickname}</td>
                     <td>{row.sequenceId ? `S${row.sequenceId}` : "-"}</td>
                     <td>{row.bankId ? `B${row.bankId}` : "-"}</td>
-                    <td>{row.formatOrder === "L_first" ? "L→T" : "T→L"}</td>
-                    <td>{robotStageLabel(row.stage, t)}</td>
+                    {!v.config.kp && (
+                      <td>{row.formatOrder === "L_first" ? "L→T" : "T→L"}</td>
+                    )}
+                    <td>
+                      {v.config.kp && row.stage.includes("quiz")
+                        ? t("確認テスト", "理解测试", "Quiz")
+                        : v.config.kp && row.stage.includes("practice")
+                          ? t("練習", "练习", "Practice")
+                          : robotStageLabel(row.stage, t)}
+                    </td>
                     <td>
                       {row.completed} / {row.totalRounds}
                     </td>
                     <td>{row.quizErrorsTotal}</td>
-                    <td>{row.rankErrors}</td>
+                    {!v.config.kp && <td>{row.rankErrors}</td>}
                     <td>
                       {row.paidYen !== null
                         ? t(

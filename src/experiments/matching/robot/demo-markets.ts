@@ -24,11 +24,13 @@ import {
 } from "./tasks";
 
 export function createDemoRuns(config: RobotConfig, attendance: number): Run[] {
+  const cfg = normalizeRobotConfig(config);
   return Array.from({ length: attendance }, (_, idx) => {
     const assigned = assignParticipantPlan(
       idx,
       config.formatOrder,
-      normalizeRobotConfig(config).thresholdDesign,
+      cfg.thresholdDesign,
+      cfg.kp,
     );
     return newRun({
       config,
@@ -41,7 +43,11 @@ export function createDemoRuns(config: RobotConfig, attendance: number): Run[] {
 
 function stepSimulatedPeer(dataset: BankDataset, peer: Run, now: number): Run {
   if (peer.stage === "done") return peer;
-  const spec = getSequenceSpec(peer.sequenceId, peer.thresholdDesign);
+  const spec = getSequenceSpec(
+    peer.sequenceId,
+    peer.thresholdDesign,
+    !!peer.kp,
+  );
   const plan = runPlan(dataset, peer);
   switch (peer.stage) {
     case "rules_p1":
@@ -95,7 +101,10 @@ function stepSimulatedPeer(dataset: BankDataset, peer: Run, now: number): Run {
         peer.version,
         {
           type: "practice_submit",
-          acceptedIds: m.candidates.slice(0, keep).map((c) => c.id),
+          ...(peer.kp && { cutoff: 50 }),
+          acceptedIds: peer.kp
+            ? []
+            : m.candidates.slice(0, keep).map((c) => c.id),
           rtMs: 12000,
         },
         now,
@@ -189,11 +198,13 @@ export function advanceDemoRuns(
   runs: Run[],
   event: RobotEvent,
   advancePeers = true,
+  studentIndex = 0,
 ): Run[] {
   const now = Date.now();
-  const student = transition(dataset, runs[0], runs[0].version, event, now);
+  const current = runs[studentIndex];
+  const student = transition(dataset, current, current.version, event, now);
   return runs.map((r, i) => {
-    if (i === 0) return student;
+    if (i === studentIndex) return student;
     if (!advancePeers) return r;
     let peer = stepSimulatedPeer(dataset, r, now);
     if (student.stage === "done") {

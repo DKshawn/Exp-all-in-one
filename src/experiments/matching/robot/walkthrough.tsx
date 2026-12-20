@@ -147,14 +147,14 @@ type ActivityActionProps = {
 };
 
 export function ActivityActions({
-  practice,
+  guide,
   busy,
   onContinue,
-}: ActivityActionProps & { practice: boolean }) {
+}: ActivityActionProps & { guide: "auto" | "optional" | "off" }) {
   const t = translator(useExperimentLanguage());
   return (
     <div className="matching-actions">
-      {practice && (
+      {guide === "optional" && (
         <button
           type="button"
           className="button secondary"
@@ -168,7 +168,7 @@ export function ActivityActions({
         type="button"
         className="button primary"
         disabled={busy}
-        onClick={() => onContinue(false)}
+        onClick={() => onContinue(guide === "auto")}
       >
         {t("次へ", "下一步", "Next")}
       </button>
@@ -225,10 +225,48 @@ export function RulesBriefingP2({
       <FormatExplanationBlock format={period2Format} context={context} />
       <p>{nextActivity}</p>
       <ActivityActions
-        practice={nextStage === "practice_p2"}
+        guide={nextStage === "practice_p2" ? "optional" : "off"}
         busy={busy}
         onContinue={onContinue}
       />
     </section>
+  );
+}
+
+export function CutoffRules({
+  context,
+  total,
+}: {
+  context: WordingContext;
+  total: number;
+}) {
+  const language = useExperimentLanguage(),
+    t = translator(language),
+    v = getVocab(language, context);
+  return (
+    <>
+      <h2>{t("基準点の選び方", "如何选择分数线", "Choosing a cutoff")}</h2>
+      <p>
+        {t(
+          `あなたは1つの${v.firm}を担当します。9市場、全${total}ラウンドです。各回、評価点の分布を見て、0〜95点の基準点（5点刻み）か「全員を断る」を選びます。基準点以上の人だけが選考対象です。`,
+          `你负责一个${v.firm}，共 9 个市场、${total} 轮。每轮查看评分分布，选择 0 到 95 分的分数线（每 5 分一档），也可以全部拒绝。达到分数线的人才有资格被接收。`,
+          `You manage one ${v.firm} across nine markets and ${total} rounds. Review the scores and select a cutoff from 0 to 95 in steps of five, or decline everyone. Only applicants at or above your cutoff are eligible.`,
+        )}
+      </p>
+      <p>
+        {t(
+          "応募者は第1希望から順に応募し、断られると次へ進みます。再応募はできません。各枠は1人分で、対象者のうち評価点が最も高い人を仮に保留します。他のロボットの基準点は0です。",
+          "申请者按志愿顺序申请，被拒后转向下一志愿，不能重复申请。每个名额只暂留符合条件且评分最高的一人。其他机器人的分数线为 0。",
+          "Applicants apply in preference order. Rejected applicants move to their next choice and cannot reapply. Each place holds the highest-scoring eligible applicant so far. Other robots use a cutoff of zero.",
+        )}
+      </p>
+      <p>
+        {t(
+          "最後に残った人の評価点が得点です。誰も残らなければ0点です。本番から同じ確率で1回を抽選し、1点30円で計算します。",
+          "最终接收者的评分就是本轮得分，空缺得 0 分。从正式轮次中等概率抽取一轮，每分 30 日元。",
+          "You earn the final match’s score, or zero if unmatched. One main round is drawn with equal probability and pays 30 JPY per point.",
+        )}
+      </p>
+    </>
   );
 }

@@ -42,7 +42,9 @@ export function robotExportRows(
       isV3Run(robot_state)
         ? Math.max(count, robot_state.quizErrors.length)
         : count,
-    PERIOD1_QUIZ_COUNT + PERIOD2_QUIZ_COUNT,
+    seats.some((s) => isV3Run(s.robot_state) && s.robot_state.kp)
+      ? 6
+      : PERIOD1_QUIZ_COUNT + PERIOD2_QUIZ_COUNT,
   );
   const quizHeaders = Array.from(
     { length: questionCount },
@@ -52,6 +54,13 @@ export function robotExportRows(
     (s) => isV3Run(s.robot_state) && s.robot_state.thresholdDesign,
   )
     ? [
+        "arrival_index",
+        "intro_ms",
+        "candidate_count",
+        "timed_out",
+        "quiz_attempts",
+        "baseline_payoff",
+        "gain",
         "score_cutoff",
         ...SCORE_CUTOFFS.map((c) => `cf_cutoff_${c}`),
         "cutoff_reject_all",
@@ -142,14 +151,14 @@ export function robotExportRows(
       nickname,
       ...(withIds ? [student_id] : []),
       r.thresholdDesign
-        ? `kojima-cutoff-${getScheduleCounts(r.schedule, true).totalRounds}`
+        ? `kojima-cutoff-${getScheduleCounts(r.schedule, true, !!r.kp).totalRounds}`
         : "kojima-list-effort-v3",
       r.context,
       r.schedule,
       r.sequenceId,
       r.bankId,
-      r.swapHalves ? 1 : 0,
-      r.formatOrder,
+      r.kp ? null : r.swapHalves ? 1 : 0,
+      r.kp ? "cutoff" : r.formatOrder,
       r.stage,
     ];
     const quizMeta = [
@@ -171,7 +180,13 @@ export function robotExportRows(
         null,
         null,
         summary.quizQuestionsAnswered,
-        ...Array(cutoffHeaders.length).fill(null),
+        ...cutoffHeaders.map((name) =>
+          name === "arrival_index"
+            ? market - 1
+            : name === "quiz_attempts"
+              ? JSON.stringify(r.quizAttempts ?? [])
+              : null,
+        ),
       ]);
       continue;
     }
@@ -233,6 +248,13 @@ export function robotExportRows(
         summary.quizQuestionsAnswered,
         ...(rec.format === "cutoff"
           ? [
+              market - 1,
+              rec.introMs ?? null,
+              rec.candidateCount ?? null,
+              rec.timedOut == null ? null : Number(rec.timedOut),
+              JSON.stringify(r.quizAttempts ?? []),
+              rec.cfPayoffs[0],
+              rec.payoff - rec.cfPayoffs[0],
               typeof rec.cutoff === "number" ? rec.cutoff : null,
               ...rec.cfPayoffs,
               Number(rec.cutoff === REJECT_ALL),

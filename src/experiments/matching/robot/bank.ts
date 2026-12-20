@@ -1,3 +1,4 @@
+import { MARKET_TYPES, type KpMarket } from "./market";
 import { seededRandom } from "@/lib/seeded-random";
 import type { CandidateCard, MarketType, ReportFormat } from "./market";
 
@@ -60,13 +61,19 @@ export type BankDataset = {
   banks: BankEntry[];
   markets: Record<string, BankMarket>;
   threshold?: {
+    banks: Record<KpMarket, string[]>[];
+    markets: Record<string, BankMarket>;
+    practice: BankMarket[];
+    practiceV2?: BankMarket[];
+  };
+  pilot?: {
     banks: { short2000: string[]; complete2000: string[] }[];
     markets: Record<string, BankMarket>;
   };
 };
 
 export const BANK_COUNT = 10;
-export const SEQUENCE_COUNT = 12;
+export const SEQUENCE_COUNT = 18;
 
 /** All 6 permutations of the 3 market types for Period 1 (Period 2 uses exact reverse). */
 export const MARKET_PERMUTATIONS: readonly (readonly [
@@ -83,9 +90,9 @@ export const MARKET_PERMUTATIONS: readonly (readonly [
 ] as const;
 
 export type SequenceSpec = {
-  sequenceId: number; // 1..12
+  sequenceId: number;
   formatOrder: FormatOrder;
-  period1Format: "T" | "L";
+  period1Format: "T" | "L" | "cutoff";
   period2Format: "T" | "L";
   period1Markets: readonly MarketType[];
   period2Markets: readonly MarketType[];
@@ -103,7 +110,25 @@ const FULL_MARKET_ORDERS: MarketType[][] = [
 export function getSequenceSpec(
   sequenceId: number,
   thresholdDesign = false,
+  kp = thresholdDesign,
 ): SequenceSpec {
+  if (kp) {
+    // Williams square and its nine reversals balance both position and carryover.
+    const index =
+      (((Math.floor(sequenceId) - 1) % SEQUENCE_COUNT) + SEQUENCE_COUNT) %
+      SEQUENCE_COUNT;
+    const order = [0, 1, 8, 2, 7, 3, 6, 4, 5].map(
+      (i) => MARKET_TYPES[(i + index) % 9].id,
+    );
+    return {
+      sequenceId: index + 1,
+      formatOrder: "T_first",
+      period1Format: "cutoff",
+      period2Format: "L",
+      period1Markets: index >= 9 ? order.reverse() : order,
+      period2Markets: [],
+    };
+  }
   if (thresholdDesign) {
     const index = (((sequenceId - 1) % 8) + 8) % 8;
     const line = FULL_MARKET_ORDERS[index % 4];
@@ -145,6 +170,7 @@ export function assignParticipantPlan(
   arrivalIndex: number,
   formatOrderMode: FormatOrderSetting = "balanced",
   thresholdDesign = false,
+  kp = thresholdDesign,
 ): {
   sequenceId: number;
   bankId: number;
@@ -152,6 +178,13 @@ export function assignParticipantPlan(
   formatOrder: FormatOrder;
 } {
   const idx = Math.max(0, Math.floor(arrivalIndex));
+  if (kp)
+    return {
+      sequenceId: (idx % SEQUENCE_COUNT) + 1,
+      bankId: (idx % BANK_COUNT) + 1,
+      swapHalves: false,
+      formatOrder: "T_first",
+    };
   if (thresholdDesign) {
     const balanced = formatOrderMode === "balanced";
     const pos = idx % (balanced ? 8 : 4);
@@ -207,7 +240,9 @@ export function getBankMarket(
   if (marketId === "P1") return dataset.practice.p1;
   if (marketId === "P2") return dataset.practice.p2;
   const found =
-    dataset.markets[marketId] ?? dataset.threshold?.markets[marketId];
+    dataset.markets[marketId] ??
+    dataset.threshold?.markets[marketId] ??
+    dataset.pilot?.markets[marketId];
   if (!found) throw new Error(`Unknown market id: ${marketId}`);
   return found;
 }
@@ -226,6 +261,7 @@ export function getAllBankMarkets(dataset: BankDataset): BankMarket[] {
 export function getScheduleCounts(
   schedule: ScheduleMode,
   thresholdDesign = isResearchSchedule(schedule),
+  kp = thresholdDesign,
 ): {
   perBlock: number;
   lsCount: number;
@@ -233,6 +269,17 @@ export function getScheduleCounts(
   lPeriodRounds: number;
   totalRounds: number;
 } {
+  if (kp) {
+    const perBlock = schedule === "short" ? 3 : 4;
+    const totalRounds = MARKET_TYPES.length * perBlock;
+    return {
+      perBlock,
+      totalRounds,
+      tPeriodRounds: totalRounds,
+      lPeriodRounds: 0,
+      lsCount: 0,
+    };
+  }
   if (schedule === "quick") {
     return {
       perBlock: 1,
@@ -264,9 +311,54 @@ export function getScheduleCounts(
   };
 }
 
+// Each bank gets nine distinct Williams sequences before seat 91 repeats seat 1.
+// Cache only rotations, never question IDs or participant data.
+const kpRotations = new Map<string, Map<number, number[]>>();
+
+function balancedRotations(bankId: number, size: number) {
+  const key = bankId + ":" + size;
+  const cached = kpRotations.get(key);
+  if (cached) return cached;
+
+  const sequences = Array.from({ length: 9 }, (_, i) =>
+    getSequenceSpec(bankId + i * BANK_COUNT, true),
+  );
+  const result = new Map<number, number[]>();
+  for (const spec of sequences) result.set(spec.sequenceId, []);
+  for (const [market, { id }] of MARKET_TYPES.entries()) {
+    const blocks = sequences.map((s) => s.period1Markets.indexOf(id));
+    const shifts: number[] = [];
+    const start = (bankId - 1 + market) % size;
+    function assign(i: number): boolean {
+      if (i === sequences.length) return true;
+      // For four rounds reserve the ninth seat's extra rotation up front.
+      const choices = size === 4 && i === 8 ? 1 : size;
+      for (let j = 0; j < choices; j++) {
+        const shift = (start + i + j) % size;
+        // Every group of 'size' seats uses each rotation once. Seats seeing
+        // this market in the same block must also use distinct rotations.
+        if (shifts.slice(i - (i % size)).includes(shift)) continue;
+        if (shifts.some((s, k) => s === shift && blocks[k] === blocks[i]))
+          continue;
+        shifts.push(shift);
+        if (assign(i + 1)) return true;
+        shifts.pop();
+      }
+      return false;
+    }
+    if (!assign(0))
+      throw Error("No balanced KP rotation for " + key + "/" + id);
+    sequences.forEach((s, i) => {
+      result.get(s.sequenceId)![blocks[i]] = shifts[i];
+    });
+  }
+  kpRotations.set(key, result);
+  return result;
+}
+
 /**
  * Build the complete ordered list of rounds for a participant given their
- * sequenceId (1..12), bankId (1..10), swapHalves, and schedule preset.
+ * sequence, bank, and schedule. Only older card designs use swapHalves.
  */
 export function buildRoundPlan(
   dataset: BankDataset,
@@ -276,32 +368,65 @@ export function buildRoundPlan(
     swapHalves: boolean;
     schedule: ScheduleMode;
     thresholdDesign?: boolean;
+    kp?: boolean;
+    balancedQuestionOrder?: boolean;
   },
 ): RoundPlanEntry[] {
   const thresholdDesign =
     opts.thresholdDesign ?? isResearchSchedule(opts.schedule);
-  const spec = getSequenceSpec(opts.sequenceId, thresholdDesign);
-  const bank = getBank(dataset, opts.bankId);
+  const kp = opts.kp ?? thresholdDesign;
+  const spec = getSequenceSpec(opts.sequenceId, thresholdDesign, kp);
+
   const { perBlock, lsCount } = getScheduleCounts(
     opts.schedule,
     thresholdDesign,
+    kp,
   );
 
-  // Common-random-numbers half assignment (Proposal §5.5 item 4)
+  // The generator balances the prefixes used in quick and short runs. Rotate
+  // within each chosen prefix to vary presentation order across sequences.
+  function scheduledMarkets(
+    ids: readonly string[],
+    count: number,
+    rotation?: number,
+  ): string[] {
+    const block = ids.slice(0, count);
+    const offset =
+      rotation ?? (spec.sequenceId + opts.bankId - 2) % block.length;
+    return [...block.slice(offset), ...block.slice(0, offset)];
+  }
+
+  if (kp) {
+    const group = dataset.threshold?.banks[opts.bankId - 1];
+    if (!group) throw Error("Missing KP bank");
+    // Manual sequence/bank pairs outside the arrival cycle keep the old order.
+    const rotations =
+      opts.balancedQuestionOrder === false
+        ? undefined
+        : balancedRotations(opts.bankId, perBlock).get(spec.sequenceId);
+    return spec.period1Markets.flatMap((type, i) =>
+      scheduledMarkets(group[type as KpMarket], perBlock, rotations?.[i]).map(
+        (marketId, j): RoundPlanEntry => ({
+          round: i * perBlock + j + 1,
+          period: 1,
+          blockIndex: i + 1,
+          roundInBlock: j + 1,
+          blockSize: perBlock,
+          format: "cutoff",
+          marketType: type,
+          multiplier: 1,
+          marketId,
+        }),
+      ),
+    );
+  }
+  const bank = getBank(dataset, opts.bankId);
   const small1xT = opts.swapHalves ? bank.small1xB : bank.small1xA;
   const small1xL = opts.swapHalves ? bank.small1xA : bank.small1xB;
   const small3xT = opts.swapHalves ? bank.small3xB : bank.small3xA;
   const small3xL = opts.swapHalves ? bank.small3xA : bank.small3xB;
   const large1xT = opts.swapHalves ? bank.large1xB : bank.large1xA;
   const large1xL = opts.swapHalves ? bank.large1xA : bank.large1xB;
-
-  // The generator balances the prefixes used in quick and short runs. Rotate
-  // within each chosen prefix to vary presentation order across sequences.
-  function scheduledMarkets(ids: readonly string[], count: number): string[] {
-    const block = ids.slice(0, count);
-    const offset = (spec.sequenceId + bank.bankId - 2) % block.length;
-    return [...block.slice(offset), ...block.slice(0, offset)];
-  }
 
   const mixRng = seededRandom(
     ((opts.bankId * 9973) ^
@@ -324,7 +449,7 @@ export function buildRoundPlan(
 
       let items: Array<{ format: ReportFormat; marketId: string }>;
       if (marketType === "short2000" || marketType === "complete2000") {
-        const ids = dataset.threshold?.banks[bank.bankId - 1][marketType];
+        const ids = dataset.pilot?.banks[bank.bankId - 1][marketType];
         if (!ids) throw new Error("Threshold market bank unavailable");
         items = scheduledMarkets(ids, perBlock).map((marketId) => ({
           marketId,
@@ -383,6 +508,8 @@ export function buildRoundPlan(
     });
   };
 
+  if (spec.period1Format === "cutoff")
+    throw Error("Expected a classroom sequence");
   appendPeriod(1, spec.period1Format, spec.period1Markets);
   appendPeriod(2, spec.period2Format, spec.period2Markets);
   return plan;

@@ -30,6 +30,8 @@ export function marketTypeName(
         "完整名单（2000家）",
         "Complete lists (2000)",
       );
+    default:
+      return type;
     case "small_3x":
       return t("小市場（10社・3倍）", "小市场（10家・3倍）", "Small (10 · 3x)");
   }
@@ -57,9 +59,9 @@ export function scheduleName(
 ) {
   switch (schedule) {
     case "full":
-      return t("標準（28ラウンド）", "标准（28轮）", "Standard (28 rounds)");
+      return t("標準（36ラウンド）", "标准（36轮）", "Standard (36 rounds)");
     case "short":
-      return t("短縮（21ラウンド）", "缩短（21轮）", "Short (21 rounds)");
+      return t("短縮（27ラウンド）", "缩短（27轮）", "Short (27 rounds)");
     case "classroom20":
       return t(
         "授業用（20ラウンド）",

@@ -19,7 +19,6 @@ import {
   hasCompletedDecisions,
   quizProgress,
   DEFAULT_ROBOT_CONFIG,
-  DEFAULT_BASE_YEN_PER_POINT,
   normalizeRobotConfig,
   participantState,
   studentPresentation,
@@ -39,19 +38,25 @@ export function RobotDemo({
   const t = translator(lang);
   const [config, setConfig] = useState<RobotConfig>({
     ...DEFAULT_ROBOT_CONFIG,
-    schedule: "quick",
-    baseYenPerPoint: DEFAULT_BASE_YEN_PER_POINT,
   });
   const [runs, setRuns] = useState<Run[]>([]);
   const [created, setCreated] = useState(false);
   const [arrivals, setArrivals] = useState("1");
+  const [seat, setSeat] = useState("1");
   const [teacher, setTeacher] = useState(false);
   const [ended, setEnded] = useState(false);
 
-  const run = runs[0];
+  const kp = normalizeRobotConfig(config).kp;
+  const studentIndex = kp ? Number(seat) - 1 : 0;
+  const run = runs[studentIndex];
   const joined = Number(arrivals);
   const validJoined =
-    Number.isInteger(joined) && joined > 0 && joined <= MAX_ROOM_PARTICIPANTS;
+    Number.isInteger(joined) &&
+    joined > 0 &&
+    joined <= MAX_ROOM_PARTICIPANTS &&
+    Number.isInteger(studentIndex) &&
+    studentIndex >= 0 &&
+    studentIndex < joined;
 
   if (!created) {
     return (
@@ -65,6 +70,7 @@ export function RobotDemo({
             setCreated(true);
             setEnded(false);
             setArrivals("1");
+            setSeat("1");
           }}
         >
           {selector}
@@ -79,7 +85,9 @@ export function RobotDemo({
 
   const finished = runs.filter(hasCompletedDecisions).length;
   const seatName = (i: number) =>
-    i === 0 ? "Demo" : t(`自動 ${i + 1}`, `自动 ${i + 1}`, `Auto ${i + 1}`);
+    i === studentIndex
+      ? "Demo"
+      : t(`自動 ${i + 1}`, `自动 ${i + 1}`, `Auto ${i + 1}`);
   const phase = !run
     ? "waiting"
     : ended || finished === runs.length
@@ -101,7 +109,38 @@ export function RobotDemo({
         }}
       >
         {!run && (
-          <DemoAttendanceField value={arrivals} onChange={setArrivals} />
+          <DemoAttendanceField
+            value={arrivals}
+            onChange={(value) => {
+              setArrivals(value);
+              if (Number(value) >= 1 && Number(value) < Number(seat))
+                setSeat(value);
+            }}
+          />
+        )}
+        {kp && (
+          <label className="field">
+            {t("操作する参加者番号", "操作的参与者编号", "Participant number")}
+            <input
+              name="demoParticipant"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={MAX_ROOM_PARTICIPANTS}
+              required
+              value={seat}
+              disabled={!!run}
+              onChange={(e) => {
+                const value = e.target.value;
+                setSeat(value);
+                if (
+                  Number(value) > joined &&
+                  Number(value) <= MAX_ROOM_PARTICIPANTS
+                )
+                  setArrivals(value);
+              }}
+            />
+          </label>
         )}
       </MatchingDemoControls>
       {teacher ? (
@@ -195,6 +234,7 @@ export function RobotDemo({
               runs,
               event,
               phase === "running",
+              studentIndex,
             );
             setRuns((current) => (current === runs ? next : current));
           }}

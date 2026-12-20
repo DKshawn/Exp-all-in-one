@@ -7,13 +7,8 @@ import {
 } from "../variant-labels";
 import { scheduleName } from "../components/labels";
 import styles from "../components/room.module.css";
+import { type ScheduleMode } from "./bank";
 import {
-  isResearchSchedule,
-  type FormatOrderSetting,
-  type ScheduleMode,
-} from "./bank";
-import {
-  DEFAULT_BASE_YEN_PER_POINT,
   STANDARD_YEN_PER_POINT,
   DEFAULT_ROBOT_CONFIG,
   DEFAULT_SOFT_PROMPT_SEC,
@@ -55,10 +50,6 @@ export function RobotFields({
 }) {
   const t = translator(useExperimentLanguage());
   const preset = { ...DEFAULT_ROBOT_CONFIG, showPayment: config.showPayment };
-  const standard = isResearchSchedule(config.schedule);
-  const sequences = standard ? 8 : 12;
-  const yen3 = config.baseYenPerPoint * 3;
-
   return (
     <>
       <div className="field">
@@ -69,7 +60,7 @@ export function RobotFields({
             className="button secondary small-button"
             onClick={() => change(preset)}
           >
-            {t("標準（28回）", "标准（28轮）", "Standard (28)")}
+            {t("標準（36回）", "标准（36轮）", "Standard (36)")}
           </button>
           <button
             type="button"
@@ -81,7 +72,7 @@ export function RobotFields({
               })
             }
           >
-            {t("短縮（21回）", "缩短（21轮）", "Short (21)")}
+            {t("短縮（27回）", "缩短（27轮）", "Short (27)")}
           </button>
           <button
             type="button"
@@ -89,19 +80,6 @@ export function RobotFields({
             onClick={() => change({ ...preset, context: "neutral" })}
           >
             {t("中立語版", "中性措辞", "Neutral wording")}
-          </button>
-          <button
-            type="button"
-            className="button secondary small-button"
-            onClick={() =>
-              change({
-                ...preset,
-                schedule: "quick",
-                baseYenPerPoint: DEFAULT_BASE_YEN_PER_POINT,
-              })
-            }
-          >
-            {t("授業用（7回）", "教学用（7轮）", "Classroom (7)")}
           </button>
         </div>
       </div>
@@ -116,22 +94,11 @@ export function RobotFields({
               change({
                 ...config,
                 schedule: e.target.value as ScheduleMode,
-                baseYenPerPoint: isResearchSchedule(
-                  e.target.value as ScheduleMode,
-                )
-                  ? STANDARD_YEN_PER_POINT
-                  : standard
-                    ? DEFAULT_BASE_YEN_PER_POINT
-                    : config.baseYenPerPoint,
               })
             }
           >
             <option value="full">{scheduleName("full", t)}</option>
             <option value="short">{scheduleName("short", t)}</option>
-            <option value="classroom20">
-              {scheduleName("classroom20", t)}
-            </option>
-            <option value="quick">{scheduleName("quick", t)}</option>
           </select>
         </label>
 
@@ -164,81 +131,16 @@ export function RobotFields({
 
       <div className={styles.inlineFields}>
         <label className="field">
-          {t("方式の順序", "输入方式顺序", "Format order")}
-          <select
-            name="formatOrder"
-            value={config.formatOrder}
-            onChange={(e) =>
-              change({
-                ...config,
-                formatOrder: e.target.value as FormatOrderSetting,
-              })
-            }
-          >
-            <option value="balanced">
-              {t(
-                `半数ずつ入替（${sequences}系列）`,
-                `1:1 对半分（${sequences} 序列）`,
-                `50/50 balanced (${sequences} sequences)`,
-              )}
-            </option>
-            <option value="T_first">
-              {t(
-                "全員・線引き先行",
-                "全部先划线后列表",
-                "All Line first (T → L)",
-              )}
-            </option>
-            <option value="L_first">
-              {t(
-                "全員・リスト作成先行",
-                "全部先列表后划线",
-                "All List first (L → T)",
-              )}
-            </option>
-          </select>
-        </label>
-
-        <label className="field">
-          {standard
-            ? t("換算レート（円/点）", "兑换率（日元/分）", "Rate (JPY/point)")
-            : t(
-                `基本レート（円/点・3倍=${yen3}円）`,
-                `基础汇率（日元/分・3倍=${yen3}日元）`,
-                `Base rate (JPY/pt · 3x=${yen3})`,
-              )}
+          {t("換算レート（円/点）", "兑换率（日元/分）", "Rate (JPY/point)")}
           <input
             type="number"
-            readOnly={standard}
             name="baseYenPerPoint"
-            inputMode="numeric"
-            min={1}
-            max={1000}
-            step={1}
-            required
-            value={
-              standard
-                ? STANDARD_YEN_PER_POINT
-                : Number.isNaN(config.baseYenPerPoint)
-                  ? ""
-                  : config.baseYenPerPoint
-            }
-            onChange={(e) => {
-              const v = e.target.valueAsNumber;
-              change({
-                ...config,
-                baseYenPerPoint: Number.isNaN(v)
-                  ? DEFAULT_BASE_YEN_PER_POINT
-                  : Math.max(1, Math.min(1000, Math.round(v))),
-              });
-            }}
+            readOnly
+            value={STANDARD_YEN_PER_POINT}
           />
         </label>
-      </div>
-
-      <div className={styles.inlineFields}>
         <label className="field">
-          {t("確認テスト（6+1問）", "理解测试（6+1题）", "Comprehension quiz")}
+          {t("確認テスト（6問）", "理解测试（6题）", "Quiz (6 questions)")}
           <select
             name="quizEnabled"
             value={config.quizEnabled ? "on" : "off"}
@@ -254,11 +156,7 @@ export function RobotFields({
         </label>
 
         <label className="field">
-          {t(
-            "練習ラウンド（各期1回）",
-            "练习轮（每阶段1轮）",
-            "Practice rounds",
-          )}
+          {t("練習（2回）", "练习（2轮）", "Practice (2 rounds)")}
           <select
             name="practiceEnabled"
             value={config.practiceEnabled ? "on" : "off"}
@@ -266,9 +164,7 @@ export function RobotFields({
               change({ ...config, practiceEnabled: e.target.value === "on" })
             }
           >
-            <option value="on">
-              {t("実施する（n=k=8）", "启用（n=k=8）", "Enabled (n=k=8)")}
-            </option>
+            <option value="on">{t("実施する", "启用", "Enabled")}</option>
             <option value="off">{t("省略する", "跳过", "Skip")}</option>
           </select>
         </label>

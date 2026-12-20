@@ -32,6 +32,7 @@ import {
   type WordingContext,
 } from "./tasks";
 import {
+  CutoffRules,
   ActivityActions,
   FourByFourReferenceTable,
   RulesBriefingP2,
@@ -72,6 +73,21 @@ function RoundFeedback({
           {roundResultMessage(candidates, result, context, language)}
         </p>
       </div>
+      {result.cutoff !== undefined && result.candidateCount == null && (
+        <p className={styles.stageNote}>
+          {context === "job"
+            ? t(
+                "応募者全員があなたの会社をリストに入れています。",
+                "所有应聘者都将你的公司列入了志愿表。",
+                "Every applicant listed your firm.",
+              )
+            : t(
+                "応募者全員があなたをリストに入れています。",
+                "所有申请者都将你列入了清单。",
+                "Every applicant listed you.",
+              )}
+        </p>
+      )}
       {result.candidateCount != null && (
         <p className={styles.stageNote}>
           {context === "job"
@@ -648,6 +664,7 @@ function ListFormatPanel({
 }
 
 function QuizPanel({
+  kp,
   question,
   index,
   total,
@@ -658,6 +675,7 @@ function QuizPanel({
   onSubmitChoice,
   onSubmitNumeric,
 }: {
+  kp?: boolean;
   question: QuizQuestion;
   index: number;
   total: number;
@@ -697,9 +715,11 @@ function QuizPanel({
     <section className="panel matching-card">
       <div className={styles.walkthroughHeader}>
         <h2>
-          {period === 1
-            ? t("第1期 確認テスト", "第 1 阶段理解测试", "Period 1 quiz")
-            : t("第2期 確認テスト", "第 2 阶段理解测试", "Period 2 quiz")}
+          {kp
+            ? t("確認テスト", "理解测试", "Quiz")
+            : period === 1
+              ? t("第1期 確認テスト", "第 1 阶段理解测试", "Period 1 quiz")
+              : t("第2期 確認テスト", "第 2 阶段理解测试", "Period 2 quiz")}
         </h2>
         <span className={styles.walkthroughStep}>
           {t(
@@ -709,6 +729,35 @@ function QuizPanel({
           )}
         </span>
       </div>
+      {kp && question.id === 5 && (
+        <aside className={styles.marketInfoBanner}>
+          <p>
+            {t(
+              context === "job"
+                ? "他社のロボットは応募者全員を選考対象にします。仮採用の枠は1人分で、評価点の高い人が残ります。"
+                : "他のロボットは全員を対象にし、評価点の高い1人を保留します。",
+              "其他机器人会考虑所有申请者。暂留名额只有一个，评分更高者留下。",
+              "Other robots consider everyone. They hold just one applicant, keeping the higher score.",
+            )}
+          </p>
+          <ol>
+            <li>
+              {t(
+                "A（40点）が応募すると、Aを仮採用します。",
+                "A（40 分）申请，暂留 A。",
+                "A applies with 40 points. The robot holds A.",
+              )}
+            </li>
+            <li>
+              {t(
+                "続いてB（80点）が応募すると、Bに交代します。",
+                "随后 B（80 分）申请，B 替换 A。",
+                "B then applies with 80 points and replaces A.",
+              )}
+            </li>
+          </ol>
+        </aside>
+      )}
       <p id={promptId}>{question.prompt}</p>
       {question.kind === "numeric3" && question.showFourByFourRef && (
         <FourByFourReferenceTable context={context} />
@@ -947,9 +996,9 @@ function MarketDescription({
                   )
               : job
                 ? t(
-                    `非常に大きな市場ですが、応募者は計${k}社しか応募を出せないため、あなたの会社にどのくらいの評価点の人が何人か応募してくるかわかりません。`,
-                    `市场规模很大，但每名应聘者最多只能向 ${k} 家企业申请，因此你无法预先知道会有多少人向你的公司申请，也不知道他们的评分。`,
-                    `This is a very large market, but each applicant can apply to only ${k} firms. You cannot know in advance how many applicants will apply to your firm or what their scores will be.`,
+                    `応募者は計${k}社しか応募を出せないため、あなたの会社にどのくらいの評価点の人が何人か応募してくるかわかりません。`,
+                    `每名应聘者最多只能向 ${k} 家企业申请，因此你无法预先知道会有多少人向你的公司申请，也不知道他们的评分。`,
+                    `Each applicant can apply to only ${k} firms. You cannot know in advance how many applicants will apply to your firm or what their scores will be.`,
                   )
                 : t(
                     `各応募者は無作為に選んだ${k}人の受け手を申込リストに記入します。誰があなたをリストに入れているかは分かりません。`,
@@ -962,9 +1011,11 @@ function MarketDescription({
       <div className={styles.guideRow}>
         <p className={styles.methodInstruction}>
           <span className={`${styles.infoPill} ${styles.infoPillAccent}`}>
-            {lineFormat
-              ? formatName("T", t)
-              : t("リスト方式", "名单方式", "List format")}
+            {format === "cutoff"
+              ? formatName(format, t)
+              : lineFormat
+                ? formatName("T", t)
+                : t("リスト方式", "名单方式", "List format")}
           </span>{" "}
           {!lineFormat
             ? t(
@@ -1103,12 +1154,98 @@ export function RobotParticipant({
         max={s.taskProgress.total}
         style={{ ["--progress-segments" as string]: s.taskProgress.total }}
       />
-      {nextActivity && (
-        <section className={styles.activityIntro}>
-          <h2 className="panel">{nextActivity}</h2>
+      {s.kp && s.stage === "intro_cutoff" && (
+        <section className="panel matching-card">
+          <CutoffRules context={s.context} total={s.totalRounds} />
+          <div className="matching-actions">
+            <button
+              className="button primary"
+              disabled={busy}
+              onClick={() => send({ type: "start_activity" })}
+            >
+              {t("次へ進む", "继续", "Continue")}
+            </button>
+          </div>
+        </section>
+      )}
+      {s.block && (
+        <section className="panel matching-card">
+          <h2>
+            {t(
+              "ここから市場が変わります。",
+              "即将进入新市场",
+              "The market changes here",
+            )}
+          </h2>
+          <div className={styles.marketInfoPills}>
+            {[
+              s.context === "job"
+                ? t(
+                    `企業数 ${s.block.n}社`,
+                    `企业数 ${s.block.n} 家`,
+                    `Firms ${s.block.n}`,
+                  )
+                : t(
+                    `受け手 ${s.block.n}人`,
+                    `接收方 ${s.block.n} 人`,
+                    `Receivers ${s.block.n}`,
+                  ),
+              t(
+                `応募者数 ${s.block.n}人`,
+                `申请者 ${s.block.n} 人`,
+                `Applicants ${s.block.n}`,
+              ),
+              s.context === "job"
+                ? t(
+                    `就職希望リストの上限 ${s.block.k}社`,
+                    `每人可填报 ${s.block.k} 家`,
+                    `Firms per list ${s.block.k}`,
+                  )
+                : t(
+                    `申込リストの上限 ${s.block.k}人`,
+                    `每人可填报 ${s.block.k} 人`,
+                    `Receivers per list ${s.block.k}`,
+                  ),
+            ].map((label) => (
+              <span className={styles.infoPill} key={label}>
+                {label}
+              </span>
+            ))}
+          </div>
+          <div className="matching-actions">
+            <button
+              className="button primary"
+              disabled={busy}
+              onClick={() => send({ type: "start_block" })}
+            >
+              {t("次へ進む", "继续", "Continue")}
+            </button>
+          </div>
+        </section>
+      )}
+      {nextActivity && !(s.kp && s.stage === "intro_cutoff") && (
+        <section
+          className={
+            s.kp ? `panel ${styles.practiceIntro}` : styles.activityIntro
+          }
+        >
+          <h2 className={s.kp ? undefined : "panel"}>
+            {s.kp
+              ? t(
+                  "練習は2ラウンドです",
+                  "接下来练习两轮",
+                  "Two practice rounds",
+                )
+              : nextActivity}
+          </h2>
           <ActivityActions
-            practice={
-              s.stage === "intro_practice_p1" || s.stage === "intro_practice_p2"
+            guide={
+              s.kp && s.stage === "intro_practice_p1"
+                ? "auto"
+                : s.stage === "intro_practice_p1" ||
+                    s.stage === "intro_practice_p2"
+                  ? "optional"
+                  : "off"
             }
             busy={busy}
             onContinue={(guided) => startActivity("start_activity", guided)}
@@ -1129,7 +1266,8 @@ export function RobotParticipant({
           if (!q) return null;
           return (
             <QuizPanel
-              key={`quiz_p1-${s.quizIndex}`}
+              kp={s.kp}
+              key={`quiz_p1-${s.version}`}
               question={q}
               index={s.quizIndex}
               total={questions.length}
@@ -1148,17 +1286,23 @@ export function RobotParticipant({
           <section className="panel matching-card">
             <div className={styles.walkthroughHeader}>
               <h2>
-                {s.practice.period === 1
+                {s.kp
                   ? t(
-                      "第1期 練習ラウンド",
-                      "第 1 阶段练习轮",
-                      "Period 1 practice",
+                      `練習 ${s.practice.practiceIndex} / 2`,
+                      `练习 ${s.practice.practiceIndex} / 2`,
+                      `Practice ${s.practice.practiceIndex} / 2`,
                     )
-                  : t(
-                      "第2期 練習ラウンド",
-                      "第 2 阶段练习轮",
-                      "Period 2 practice",
-                    )}
+                  : s.practice.period === 1
+                    ? t(
+                        "第1期 練習ラウンド",
+                        "第 1 阶段练习轮",
+                        "Period 1 practice",
+                      )
+                    : t(
+                        "第2期 練習ラウンド",
+                        "第 2 阶段练习轮",
+                        "Period 2 practice",
+                      )}
               </h2>
               <span className={styles.practicePill}>
                 {t("無報酬・練習", "不计酬・练习", "Unpaid practice")}
@@ -1172,7 +1316,8 @@ export function RobotParticipant({
               startGuide={guidedVersion === s.version}
             />
             <DecisionInput
-              key={s.practice.period}
+              key={s.practice.practiceIndex}
+              histogram={s.practice.histogram}
               n={s.practice.n}
               k={s.practice.k}
               context={s.context}
@@ -1181,8 +1326,13 @@ export function RobotParticipant({
               busy={busy}
               openedAt={s.openedAt}
               serverNow={view.serverNow}
-              onSubmit={(acceptedIds, telemetry) =>
-                send({ type: "practice_submit", acceptedIds, ...telemetry })
+              onSubmit={(acceptedIds, telemetry, cutoff) =>
+                send({
+                  type: "practice_submit",
+                  cutoff,
+                  acceptedIds,
+                  ...telemetry,
+                })
               }
             />
           </section>
@@ -1198,7 +1348,7 @@ export function RobotParticipant({
               <span className={styles.practicePill}>
                 {t("無報酬・練習", "不计酬・练习", "Unpaid practice")}
               </span>
-              <ResultTour cutoff={false} />
+              <ResultTour cutoff={!!s.kp} />
             </div>
             <RoundFeedback
               candidates={s.practice.candidates}
@@ -1212,9 +1362,15 @@ export function RobotParticipant({
                 disabled={busy}
                 onClick={() => send({ type: "practice_advance" })}
               >
-                {s.practiceFirst && s.quizEnabled
-                  ? t("確認テストへ進む", "进入理解测试", "Continue to quiz")
-                  : t("本番へ進む", "进入正式实验", "Continue to main rounds")}
+                {s.kp && s.practice.practiceIndex === 1
+                  ? t("次の練習へ", "下一轮练习", "Next practice round")
+                  : s.practiceFirst && s.quizEnabled
+                    ? t("確認テストへ進む", "进入理解测试", "Continue to quiz")
+                    : t(
+                        "本番へ進む",
+                        "进入正式实验",
+                        "Continue to main rounds",
+                      )}
               </button>
             </div>
           </section>
