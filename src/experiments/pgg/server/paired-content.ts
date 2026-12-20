@@ -31,7 +31,7 @@ export function seniorQuizFor(alpha = defaultAlpha) {
     },
     {
       question:
-        "あなたを含むグループの全員が20点すべてを個人口座に振り込みました。このとき、あなたの点数はいくらですか。",
+        "あなたを含むメンバー全員が、グループ口座に1点も振り込みませんでした(=グループ口座の合計額は0点)。このとき、",
       options: null,
       correct: 20,
       explanation:
@@ -44,8 +44,12 @@ export function seniorQuizFor(alpha = defaultAlpha) {
       explanation: "途中でメンバーが入れ替わる場合があります。",
     },
     {
-      question: "制限時間内に点数を入力しなかった場合は？",
-      options: ["その回の得点なし", "前回の配分を引き継ぐ"],
+      question:
+        "もし制限時間内に回答しなかった場合、グループ口座に振り込む点数はいくつになりますか?",
+      options: [
+        "強制的に0点",
+        "前回のグループ口座への配分を引き継ぐ(初回のみ0点)",
+      ],
       correct: 1,
       explanation: "時間切れでは前の回の配分を用います。第1回は0点です。",
     },

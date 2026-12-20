@@ -1,8 +1,32 @@
 import { syncGridPicker } from "./grid-picker";
 
-// The live roster and the round archive share the same anonymous seat representation.
-export function createTeacherDashboard(loadRound, escape, byId) {
-  const dialog = byId("dashboard"),
+const stages = {
+  tour: "実験説明",
+  practice: "練習",
+  practiceFeedback: "練習結果",
+  waitingPractice: "練習終了待ち",
+  quiz: "理解問題",
+  waitingReview: "全体解説待ち",
+  waitingPre: "事前課題待ち",
+  pre: "1回だけの課題",
+  ready: "開始待ち",
+  countdown: "開始直前",
+  notice: "入替通知",
+  forecast: "予想（未提出）",
+  forecastSubmitted: "予想（提出済み）",
+  decision: "配分（未提出）",
+  submitted: "配分（提出済み）",
+  feedback: "結果確認",
+  survey: "質問票",
+  reflection: "振り返り",
+  finished: "完了",
+  remainder: "抽選待機",
+  incomplete: "準備未完了",
+  robot: "ロボット",
+};
+
+export function createTeacherDashboard(loadRound, escape, byId, teacher) {
+  const dashboard = byId("dashboard"),
     roster = byId("groupMonitor");
   const liveGroup = byId("liveGroup"),
     groupSelect = byId("dashboardGroup"),
@@ -11,7 +35,7 @@ export function createTeacherDashboard(loadRound, escape, byId) {
   const archive = new Map(),
     rendered = new WeakMap();
   let live = null,
-    counts = null,
+    students = new Map(),
     revision = 0;
   const statuses = {
     active: "提出済み",
@@ -41,15 +65,17 @@ export function createTeacherDashboard(loadRound, escape, byId) {
     if (labels.some(([value]) => String(value) === chosen))
       select.value = chosen;
   }
-  function table(headers, rows) {
+  function table(headers, rows, numericColumns = 2) {
+    const align = (index) =>
+      index >= headers.length - numericColumns ? ' class="numeric"' : "";
     return (
       "<table><thead><tr>" +
-      headers.map((h) => `<th scope="col">${h}</th>`).join("") +
+      headers.map((h, i) => `<th scope="col"${align(i)}>${h}</th>`).join("") +
       "</tr></thead><tbody>" +
       rows
         .map(
           ([first, ...cells]) =>
-            `<tr><th scope="row">${first}</th>${cells.map((c) => `<td>${c}</td>`).join("")}</tr>`,
+            `<tr><th scope="row">${first}</th>${cells.map((c, i) => `<td${align(i + 1)}>${c}</td>`).join("")}</tr>`,
         )
         .join("") +
       "</tbody></table>"
@@ -58,14 +84,35 @@ export function createTeacherDashboard(loadRound, escape, byId) {
   function conditionLabel(cell) {
     return cell === "C" ? "固定組 C" : cell ? "交換条件 " + escape(cell) : "";
   }
+  const idHeaders = teacher ? ["入室順", "学籍番号"] : ["入室順"];
+  function identity(seat) {
+    return teacher
+      ? [seat, escape(students.get(seat)?.studentId ?? "—")]
+      : [seat];
+  }
+  function stageLabel(person) {
+    const label = stages[person.stage] ?? statuses[person.stage] ?? "—";
+    const phase = person.round
+      ? `第${person.round}回　${label}`
+      : person.practice
+        ? `${label} ${person.practice} / 2`
+        : label;
+    return `<span class="progress-stage" data-stage="${escape(person.stage)}">${phase}</span>`;
+  }
+  function quizResult(person) {
+    if (person.stage === "robot") return "—";
+    if (!person.quiz) return "未提出";
+    const { correct, total } = person.quiz;
+    return `${Math.round((100 * correct) / total)}%（${correct} / ${total}）`;
+  }
   function seatsTable(seats, cell) {
     return (
       (cell ? "<strong>" + conditionLabel(cell) + "</strong>" : "") +
       table(
-        ["匿名ID", "状態", "拠出（点）", "得点"],
+        [...idHeaders, "状態", "拠出（点）", "得点"],
         seats.map((p) => [
-          escape(p.label),
-          statuses[p.status],
+          ...identity(p.seat),
+          p.robot ? "ロボット" : statuses[p.status],
           p.amount ?? "—",
           p.score ?? "—",
         ]),
@@ -73,14 +120,38 @@ export function createTeacherDashboard(loadRound, escape, byId) {
     );
   }
   function renderRoster() {
-    if (live?.groups.length)
-      render(
-        byId("liveMembers"),
-        seatsTable(
-          live.groups[Number(liveGroup.value) - 1],
-          live.conditions?.[Number(liveGroup.value) - 1],
+    if (!live) return;
+    const group = Number(liveGroup.value);
+    const rows = live.progress.filter((p) => !group || p.group === group);
+    const members = new Map(live.groups.flat().map((p) => [p.seat, p]));
+    const cell = live.conditions?.[group - 1];
+    const header = [
+      ...idHeaders,
+      "段階",
+      ...(live.groups.length ? ["グループ"] : []),
+      "理解問題の正答率（直近）",
+      ...(live.round ? ["拠出（点）", "得点"] : []),
+    ];
+    render(
+      byId("liveMembers"),
+      (cell ? "<strong>" + conditionLabel(cell) + "</strong>" : "") +
+        table(
+          header,
+          rows.map((p) => {
+            const member = members.get(p.seat);
+            return [
+              ...identity(p.seat),
+              stageLabel(p),
+              ...(live.groups.length ? [p.group ?? "—"] : []),
+              quizResult(p),
+              ...(live.round
+                ? [member?.amount ?? "—", member?.score ?? "—"]
+                : []),
+            ];
+          }),
+          live.round ? 3 : 1,
         ),
-      );
+    );
   }
   function metrics(pairs) {
     render(
@@ -88,17 +159,15 @@ export function createTeacherDashboard(loadRound, escape, byId) {
       pairs.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(""),
     );
   }
+  function responseCount(members) {
+    const humans = members.filter((p) => !p.robot);
+    if (!humans.length) return "—";
+    return (
+      humans.filter((p) => p.status === "active").length + " / " + humans.length
+    );
+  }
   function renderDashboard() {
-    if (!dialog.open || !live) return;
-    if (!live.round) {
-      metrics([
-        ["入室者", counts.joined],
-        ["準備完了", counts.ready],
-        ["回答数", 0],
-      ]);
-      render(results, "<p>結果は各ラウンドの終了後に表示されます。</p>");
-      return;
-    }
+    if (!live?.round) return;
     const snapshot =
       roundSelect.value === "live"
         ? live
@@ -121,33 +190,32 @@ export function createTeacherDashboard(loadRound, escape, byId) {
         snapshot.conditions
           ? i + 1 + " · " + escape(snapshot.conditions[i])
           : i + 1,
-        group.filter((p) => p.status === "active").length +
-          " / " +
-          group.length,
+        responseCount(group),
         total ?? "—",
         complete ? total / group.length : "—",
       ];
     });
     const members = groups.flat();
+    const humanGroups = groups
+      .map((g) => g.filter((p) => !p.robot))
+      .filter((g) => g.length);
     metrics([
-      [
-        "回答数",
-        members.filter((p) => p.status === "active").length +
-          " / " +
-          members.length,
-      ],
+      ["回答数", responseCount(members)],
       [
         snapshot.settled ? "欠測" : "未回答",
         members.filter(
-          (p) => p.status === (snapshot.settled ? "missing" : "pending"),
+          (p) =>
+            !p.robot && p.status === (snapshot.settled ? "missing" : "pending"),
         ).length,
       ],
       [
         "全員回答の組",
-        groups.filter((g) => g.length && g.every((p) => p.status === "active"))
-          .length +
-          " / " +
-          groups.length,
+        humanGroups.length
+          ? humanGroups.filter((g) => g.every((p) => p.status === "active"))
+              .length +
+            " / " +
+            humanGroups.length
+          : "—",
       ],
     ]);
     render(
@@ -180,7 +248,10 @@ export function createTeacherDashboard(loadRound, escape, byId) {
         archive.set(n, snapshot);
       } catch {
         if (version === revision) {
-          render(results, '<button type="button">もう一度試す</button>');
+          render(
+            results,
+            '<button class="button secondary" type="button">もう一度試す</button>',
+          );
           results.querySelector("button").onclick = selectRound;
         }
         return;
@@ -188,12 +259,14 @@ export function createTeacherDashboard(loadRound, escape, byId) {
     }
     renderDashboard();
   }
-  function update(liveRound, roomCounts) {
+  function update(liveRound) {
     live = liveRound;
-    counts = roomCounts;
+    students = new Map(live.progress.map((p) => [p.seat, p]));
     const groups = live.groups.map((_, i) => [i + 1, i + 1]);
-    options(liveGroup, groups);
-    roster.hidden = !groups.length;
+    options(liveGroup, [["all", "すべて"], ...groups]);
+    roster.hidden = !live.progress.length;
+    byId("rosterFilter").hidden = !groups.length;
+    dashboard.hidden = !live.round;
     renderRoster();
     options(groupSelect, [["all", "すべて"], ...groups]);
     const latestClosed = live.settled
@@ -209,22 +282,14 @@ export function createTeacherDashboard(loadRound, escape, byId) {
     ]);
     groupSelect.disabled = roundSelect.disabled = !groups.length;
     [liveGroup, groupSelect, roundSelect].forEach(syncGridPicker);
-    const trigger = byId("showDashboard");
-    if (trigger) {
-      trigger.hidden = false;
-      trigger.onclick = () => {
-        dialog.showModal();
-        void selectRound();
-      };
-    }
     renderDashboard();
   }
   function hide() {
     revision++;
     live = null;
-    counts = null;
+    students.clear();
     archive.clear();
-    if (dialog.open) dialog.close();
+    dashboard.hidden = true;
     roster.hidden = true;
     for (const element of [
       liveGroup,
@@ -239,9 +304,5 @@ export function createTeacherDashboard(loadRound, escape, byId) {
   liveGroup.onchange = renderRoster;
   groupSelect.onchange = renderDashboard;
   roundSelect.onchange = selectRound;
-  dialog.onclose = () => {
-    revision++;
-    byId("showDashboard")?.focus({ preventScroll: true });
-  };
   return { update, hide };
 }

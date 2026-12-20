@@ -236,9 +236,21 @@
   font-variant-numeric: tabular-nums;
 }
 
+@media (max-width: 639px), (max-height: 800px) {
+  .demoSummary {
+    order: 1;
+    padding: 12px;
+    row-gap: 7px;
+  }
+}
+
 @media (max-width: 639px) {
   .demoMain {
-    padding-top: 12px;
+    padding-top: 8px;
+  }
+
+  .demoMain .setup {
+    padding-block: 10px;
   }
 
   .demoHeading {
@@ -289,17 +301,18 @@
 
   .demoMain .form,
   .demoMain .pair {
-    gap: 10px;
+    gap: 6px;
   }
 
   .demoMain :global(.field) {
     gap: 4px;
   }
 
-  .demoSummary {
-    order: 1;
-    padding: 12px;
-    row-gap: 7px;
+  .demoMain .pair > label:last-child {
+    display: grid;
+    grid-template-columns: auto minmax(74px, 120px);
+    align-items: center;
+    justify-content: space-between;
   }
 
   .demoMain .actions {
@@ -312,6 +325,15 @@
 }
 
 @media (min-width: 640px) {
+  .demoMain:global(.narrow-main) {
+    padding-top: 16px;
+  }
+  .demoMain .setup {
+    padding-block: 20px;
+  }
+  .demoMain .form {
+    gap: 12px;
+  }
   .demoSummary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

@@ -5,8 +5,10 @@ import {
   pairedConfig,
   professorProtocol,
   seniorProtocol,
+  pilotProtocol,
+  maxParticipants,
   integratedProtocol,
-  minReady,
+  minParticipants,
   maxSeats,
 } from "@/experiments/pgg/protocol";
 import { validTiming, type Timing } from "@/experiments/pgg/timing";
@@ -34,7 +36,12 @@ export const create = z.discriminatedUnion("mode", [
       consentMode: z.literal("external").optional(),
       agree: z.literal(true).optional(),
       protocol: z
-        .enum([seniorProtocol, professorProtocol, integratedProtocol])
+        .enum([
+          seniorProtocol,
+          professorProtocol,
+          integratedProtocol,
+          pilotProtocol,
+        ])
         .optional(),
       size: z.number().int().optional(),
       rounds: z.number().int().min(1).max(24).optional(),
@@ -53,20 +60,25 @@ export const create = z.discriminatedUnion("mode", [
         common,
         z
           .object({
-            protocol: z.enum([seniorProtocol, integratedProtocol]),
+            protocol: z.enum([
+              seniorProtocol,
+              integratedProtocol,
+              pilotProtocol,
+            ]),
             alpha,
-            size: z
-              .number()
-              .int()
-              .min(minReady)
-              .max(maxSeats)
-              .default(maxSeats),
+            size: z.number().int().positive().default(maxSeats),
             timing,
           })
-          .strict(),
+          .strict()
+          .refine(
+            (c) =>
+              c.size >= minParticipants(c.protocol) &&
+              c.size <= maxParticipants(c.protocol),
+          ),
       ]),
     })
-    .strict(),
+    .strict()
+    .refine((d) => d.mode !== "formal" || d.config.protocol !== pilotProtocol),
 ]);
 
 export function roomConfig(

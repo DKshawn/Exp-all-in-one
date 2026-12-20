@@ -1,6 +1,7 @@
 import { testStudent } from "../helpers/student";
 import {
   checkCountdownColor,
+  createPggRoom,
   checkMemberNames,
   checkExchangeTable,
   checkPrePicker,
@@ -135,6 +136,32 @@ test.beforeEach(({ baseURL }) => {
     "Synthetic PGG checks use loopback only.",
   );
 });
+test("PGG demo waits for client settings before enabling input and navigation", async ({
+  page,
+}) => {
+  await page.goto("/pgg/demo?preset=integrated");
+  await enterTeacherPage(page);
+  const preset = page.locator("#preset");
+  await expect(preset).toBeEnabled();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/*", async (route) => {
+    if (route.request().resourceType() === "script") await gate;
+    await route.continue();
+  });
+  try {
+    await page.reload({ waitUntil: "commit" });
+    await expect(preset).toBeDisabled();
+    await expect(page.locator('[name="feedbackSeconds"]')).toBeDisabled();
+    await expect(page.locator('a[href*="step=play"]')).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(preset).toBeEnabled();
+  await expect(page.getByRole("link", { name: "実験説明へ" })).toBeVisible();
+});
 test("PGG Demo opens instructions directly and supports two practices, private controls, dashboard and withdrawal from the demo", async ({
   page,
   baseURL,
@@ -232,9 +259,10 @@ test("PGG Demo opens instructions directly and supports two practices, private c
     (await page.request.post(path, { data: { op: "state" } })).status(),
   ).toBe(400);
   await page.locator("#switchDemo").click();
-  await page.locator("#showDashboard").click();
+  await expect(page.locator("#showDashboard")).toHaveCount(0);
+  await expect(page.locator("#liveMembers table")).toBeVisible();
+  await expect(page.locator("#liveMembers")).not.toContainText("学籍番号");
   await expect(page.locator("#dashboard")).toBeVisible();
-  await page.keyboard.press("Escape");
   await page.locator("#demoEnd").click();
   await page.locator("#confirmAction").click();
   await expect(page.locator("#restartDemo")).toBeVisible();
@@ -351,12 +379,15 @@ test("integrated demo preserves the timed preparation and shows one previous rou
 }, info) => {
   await page.goto("/pgg/demo?preset=integrated&size=80");
   await enterTeacherPage(page);
+  await expect(page.locator("#preset")).toBeEnabled();
   await page.getByText("準備・回別設定", { exact: true }).click();
   await page.locator('[name="countdownSeconds"]').fill("1");
   await page.locator('[name="feedbackSeconds"]').fill("60");
   await page.locator('[name="quizSeconds"]').fill("90");
   await page.locator('[name="preSeconds"]').fill("5");
-  await page.getByRole("link", { name: "実験説明へ" }).click();
+  const start = page.getByRole("link", { name: "実験説明へ" });
+  await expect(start).toHaveAttribute("href", /[?&]feedbackSeconds=60(?:&|$)/);
+  await start.click();
   await expect(page.locator(".demo-controls")).toHaveAttribute("inert", "");
   await page.locator("#tourClose").click();
   await page.locator("#switchDemo").click();
@@ -400,7 +431,7 @@ test("integrated demo preserves the timed preparation and shows one previous rou
     /18点$/,
     /40点$/,
     /途中で入れ替わることがある/,
-    /前回の配分を引き継ぐ/,
+    /前回のグループ口座への配分を引き継ぐ/,
   ])
     await page.getByRole("radio", { name }).check();
   await page.locator("#checkQuiz").click();
@@ -579,6 +610,7 @@ test("integrated demo keeps the departure unmarked at both exchanges", async ({
     }
     if ([8, 9, 12, 16, 17, 20].includes(r)) {
       await expect(page.locator(".forecast h2")).toHaveText("他の4人の予想");
+      await expect(page.locator("#clockBar")).toHaveAttribute("max", "30");
       await expect(page.locator(".forecast p").first()).toHaveText(
         "この回、他の4人がグループ口座に配分する点数の平均を予想してください。",
       );
@@ -770,10 +802,8 @@ for (const preset of researchFixture
     if (researchFixture)
       await page.locator('[name="mode"]').selectOption("formal");
     await page.locator('[name="entry-pin"]').check();
-    await page.getByRole("button", { name: "ルームを作成" }).click();
-    await expect(page.getByText("出席表 CSV", { exact: true })).toBeVisible();
+    const code = await createPggRoom(page);
     await expect(page.locator("#ticketsLabel")).toHaveCount(0);
-    const code = new URL(page.url()).pathname.split("/").pop()!;
     const student = await browser.newPage({
       baseURL,
       viewport: { width: 320, height: 740 },
@@ -842,15 +872,13 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
   await page.locator('[name="password"]').fill(recovery);
   if (formal) await page.locator('[name="mode"]').selectOption("formal");
   await page.locator('[name="entry-pin"]').check();
-  await page.getByRole("button", { name: "ルームを作成" }).click();
-  await expect(page.getByText("出席表 CSV", { exact: true })).toBeVisible();
+  const code = await createPggRoom(page);
   await expect(page.locator("#ticketsLabel")).toHaveCount(0);
   const browserEvidence = [] as {
     round: number;
     ownLabel: string;
     members: Record<string, number | null>;
   }[];
-  const code = new URL(page.url()).pathname.split("/").pop()!;
   const path = "/api/rooms/" + code + "/pgg",
     url = baseURL + path;
   const tc = async (op: string, data = {}) => {
@@ -1194,7 +1222,8 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
       .first()
       .fill(recovery);
     await page.getByRole("button", { name: "管理画面に入る" }).click();
-    await page.locator("#showDashboard").click();
+    await expect(page.locator("#showDashboard")).toHaveCount(0);
+    await expect(page.locator("#dashboard")).toBeVisible();
     await page.setViewportSize({ width: 320, height: 740 });
     for (const [id, count] of [
       ["dashboardRound", 25],

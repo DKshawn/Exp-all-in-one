@@ -28,6 +28,7 @@ export type Clock = {
   round: number;
   rev: number;
   activeCount?: number;
+  robotCount?: number;
   waitingCount?: number;
   incompleteCount?: number;
   released?: boolean;
@@ -56,6 +57,7 @@ export type ExchangeDisplay = {
   }[];
 };
 export type Seat = {
+  robot?: true;
   waiting?: "remainder" | "incomplete";
   quizOrder?: (number[] | null)[];
   survey?: { selection: string; explanation: string; change: string } | null;
@@ -102,6 +104,7 @@ export type Seat = {
 };
 export type Vote = { id: number; amount: number; elapsed: number };
 export type Row = {
+  robot?: true;
   id: number;
   round: number;
   group: number;

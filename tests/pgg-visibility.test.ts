@@ -200,11 +200,13 @@ test("70 to 100 completed seats produce identical random draws and payoffs in bo
 
 test("quiz shuffling is persistent, scores the content, and leaves question 3 numeric", () => {
   const orders = new Set<string>();
+  const timeoutOrders = new Set<string>();
   for (let id = 0; id < 40; id++) {
     const p = newSeat(id, 1);
     p.quizOrder = quizOrder(300, id);
     const qs = questionsFor(p);
     orders.add(JSON.stringify(qs));
+    timeoutOrders.add(JSON.stringify(qs[4].options));
     const quiz = qs.map(
       (q, i) =>
         q.options?.indexOf(seniorQuiz[i].options![seniorQuiz[i].correct]) ?? 20,
@@ -220,6 +222,7 @@ test("quiz shuffling is persistent, scores the content, and leaves question 3 nu
     assert.deepEqual(p.quiz, [1, 1, 20, 0, 1]);
   }
   assert.ok(orders.size > 1);
+  assert.equal(timeoutOrders.size, 2);
 });
 
 test("a demo with leftover seats excludes standby bots from forecasts and voting", async () => {
@@ -238,7 +241,7 @@ test("a demo with leftover seats excludes standby bots from forecasts and voting
     const cmd = (op: string, d = {}) =>
       service.command(room.code, "student", room.token, op, d);
     await cmd("demoSkip", { rev: 0 });
-    now += 355000;
+    now += 370000;
     const state = (await cmd("state", { monitor: true })) as {
       waiting?: string;
       monitor?: { groups: unknown[] };
@@ -419,7 +422,7 @@ test("partial attendance, a withdrawal, a late seat and the hidden survey surviv
       "incomplete",
     );
     assert.equal(snapshot.participants[79].payment.yen, 0);
-    now += 335000;
+    now += 350000;
     const state = (await sc(player, "state")) as {
       phase: string;
       exchangeDisplay: Seat["exchangeDisplay"];

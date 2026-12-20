@@ -6,7 +6,7 @@ In [a series](classroom.md), every experiment needs an available seat, including
 
 Teachers choose [student entry fields](classroom.md) when creating the room. Nickname and student ID are selected by default. The reentry PIN is off by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
 
-Teachers create a pilot or research room in Public Goods Games. All three presets handle consent separately. Students enter the room code, complete the fields shown and select **Join room**. Students who withdraw cannot rejoin.
+Teachers create a pilot or research room in Public Goods Games. Consent is handled separately for every preset. Students enter the room code, complete the fields shown and select **Join room**. Students who withdraw cannot rejoin.
 
 Teachers can download **Attendance CSV** and **Individual results CSV**. By default, the latter lists each student’s ID, nickname, contribution and score for each settled round. Other group members still see only aliases.
 
@@ -18,13 +18,13 @@ Professor has two practice rounds after the tour. In Senior and Integrated, each
 
 ## Marginal per capita return (α)
 
-For any preset, set α before starting a demo or when creating a pilot or research room. It defaults to 0.4. Values start at 0.21 in steps of 0.01 and can equal or exceed 1. Each point contributed to a five-person group returns α points to each member and 5α points to the group. At α = 1.2, keeping 10 points and pooling 26 points across the group gives you 41.2 points.
+Set α before starting a demo or when creating a room. It defaults to 0.4. Values start at 0.21 in steps of 0.01 and can equal or exceed 1. Each point contributed to a five-person group returns α points to each member and 5α points to the group. At α = 1.2, keeping 10 points and pooling 26 points across the group gives you 41.2 points.
 
 The rate stays fixed throughout the room. The tour, practice, quiz and explanations, pre-task and main rounds all use it. The research JSON records it in `config.alpha`. Older rooms without the setting use 0.4. Demo progress is saved separately for each rate.
 
 ## Timing
 
-Demos, pilots and research rooms share **Timing (s)**. Enter whole seconds from 1 to 3600. The durations below are defaults. Set the decision and feedback times for all rounds. Senior and Integrated also support custom forecast and group notice times.
+Demos, pilots and research rooms share **Timing (s)**. Enter whole seconds from 1 to 3600. The durations below are defaults. Set the decision and feedback times for all rounds. Senior, Senior pilot and Integrated also support custom forecast and group notice times. Each forecast defaults to 30 seconds. Once the demo checks for saved progress, you can adjust settings and start or resume the session.
 
 Open **Setup & rounds** to change the countdown. Senior and Integrated also offer quiz and pre-task times. All countdowns show the remaining seconds in red for participants and teachers. In Senior and Integrated, the quiz and the one-time task (1回だけの課題) also show a bar that shrinks in proportion to the time remaining. The bar and seconds freeze together when paused and stay at the top as participants scroll. The Professor quiz is untimed. The teacher can complete the collective review after the quiz limit. Late pre-task submissions are accepted and flagged. Select a round to adjust any stage that occurs in it. For example, set decisions to 30 seconds and round 9 to 45 seconds. Round 10 still allows 30 seconds. Clear an individual field to inherit the shared time. **Reset times** clears all timing changes.
 
@@ -40,6 +40,26 @@ The shared 0–20 panel stays to the right of the questions on a computer. On a 
 
 Wait for group assignment after submission. The first round announces that groups are ready. Your label is 「あなた」. Peers initially appear as 「メンバーA」 through 「メンバーD」. The first practice and main rounds show dashes for previous scores and contributions. Other members’ choices remain hidden until settlement. The results show the calculation on one line, for example at the default rate `30 = (10) + 0.4 × (50)`. Each operator (`=`, `+`, `×`) is centered in the gap between its two operands. The second line identifies your score, your individual deposit and the group account total directly below each value. The bar chart shows how much each group member put into the group account. Zero contributions appear as 0.
 
+## Monitoring progress on the teacher page
+
+The participant table (参加者の進捗) lists participants in entry order and supports filtering by group. Only an authorized teacher for that room can see the student ID entered at admission. Missing IDs show “—”. The demo omits the student ID column.
+
+The stage column (段階) tracks each participant through instructions, practice, the quiz, the pre-task, waiting to start, play, the survey and completion, as applicable. During play it shows the round number and whether that participant has submitted a forecast or contribution.
+
+The quiz column (理解問題の正答率（直近）) shows the latest saved attempt as a percentage and a count, such as “80%（4 / 5）”. A participant with no saved attempt shows “未提出”. The Professor protocol saves only fully correct attempts. Passing requirements are unchanged for all presets.
+
+Under round results (ラウンド別結果) on the same page, select a round and group to review membership, submissions, missing responses, withdrawals, contributions and scores for that round.
+
+## Senior pilot with automatic robot seats
+
+Select **先輩案 Pilot（自動補充）** under **実験プリセット** for a practice room or [demo](https://exp-all-in-one.vercel.app/pgg/demo?preset=senior-pilot&size=13). The admission limit defaults to 100 people and accepts 1 to 5,000. You can start before the room fills. Demo turnout includes the operator and ranges from 1 to 100, with a default of 15.
+
+1. The pre-task starts once at least one person is present and everyone present passes the quiz. If time runs out, the teacher can complete the class review.
+2. When the intended participants have finished the pre-task, choose **この人数で開始する**. Everyone who finished and is still present plays. Incomplete seats sit out. Robots bring the total to the next multiple of ten. With 13 participants the room adds seven robots. With 20 it adds none. There is no standby lottery.
+3. The initial assignment distributes robots as evenly as possible across groups of five. Groups play in pairs. The pilot retains Senior’s 24 rounds, six forecasts and visible departing labels. Exchanges happen at rounds 9 and 17. Two groups exchange with each other twice. With four or more groups, the second exchange uses new partners.
+
+The tour explains that robots may participate. Each robot uses the room seed to draw independent uniform integers from 0 to 20 for the pre-task, forecasts and contributions. Robots participate in scoring and exchanges. Teachers can see how many seats were added and identify robot seats. Attendance and individual results CSVs, survey progress and payments cover people only. The JSON export records launch counts in `config.humanCount` and `config.robotCount`. Robot seats and their round records carry `robot: true`.
+
 ## Senior and Integrated
 
 | Preset              | What participants see at an exchange                                                                                                    | Research approval              |
@@ -51,13 +71,13 @@ Both use groups of five and 24 rounds. New rooms have no fixed groups or practic
 
 ### Preparation and launch
 
-1. The five-question quiz defaults to six minutes. Question 3 takes a number. The other four questions shuffle choices for each participant and keep that order through reloads and retries. Students can read explanations and try again. Those who pass wait for the others. The pre-task starts automatically for the whole class when at least 70 participants are present and everyone present has passed. If time runs out, the teacher reads the explanations aloud and selects **全体解説を完了**. Everyone then proceeds together, including students who have yet to pass.
+1. The five-question quiz defaults to six minutes. In question 3, students enter their payoff when nobody contributes to the group account (20 points). Question 5 asks how much goes into the group account after a timeout. The other four questions shuffle choices for each participant and keep that order through reloads and retries. Students can read explanations and try again. Those who pass wait for the others. The pre-task starts automatically for the whole class when at least 70 participants are present and everyone present has passed. If time runs out, the teacher reads the explanations aloud and selects **全体解説を完了**. Everyone then proceeds together, including students who have yet to pass.
 2. The one-round task defaults to five minutes. The system flags late submissions. Question 2 covers eleven separate scenarios. One randomly drawn person per initial group uses the conditional table with linear interpolation. The other four use question 1. Results appear at the end. Students joining for the first time during the pre-task finish the tour and pass the quiz before taking the pre-task. The shared deadline stays the same.
 3. Capacity ranges from 70 to 100 and defaults to 100. Once at least 70 participants have completed the task and remain in the room, select この人数で開始する and confirm. Divide the eligible count by five and round down for up to 20 groups. The computer randomly draws the remaining zero to four people from everyone eligible. Each waits and receives a fixed ¥1,500. Incomplete participants also wait without an automatic fixed payment. Confirm again if the eligible count changes.
 
 ### Exchanges and forecasts
 
-The countdown lasts 10 seconds. Each decision lasts 30 seconds and results last 10 seconds. Rounds 8, 9, 12, 16, 17 and 20 use the same 15-second forecast of the other four members’ mean contribution. Rounds 8 and 16 give no advance warning. In rounds 9 and 17 a five-second notice announces one replacement per group. Participants see the previous table before forecasting, then allocate. The table stays visible during the forecast. Movers see a personal notice and the destination group’s previous table. The new member’s contribution is blank. Participants never see the selection reason during play. The chart puts the viewer first and sorts peers by letter. Decision screens show the previous result.
+The countdown lasts 10 seconds. Each decision lasts 30 seconds and results last 10 seconds. Rounds 8, 9, 12, 16, 17 and 20 use the same 30-second forecast of the other four members’ mean contribution. Rounds 8 and 16 give no advance warning. In rounds 9 and 17 a five-second notice announces one replacement per group. Participants see the previous table before forecasting, then allocate. The table stays visible during the forecast. Movers see a personal notice and the destination group’s previous table. The new member’s contribution is blank. Participants never see the selection reason during play. The chart puts the viewer first and sorts peers by letter. Decision screens show the previous result.
 
 Within each group, L has the lowest total over the previous four rounds, with random tie-breaking. Draw M randomly from the remaining four. The other three are the core. Pair all groups if their number is even. If odd, form one directed cycle of three and pair the rest. Avoid repeating a destination at the second exchange. Randomly assign L, L, M in the first cycle and L, M, M in the second.
 
@@ -83,7 +103,7 @@ Type is based first on the single pre-choice, otherwise the conditional mean. Lo
 
 At the start of round 9, every member of a group that exchanged participants sees a notice in the center of the screen, in both research rooms and the demo. It shrinks into place below the round progress bar. Participants can submit while it is visible. With reduced motion enabled, the notice appears directly below the progress bar.
 
-The teacher dashboard shows submitted, missing and withdrawn seats and past group membership. Students receive their own history and the last settled group’s anonymous feedback. Teacher JSON contains configuration, practice, pre-measures, pools, allocation and person-round records, without student IDs, nicknames, PINs or session credentials. New entries have `consentMode` set to `external` and an admission time in `joinedAt`. Both `consent` and `accepted` are `null`. Existing consent versions and acceptance times are preserved. The export sets `config.consentVersion` to `null` for rooms with only external entries and `mixed` for rooms with multiple versions or a mix of external and earlier entries. Payment, withdrawal handling, thresholds, islands, primary contrasts and H1 definitions await research confirmation.
+Teachers can download the research JSON. Students receive their own history and the last settled group’s anonymous feedback. Teacher JSON contains configuration, practice, pre-measures, pools, allocation and person-round records, without student IDs, nicknames, PINs or session credentials. New entries have `consentMode` set to `external` and an admission time in `joinedAt`. Both `consent` and `accepted` are `null`. Existing consent versions and acceptance times are preserved. The export sets `config.consentVersion` to `null` for rooms with only external entries and `mixed` for rooms with multiple versions or a mix of external and earlier entries. Payment, withdrawal handling, thresholds, islands, primary contrasts and H1 definitions await research confirmation.
 
 The teacher’s demo list opens **Experiment settings** with Professor selected by default. Choose **View instructions** to create the demo room and start the tour. Use **Back to settings** to change the selection. The room has one user and 29 simulated seats by default. Demo rooms are excluded from research room management and research exports.
 

@@ -1,5 +1,10 @@
 import { practiceExample } from "../allocation";
-import { integratedProtocol, isPaired, seniorProtocol } from "../protocol";
+import {
+  integratedProtocol,
+  isPaired,
+  seniorProtocol,
+  pilotProtocol,
+} from "../protocol";
 import { timingFor } from "../timing";
 import { spotlight } from "./tour-spotlight";
 
@@ -51,7 +56,10 @@ function lesson(s, { step, own }) {
         title: "20点を分ける",
         text:
           "グループ口座に入れる点数を選んでみましょう。残りは個人口座に入ります。" +
-          timeLimit(s),
+          timeLimit(s) +
+          (s.protocol === pilotProtocol
+            ? "この予備実験では、人数が足りない場合にロボットも参加します。"
+            : ""),
         detail: '<output id="tourSplit" aria-live="polite"></output>',
       };
     case 1:

@@ -1,6 +1,7 @@
 import { testStudent } from "../helpers/student";
 import {
   checkCountdownColor,
+  createPggRoom,
   checkMemberNames,
   checkExchangeTable,
   checkPrePicker,
@@ -10,7 +11,12 @@ import {
 } from "./helpers/pgg-tour";
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { enterTeacherPage } from "./helpers/teacher-login";
-import { seniorProtocol } from "../../src/experiments/pgg/protocol";
+import {
+  integratedProtocol,
+  pilotProtocol,
+  professorProtocol,
+  seniorProtocol,
+} from "../../src/experiments/pgg/protocol";
 import { seniorQuiz } from "../../src/experiments/pgg/server/paired-content";
 
 test.use({ hasTouch: true });
@@ -85,12 +91,20 @@ async function answerQuiz(page: Page) {
     "問5",
   ]);
   await expect(page.locator(".quiz-question")).toHaveCount(5);
-  await expect(page.locator(".quiz-question").last()).not.toContainText(
-    "必ず0点",
+  await expect(page.locator("#question2")).toHaveText(
+    "あなたを含むメンバー全員が、グループ口座に1点も振り込みませんでした(=グループ口座の合計額は0点)。このとき、",
   );
-  await expect(
-    page.getByRole("radio", { name: /^[12]\.\s*前回の配分を引き継ぐ$/ }),
-  ).toBeVisible();
+  await expect(page.locator("#question4")).toHaveText(
+    "もし制限時間内に回答しなかった場合、グループ口座に振り込む点数はいくつになりますか?",
+  );
+  const timeoutOptions = page.locator("#sq4-0, #sq4-1");
+  await expect(timeoutOptions).toHaveCount(2);
+  for (const option of [
+    "前回のグループ口座への配分を引き継ぐ(初回のみ0点)",
+    "強制的に0点",
+  ]) {
+    await expect(page.getByRole("radio", { name: option })).toBeVisible();
+  }
   await expect(page.locator("#sq2")).toHaveAttribute("type", "number");
   for (const { options, correct } of seniorQuiz) {
     if (!options) await page.locator("#sq2").fill(String(correct));
@@ -150,6 +164,224 @@ test.beforeEach(({ baseURL }) => {
     "Synthetic local rooms only",
   );
 });
+
+async function createProgressRoom(page: Page, studentId: boolean) {
+  await page.goto("/teacher?experiment=pgg");
+  await enterTeacherPage(page);
+  const creation = await page.request.post("/api/pgg/rooms", {
+    data: {
+      title: "Synthetic PGG progress",
+      password: "only-for-test",
+      mode: "practice",
+      entryFields: { nickname: true, studentId, pin: true },
+      config: {
+        protocol: pilotProtocol,
+        size: 4,
+        timing: { countdownSeconds: 1, answerSeconds: 60 },
+      },
+    },
+  });
+  expect(creation.ok()).toBeTruthy();
+  const { code } = await creation.json();
+  await page.goto("/room/" + code + "?entry=teacher");
+  return { code, endpoint: "/api/rooms/" + code };
+}
+
+test("PGG teacher sees a dash when entry does not collect a student ID", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const { endpoint } = await createProgressRoom(page, false);
+  const student = await browser.newContext({ baseURL });
+  try {
+    const { nickname, pin } = testStudent(0);
+    const result = await student.request.post(endpoint + "/join", {
+      data: { nickname, pin },
+    });
+    expect(result.ok()).toBeTruthy();
+    const row = page.locator("#liveMembers tbody tr");
+    await expect(row.locator("td").first()).toHaveText("—");
+    await expect(row).not.toContainText(/Test Student|#\d{7}/);
+    const denied = await student.request.post(
+      endpoint + "/pgg?session=teacher",
+      {
+        data: { op: "host" },
+      },
+    );
+    expect([401, 403]).toContain(denied.status());
+  } finally {
+    await student.close();
+    await page.request.delete(endpoint, { data: { confirmed: true } });
+  }
+});
+
+test("PGG teacher sees entry IDs, individual progress and latest quiz inline", async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  const { code, endpoint } = await createProgressRoom(page, true);
+  const contexts = await Promise.all(
+    [0, 1, 2, 3].map(() => browser.newContext({ baseURL })),
+  );
+  try {
+    const request = async (id: number, op: string, data = {}) => {
+      const resp = await contexts[id].request.post(
+        endpoint + "/pgg?session=student",
+        { data: { op, ...data } },
+      );
+      expect(resp.ok(), op).toBeTruthy();
+      return resp.json();
+    };
+    const finishTour = async (id: number) => {
+      await request(id, "finishTour");
+      const state = await request(id, "state", { monitor: true });
+      expect(state).not.toHaveProperty("monitor");
+      return seniorQuiz.map(({ correct, options }, i) =>
+        options
+          ? state.questions[i].options.indexOf(options[correct])
+          : correct,
+      );
+    };
+    const correct: number[][] = [];
+    for (let id = 0; id < 4; id++) {
+      const student = contexts[id].request;
+      expect(
+        (
+          await student.post(endpoint + "/join", { data: testStudent(id) })
+        ).ok(),
+      ).toBeTruthy();
+      if (id !== 0) correct[id] = await finishTour(id);
+    }
+    const wrong = [...correct[2]];
+    wrong[2] = 40;
+    await request(2, "quiz", { quiz: wrong });
+    await request(3, "quiz", { quiz: correct[3] });
+    const roster = page.locator("#liveMembers");
+    const row = (id: number) =>
+      roster.locator("tbody tr").filter({ hasText: testStudent(id).studentId });
+    await expect(
+      roster.getByRole("columnheader", { name: "学籍番号" }),
+    ).toBeVisible();
+    await expect(
+      roster.getByRole("columnheader", { name: "理解問題の正答率（直近）" }),
+    ).toBeVisible();
+    await expect(roster).not.toContainText(/Test Student|匿名ID/);
+    await expect(page.locator("#showDashboard")).toHaveCount(0);
+    await expect(row(0)).toContainText("実験説明");
+    await expect(row(1)).toContainText("理解問題");
+    await expect(row(1)).toContainText("未提出");
+    await expect(row(2)).toContainText("80%（4 / 5）");
+    await expect(row(3)).toContainText("事前課題待ち");
+    await expect(row(3)).toContainText("100%（5 / 5）");
+    await page.screenshot({
+      path: info.outputPath("progress-mixed.png"),
+      fullPage: true,
+    });
+    const studentPage = await contexts[0].newPage();
+    await studentPage.goto("/room/" + code + "?entry=student");
+    await expect(studentPage.locator("#tour")).toBeVisible();
+    await expect(studentPage.locator("#groupMonitor, #dashboard")).toHaveCount(
+      0,
+    );
+    await studentPage.close();
+    correct[0] = await finishTour(0);
+    for (const id of [0, 1, 2])
+      await request(id, "quiz", { quiz: correct[id] });
+    await expect(row(2)).toContainText("100%（5 / 5）");
+    for (const id of [0, 1, 2])
+      await request(id, "ready", { pre: 10, curve: Array(11).fill(10) });
+    await expect(row(0)).toContainText("開始待ち");
+    await expect(row(3)).toContainText("1回だけの課題");
+    await page.locator("#advance").click();
+    await page.locator("#confirmAction").click();
+    await expect(row(1)).toContainText("第1回　配分（未提出）");
+    await expect(roster).not.toContainText("匿名ID");
+    await request(0, "vote", { round: 1, value: 0 });
+    await expect(row(0)).toContainText("第1回　配分（提出済み）");
+    await expect(row(1)).toContainText("第1回　配分（未提出）");
+    await expect(row(3)).toContainText("準備未完了");
+    const robots = roster.locator("tbody tr").filter({ hasText: "ロボット" });
+    await expect(robots).toHaveCount(7);
+    const robot = robots.first();
+    await expect(robot.locator("td").first()).toHaveText("—");
+    await expect(page.locator("#dashboardResults table")).toBeVisible();
+    for (const width of [1280, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 810 });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      expect(
+        await page
+          .locator(
+            "#mode, .metrics dt, .metrics dd, .monitor-heading h2, #rosterTitle, .filter-field label",
+          )
+          .evaluateAll((labels) =>
+            labels
+              .filter((el) => el.clientWidth > 0)
+              .every((el) => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                return (
+                  range.getClientRects().length === 1 &&
+                  el.scrollWidth <= el.clientWidth
+                );
+              }),
+          ),
+      ).toBe(true);
+      const bounds = await roster.boundingBox();
+      const stage = await row(0).locator(".progress-stage").boundingBox();
+      expect(stage!.x + stage!.width).toBeLessThanOrEqual(
+        bounds!.x + bounds!.width,
+      );
+      await page.screenshot({
+        path: info.outputPath("progress-" + width + ".png"),
+        fullPage: true,
+      });
+    }
+    await page.locator("#liveGroup-trigger").click();
+    await page.locator('.grid-options button[value="1"]').click();
+    await expect(roster.locator("tbody tr")).toHaveCount(5);
+    await page.locator("#dashboardGroup-trigger").click();
+    await page.locator('.grid-options button[value="1"]').click();
+    await expect(page.locator("#dashboardResults tbody tr")).toHaveCount(5);
+    await expect(page.locator("#dashboardResults")).toContainText("学籍番号");
+    await expect(page.locator("#dashboardResults")).not.toContainText("匿名ID");
+  } finally {
+    await Promise.all(contexts.map((c) => c.close()));
+    await page.request.delete(endpoint, { data: { confirmed: true } });
+  }
+});
+
+test("teacher and demo settings default to 30 seconds per forecast", async ({
+  page,
+}) => {
+  for (const url of ["/teacher?experiment=pgg", "/pgg/demo"]) {
+    await page.goto(url);
+    await enterTeacherPage(page);
+    const preset = page.getByLabel("実験プリセット");
+    const forecast = page.locator('[name="forecastSeconds"]');
+    await preset.selectOption(professorProtocol);
+    await expect(forecast).toHaveCount(0);
+    for (const protocol of [
+      seniorProtocol,
+      integratedProtocol,
+      pilotProtocol,
+    ]) {
+      await preset.selectOption(protocol);
+      await expect(forecast).toHaveValue("30");
+      await expect(page.locator("output")).toContainText("19分20秒");
+      await forecast.fill("15");
+      await expect(page.locator("output")).toContainText("17分50秒");
+      await page.getByRole("button", { name: "初期値に戻す" }).click();
+      await expect(forecast).toHaveValue("30");
+    }
+  }
+});
+
 test("paired teacher room reaches a real round with every mobile allocation on the first screen", async ({
   page,
   browser,
@@ -172,14 +404,12 @@ test("paired teacher room reaches a real round with every mobile allocation on t
   await page.locator('[name="quizSeconds"]').fill("120");
   await page.locator('[name="preSeconds"]').fill("3600");
   await page.locator('[name="entry-pin"]').check();
-  await page.getByRole("button", { name: "ルームを作成" }).click();
-  await expect(page.getByText("出席表 CSV", { exact: true })).toBeVisible();
+  const code = await createPggRoom(page);
   await expect(page.locator("#ticketsLabel")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "理解問題を開始" }),
   ).toHaveCount(0);
   await expect(page.locator("#collectiveReview")).toHaveCount(0);
-  const code = new URL(page.url()).pathname.split("/").pop()!;
   const context = await browser.newContext({
     baseURL,
     viewport: { width: 320, height: 740 },
@@ -361,6 +591,7 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
   test.setTimeout(180000);
   await page.goto("/pgg/demo?preset=" + seniorProtocol);
   await enterTeacherPage(page);
+  await expect(page.locator("#preset")).toBeEnabled();
   await expect(page.locator("#preset")).toHaveValue(seniorProtocol);
   await page.locator("#preset").selectOption("abc-150");
   await expect(page).toHaveURL(/preset=abc-150/);

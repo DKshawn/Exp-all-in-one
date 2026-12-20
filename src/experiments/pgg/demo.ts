@@ -4,12 +4,16 @@ import {
   demoSizes,
   professorProtocol,
   professorSizes,
+  pilotProtocol,
+  pilotDemoSize,
+  maxSeats,
   seniorProtocol,
   type Protocol,
 } from "./protocol";
 
 import {
   isSeconds,
+  legacyForecastSeconds,
   roundKeys,
   timingFor,
   timingKeys,
@@ -43,14 +47,27 @@ const roundParam: Record<RoundKey, string> = {
   noticeSeconds: "n",
 };
 
+const pilotDemoSizes = Array.from({ length: maxSeats }, (_, i) => i + 1);
+export function sizesForDemo(protocol: Protocol) {
+  return protocol === pilotProtocol
+    ? pilotDemoSizes
+    : protocol === professorProtocol
+      ? professorSizes
+      : demoSizes;
+}
+
 export function demoSelection(query: URLSearchParams): DemoSelection {
   const preset = query.get("preset");
   const protocol =
-    preset === integratedProtocol || preset === seniorProtocol
+    preset === integratedProtocol ||
+    preset === seniorProtocol ||
+    preset === pilotProtocol
       ? preset
       : professorProtocol;
-  const sizes = protocol === professorProtocol ? professorSizes : demoSizes;
-  const size = sizes.find((n) => String(n) === query.get("size")) ?? sizes[0];
+  const sizes = sizesForDemo(protocol);
+  const size =
+    sizes.find((n) => String(n) === query.get("size")) ??
+    (protocol === pilotProtocol ? pilotDemoSize : sizes[0]);
   const count = Number(query.get("rounds"));
   const rounds =
     protocol === professorProtocol &&
@@ -84,7 +101,10 @@ export function demoSelection(query: URLSearchParams): DemoSelection {
   };
 }
 
-function demoOptions({ protocol, size, rounds, timing, alpha }: DemoSelection) {
+function demoOptions(
+  { protocol, size, rounds, timing, alpha }: DemoSelection,
+  forSession = false,
+) {
   const query = new URLSearchParams();
   if (alpha !== defaultAlpha) query.set("alpha", String(alpha));
   if (protocol === professorProtocol) {
@@ -94,9 +114,13 @@ function demoOptions({ protocol, size, rounds, timing, alpha }: DemoSelection) {
   }
   const defaults = timingFor(protocol);
   for (const key of timingKeys) {
-    const value = timing[key];
-    if (value !== undefined && value !== defaults[key])
-      query.set(key, String(value));
+    const value = timing[key] ?? defaults[key];
+    // Saved demos used an omitted forecast time for 15s. Keep those keys stable.
+    const baseline =
+      forSession && key === "forecastSeconds" && usesTiming(protocol, key)
+        ? legacyForecastSeconds
+        : defaults[key];
+    if (value !== baseline) query.set(key, String(value));
   }
   for (const [round, fields] of Object.entries(timing.overrides ?? {}))
     for (const key of roundKeys)
@@ -119,6 +143,6 @@ export function demoSessionKey(selection: DemoSelection) {
     protocol === professorProtocol
       ? "pgg:demo"
       : `pgg:demo:v2:${protocol}:${size}`;
-  const options = demoOptions(selection);
+  const options = demoOptions(selection, true);
   return options ? `${base}:${options}` : base;
 }
