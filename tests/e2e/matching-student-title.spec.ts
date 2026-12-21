@@ -842,6 +842,9 @@ async function checkCutoffPractice(page: Page, osf = false) {
     await page.getByRole("radio", { name: "基準点 0点", exact: true }).check();
     await page.getByRole("button", { name: "この内容で確定する" }).click();
     await expect(page.getByRole("figure").getByRole("button")).toHaveCount(21);
+    await page.getByRole("button", { name: "画面ガイド" }).click();
+    await expect(guide).toBeVisible();
+    await page.keyboard.press("Escape");
     await page
       .getByRole("button", { name: i ? "本番へ進む" : "次の練習へ" })
       .click();
@@ -1089,13 +1092,7 @@ test("the short-list cutoff room reveals the number who listed the firm only aft
   await expect(listing.locator("strong")).toHaveText("人数・該当者は不明");
   await expect(page.getByText(/候補がちょうど/)).toHaveCount(0);
   await page.getByRole("radio", { name: "全員を断る", exact: true }).check();
-  await page.getByRole("button", { name: "画面ガイド" }).click();
-  await followGuide(page, [
-    "市場情報",
-    "候補の範囲",
-    "基準点の選び方",
-    "回答の確定",
-  ]);
+  await expect(page.getByRole("button", { name: "画面ガイド" })).toHaveCount(0);
   await expect(countNote).toHaveCount(0);
   await expect(
     page.getByRole("radio", { name: "全員を断る", exact: true }),
@@ -1161,14 +1158,9 @@ test("the short neutral demo shows all nine cutoff markets", async ({
     await expect(market.getByText(condition)).toBeVisible();
     const table = await expectCutoffTable(page, listLength, n);
     const unknown = listLength < n;
-    await page.getByRole("button", { name: "画面ガイド" }).click();
-    const guide = page.getByRole("dialog");
-    await guide.getByRole("button", { name: "次へ" }).click();
-    await expect(guide).toContainText(
-      unknown ? "何人いるかが分からない" : "全員があなたをリストに入れています",
+    await expect(page.getByRole("button", { name: "画面ガイド" })).toHaveCount(
+      0,
     );
-    await guide.getByRole("button", { name: "ガイドを閉じる" }).click();
-    await expect(guide).toHaveCount(0);
     await expect(listing.locator("strong")).toHaveText(
       unknown ? "人数・該当者は不明" : `${n}人全員`,
     );
@@ -1513,7 +1505,11 @@ async function finishOsf(student: Page) {
     await student
       .getByRole("radio", { name: "基準点 0点", exact: true })
       .check();
+    const guide = student.getByRole("button", { name: "画面ガイド" });
+    await expect(guide).toHaveCount(0);
     await student.getByRole("button", { name: "この内容で確定する" }).click();
+    await expect(next).toBeVisible();
+    await expect(guide).toHaveCount(0);
     await next.click();
   }
 }

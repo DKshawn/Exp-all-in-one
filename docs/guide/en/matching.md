@@ -55,7 +55,7 @@ The results CSV records `submission_status` as `submitted`, `timeout`, `teacher_
 
 ## Experiment 2 · Kojima–Pathak｜Large Matching Market Theory
 
-Kojima–Pathak uses score cutoffs throughout nine markets, with four rounds each (36 total) or three in Short (27 total). Instructions precede six quiz questions, two unpaid practice rounds and the main rounds. Select **Next** to start the first practice round with the guide open. In the second round, you can open the guide manually.
+Kojima–Pathak uses score cutoffs throughout nine markets, with four rounds each (36 total) or three in Short (27 total). Instructions precede six quiz questions, two unpaid practice rounds and the main rounds. Select **Next** to start the first practice round with the guide open. In live rooms and demos, **Screen tour** is available only on the decision and result screens of both practice rounds.
 
 In new rooms and demos, the first unpaid practice shows how a high cutoff can leave a position vacant. The second shows how raising the cutoff can improve the score. Existing rooms keep their original practice. Change Participant number (default 1) during setup, while waiting or while answering in the demo. Higher numbers add participants and simulate earlier rounds for them. Switching shows the selected participant’s progress and clears unsubmitted choices. Submitted answers stay with their original participant.
 

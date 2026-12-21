@@ -891,7 +891,7 @@ function MarketDescription({
   format,
   marketType,
   yenPerPoint,
-  startGuide,
+  practiceGuide,
 }: {
   n: number;
   k: number;
@@ -899,7 +899,7 @@ function MarketDescription({
   format: ReportFormat;
   marketType?: MarketType;
   yenPerPoint?: number;
-  startGuide?: boolean;
+  practiceGuide?: "auto" | "manual";
 }) {
   const t = translator(useExperimentLanguage());
   const titleId = useId();
@@ -1035,13 +1035,15 @@ function MarketDescription({
                   "Choose where to place the acceptance cutoff.",
                 )}
         </p>
-        <DecisionTour
-          format={format}
-          context={context}
-          n={n}
-          k={k}
-          startGuide={startGuide}
-        />
+        {practiceGuide && (
+          <DecisionTour
+            format={format}
+            context={context}
+            n={n}
+            k={k}
+            startGuide={practiceGuide === "auto"}
+          />
+        )}
       </div>
     </>
   );
@@ -1322,7 +1324,7 @@ export function RobotParticipant({
               k={s.practice.k}
               context={s.context}
               format={s.practice.format}
-              startGuide={guidedVersion === s.version}
+              practiceGuide={guidedVersion === s.version ? "auto" : "manual"}
             />
             <DecisionInput
               key={s.practice.practiceIndex}
@@ -1422,7 +1424,6 @@ export function RobotParticipant({
                 `Round ${s.result.round} result`,
               )}
             </h2>
-            <ResultTour cutoff={s.result.cutoff !== undefined} />
           </div>
 
           <RoundFeedback
