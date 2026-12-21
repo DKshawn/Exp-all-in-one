@@ -261,7 +261,36 @@ test("PGG Demo opens instructions directly and supports two practices, private c
   await page.locator("#switchDemo").click();
   await expect(page.locator("#showDashboard")).toHaveCount(0);
   await expect(page.locator("#liveMembers table")).toBeVisible();
-  await expect(page.locator("#liveMembers")).not.toContainText("学籍番号");
+  await expect(page.locator("#liveMembers")).toContainText("学籍番号");
+  await expect(
+    page.locator("#liveMembers tbody tr").first().locator("td").first(),
+  ).toHaveText("D000001");
+  await expect(page.locator("#view .metrics dt")).toHaveText([
+    "入室者",
+    "準備完了",
+    "回答数",
+  ]);
+  await expect(
+    page.getByRole("heading", { name: "ラウンド管理" }),
+  ).toBeVisible();
+  await expect(page.locator("#joinedCount")).not.toContainText("undefined");
+  await expect(page.locator("#export, #copyJoin, #advance")).toHaveCount(0);
+  await page.locator("#dashboardGroup-trigger").click();
+  await page.locator('.grid-options button[value="1"]').click();
+  await expect(page.locator("#dashboardResults")).toContainText("学籍番号");
+  const results = page.locator("#dashboardResults tbody tr");
+  await expect(results).toHaveCount(5);
+  for (const row of await results.all()) {
+    const seat = await row.locator("th").innerText();
+    await expect(row.locator("td").first()).toHaveText(
+      "D" + seat.padStart(6, "0"),
+    );
+  }
+  await page.locator("#switchDemo").click();
+  await expect(page.locator("#liveMembers")).toBeEmpty();
+  await expect(page.locator("#dashboardResults")).toBeEmpty();
+  await page.locator("#switchDemo").click();
+  await expect(page.locator("#liveMembers")).toContainText("D000001");
   await expect(page.locator("#dashboard")).toBeVisible();
   await page.locator("#demoEnd").click();
   await page.locator("#confirmAction").click();

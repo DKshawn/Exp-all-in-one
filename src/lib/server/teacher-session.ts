@@ -52,6 +52,7 @@ export function teacherAccessKey(request: NextRequest, fallback = "") {
 const demoPages = new Set([
   "/demo",
   "/demo/select",
+  "/demo/series",
   "/demo/preview",
   "/emh/demo",
   "/emh/demo/preview",

@@ -1,3 +1,4 @@
+import { seniorQuiz } from "../../src/experiments/pgg/server/paired-content";
 import {
   assignParticipantPlan,
   buildRoundPlan,
@@ -800,8 +801,9 @@ test("Kojima introduces practice in a classroom and demo when only practice is e
   await checkCutoffPractice(page);
 });
 
-async function checkCutoffPractice(page: Page) {
+async function checkCutoffPractice(page: Page, osf = false) {
   await page.getByRole("button", { name: "次へ進む" }).click();
+  if (osf) await passQuizP1Ja(page, 0);
   await expect(page.getByText("練習は2ラウンドです")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "ガイド付きで練習" }),
@@ -1388,4 +1390,487 @@ test("Kojima demo shows the reminder per round and submits more than 250 operati
       style: "nextjs-portal{display:none!important}",
     });
   }
+});
+
+test("OSF Matching locks the live plan and pays one independent demo bonus", async ({
+  page,
+  browser,
+}) => {
+  await signInTeacher(page.request);
+  for (const live of [true, false]) {
+    await page.goto(live ? "/teacher?experiment=matching" : "/matching/demo");
+    await page.locator("[name=variant]").selectOption("robot");
+    await page.locator("[name=paymentPlan]").selectOption("osf-v1");
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expectNameToFit(page.locator("[name=paymentPlan]"));
+    }
+    const student = live
+      ? await browser.newPage({ baseURL: new URL(page.url()).origin })
+      : page;
+    if (live) {
+      await page.locator("[name=password]").fill("room-password");
+      await page.getByRole("button", { name: "ルームを作成" }).click();
+      await page.waitForURL("**/room/*");
+      const code = new URL(page.url()).pathname.split("/").pop();
+      const state = await (
+        await page.request.get(`/api/rooms/${code}/matching?session=teacher`)
+      ).json();
+      expect(state.config).toMatchObject({
+        paymentPlan: "osf-v1",
+        schedule: "full",
+        baseYenPerPoint: 8,
+        practiceEnabled: true,
+        quizEnabled: true,
+      });
+      await expect(page.getByText("1点＝8円")).toBeVisible();
+      const api = "/api/rooms/" + code;
+      await expect(
+        await student.request.post(api + "/join", {
+          data: { studentId: "0012345", nickname: "OSF" },
+        }),
+      ).toBeOK();
+      await expect(
+        await page.request.post(api + "/matching?session=teacher", {
+          data: { action: "start" },
+        }),
+      ).toBeOK();
+      await student.goto("/room/" + code);
+    } else {
+      await page.getByRole("button", { name: "デモを作成" }).click();
+      await page.getByRole("button", { name: "実験を開始" }).click();
+    }
+    await finishOsf(student);
+    await expect(
+      student.getByText("切り上げ前").filter({ visible: true }),
+    ).toBeVisible();
+    const originalSize = student.viewportSize()!;
+    const rounds = student
+      .getByRole("list", { name: "ラウンドの進行" })
+      .locator("li span");
+    await expect(rounds).toHaveCount(36);
+    for (const width of [320, 390, 430, 1100]) {
+      await student.setViewportSize({ width, height: 900 });
+      const positions = await rounds.evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const { left, top } = node.getBoundingClientRect();
+          return { left, top };
+        }),
+      );
+      const columns = positions.filter(
+        (p) => p.top === positions[0].top,
+      ).length;
+      for (const [i, p] of positions.entries()) {
+        expect(Math.abs(p.left - positions[i % columns].left)).toBeLessThan(1);
+      }
+    }
+    await student.setViewportSize(originalSize);
+    if (live) await student.close();
+    else await page.getByRole("button", { name: "教員画面を見る" }).click();
+    await page.getByText("支払一覧", { exact: true }).click();
+    await page.locator("[name=participationFee]").fill("1920");
+    const extra = page.locator("[name=otherPayments]");
+    const id = live ? "0012345" : "Demo 1";
+    await extra.fill(`${id},213\n${id},213`);
+    const button = page.getByRole("button", { name: "支払CSVを保存" });
+    await expect(button).toBeDisabled();
+    await extra.fill(`${id},213`);
+    await expect(button).toBeEnabled();
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expectNameToFit(button);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+    }
+    const waiting = page.waitForEvent("download");
+    await button.click();
+    const download = await waiting;
+    const [headers, row] = parseCsv(
+      await (
+        await import("node:fs/promises")
+      ).readFile(await download.path(), "utf8"),
+    );
+    const value = (key: string) => Number(row[headers.indexOf(key)]);
+    expect(value("raw_matching_yen")).toBe(value("points") * 8);
+    expect(value("matching_units")).toBe(
+      Math.ceil((value("points") * 8 * 12) / 1280),
+    );
+    expect(value("total_yen")).toBe(
+      2133 + Math.round((value("matching_units") * 1280) / 12),
+    );
+  }
+});
+
+async function finishOsf(student: Page) {
+  await expect(student.getByText(/1点8円.*107円/)).toBeVisible();
+  await checkCutoffPractice(student, true);
+  const next = student.getByRole("button", { name: "次へ進む" });
+  for (let i = 0; i < 36; i++) {
+    if (i % 4 === 0) await next.click();
+    await student
+      .getByRole("radio", { name: "基準点 0点", exact: true })
+      .check();
+    await student.getByRole("button", { name: "この内容で確定する" }).click();
+    await next.click();
+  }
+}
+
+async function expectOnlySeriesReceipt(student: Page) {
+  const bill = student.getByTestId("series-receipt");
+  await expect(bill).toContainText("1,920");
+  await expect(bill.locator("dt")).toHaveText([
+    "PGG成果報酬",
+    "Matching成果報酬",
+    "参加報酬（90分）",
+    "合計",
+  ]);
+  await expect(
+    student
+      .getByText(/事後説明|Matchingの内訳|抽選されたラウンド|切り上げ前/)
+      .filter({ visible: true }),
+  ).toHaveCount(0);
+  return bill;
+}
+
+test("Pilot to OSF series saves a single payment per human after one admission", async ({
+  page,
+  browser,
+}) => {
+  await signInTeacher(page.request);
+  await page.goto("/teacher?series=pgg.senior-pilot,matching.robot");
+  await page.locator("[name=size]").fill("10");
+  await page.getByText("準備・回別設定", { exact: true }).click();
+  for (const name of [
+    "countdownSeconds",
+    "answerSeconds",
+    "feedbackSeconds",
+    "forecastSeconds",
+    "noticeSeconds",
+  ])
+    await page.locator(`[name="${name}"]`).fill("1");
+  await page.getByRole("button", { name: "次の実験を設定" }).click();
+  await page.locator("[name=paymentPlan]").selectOption("osf-v1");
+  await page.getByRole("button", { name: "共通設定へ" }).click();
+  await page.locator("[name=password]:visible").fill("series-test-password");
+  const response = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/api/rooms/series") && r.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "一括作成" }).click();
+  const created = await response;
+  expect(created.ok()).toBe(true);
+  await page.waitForURL("**/room/*");
+  const code = new URL(page.url()).pathname.split("/").pop()!;
+  await page.goto("about:blank");
+  let student = await browser.newPage({
+    baseURL: new URL(created.url()).origin,
+  });
+  const api = "/api/rooms/" + code;
+  const series = api + "/series?session=teacher";
+  const pay = series + "&export=payments";
+  const { steps } = await (
+    await page.request.get(series + "&export=csv")
+  ).json();
+  await expect(
+    await student.request.post(api + "/join", {
+      data: { studentId: "0012345", nickname: "OSF" },
+    }),
+  ).toBeOK();
+  expect(
+    (
+      await student.request.get(api + "/series?session=student&export=payments")
+    ).status(),
+  ).toBe(403);
+  expect((await student.request.get(pay)).status()).toBe(401);
+  const pgg = async (teacher: boolean, op: string, body = {}) => {
+    const r = await (teacher ? page : student).request.post(
+      api + "/pgg?session=" + (teacher ? "teacher" : "student"),
+      { data: { op, ...body } },
+    );
+    await expect(r).toBeOK();
+    return r.json();
+  };
+  await pgg(false, "finishTour");
+  const { questions } = await pgg(false, "state");
+  await pgg(false, "quiz", {
+    quiz: seniorQuiz.map(({ correct, options }, i) =>
+      options ? questions[i].options.indexOf(options[correct]) : correct,
+    ),
+  });
+  await pgg(false, "ready", { pre: 10, curve: Array(11).fill(10) });
+  const { rev } = await pgg(true, "host");
+  await pgg(true, "advance", { rev, ready: 1 });
+  const seen = new Set<string>();
+  for (let i = 0; i < 400; i++) {
+    const { phase, round } = await pgg(false, "state");
+    if (phase === "done") break;
+    if (
+      (phase === "open" || phase === "forecast") &&
+      !seen.has(phase + round)
+    ) {
+      await pgg(false, phase === "open" ? "vote" : "forecast", {
+        round,
+        value: 10,
+      });
+      seen.add(phase + round);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 220));
+  }
+  await pgg(false, "survey", { skip: true });
+  await pgg(true, "releaseDebrief");
+  const state = await pgg(false, "state");
+  expect(state.payment).toBeUndefined();
+  expect(state.debrief).toBeUndefined();
+  const receiptPath = api + "/series?session=student&receipt=1";
+  expect(
+    (await (await student.request.get(receiptPath)).json()).receipt,
+  ).toBeNull();
+  const data = await pgg(true, "export");
+  const { payment } = data.participants.find(
+    (s: { robot?: boolean }) => !s.robot,
+  );
+  expect(
+    data.participants.filter((p: { robot?: boolean }) => p.robot),
+  ).toHaveLength(9);
+  expect(seen.size).toBe(30);
+  expect(payment.paymentPlan).toBe("pilot-v1");
+  expect(payment.yen).toBe(
+    Math.round(
+      (Math.ceil(
+        ((payment.roundPoints / 4 + payment.preYen + payment.hits * 10) * 12) /
+          1280,
+      ) *
+        1280) /
+        12,
+    ),
+  );
+  await student.goto("/room/" + code);
+  const rejoin = async () => {
+    await student.close();
+    student = await browser.newPage({ baseURL: new URL(created.url()).origin });
+    await student.goto("/?code=" + code + "&reentry=1");
+    await student.locator("[name=studentId]").fill("0012345");
+    await student
+      .getByRole("button", { name: "再入室する", exact: true })
+      .click();
+    await student.waitForURL("**/room/" + code);
+  };
+  await expect(student.getByText(/この画面を閉じずに/)).toBeVisible();
+  await rejoin();
+  await expect(student.getByText(/この画面を閉じずに/)).toHaveCSS(
+    "color",
+    "rgb(186, 64, 84)",
+  );
+  await expect(student.locator(".payment")).toHaveCount(0);
+  await page.goto("/room/" + code + "?entry=teacher");
+  await page.getByRole("button", { name: "次の実験へ" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "次の実験へ" })
+    .click();
+  await expect(page.getByText("1点＝8円")).toBeVisible();
+  expect(
+    (await (await student.request.get(receiptPath)).json()).receipt,
+  ).toEqual({ state: "waiting" });
+  const pending = await (await page.request.get(pay)).json();
+  expect(pending.report.rows[0].total_yen).toBeNull();
+  expect(
+    (await page.request.post(pay, { data: { minutes: 90 } })).status(),
+  ).toBe(409);
+  await expect(
+    await page.request.post(
+      "/api/rooms/" + steps[1].code + "/matching?session=teacher",
+      { data: { action: "start" } },
+    ),
+  ).toBeOK();
+  await rejoin();
+  await finishOsf(student);
+  const bill = await expectOnlySeriesReceipt(student);
+  await expect(bill.locator("dd").first()).toHaveText(payment.yen + " 円");
+  await page.getByText("合同支払一覧", { exact: true }).click();
+  const save = page.getByRole("button", { name: "支払一覧を保存" });
+  await expect(save).toBeEnabled();
+  await page.locator("[name=attendanceMinutes]").fill("85");
+  await save.click();
+  await page.getByText("保存済み", { exact: true }).waitFor();
+  await expect(bill).toContainText("1,813");
+  await expect(bill).toContainText("報酬の合計");
+  await expect(
+    student.getByText(/Matchingの内訳|抽選されたラウンド/),
+  ).toHaveCount(0);
+  await page.reload();
+  await page.getByText("合同支払一覧", { exact: true }).click();
+  await expect(page.locator("[name=attendanceMinutes]")).toHaveValue("85");
+  await page.locator("[name=attendanceMinutes]").fill("90");
+  await save.click();
+  const button = page.getByRole("button", { name: "支払CSVを保存" });
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectNameToFit(button);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+  const waiting = page.waitForEvent("download");
+  await button.click();
+  const download = await waiting;
+  const rows = parseCsv(
+    await (
+      await import("node:fs/promises")
+    ).readFile(await download.path(), "utf8"),
+  );
+  expect(rows).toHaveLength(2);
+  const value = (key: string) => rows[1][rows[0].indexOf(key)];
+  expect(value("participant_id")).toBe("0012345");
+  expect(+value("pgg_yen")).toBe(payment.yen);
+  const m = Math.round(
+    (Math.ceil((+value("matching_points") * 8 * 12) / 1280) * 1280) / 12,
+  );
+  expect(+value("matching_yen")).toBe(m);
+  expect(+value("total_yen")).toBe(1920 + payment.yen + m);
+  await expect(bill.locator("dd").last()).toHaveText(
+    Number(value("total_yen")).toLocaleString("ja") + " 円",
+  );
+  await student.close();
+});
+
+test("Demo series configures Pilot and OSF before launch and exports a simulated combined payment", async ({
+  page,
+}) => {
+  await signInTeacher(page.request);
+  let pggRooms = 0;
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/pgg/rooms")) pggRooms++;
+  });
+  await page.goto("/demo/series?series=pgg.senior-pilot,matching.robot");
+  await expect(page.locator("#preset")).toHaveValue("senior-pilot");
+  await page.locator("#presetSize").selectOption("3");
+  await page.getByText("準備・回別設定", { exact: true }).click();
+  await page.locator("[name=countdownSeconds]").fill("1");
+  await page.getByRole("button", { name: "次の実験を設定" }).click();
+  await page.locator("[name=paymentPlan]").selectOption("osf-v1");
+  await expect(page.locator("[name=demoParticipant]")).toHaveValue("3");
+  await page.getByRole("button", { name: "共通設定へ" }).click();
+  await expect(page.locator("[name=demoAttendance]")).toHaveValue("3");
+  await page.getByRole("button", { name: "前の設定" }).click();
+  await expect(page.locator("[name=paymentPlan]")).toHaveValue("osf-v1");
+  await page.getByRole("button", { name: "共通設定へ" }).click();
+  expect(pggRooms).toBe(0);
+  await page.getByRole("button", { name: "一括作成" }).click();
+  await page.locator("#tourClose").click();
+  await page.locator("#switchDemo").click();
+  await expect(page.locator("#liveMembers")).toContainText("D000003");
+  await page.locator("#switchDemo").click();
+  await page.locator("#tourClose").click();
+  await page.locator("#demoSkip").click();
+  for (let round = 1; round <= 24; round++) {
+    if ([9, 17].includes(round)) {
+      await expect(page.locator(".group-notice")).toBeVisible();
+      await page.locator("#next").click();
+    }
+    if ([8, 9, 12, 16, 17, 20].includes(round)) {
+      await page.locator("#prediction").fill("10");
+      await page.locator("#forecastSubmit").click();
+      await expect(page.locator("#view")).toContainText("予想を送信しました");
+      await page.locator("#next").click();
+    }
+    await page.locator('#picker button[value="10"]').click();
+    await expect(page.locator("#picker button").first()).toBeDisabled();
+    await page.locator("#next").click();
+    await expect(page.locator(".round-results h2")).toHaveText("結果");
+    await page.locator("#next").click();
+  }
+  await page.locator("#skipSurvey").click();
+  await expect(page.getByText(/この画面を閉じずに/)).toHaveCSS(
+    "color",
+    "rgb(186, 64, 84)",
+  );
+  await expect(page.locator(".payment")).toHaveCount(0);
+  await page.getByRole("button", { name: "次の実験へ" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "次の実験へ" })
+    .click();
+  await expect(page.getByText("1点＝8円")).toBeVisible();
+  await page.getByRole("button", { name: "実験を開始" }).click();
+  await finishOsf(page);
+  const bill = await expectOnlySeriesReceipt(page);
+  const pgg = Number(
+    (await bill.locator("dd").first().innerText()).replace(/[^0-9]/g, ""),
+  );
+  expect(pgg).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "教員画面を見る" }).click();
+  await page.getByText("合同支払一覧", { exact: true }).click();
+  await page.getByRole("button", { name: "支払一覧を保存" }).click();
+  const waiting = page.waitForEvent("download");
+  await page.getByRole("button", { name: "支払CSVを保存" }).click();
+  const file = await waiting;
+  const [headers, ...rows] = parseCsv(
+    await (
+      await import("node:fs/promises")
+    ).readFile(await file.path(), "utf8"),
+  );
+  expect(rows).toHaveLength(3);
+  expect(rows[2][headers.indexOf("participant_id")]).toBe("D000003");
+  expect(+rows[2][headers.indexOf("pgg_yen")]).toBe(pgg);
+  for (const row of rows)
+    expect(+row[headers.indexOf("total_yen")]).toBe(
+      1920 +
+        Number(row[headers.indexOf("pgg_yen")]) +
+        Number(row[headers.indexOf("matching_yen")]),
+    );
+});
+
+test("Demo series defers other experiment launches until shared settings", async ({
+  page,
+}) => {
+  await signInTeacher(page.request);
+  await page.goto(
+    "/demo/series?series=institutions.cda,emh.exp1,evolution.coordination,judgment.33-03,matching.chen",
+  );
+  for (let i = 0; i < 4; i++)
+    await page.getByRole("button", { name: "次の実験を設定" }).click();
+  await page.getByRole("button", { name: "共通設定へ" }).click();
+  await page.getByRole("button", { name: "一括作成" }).click();
+  for (let i = 1; i < 5; i++) {
+    await page.getByRole("button", { name: "次の実験へ" }).last().click();
+    await page
+      .getByRole("dialog")
+      .filter({ hasText: "次のデモを開始" })
+      .getByRole("button", { name: "次の実験へ" })
+      .click();
+  }
+  await expect(page.getByRole("button", { name: "前のデモ" })).toBeVisible();
+});
+
+test("Demo series mobile selection opens both setups before creating the series", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await signInTeacher(page.request);
+  await page.goto("/demo/select");
+  await page.getByRole("button", { name: "実験を組み合わせる" }).click();
+  await page.getByRole("checkbox", { name: /先輩案 Pilot/ }).check();
+  await page.getByRole("checkbox", { name: /Kojima/ }).check();
+  await page.getByRole("link", { name: "組み合わせを設定" }).click();
+  const checkWidth = async () =>
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(375);
+  await expect(page.locator("#preset")).toHaveValue("senior-pilot");
+  await checkWidth();
+  await page.locator("#presetSize").selectOption("3");
+  await page.getByRole("button", { name: "次の実験を設定" }).click();
+  await page.locator("[name=paymentPlan]").selectOption("osf-v1");
+  await checkWidth();
+  await page.getByRole("button", { name: "共通設定へ" }).click();
+  await expect(page.locator("[name=demoAttendance]")).toHaveValue("3");
+  await checkWidth();
+  await page.getByRole("button", { name: /1\. PGG/ }).click();
+  await expect(page.locator("#presetSize")).toHaveValue("3");
 });

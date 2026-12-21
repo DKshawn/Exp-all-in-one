@@ -1094,7 +1094,6 @@
   border-color: #d8b6b6;
   background: white;
 }
-.pgg-surface .demo-monitor h1,
 .pgg-surface .session-line h1 {
   font-size: clamp(24px, 3.5vw, 38px);
 }
@@ -1625,7 +1624,7 @@
     font-size: clamp(16px, 5vw, 20px);
     white-space: nowrap;
   }
-  .pgg-surface:not([data-mode="demo"]) #mode {
+  .pgg-surface #mode {
     font-size: 11px;
     padding-inline: 8px;
   }

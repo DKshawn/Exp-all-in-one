@@ -76,6 +76,8 @@ import {
   settlePaired,
   swapPaired,
   reward,
+  pilotPaymentPlan,
+  pilotReward,
   type SwapRecord,
   type StudyAssignment,
 } from "../paired";
@@ -102,7 +104,10 @@ const unsettled = (c: Clock) =>
   ["forecast", "notice", "open"].includes(c.phase);
 type Input = Record<string, unknown>;
 type Terms = Record<string, string>;
-type RoomConfig = (Config | PairedConfig) & { timing?: Timing };
+type RoomConfig = (Config | PairedConfig) & {
+  timing?: Timing;
+  paymentPlan?: string;
+};
 function isPairedRoom(
   cfg: RoomConfig,
 ): cfg is PairedConfig & { timing?: Timing } {
@@ -763,7 +768,13 @@ export class PggService {
           now,
           hash,
           mode === "demo" ? "" : digest(token),
-          JSON.stringify({ ...config, alpha, timing }),
+          JSON.stringify({
+            ...config,
+            alpha,
+            timing,
+            paymentPlan:
+              config.protocol === pilotProtocol ? pilotPaymentPlan : undefined,
+          }),
           JSON.stringify(terms),
           seed,
           JSON.stringify(clock),
@@ -1089,6 +1100,17 @@ export class PggService {
           )
         ).rows[0].profile;
       }
+      const deferPayment =
+        cfg.paymentPlan === pilotPaymentPlan &&
+        r.mode !== "demo" &&
+        (c.phase === "done" || op === "leave") &&
+        !!(
+          await tx.query(
+            `SELECT 1 FROM lab_room_series c JOIN matching_rooms m ON m.code=(c.steps->1->>'code')
+        WHERE c.code=$1 AND jsonb_array_length(c.steps)=2 AND m.robot_config->>'paymentPlan'='osf-v1'`,
+            [code],
+          )
+        ).rows.length;
       if (p?.waiting) {
         check(op === "state" || op === "leave", "待機中です。", 409);
         if (op === "state")
@@ -1150,6 +1172,7 @@ export class PggService {
         return {
           ...cfg,
           ...clock,
+          deferPayment,
           mode: r.mode,
           ...(paired &&
           c.phase === "lobby" &&
@@ -1169,6 +1192,22 @@ export class PggService {
           ...(await counts(tx, r)),
           monitor: await liveMonitor(tx, r, prepNow, "teacher"),
         };
+      }
+      if (op === "demoPayments") {
+        check(
+          r.mode === "demo" &&
+            cfg.protocol === pilotProtocol &&
+            cfg.paymentPlan === pilotPaymentPlan &&
+            c.phase === "done" &&
+            c.round === 24 &&
+            p,
+          "デモの終了後に確認できます。",
+          403,
+        );
+        const data = await history(tx, code);
+        const people = (await seats(tx, code)).filter((s) => !s.robot);
+        // The dashboard numbers simulated students in seat order, before robot fill.
+        return people.map((s) => pilotReward(s, data));
       }
       if (op === "roundResults") {
         check(role === "teacher" || r.mode === "demo", "教員専用です。", 403);
@@ -1224,6 +1263,7 @@ export class PggService {
                   preSeconds: times.preSeconds,
                 }
               : cfg),
+            paymentPlan: cfg.paymentPlan,
             alpha: cfg.alpha,
             protocol: cfg.protocol ?? professorProtocol,
             ...clock,
@@ -1248,7 +1288,9 @@ export class PggService {
           },
           participants: participants.map((s) => ({
             ...s,
-            ...(paired && !s.robot ? { payment: reward(s, rounds) } : {}),
+            ...(paired && !s.robot
+              ? { payment: reward(s, rounds, cfg.paymentPlan) }
+              : {}),
             ...(s.practiceRounds[0]
               ? {
                   practice: {
@@ -1500,6 +1542,8 @@ export class PggService {
         ).rows[0];
         return {
           ...clock,
+          deferPayment,
+          paymentPlan: cfg.paymentPlan,
           alpha: cfg.alpha,
           protocol: cfg.protocol ?? professorProtocol,
           ...(prepDeadline === null
@@ -1530,8 +1574,16 @@ export class PggService {
                   (!p.returnRound || c.round < p.returnRound),
                 ...(c.phase === "done" &&
                 !reflect &&
+                !deferPayment &&
                 (r.mode === "demo" || c.released)
-                  ? { payment: reward(p, await history(tx, code)), debrief }
+                  ? {
+                      payment: reward(
+                        p,
+                        await history(tx, code),
+                        cfg.paymentPlan,
+                      ),
+                      debrief,
+                    }
                   : {}),
               }
             : {}),
@@ -1664,9 +1716,9 @@ export class PggService {
         p.left = true;
         await saveRoster(tx, code, [p]);
         if (revised) await startPreIfReady(tx, r, now);
-        return paired
+        return paired && !deferPayment
           ? {
-              payment: reward(p, await history(tx, code)),
+              payment: reward(p, await history(tx, code), cfg.paymentPlan),
               ...((!integrated && !revised) || c.released ? { debrief } : {}),
             }
           : {};

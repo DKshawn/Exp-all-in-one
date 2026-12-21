@@ -590,7 +590,38 @@ export function settlePaired(
     return row;
   });
 }
-export function reward(p: Seat, history: Row[]) {
+export type PilotPayment = ReturnType<typeof pilotReward>;
+export const pilotPaymentPlan = "pilot-v1";
+export function pilotReward(p: Seat, history: Row[]) {
+  const own = history.filter(
+    (r) => r.id === p.id && !r.robot && r.round <= (p.leftAfter ?? 24),
+  );
+  // 1/800 point resolution includes interpolation. Keep quarter-yen conversions exact.
+  const scoreUnits = own.reduce(
+    (n, r) => n + Math.round(r.feedback.score! * 800),
+    0,
+  );
+  const preUnits = Math.round((p.pregame?.payoff ?? 0) * 800);
+  const hits = own.filter((r) => r.forecast && r.forecast.bonus > 0).length;
+  const forecastYen = hits * 10;
+  const units = scoreUnits + preUnits * 4 + forecastYen * 3200;
+  const paymentUnits = Math.min(4, Math.ceil((units * 12) / (3200 * 1280)));
+  return {
+    paymentPlan: pilotPaymentPlan,
+    roundPoints: scoreUnits / 800,
+    roundYen: scoreUnits / 3200,
+    preYen: preUnits / 800,
+    preQuestion: p.pregame ? (p.pregame.conditional ? 2 : 1) : null,
+    hits,
+    forecastYen,
+    rawYen: units / 3200,
+    paymentUnits,
+    yen: Math.round((paymentUnits * 1280) / 12),
+  };
+}
+
+export function reward(p: Seat, history: Row[], plan?: string) {
+  if (plan === pilotPaymentPlan) return pilotReward(p, history);
   if (p.waiting) {
     const fixedYen = p.waiting === "remainder" ? waitingYen : 0;
     return { roundYen: 0, preYen: 0, forecastYen: 0, fixedYen, yen: fixedYen };

@@ -1,4 +1,5 @@
 "use client";
+import { useDemoStep } from "@/components/series-step";
 import { useSearchParams } from "next/navigation";
 import { parseSeries } from "@/lib/experiment-series";
 import { useEffect, useState, type ReactNode } from "react";
@@ -95,15 +96,19 @@ const MEMO_DEMO_KEY = "evolution-memo-v3-demo-room";
 
 export function EvolutionDemo() {
   const lang = useLanguage();
+  const sequence = useDemoStep();
   const query = useSearchParams();
   const series = parseSeries(query.get("series"));
-  const storageKey = series
-    ? MEMO_DEMO_KEY + ":" + series.join(",") + ":" + query.get("seriesIndex")
-    : MEMO_DEMO_KEY;
+  const storageKey = sequence
+    ? ""
+    : series
+      ? MEMO_DEMO_KEY + ":" + series.join(",") + ":" + query.get("seriesIndex")
+      : MEMO_DEMO_KEY;
   const draft = useSetupDraft();
   const { set, setTitle } = draft;
   const [room, setRoom] = useState<EvolutionPractice | null>(null);
   useEffect(() => {
+    if (!storageKey) return;
     // Resume the room configuration after reload; practice rounds restart in the lobby.
     const frame = requestAnimationFrame(() => {
       try {
@@ -128,7 +133,7 @@ export function EvolutionDemo() {
     return () => cancelAnimationFrame(frame);
   }, [set, setTitle, storageKey]);
   function create(title: string, s: Settings, n: number) {
-    if (isMemoV3(s)) {
+    if (storageKey && isMemoV3(s)) {
       try {
         sessionStorage.setItem(
           storageKey,
@@ -141,7 +146,7 @@ export function EvolutionDemo() {
     setRoom(new EvolutionPractice(title, s, n, Date.now()));
   }
   function backToSetup() {
-    if (room && isMemoV3(room.game.settings)) {
+    if (storageKey && room && isMemoV3(room.game.settings)) {
       try {
         sessionStorage.removeItem(storageKey);
       } catch {

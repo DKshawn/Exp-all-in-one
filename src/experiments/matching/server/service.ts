@@ -686,6 +686,8 @@ export class MatchingService {
           quizIndex: number | null;
           priorFinal: Run | null;
           rankErrors: number | null;
+          paidRound: number | null;
+          paidPoints: number | null;
           paidYen: number | null;
         }>(
           `SELECT nickname,
@@ -703,6 +705,8 @@ export class MatchingService {
               THEN robot_state END AS "priorFinal",
             robot_state->'quizErrors' AS "quizErrors",
             (robot_state->>'rankErrorCount')::int AS "rankErrors",
+            (robot_view->'summary'->>'paidRound')::int AS "paidRound",
+            (robot_view->'summary'->>'paidPoints')::int AS "paidPoints",
             (robot_view->'summary'->>'paidYen')::int AS "paidYen"
           FROM matching_applicants
           WHERE room=$1 AND nickname IS NOT NULL
@@ -710,6 +714,9 @@ export class MatchingService {
           [code],
         );
         const progress: Progress[] = rows.map((row) => {
+          const prior = row.priorFinal
+            ? computeFinalSummary(row.priorFinal)
+            : null;
           const errs = Array.isArray(row.quizErrors) ? row.quizErrors : [];
           const stage =
             r.phase === "waiting"
@@ -738,11 +745,9 @@ export class MatchingService {
               row.period === 2 ? 2 : 1,
             ),
             rankErrors: row.rankErrors ?? 0,
-            paidYen:
-              row.paidYen ??
-              (row.priorFinal
-                ? computeFinalSummary(row.priorFinal).paidYen
-                : null),
+            paidRound: row.paidRound ?? prior?.paidRound ?? null,
+            paidPoints: row.paidPoints ?? prior?.paidPoints ?? null,
+            paidYen: row.paidYen ?? prior?.paidYen ?? null,
           };
         });
         return {

@@ -25,7 +25,7 @@ const stages = {
   robot: "ロボット",
 };
 
-export function createTeacherDashboard(loadRound, escape, byId, teacher) {
+export function createTeacherDashboard(loadRound, escape, byId, demo) {
   const dashboard = byId("dashboard"),
     roster = byId("groupMonitor");
   const liveGroup = byId("liveGroup"),
@@ -84,11 +84,13 @@ export function createTeacherDashboard(loadRound, escape, byId, teacher) {
   function conditionLabel(cell) {
     return cell === "C" ? "固定組 C" : cell ? "交換条件 " + escape(cell) : "";
   }
-  const idHeaders = teacher ? ["入室順", "学籍番号"] : ["入室順"];
+  const idHeaders = ["入室順", "学籍番号"];
   function identity(seat) {
-    return teacher
-      ? [seat, escape(students.get(seat)?.studentId ?? "—")]
-      : [seat];
+    // Demo identities are local to the monitor and follow the seat across exchanges.
+    const id = demo
+      ? "D" + String(seat).padStart(6, "0")
+      : (students.get(seat)?.studentId ?? "—");
+    return [seat, escape(id)];
   }
   function stageLabel(person) {
     const label = stages[person.stage] ?? statuses[person.stage] ?? "—";

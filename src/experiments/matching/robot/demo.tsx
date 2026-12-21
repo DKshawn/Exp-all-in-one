@@ -1,4 +1,5 @@
 "use client";
+import { useDemoStep } from "@/components/series-step";
 import { useState, type ReactNode } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
@@ -14,6 +15,11 @@ import { type BankDataset, getScheduleCounts } from "./bank";
 import { advanceDemoRuns, createDemoRuns, extendKpDemo } from "./demo-markets";
 import { robotCsv } from "./export";
 import { RobotFields } from "./fields";
+import {
+  paymentRow,
+  receipt,
+  type StudentReceipt,
+} from "@/lib/series-payment-row";
 import { RobotParticipant, RobotWaiting } from "./participant";
 import {
   hasCompletedDecisions,
@@ -34,15 +40,20 @@ export function RobotDemo({
   selector: ReactNode;
   dataset: BankDataset;
 }) {
+  const sequence = useDemoStep();
   const lang = useExperimentLanguage();
   const t = translator(lang);
   const [config, setConfig] = useState<RobotConfig>({
     ...DEFAULT_ROBOT_CONFIG,
+    paymentPlan: "custom",
   });
   const [runs, setRuns] = useState<Run[]>([]);
   const [created, setCreated] = useState(false);
   const [arrivals, setArrivals] = useState("1");
-  const [seat, setSeat] = useState(1);
+  const [chosenSeat, setSeat] = useState<number>();
+  const seat =
+    chosenSeat ??
+    (sequence?.pilotPayments ? Math.max(1, sequence.attendance) : 1);
   const [draft, setDraft] = useState<string | null>(null);
   const [teacher, setTeacher] = useState(false);
   const [ended, setEnded] = useState(false);
@@ -67,7 +78,7 @@ export function RobotDemo({
         type="number"
         inputMode="numeric"
         min={1}
-        max={MAX_ROOM_PARTICIPANTS}
+        max={sequence?.playing ? sequence.attendance : MAX_ROOM_PARTICIPANTS}
         required
         value={draft ?? String(seat)}
         onBlur={() => setDraft(null)}
@@ -78,7 +89,8 @@ export function RobotDemo({
           if (
             !Number.isInteger(next) ||
             next < 1 ||
-            next > MAX_ROOM_PARTICIPANTS
+            next >
+              (sequence?.playing ? sequence.attendance : MAX_ROOM_PARTICIPANTS)
           )
             return;
           if (run && next > runs.length)
@@ -98,17 +110,31 @@ export function RobotDemo({
           className="panel matching-card"
           onSubmit={(event) => {
             event.preventDefault();
-            setTeacher(true);
-            setCreated(true);
-            setEnded(false);
-            setDraft(null);
+            const launch = (n: number) => {
+              if (sequence) setArrivals(String(n));
+              setTeacher(true);
+              setCreated(true);
+              setEnded(false);
+              setDraft(null);
+            };
+            if (sequence)
+              sequence.prepare({
+                launch,
+                osf: config.paymentPlan === "osf-v1",
+                min: chosenSeat ?? 1,
+                max: MAX_ROOM_PARTICIPANTS,
+                item: "matching.robot",
+              });
+            else launch(joined);
           }}
         >
           {selector}
           <RobotFields config={config} change={setConfig} />
           {participantField}
           <button type="submit" className="button primary">
-            {t("デモを作成", "创建演示", "Create demo")}
+            {sequence && !sequence.playing
+              ? sequence.label
+              : t("デモを作成", "创建演示", "Create demo")}
           </button>
         </form>
       </>
@@ -117,17 +143,41 @@ export function RobotDemo({
 
   const finished = runs.filter(hasCompletedDecisions).length;
   const seatName = (i: number) =>
-    i === studentIndex
-      ? kp
-        ? `Demo ${i + 1}`
-        : "Demo"
-      : t(`自動 ${i + 1}`, `自动 ${i + 1}`, `Auto ${i + 1}`);
+    sequence
+      ? "D" + String(i + 1).padStart(6, "0")
+      : i === studentIndex
+        ? kp
+          ? `Demo ${i + 1}`
+          : "Demo"
+        : t(`自動 ${i + 1}`, `自动 ${i + 1}`, `Auto ${i + 1}`);
   const phase = !run
     ? "waiting"
     : ended || finished === runs.length
       ? "finished"
       : "running";
   const totalRounds = getScheduleCounts(config.schedule).totalRounds;
+  function studentReceipt(): StudentReceipt | undefined {
+    if (!sequence?.pilotPayments || config.paymentPlan !== "osf-v1") return;
+    if (phase !== "finished") return { state: "waiting" };
+    if (!config.showPayment) return { state: "hidden" };
+    const p = sequence.pilotPayments[studentIndex];
+    const summary = run && participantState(dataset, run).summary;
+    if (!p || !summary) return { state: "review" };
+    const row = paymentRow(
+      seatName(studentIndex),
+      sequence.savedDemo?.minutes ?? 90,
+      p,
+      summary,
+      "ready",
+    );
+    return receipt(
+      row,
+      !!sequence.savedDemo &&
+        JSON.stringify(
+          JSON.parse(sequence.savedDemo.signature)[studentIndex],
+        ) === JSON.stringify(row),
+    );
+  }
 
   return (
     <>
@@ -142,7 +192,7 @@ export function RobotDemo({
           setCreated(false);
         }}
       >
-        {!run && (
+        {!run && !sequence && (
           <DemoAttendanceField
             value={arrivals}
             onChange={setArrivals}
@@ -182,6 +232,9 @@ export function RobotDemo({
                 totalRounds,
                 ...quiz,
                 rankErrors: r.rankErrorCount ?? 0,
+                demoSummary: p.summary,
+                paidRound: p.summary?.paidRound,
+                paidPoints: p.summary?.paidPoints,
                 paidYen: p.summary?.paidYen ?? null,
               };
             }),
@@ -222,6 +275,7 @@ export function RobotDemo({
       ) : (
         <RobotParticipant
           key={studentIndex}
+          demoReceipt={studentReceipt()}
           demo
           view={{
             variant: "robot",

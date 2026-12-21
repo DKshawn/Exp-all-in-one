@@ -6,7 +6,11 @@ The demo list and screens use a yellow theme, with the demo-mode label in plain 
 
 [日本語](../ja/demo.md) · [中文](../zh-CN/demo.md) · [English](../en/demo.md)
 
-On the demo selection page, choose **Combine experiments**, order 2–6 items and select **Start demos**. You can check multiple items on a card. For example, selecting both EMH experiments opens each setup page with the corresponding dividend settings. **Previous demo** and **Next demo** open each setup page. Each demo runs independently without creating a shared student room. The series CSV download is available only in the teacher view of a shared classroom. [Run a classroom series](classroom.md)
+Choose **Combine experiments**, select and order 2–6 items, then select **Configure series**. You can select multiple items on one card. Configure every experiment, review the order and attendance under **Shared settings**, then select **Create series**. Confirm **Next experiment** to open the next configured demo. Demo controls and **Previous demo** remain available. No live student room is created. [Run a classroom series](classroom.md)
+
+Configure every demo before starting the series. PGG Pilot and Matching OSF share simulated participant IDs. PGG fillers are excluded from Matching and the payment sheet. Export the demo sheet as CSV before reloading the page, which resets progress and the sheet.
+
+In live and demo PGG Pilot → Matching OSF series, keep the page open when the red reminder appears after the PGG survey. If you accidentally close a live room, rejoin with the original room code and student ID under the default settings. Enter your original PIN if enabled. Confirming withdrawal in PGG prevents reentry. The series omits the PGG debriefing. With **Show payment at the end** enabled, once everyone finishes Matching each student sees one table with their two bonuses, one participation fee and the total. The selected Matching round and conversion details are omitted. Estimates update to confirmed amounts when the instructor saves the sheet.
 
 The Double Auction student demo uses the same vertically scrolling trading screen as a formal room at widths of 760 CSS pixels or less.
 
@@ -83,7 +87,11 @@ Open the Stochastic Evolutionary Games demo (`/evolution/demo`) and select **Sta
 
 ## Public Goods Games
 
-Choose **Public Goods Games** in the teacher demo list. Under **Experiment settings**, select Professor (default), Senior or Integrated. Select **View instructions** to create a demo. Demos skip the consent screen and stay separate from research room lists and exports.
+Choose **Public Goods Games** in the teacher demo list. Under **Experiment settings**, select Professor (default), Senior, Senior pilot or Integrated. Select **View instructions** to create a demo. Demos skip the consent screen and stay separate from research room lists and exports.
+
+New Senior pilot rooms pay 0.25 JPY per main point, 1 JPY per pre-task point and 10 JPY per correct forecast. The PGG subtotal rounds up in units of 1,280/12 JPY and then to the nearest yen, capped at four units (427 JPY). Robots receive no payment.
+
+Select **教員画面を見る** to see the same progress table and round management layout as the live teacher view. Simulated IDs start at D000001 in entry order.
 
 The four steps cover allocation and timing, group contributions, scoring and the next stages. You can revise the example without submitting it. Use × or Esc to close the tour and 説明を再開 to resume. In demos, select 本番へ after closing to skip preparation. Senior and Integrated start the quiz clock on completing the tour.
 
@@ -111,6 +119,8 @@ Set simulated attendance and grouping, then select a group and an applicant to i
 
 Rounds default to 120 seconds with an unlimited option. A warning appears with 30 seconds left. In the teacher view, add 30 seconds or confirm a 10-second countdown to close a round. The clock keeps running when switching views or inspecting another group. At the deadline a robot ranks all companies by points for a missing submission. The student earns zero for that round and plays again next round. Results and CSVs separate match points and actual points. [Timing and data](matching.md)
 Kojima–Pathak uses score cutoffs throughout nine markets, with four rounds each (36 total) or three in Short (27 total). Instructions precede six quiz questions, two unpaid practice rounds and the main rounds. Select **Next** to start the first practice round with the guide open. In the second round, you can open the guide manually.
+
+Kojima live rooms and demos default to Custom with an editable 30 JPY per point and payment display off. The OSF preset draws one of 36 main rounds uniformly, calculates the Matching bonus separately at 8 JPY per point and shows it by default.
 
 In new rooms and demos, the first unpaid practice shows how a high cutoff can leave a position vacant. The second shows how raising the cutoff can improve the score. Existing rooms keep their original practice. Change Participant number (default 1) during setup, while waiting or while answering in the demo. Higher numbers add participants and simulate earlier rounds for them. Switching shows the selected participant’s progress and clears unsubmitted choices. Submitted answers stay with their original participant.
 

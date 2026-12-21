@@ -1,4 +1,5 @@
 "use client";
+import { useDemoStep } from "@/components/series-step";
 import { useSeriesPreset, useSeriesStep } from "@/components/series-step";
 import {
   EntryFieldSettings,
@@ -86,6 +87,7 @@ export function TeacherForm({
 }) {
   const language = useExperimentLanguage();
   const t = translator(language);
+  const sequence = useDemoStep();
   const series = useSeriesStep();
   const chosenInstitution = useSeriesPreset("institutions");
   const [institutions, setInstitutions] = useState<Institution[]>(() =>
@@ -421,7 +423,10 @@ export function TeacherForm({
           setError("実験名・人数・期数・時間の入力内容を確認してください。");
           return;
         }
-        onCreateDemo(parsed.data, adoptedConditions?.generator);
+        const launch = () =>
+          onCreateDemo(parsed.data, adoptedConditions?.generator);
+        if (sequence) sequence.prepare({ launch });
+        else launch();
         return;
       }
       const options = {
@@ -698,6 +703,8 @@ export function TeacherForm({
             >
               {pending ? (
                 <Spinner />
+              ) : sequence && !sequence.playing ? (
+                sequence.label
               ) : (
                 (series?.label ?? t("ルーム作成", "创建房间", "Create room"))
               )}

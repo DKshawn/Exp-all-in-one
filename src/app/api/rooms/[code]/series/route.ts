@@ -21,6 +21,27 @@ export async function GET(request: NextRequest, ctx: Context) {
     const code = codeFor((await ctx.params).code);
     const role = sessionFor(request);
     if (!role) throw new AuctionError("入室する役割を確認してください。");
+    if (request.nextUrl.searchParams.get("export") === "payments") {
+      if (role !== "teacher") throw new AuctionError("教員専用です。", 403);
+      teacherAccessKey(request);
+      return json({
+        report: await new SeriesService(await database()).payments(
+          code,
+          tokenFor(request, code, role),
+        ),
+      });
+    }
+    if (
+      role === "student" &&
+      request.nextUrl.searchParams.get("receipt") === "1"
+    ) {
+      return json({
+        receipt: await new SeriesService(await database()).receipt(
+          code,
+          tokenFor(request, code, role),
+        ),
+      });
+    }
     const csv = request.nextUrl.searchParams.get("export") === "csv";
     if (csv && role !== "teacher")
       throw new AuctionError("教員専用です。", 403);
@@ -61,6 +82,21 @@ export async function POST(request: NextRequest, ctx: Context) {
     if (sessionFor(request) !== "teacher")
       throw new AuctionError("教員専用です。", 403);
     const code = codeFor((await ctx.params).code);
+    if (request.nextUrl.searchParams.get("export") === "payments") {
+      const { minutes } = await body(
+        request,
+        z
+          .object({ minutes: z.number().int().min(0).max(1440).multipleOf(5) })
+          .strict(),
+      );
+      return json({
+        report: await new SeriesService(await database()).payments(
+          code,
+          tokenFor(request, code, "teacher"),
+          minutes,
+        ),
+      });
+    }
     const { position } = await body(
       request,
       z.object({ position: z.number().int().nonnegative() }).strict(),

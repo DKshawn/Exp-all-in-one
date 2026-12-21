@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { seriesPayments, studentReceipt } from "./series-payments";
 import type { EntryFields } from "../entry-fields";
 import {
   MAX_SERIES_SIZE,
@@ -273,6 +274,17 @@ export class SeriesService {
         ? unseal({ code, token }, sealed)[position - 1]
         : undefined;
     return { position, session };
+  }
+  async receipt(code: string, token?: string) {
+    if (!token) throw new AuctionError("再入室してください。", 401);
+    return this.db.transaction((tx) => studentReceipt(tx, code, digest(token)));
+  }
+  async payments(code: string, token?: string, minutes?: number) {
+    return this.db.transaction(async (tx) => {
+      const series = await lock(tx, code);
+      requireTeacher(series, token);
+      return seriesPayments(tx, series, minutes);
+    });
   }
   async advance(code: string, position: number, token?: string) {
     return this.db.transaction(async (tx) => {

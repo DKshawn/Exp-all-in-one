@@ -39,6 +39,12 @@ In Stag Hunt v3, a green prompt above the student’s buttons and three brief bo
 5. Use the same code to re-enter. Teachers can open previous experiments by number and download results separately. Room management shows one entry for the series. Deleting it removes data for every experiment in the series.
 6. Choose **Download all CSVs** from the current experiment or any earlier experiment. The ZIP file `series-<shared code>-csv.zip` contains one folder per experiment, such as `01_Kojima–Pathak` and `02_PGG · 先輩案`. The number and title from setup keep repeated names separate. Each folder contains `attendance.csv` and the CSVs available at download time. Experiments that have not run may have header-only files. Download research JSON separately from each experiment.
 
+Create a two-part series with Senior pilot followed by Kojima–Pathak OSF. After PGG, select Next experiment and open Combined payments on the Matching teacher screen. Shared participant IDs link the independent bonuses. The participation fee is added once (default 90 minutes, 1,920 JPY). Adjust attendance in five-minute increments. Once all rows are complete and verified, save the sheet and download the payment CSV. Incomplete runs, unmatched IDs and withdrawals produce a review CSV with blank totals for affected rows. The saved attendance time and itemized payments belong to this series. Independent demos do not share a roster.
+
+Configure every demo before starting the series. PGG Pilot and Matching OSF share simulated participant IDs. PGG fillers are excluded from Matching and the payment sheet. Export the demo sheet as CSV before reloading the page, which resets progress and the sheet.
+
+In live and demo PGG Pilot → Matching OSF series, keep the page open when the red reminder appears after the PGG survey. If you accidentally close a live room, rejoin with the original room code and student ID under the default settings. Enter your original PIN if enabled. Confirming withdrawal in PGG prevents reentry. The series omits the PGG debriefing. With **Show payment at the end** enabled, once everyone finishes Matching each student sees one table with their two bonuses, one participation fee and the total. The selected Matching round and conversion details are omitted. Estimates update to confirmed amounts when the instructor saves the sheet.
+
 ## 1. Choose an experiment and create a room
 
 Open the teacher entry, enter the administrator-provided **教員用キー**, and click **ログイン**. After authentication, select an experiment or manage saved rooms from the same entry.

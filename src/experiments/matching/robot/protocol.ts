@@ -41,7 +41,29 @@ export const DEFAULT_BASE_YEN_PER_POINT = 20;
 export const DEFAULT_SOFT_PROMPT_SEC = 90;
 export { MAX_ACTION_LOG, type ActionEvent } from "./telemetry";
 
+export type PaymentPlan = "osf-v1" | "custom";
+export const OSF_HOURLY_YEN = 1280;
+export function matchingBonus(
+  points: number,
+  rate: number,
+  plan?: PaymentPlan,
+) {
+  const rawYen = points * rate;
+  // Use the exact 1/12-hour unit, rounding to whole yen only for disbursement.
+  const paymentUnits =
+    plan === "osf-v1" ? Math.ceil((rawYen * 12) / OSF_HOURLY_YEN) : null;
+  return {
+    rawYen,
+    paymentUnits,
+    paidYen:
+      paymentUnits === null
+        ? rawYen
+        : Math.round((paymentUnits * OSF_HOURLY_YEN) / 12),
+  };
+}
+
 export type RobotConfig = {
+  paymentPlan?: PaymentPlan;
   practiceVersion?: 1 | 2;
   kp?: boolean;
   balancedQuestionOrder?: boolean;
@@ -76,8 +98,17 @@ export const DEFAULT_ROBOT_CONFIG: RobotConfig = {
   showPayment: false,
 };
 
+export const OSF_CONFIG: RobotConfig = {
+  ...DEFAULT_ROBOT_CONFIG,
+  paymentPlan: "osf-v1",
+  baseYenPerPoint: 8,
+  showPayment: true,
+};
+
 export function normalizeRobotConfig(raw: unknown): RobotConfig {
   const c = (raw && typeof raw === "object" ? raw : {}) as Partial<RobotConfig>;
+  if (c.paymentPlan === "osf-v1")
+    return { ...OSF_CONFIG, showPayment: c.showPayment ?? true };
   const requestedSchedule =
     c.schedule === "short" ||
     c.schedule === "classroom20" ||
@@ -130,7 +161,11 @@ export function normalizeRobotConfig(raw: unknown): RobotConfig {
         : (c.practiceFirst ?? c.protocolVersion !== 3),
     context,
     formatOrder: kp ? "balanced" : formatOrder,
-    baseYenPerPoint: thresholdDesign ? STANDARD_YEN_PER_POINT : baseYenPerPoint,
+    paymentPlan: kp && c.paymentPlan === "custom" ? "custom" : undefined,
+    baseYenPerPoint:
+      thresholdDesign && !(kp && c.paymentPlan === "custom")
+        ? STANDARD_YEN_PER_POINT
+        : baseYenPerPoint,
     softPromptSec,
     quizEnabled: c.quizEnabled ?? true,
     practiceEnabled: c.practiceEnabled ?? true,
@@ -239,6 +274,7 @@ export type RoundRecord = {
 };
 
 export type Run = {
+  paymentPlan?: PaymentPlan;
   practiceVersion?: 1 | 2;
   balancedQuestionOrder?: boolean;
   kp?: boolean;
@@ -347,6 +383,7 @@ export function newRun(opts: {
     practiceFirst: cfg.practiceFirst,
     schedule: cfg.schedule,
     context: cfg.context,
+    paymentPlan: cfg.paymentPlan,
     baseYenPerPoint: cfg.baseYenPerPoint,
     softPromptSec: cfg.softPromptSec,
     quizEnabled: cfg.quizEnabled,
@@ -910,7 +947,7 @@ export function computeFinalSummary(r: Run) {
   const paidRec = r.records.find((rec) => rec.round === r.paidRound) ?? null;
   const paidPoints = paidRec ? paidRec.payoff : 0;
   const yenPerPoint = paidRec ? paidRec.yenPerPoint : r.baseYenPerPoint;
-  const paidYen = paidPoints * yenPerPoint;
+  const bonus = matchingBonus(paidPoints, yenPerPoint, r.paymentPlan);
   const totalQuizQuestions = r.quizEnabled ? r.quizErrors.length : 0;
   const quiz = quizProgress(r, runPeriod(r));
   return {
@@ -922,7 +959,7 @@ export function computeFinalSummary(r: Run) {
     paidPoints,
     paidMultiplier: paidRec?.multiplier ?? 1,
     yenPerPoint,
-    paidYen,
+    ...bonus,
     totalQuizQuestions,
     ...quiz,
     exclude3PlusErrors: quiz.quizErrorsTotal >= 3,
@@ -1182,6 +1219,9 @@ export function studentPresentation(
 }
 
 export type Progress = {
+  demoSummary?: ReturnType<typeof computeFinalSummary>;
+  paidPoints?: number | null;
+  paidRound?: number | null;
   nickname: string;
   sequenceId: number;
   bankId: number;

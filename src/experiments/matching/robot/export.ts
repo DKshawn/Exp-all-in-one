@@ -121,6 +121,9 @@ export function robotExportRows(
     "submitted_utc",
     "quiz_questions_answered",
     ...cutoffHeaders,
+    "payment_plan",
+    "raw_matching_yen",
+    "matching_units",
   ];
 
   const rows: unknown[][] = [];
@@ -142,6 +145,11 @@ export function robotExportRows(
     const r = raw;
     const summary = computeFinalSummary(r);
     const settled = hasCompletedDecisions(r);
+    const payment = [
+      r.paymentPlan ?? "legacy",
+      settled ? summary.rawYen : null,
+      settled ? summary.paymentUnits : null,
+    ];
     const quizCols = quizHeaders.map((_, i) =>
       i < summary.quizQuestionsAnswered ? r.quizErrors[i] : null,
     );
@@ -187,6 +195,7 @@ export function robotExportRows(
               ? JSON.stringify(r.quizAttempts ?? [])
               : null,
         ),
+        ...payment,
       ]);
       continue;
     }
@@ -260,6 +269,7 @@ export function robotExportRows(
               Number(rec.cutoff === REJECT_ALL),
             ]
           : Array(cutoffHeaders.length).fill(null)),
+        ...payment,
       ]);
     }
   }
