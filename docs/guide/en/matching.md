@@ -69,7 +69,9 @@ For zero-based arrival index i, the sequence is (i mod 18) + 1 and the bank is (
 
 Kojima live rooms and demos default to Custom with an editable 30 JPY per point and payment display off. The OSF preset draws one of 36 main rounds uniformly, calculates the Matching bonus separately at 8 JPY per point and shows it by default. Round numbers on the completion screen wrap to fit the screen. The last row starts at the left and keeps the same spacing as the rows above.
 
-OSF fixes the job context, six quiz questions, two practice rounds and nine markets of four rounds. Round the bonus up in units of 1,280/12 JPY, then to the nearest yen (72 points pays 640 JPY). In Payment sheet, enter the participation fee and optionally paste two columns for everyone, participant ID and other finalized payments in whole yen (0 if none). Totals are not rounded again. Inputs are temporary. Incomplete participants have blank totals.
+OSF fixes the job context, six quiz questions, two practice rounds and nine markets of four rounds. Round the bonus up in units of 1,280/12 JPY, then to the nearest yen (72 points pays 640 JPY).
+
+In standalone Kojima rooms and demos, enter only the participation fee in the payment sheet. The total is the Matching bonus plus the participation fee. The payment CSV includes both amounts and their total. The fee is temporary. Incomplete participants have blank totals.
 
 `payment_plan`, `raw_matching_yen`, `matching_units`, `paid_yen`.
 

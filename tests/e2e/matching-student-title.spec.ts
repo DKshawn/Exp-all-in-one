@@ -1460,13 +1460,21 @@ test("OSF Matching locks the live plan and pays one independent demo bonus", asy
     if (live) await student.close();
     else await page.getByRole("button", { name: "教員画面を見る" }).click();
     await page.getByText("支払一覧", { exact: true }).click();
-    await page.locator("[name=participationFee]").fill("1920");
-    const extra = page.locator("[name=otherPayments]");
-    const id = live ? "0012345" : "Demo 1";
-    await extra.fill(`${id},213\n${id},213`);
+    const sheet = page
+      .locator("details")
+      .filter({ has: page.getByText("支払一覧", { exact: true }) });
+    await expect(page.locator("[name=otherPayments]")).toHaveCount(0);
+    await expect(sheet.locator("th")).toHaveText([
+      "参加者",
+      "Matching",
+      "参加報酬",
+      "合計",
+    ]);
     const button = page.getByRole("button", { name: "支払CSVを保存" });
+    const fee = page.locator("[name=participationFee]");
+    await fee.fill("-1");
     await expect(button).toBeDisabled();
-    await extra.fill(`${id},213`);
+    await fee.fill("1920");
     await expect(button).toBeEnabled();
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
@@ -1486,12 +1494,15 @@ test("OSF Matching locks the live plan and pays one independent demo bonus", asy
       ).readFile(await download.path(), "utf8"),
     );
     const value = (key: string) => Number(row[headers.indexOf(key)]);
+    expect(headers).not.toContain("other_yen");
+    expect(row).toHaveLength(headers.length);
+    expect(value("participation_yen")).toBe(1920);
     expect(value("raw_matching_yen")).toBe(value("points") * 8);
     expect(value("matching_units")).toBe(
       Math.ceil((value("points") * 8 * 12) / 1280),
     );
     expect(value("total_yen")).toBe(
-      2133 + Math.round((value("matching_units") * 1280) / 12),
+      1920 + Math.round((value("matching_units") * 1280) / 12),
     );
   }
 });

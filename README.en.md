@@ -62,6 +62,8 @@ New rooms and demos balance question positions within each market while preservi
 
 Kojima live rooms and demos default to Custom with an editable 30 JPY per point and payment display off. The OSF preset draws one of 36 main rounds uniformly, calculates the Matching bonus separately at 8 JPY per point and shows it by default. Round numbers on the completion screen wrap to fit the screen. The last row starts at the left and keeps the same spacing as the rows above.
 
+In standalone Kojima rooms and demos, enter only the participation fee in the payment sheet. The total is the Matching bonus plus the participation fee.
+
 For small classes, select **先輩案 Pilot（自動補充）** under **実験プリセット**. You can start once one participant completes the pre-task. With 13 ready participants, seven robots fill four groups of five. Standard Senior and Integrated still require 70 participants. [Preview the pilot](https://exp-all-in-one.vercel.app/pgg/demo?preset=senior-pilot&size=13)
 
 New Senior pilot rooms pay 0.25 JPY per main point, 1 JPY per pre-task point and 10 JPY per correct forecast. The PGG subtotal rounds up in units of 1,280/12 JPY and then to the nearest yen, capped at four units (427 JPY). Robots receive no payment.

@@ -16,17 +16,22 @@ function amount(input: string) {
   return /^\d{1,8}$/.test(input) ? Number(input) : null;
 }
 
-// Combined disbursement is a local worksheet. Other experiments supply final yen only.
 export function PaymentSheet({ view }: { view: Teacher }) {
   const demo = useDemoStep();
   const code = useSeriesCode() ?? (demo?.pilotPayments ? "DEMO" : undefined);
   return code && view.config.paymentPlan === "osf-v1" ? (
     <CombinedSheet view={view} code={code} />
   ) : (
-    <ManualSheet view={view} />
+    <ManualSheet view={view} allowExtras={Boolean(code || demo)} />
   );
 }
-function ManualSheet({ view }: { view: Teacher }) {
+function ManualSheet({
+  view,
+  allowExtras,
+}: {
+  view: Teacher;
+  allowExtras: boolean;
+}) {
   const t = translator(useExperimentLanguage());
   const [open, setOpen] = useState(false);
   const [fee, setFee] = useState("");
@@ -35,7 +40,7 @@ function ManualSheet({ view }: { view: Teacher }) {
   const ids = new Set(view.progress.map((p) => p.nickname));
   const other = new Map<string, number>();
   let invalid = ids.size !== view.progress.length;
-  for (const line of extras.split(/\r?\n/)) {
+  for (const line of allowExtras ? extras.split(/\r?\n/) : []) {
     if (!line.trim()) continue;
     const parts = line.trim().split(/[\t,]/);
     const id = parts[0].trim();
@@ -69,7 +74,7 @@ function ManualSheet({ view }: { view: Teacher }) {
       bonus?.paymentUnits,
       p.paidYen,
       base,
-      extra,
+      ...(allowExtras ? [extra] : []),
       total,
     ];
   });
@@ -105,24 +110,26 @@ function ManualSheet({ view }: { view: Teacher }) {
               onChange={(e) => setFee(e.target.value)}
             />
           </label>
-          <label className="field">
-            {t(
-              "他の報酬（任意）",
-              "其他已结算报酬（可选）",
-              "Other final payments (optional)",
-            )}
-            <textarea
-              rows={3}
-              name="otherPayments"
-              value={extras}
-              onChange={(e) => setExtras(e.target.value)}
-              placeholder={t(
-                "参加者IDと金額（円）を2列で全員分貼り付け",
-                "粘贴全员两列数据，参与者ID和金额（日元）",
-                "Paste two columns for everyone, participant ID and JPY",
+          {allowExtras && (
+            <label className="field">
+              {t(
+                "他の報酬（任意）",
+                "其他已结算报酬（可选）",
+                "Other final payments (optional)",
               )}
-            />
-          </label>
+              <textarea
+                rows={3}
+                name="otherPayments"
+                value={extras}
+                onChange={(e) => setExtras(e.target.value)}
+                placeholder={t(
+                  "参加者IDと金額（円）を2列で全員分貼り付け",
+                  "粘贴全员两列数据，参与者ID和金额（日元）",
+                  "Paste two columns for everyone, participant ID and JPY",
+                )}
+              />
+            </label>
+          )}
           {(invalid || missing) && (
             <p role="alert">
               {t(
@@ -140,7 +147,7 @@ function ManualSheet({ view }: { view: Teacher }) {
                     t("参加者", "参与者", "Participant"),
                     "Matching",
                     t("参加報酬", "参与费", "Fee"),
-                    t("その他", "其他", "Other"),
+                    ...(allowExtras ? [t("その他", "其他", "Other")] : []),
                     t("合計", "合计", "Total"),
                   ].map((h) => (
                     <th key={h} scope="col">
@@ -155,8 +162,10 @@ function ManualSheet({ view }: { view: Teacher }) {
                     <td>{row[1]}</td>
                     <td>{row[8] ?? "—"}</td>
                     <td>{base ?? "—"}</td>
-                    <td>{invalid || missing ? "—" : row[10]}</td>
-                    <td>{row[11] ?? "—"}</td>
+                    {allowExtras && (
+                      <td>{invalid || missing ? "—" : row[10]}</td>
+                    )}
+                    <td>{row.at(-1) ?? "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -179,7 +188,7 @@ function ManualSheet({ view }: { view: Teacher }) {
                   "matching_units",
                   "matching_yen",
                   "participation_yen",
-                  "other_yen",
+                  ...(allowExtras ? ["other_yen"] : []),
                   "total_yen",
                 ],
                 ...rows,
@@ -258,7 +267,7 @@ function CombinedSheet({ code, view }: { code: string; view: Teacher }) {
       });
     return () => ctrl.abort();
   }, [path, view.finished, open, retry, demo]);
-  if (report === null) return <ManualSheet view={view} />;
+  if (report === null) return <ManualSheet view={view} allowExtras />;
   const minutes = Number(draft ?? report?.minutes);
   const valid =
     draft !== "" &&
