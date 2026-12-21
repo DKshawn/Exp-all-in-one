@@ -234,11 +234,15 @@ export function RulesBriefingP2({
 }
 
 export function CutoffRules({
+  rate,
+  osf,
   context,
   total,
 }: {
   context: WordingContext;
   total: number;
+  rate: number;
+  osf: boolean;
 }) {
   const language = useExperimentLanguage(),
     t = translator(language),
@@ -262,10 +266,16 @@ export function CutoffRules({
       </p>
       <p>
         {t(
-          "最後に残った人の評価点が得点です。誰も残らなければ0点です。本番から同じ確率で1回を抽選し、1点30円で計算します。",
-          "最终接收者的评分就是本轮得分，空缺得 0 分。从正式轮次中等概率抽取一轮，每分 30 日元。",
-          "You earn the final match’s score, or zero if unmatched. One main round is drawn with equal probability and pays 30 JPY per point.",
+          `最後に残った人の評価点が得点です。誰も残らなければ0点です。本番から同じ確率で1回を抽選し、1点${rate}円で計算します。`,
+          `最终接收者的评分就是本轮得分，空缺得 0 分。从正式轮次中等概率抽取一轮，每分 ${rate} 日元。`,
+          `You earn the final match’s score, or zero if unmatched. One main round is drawn with equal probability and pays ${rate} JPY per point.`,
         )}
+        {osf &&
+          t(
+            " マッチングの成果報酬は約107円単位で切り上げ、参加報酬と合わせて支払います。",
+            " Matching 奖金单独按约107日元向上取整，与参与费一并发放。",
+            " The Matching bonus is rounded up separately in units of about 107 JPY and paid together with the participation fee.",
+          )}
       </p>
     </>
   );

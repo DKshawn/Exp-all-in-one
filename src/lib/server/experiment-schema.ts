@@ -8,6 +8,10 @@ export const REGISTRY_SCHEMA = [
       request_id text UNIQUE NOT NULL, position integer NOT NULL DEFAULT 0,
       teacher_hash text NOT NULL, steps jsonb NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS lab_series_payments (
+    series text PRIMARY KEY REFERENCES lab_room_series(code) ON DELETE CASCADE,
+    minutes integer NOT NULL, snapshot jsonb NOT NULL, saved_at timestamptz NOT NULL DEFAULT now()
+  )`,
   `ALTER TABLE lab_room_registry ADD COLUMN IF NOT EXISTS series_code text REFERENCES lab_room_series(code) ON DELETE SET NULL`,
   `CREATE INDEX IF NOT EXISTS lab_room_registry_series ON lab_room_registry(series_code) WHERE series_code IS NOT NULL`,
   `CREATE TABLE IF NOT EXISTS lab_series_members (

@@ -1101,11 +1101,13 @@ export function RobotWaiting() {
 }
 
 export function RobotParticipant({
+  demoReceipt,
   demo = false,
   view,
   onEvent,
   busy,
 }: {
+  demoReceipt?: import("@/lib/series-payment-row").StudentReceipt;
   demo?: boolean;
   view: Extract<RobotView, { role: "student" }>;
   onEvent: (version: number, event: RobotEvent) => Promise<void> | void;
@@ -1130,6 +1132,8 @@ export function RobotParticipant({
   if (s.stage === "done" || stoppedEarly) {
     return (
       <KojimaCompletion
+        demoReceipt={demoReceipt}
+        osf={view.config.paymentPlan === "osf-v1"}
         demo={demo}
         completed={s.completed}
         total={s.totalRounds}
@@ -1156,7 +1160,12 @@ export function RobotParticipant({
       />
       {s.kp && s.stage === "intro_cutoff" && (
         <section className="panel matching-card">
-          <CutoffRules context={s.context} total={s.totalRounds} />
+          <CutoffRules
+            rate={s.baseYenPerPoint}
+            osf={view.config.paymentPlan === "osf-v1"}
+            context={s.context}
+            total={s.totalRounds}
+          />
           <div className="matching-actions">
             <button
               className="button primary"

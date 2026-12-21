@@ -1,4 +1,5 @@
 "use client";
+import { useDemoStep } from "@/components/series-step";
 import { useSeriesPreset } from "@/components/series-step";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Header } from "@/components/shell";
@@ -149,6 +150,7 @@ function prepareDemoRound(
 export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
   const lang = useExperimentLanguage(),
     t = translator(lang);
+  const sequence = useDemoStep();
   const preset = useSeriesPreset("matching");
   const [variant, setVariant] = useState<MatchingVariant>(preset ?? "chen");
   const [companyCount, setCompanyCount] = useState(3);
@@ -398,12 +400,25 @@ export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
             <button
               className="button primary"
               onClick={() => {
-                applySettings(readDemoSettings());
-                setArrivals("1");
-                setPhase("waiting");
+                const settings = readDemoSettings();
+                const launch = (n: number) => {
+                  applySettings(settings);
+                  setArrivals(String(n));
+                  setPhase("waiting");
+                };
+                if (sequence)
+                  sequence.prepare({
+                    launch,
+                    min: 1,
+                    max: MAX_ROOM_PARTICIPANTS,
+                    item: "matching.chen",
+                  });
+                else launch(1);
               }}
             >
-              {t("デモを作成", "创建演示", "Create demo")}
+              {sequence && !sequence.playing
+                ? sequence.label
+                : t("デモを作成", "创建演示", "Create demo")}
             </button>
           </section>
         ) : (
@@ -414,7 +429,12 @@ export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
               onBack={reset}
             >
               {phase === "waiting" ? (
-                <DemoAttendanceField value={arrivals} onChange={setArrivals} />
+                !sequence && (
+                  <DemoAttendanceField
+                    value={arrivals}
+                    onChange={setArrivals}
+                  />
+                )
               ) : (
                 <>
                   <label className="field">

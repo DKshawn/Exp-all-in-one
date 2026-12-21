@@ -20,6 +20,8 @@ import { buildThresholdProfile } from "../src/experiments/matching/robot/thresho
 import { robotBank } from "../src/experiments/matching/server/robot-bank";
 import {
   DEFAULT_ROBOT_CONFIG,
+  matchingBonus,
+  OSF_CONFIG,
   computeFinalSummary,
   newRun,
   normalizeRobotConfig,
@@ -578,4 +580,58 @@ test("All 7,200 saved cutoff outcomes match independent applicant-proposing DA",
     }
     assert.equal(getBankMarket(robotBank, market.id), market);
   }
+});
+
+test("OSF locks the bank design and independently rounds the selected bonus", () => {
+  const locked = normalizeRobotConfig({
+    paymentPlan: "osf-v1",
+    schedule: "short",
+    context: "neutral",
+    quizEnabled: false,
+    practiceEnabled: false,
+    baseYenPerPoint: 30,
+  });
+  assert.deepEqual(locked, OSF_CONFIG);
+  const [run] = createDemoRuns(locked, 1);
+  assert.equal(run.paymentPlan, "osf-v1");
+  assert.equal(runPlan(robotBank, run).length, 36);
+  for (const [points, units, yen] of [
+    [0, 0, 0],
+    [1, 1, 107],
+    [13, 1, 107],
+    [14, 2, 213],
+    [40, 3, 320],
+    [41, 4, 427],
+    [72, 6, 640],
+    [80, 6, 640],
+    [81, 7, 747],
+    [100, 8, 853],
+  ]) {
+    assert.deepEqual(matchingBonus(points, 8, run.paymentPlan), {
+      rawYen: points * 8,
+      paymentUnits: units,
+      paidYen: yen,
+    });
+  }
+  const { headers, rows } = robotExportRows(robotBank, "test", [
+    { market: 1, nickname: "Test", robot_state: run },
+  ]);
+  assert.equal(rows[0].length, headers.length);
+  assert.equal(rows[0][headers.indexOf("payment_plan")], "osf-v1");
+  assert.equal(rows[0][headers.indexOf("paid_yen")], null);
+  assert.equal(rows[0][headers.indexOf("matching_units")], null);
+  const custom = normalizeRobotConfig({
+    ...DEFAULT_ROBOT_CONFIG,
+    paymentPlan: "custom",
+    baseYenPerPoint: 17,
+    schedule: "short",
+  });
+  assert.equal(custom.schedule, "short");
+  assert.equal(custom.baseYenPerPoint, 17);
+  assert.equal(matchingBonus(72, 17, custom.paymentPlan).paidYen, 1224);
+  assert.equal(
+    normalizeRobotConfig({ ...DEFAULT_ROBOT_CONFIG, baseYenPerPoint: 8 })
+      .baseYenPerPoint,
+    30,
+  );
 });

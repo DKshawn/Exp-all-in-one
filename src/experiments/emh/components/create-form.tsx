@@ -1,4 +1,5 @@
 "use client";
+import { useDemoStep } from "@/components/series-step";
 import { useSeriesPreset, useSeriesStep } from "@/components/series-step";
 import {
   EntryFieldSettings,
@@ -49,6 +50,7 @@ export function EmhCreateForm({
   ) => void;
   exp2Defaults?: Exp2Options;
 }) {
+  const sequence = useDemoStep();
   const series = useSeriesStep();
   const router = useRouter();
   const language = useExperimentLanguage();
@@ -110,7 +112,10 @@ export function EmhCreateForm({
               "Check the demo participant count.",
             ),
           );
-        onCreateDemo(title.trim(), parsed, experiment, demoAttendance);
+        const launch = () =>
+          onCreateDemo(title.trim(), parsed, experiment, demoAttendance);
+        if (sequence) sequence.prepare({ launch });
+        else launch();
         return;
       }
       const options = {
@@ -249,9 +254,12 @@ export function EmhCreateForm({
         >
           {busy
             ? t("作成中…", "正在创建…", "Creating…")
-            : onCreateDemo
-              ? t("デモルームを作成", "创建演示房间", "Create demo room")
-              : (series?.label ?? t("ルームを作成", "创建房间", "Create room"))}
+            : sequence && !sequence.playing
+              ? sequence.label
+              : onCreateDemo
+                ? t("デモルームを作成", "创建演示房间", "Create demo room")
+                : (series?.label ??
+                  t("ルームを作成", "创建房间", "Create room"))}
         </button>
       </form>
     </SetupLanguage.Provider>

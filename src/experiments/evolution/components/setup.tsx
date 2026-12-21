@@ -1,4 +1,5 @@
 "use client";
+import { useDemoStep } from "@/components/series-step";
 import { useSeriesPreset, useSeriesStep } from "@/components/series-step";
 import {
   EntryFieldSettings,
@@ -200,6 +201,7 @@ export function SetupForm({
   ready?: boolean;
   onDemo?: (title: string, s: Settings, n: number) => void;
 }) {
+  const sequence = useDemoStep();
   const series = useSeriesStep();
   const lang = useLanguage(),
     t = (k: Key) => label(lang, k),
@@ -234,12 +236,16 @@ export function SetupForm({
     if (!parsed.success) return;
     const roomTitle = title.trim() || defaultRoomTitle;
     if (onDemo) {
-      if (draft.validDemo || isMemo(parsed.data))
-        onDemo(
-          roomTitle,
-          parsed.data,
-          isMemo(parsed.data) ? MEMO_PARTICIPANTS : n,
-        );
+      if (draft.validDemo || isMemo(parsed.data)) {
+        const launch = () =>
+          onDemo(
+            roomTitle,
+            parsed.data,
+            isMemo(parsed.data) ? MEMO_PARTICIPANTS : n,
+          );
+        if (sequence) sequence.prepare({ launch });
+        else launch();
+      }
       return;
     }
     setBusy(true);
@@ -517,7 +523,9 @@ export function SetupForm({
         disabled={busy || !ready || !!problem}
         className="button primary full"
       >
-        {series?.label ?? t(onDemo ? "demoCreate" : "create")}
+        {sequence && !sequence.playing
+          ? sequence.label
+          : (series?.label ?? t(onDemo ? "demoCreate" : "create"))}
       </button>
     </form>
   );

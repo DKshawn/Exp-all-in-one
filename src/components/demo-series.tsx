@@ -1,4 +1,5 @@
 "use client";
+import { useDemoStep } from "./series-step";
 import { usePathname, useSearchParams } from "next/navigation";
 import { parseSeries, seriesHref } from "@/lib/experiment-series";
 import { experimentOf } from "@/lib/series-presets";
@@ -6,11 +7,13 @@ import { EXPERIMENT_CATALOG } from "@/lib/experiment-catalog";
 import { translator } from "@/lib/ui-language";
 import { useExperimentLanguage } from "./experiment-language";
 export function DemoSeries() {
+  const stepContext = useDemoStep();
   const path = usePathname();
   const query = useSearchParams();
   const ids = parseSeries(query.get("series"));
   const step = Number(query.get("seriesIndex"));
   const t = translator(useExperimentLanguage());
+  if (stepContext) return stepContext.bar;
   if (
     !ids ||
     !ids[step] ||

@@ -1123,8 +1123,8 @@
   color: var(--ink);
 }
 .completionHeader ol {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(24px, 1fr));
   gap: 6px 3px;
   padding: 0;
   list-style: none;
@@ -1133,7 +1133,6 @@
 .completionHeader li {
   display: grid;
   place-items: center;
-  flex: 1 0 24px;
 }
 .completionHeader li span {
   display: grid;

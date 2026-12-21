@@ -1,5 +1,8 @@
 "use client";
 
+import { useDemoStep } from "@/components/series-step";
+import { presetOf, seriesItem } from "@/lib/series-presets";
+import { PggRoom } from "./room";
 import { SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { keepDemoSeries } from "@/lib/experiment-series";
@@ -27,6 +30,7 @@ import {
   integratedProtocol,
   pilotProtocol,
   pilotTotal,
+  maxSeats,
   isPaired,
   professorProtocol,
   protocolNames,
@@ -60,12 +64,65 @@ export function PggDemoHeader({ settingsHref }: { settingsHref?: string }) {
   );
 }
 
-export function PggDemoSettings() {
+export function PggSequenceDemo() {
+  const [active, setActive] = useState<DemoSelection>();
+  const [settings, setSettings] = useState<DemoSelection>();
+  const t = translator(useExperimentLanguage());
+  const step = useDemoStep()!;
+  function back() {
+    step.onPilotDone([]);
+    setActive(undefined);
+  }
+  return (
+    <div className="demo-theme">
+      {active ? (
+        <>
+          <Header
+            demoLabel={t("DEMOモード", "演示模式", "Demo mode")}
+            demoExitHref={DEMO_TEACHER_HREFS.pgg}
+            leading={
+              <button className="button secondary small-button" onClick={back}>
+                {t("実験設定に戻る", "返回实验设置", "Back to settings")}
+              </button>
+            }
+          />
+          <PggRoom role="demo" selection={active} onRestart={back} />
+        </>
+      ) : (
+        <>
+          <PggDemoHeader />
+          <PggDemoSettings
+            initial={settings}
+            onCreate={(s) => {
+              setSettings(s);
+              setActive(s);
+            }}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+export function PggDemoSettings({
+  initial,
+  onCreate,
+}: { initial?: DemoSelection; onCreate?: (s: DemoSelection) => void } = {}) {
+  const step = useDemoStep();
   const language = useExperimentLanguage();
   const t = translator(language);
   // History navigation can restore the cached page with the original server props.
   const query = useSearchParams();
-  const [selection, setSelection] = useState(() => demoSelection(query));
+  const [selection, setSelection] = useState(
+    () =>
+      initial ??
+      demoSelection(
+        step
+          ? new URLSearchParams({
+              preset: presetOf(step.item, "pgg") ?? professorProtocol,
+            })
+          : query,
+      ),
+  );
   const { protocol, size, rounds, timing, alpha } = selection;
   const valid = validAlpha(alpha) && validTiming(timing, protocol, rounds);
 
@@ -110,6 +167,7 @@ export function PggDemoSettings() {
 
   function update(next: DemoSelection) {
     setSelection(next);
+    if (step) return;
     if (
       validAlpha(next.alpha) &&
       validTiming(next.timing, next.protocol, next.rounds)
@@ -264,6 +322,12 @@ export function PggDemoSettings() {
                 <dd>{total - size}</dd>
               </div>
             )}
+            {pilot && (
+              <div>
+                <dt>{t("成果報酬の上限", "奖金上限", "Bonus cap")}</dt>
+                <dd>{t("427円", "427 日元", "427 JPY")}</dd>
+              </div>
+            )}
             {waiting > 0 && (
               <div>
                 <dt>{t("抽選待機", "随机待机", "Standby")}</dt>
@@ -308,7 +372,28 @@ export function PggDemoSettings() {
             )}
           </dl>
           <div className={styles.actions}>
-            {hydrated && valid ? (
+            {step && onCreate ? (
+              <button
+                type="button"
+                className="button primary"
+                disabled={!hydrated || !valid}
+                onClick={() =>
+                  step.prepare({
+                    item: seriesItem("pgg", protocol),
+                    count: size,
+                    min: pilot ? 1 : undefined,
+                    max: pilot ? maxSeats : undefined,
+                    pilot,
+                    launch: (n) =>
+                      onCreate({ ...selection, size: pilot ? n : size }),
+                  })
+                }
+              >
+                {step.playing
+                  ? t("デモを開始", "开始演示", "Start demo")
+                  : step.label}
+              </button>
+            ) : hydrated && valid ? (
               <Link
                 className="button primary"
                 href={keepDemoSeries(demoHref(selection, true), query)}

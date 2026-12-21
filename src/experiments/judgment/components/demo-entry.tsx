@@ -1,4 +1,5 @@
 "use client";
+import { useDemoStep } from "@/components/series-step";
 import { useSeriesPreset } from "@/components/series-step";
 import { useTeacherLanguage, teacherText } from "./teacher-language";
 
@@ -16,6 +17,7 @@ export function JudgmentDemoEntry({ studies }: { studies: Study[] }) {
   const language = useTeacherLanguage();
   const t = (text: string, values: Record<string, string | number> = {}) =>
     teacherText(text, language, values);
+  const sequence = useDemoStep();
   const preset = useSeriesPreset("judgment");
   const [settings, setSettings] = useState<Settings>({
     studyIds: preset ? [preset] : [],
@@ -36,7 +38,9 @@ export function JudgmentDemoEntry({ studies }: { studies: Study[] }) {
         "/api/judgment/demo",
         settings,
       );
-      setProtocols(result.protocols);
+      const launch = () => setProtocols(result.protocols);
+      if (sequence) sequence.prepare({ launch });
+      else launch();
     } catch (error) {
       setError(errorMessage(error));
     } finally {
@@ -77,7 +81,9 @@ export function JudgmentDemoEntry({ studies }: { studies: Study[] }) {
               className="button primary"
               disabled={busy || !settings.studyIds.length}
             >
-              {t(busy ? "準備中…" : "デモを開始")}
+              {sequence && !sequence.playing
+                ? sequence.label
+                : t(busy ? "準備中…" : "デモを開始")}
             </button>
           </SettingsFields>
         </form>

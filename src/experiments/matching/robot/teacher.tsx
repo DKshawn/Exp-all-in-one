@@ -7,6 +7,7 @@ import { translator } from "@/lib/ui-language";
 import { robotStageLabel, scheduleName } from "../components/labels";
 import styles from "../components/room.module.css";
 import { getScheduleCounts } from "./bank";
+import { PaymentSheet } from "./payment-sheet";
 import type { RobotView } from "./protocol";
 
 export function RobotTeacher({
@@ -71,7 +72,11 @@ export function RobotTeacher({
         <span className={styles.infoPill}>{orderLabel}</span>
         <span className={styles.infoPill}>
           {v.config.thresholdDesign
-            ? t("1点＝30円", "1 分＝30 日元", "30 JPY/point")
+            ? t(
+                `1点＝${v.config.baseYenPerPoint}円`,
+                `1 分＝${v.config.baseYenPerPoint} 日元`,
+                `${v.config.baseYenPerPoint} JPY/point`,
+              )
             : t(
                 `1倍=${v.config.baseYenPerPoint}円 / 3倍=${yen3}円`,
                 `1倍=${v.config.baseYenPerPoint}日元 / 3倍=${yen3}日元`,
@@ -215,6 +220,9 @@ export function RobotTeacher({
         </details>
       )}
 
+      {v.config.kp && v.phase !== "waiting" && v.progress.length > 0 && (
+        <PaymentSheet key={v.code} view={v} />
+      )}
       {confirm && (
         <ConfirmDialog
           title={t(

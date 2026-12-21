@@ -1,15 +1,52 @@
+import { useEffect, useState } from "react";
+import { useSeriesCode } from "@/components/series-room";
+import type { StudentReceipt } from "@/lib/series-payment-row";
+import { api } from "@/lib/client";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { formatName, marketTypeName } from "../components/labels";
 import styles from "../components/room.module.css";
 import type { ParticipantState } from "./protocol";
 
+function useReceipt(code?: string) {
+  const [result, setResult] = useState<StudentReceipt | null>();
+  useEffect(() => {
+    if (!code) return;
+    const ctrl = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      try {
+        const { receipt } = await api<{ receipt: StudentReceipt | null }>(
+          "/api/rooms/" + code + "/series?session=student&receipt=1",
+          undefined,
+          ctrl.signal,
+        );
+        if (ctrl.signal.aborted) return;
+        setResult(receipt);
+        if (!receipt || receipt.state === "hidden") return;
+      } catch {
+        if (ctrl.signal.aborted) return;
+      }
+      timer = setTimeout(refresh, 5000);
+    }
+    void refresh();
+    return () => {
+      ctrl.abort();
+      clearTimeout(timer);
+    };
+  }, [code]);
+  return result;
+}
 export function KojimaCompletion({
+  demoReceipt,
+  osf,
   demo,
   completed,
   total,
   summary,
 }: {
+  demoReceipt?: StudentReceipt;
+  osf?: boolean;
   demo: boolean;
   completed: number;
   total: number;
@@ -17,6 +54,15 @@ export function KojimaCompletion({
 }) {
   const lang = useExperimentLanguage();
   const t = translator(lang);
+  const code = useSeriesCode();
+  const live = useReceipt(osf ? code : undefined);
+  const bill =
+    demoReceipt ??
+    (osf && code
+      ? live === undefined
+        ? { state: "waiting" as const }
+        : live
+      : null);
   return (
     <div className={styles.kojimaWorkspace}>
       <section className={`panel ${styles.completionHeader}`}>
@@ -54,7 +100,72 @@ export function KojimaCompletion({
           </strong>
         </p>
       </section>
-      {summary && (
+      {bill?.state === "ready" && (
+        <section
+          className={`panel ${styles.payment}`}
+          data-testid="series-receipt"
+          aria-live="polite"
+        >
+          <h2>
+            {bill.confirmed
+              ? t("報酬の合計", "报酬合计", "Total payment")
+              : t("報酬の見込み", "预计报酬", "Estimated payment")}
+          </h2>
+          <dl>
+            {[
+              [t("PGG成果報酬", "PGG 奖金", "PGG bonus"), bill.pgg],
+              [
+                t("Matching成果報酬", "Matching 奖金", "Matching bonus"),
+                bill.matching,
+              ],
+              [
+                t(
+                  `参加報酬（${bill.minutes}分）`,
+                  `基础参与费（${bill.minutes}分钟）`,
+                  `Base fee (${bill.minutes} min)`,
+                ),
+                bill.base,
+              ],
+              [t("合計", "合计", "Total"), bill.total],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>
+                  {value?.toLocaleString(lang)} {t("円", "日元", "JPY")}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {!bill.confirmed && (
+            <p>
+              {t(
+                "教員が支払一覧を保存すると金額が確定します。",
+                "教师保存发放清单后金额将自动确认。",
+                "Amounts are confirmed when the instructor saves the payment sheet.",
+              )}
+            </p>
+          )}
+        </section>
+      )}
+      {bill?.state === "waiting" && (
+        <p role="status">
+          {t(
+            "全員の実験終了後に報酬を表示します。",
+            "全员结束后将显示报酬。",
+            "Payments will appear when everyone has finished.",
+          )}
+        </p>
+      )}
+      {bill?.state === "review" && (
+        <p role="status">
+          {t(
+            "報酬を確認中です。担当教員にお声がけください。",
+            "报酬待核对，请联系教师。",
+            "Payment needs review. Please contact your instructor.",
+          )}
+        </p>
+      )}
+      {summary && !bill && (
         <section className={`panel ${styles.payment}`}>
           <h2>{t("この実験の報酬", "本次实验报酬", "Experiment payment")}</h2>
           <dl>
@@ -94,8 +205,19 @@ export function KojimaCompletion({
                 )}
               </dd>
             </div>
+            {summary.paymentUnits != null && (
+              <div>
+                <dt>{t("切り上げ前", "取整前", "Before rounding")}</dt>
+                <dd>
+                  {summary.rawYen} {t("円", "日元", "JPY")} ·{" "}
+                  {summary.paymentUnits} {t("単位", "单位", "units")}
+                </dd>
+              </div>
+            )}
             <div>
-              <dt>{t("合計", "合计", "Total")}</dt>
+              <dt>
+                {t("マッチング成果報酬", "Matching 奖金", "Matching bonus")}
+              </dt>
               <dd>
                 {summary.paidYen.toLocaleString(lang)} {t("円", "日元", "JPY")}
               </dd>

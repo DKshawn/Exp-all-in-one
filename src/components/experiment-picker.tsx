@@ -34,9 +34,7 @@ export function ExperimentPicker({
     next.splice(i + delta, 0, id);
     setIds(next);
   }
-  const action = demo
-    ? t("デモを開始", "开始组合演示", "Start demos")
-    : t("組み合わせを設定", "设置组合", "Configure series");
+  const action = t("組み合わせを設定", "设置组合", "Configure series");
   return (
     <>
       <div className={styles.heading}>
@@ -82,7 +80,12 @@ export function ExperimentPicker({
             ) : (
               <Link
                 className="button primary small-button"
-                href={seriesHref(ids, demo ? 0 : undefined)}
+                href={
+                  demo
+                    ? "/demo/series?" +
+                      new URLSearchParams({ series: ids.join(",") })
+                    : seriesHref(ids)
+                }
               >
                 {action}
               </Link>

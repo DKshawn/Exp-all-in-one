@@ -42,7 +42,7 @@ Wait for group assignment after submission. The first round announces that group
 
 ## Monitoring progress on the teacher page
 
-The participant table (参加者の進捗) lists participants in entry order and supports filtering by group. Only an authorized teacher for that room can see the student ID entered at admission. Missing IDs show “—”. The demo omits the student ID column.
+The participant table (参加者の進捗) lists participants in entry order and supports filtering by group. Only an authorized teacher for that room can see the student ID entered at admission. Missing IDs show “—”. The demo teacher view uses the same layout with simulated student IDs starting at D000001 in entry order. IDs stay with participants across group changes. The demo retains view switching, pause and resume, stage skipping and early exit.
 
 The stage column (段階) tracks each participant through instructions, practice, the quiz, the pre-task, waiting to start, play, the survey and completion, as applicable. During play it shows the round number and whether that participant has submitted a forecast or contribution.
 
@@ -53,6 +53,14 @@ Under round results (ラウンド別結果) on the same page, select a round and
 ## Senior pilot with automatic robot seats
 
 Select **先輩案 Pilot（自動補充）** under **実験プリセット** for a practice room or [demo](https://exp-all-in-one.vercel.app/pgg/demo?preset=senior-pilot&size=13). The admission limit defaults to 100 people and accepts 1 to 5,000. You can start before the room fills. Demo turnout includes the operator and ranges from 1 to 100, with a default of 15.
+
+New Senior pilot rooms pay 0.25 JPY per main point, 1 JPY per pre-task point and 10 JPY per correct forecast. The PGG subtotal rounds up in units of 1,280/12 JPY and then to the nearest yen, capped at four units (427 JPY). Robots receive no payment.
+
+Create a two-part series with Senior pilot followed by Kojima–Pathak OSF. After PGG, select Next experiment and open Combined payments on the Matching teacher screen. Shared participant IDs link the independent bonuses. The participation fee is added once (default 90 minutes, 1,920 JPY). Adjust attendance in five-minute increments. Once all rows are complete and verified, save the sheet and download the payment CSV. Incomplete runs, unmatched IDs and withdrawals produce a review CSV with blank totals for affected rows. The saved attendance time and itemized payments belong to this series. Independent demos do not share a roster.
+
+Configure every demo before starting the series. PGG Pilot and Matching OSF share simulated participant IDs. PGG fillers are excluded from Matching and the payment sheet. Export the demo sheet as CSV before reloading the page, which resets progress and the sheet.
+
+In live and demo PGG Pilot → Matching OSF series, keep the page open when the red reminder appears after the PGG survey. If you accidentally close a live room, rejoin with the original room code and student ID under the default settings. Enter your original PIN if enabled. Confirming withdrawal in PGG prevents reentry. The series omits the PGG debriefing. With **Show payment at the end** enabled, once everyone finishes Matching each student sees one table with their two bonuses, one participation fee and the total. The selected Matching round and conversion details are omitted. Estimates update to confirmed amounts when the instructor saves the sheet.
 
 1. The pre-task starts once at least one person is present and everyone present passes the quiz. If time runs out, the teacher can complete the class review.
 2. When the intended participants have finished the pre-task, choose **この人数で開始する**. Everyone who finished and is still present plays. Incomplete seats sit out. Robots bring the total to the next multiple of ten. With 13 participants the room adds seven robots. With 20 it adds none. There is no standby lottery.
@@ -87,7 +95,7 @@ With P pairs, LL and MM each receive P/4 rounded to the nearest integer. The oth
 
 On timeout the system uses the previous contribution, or zero in round 1. After two consecutive disconnected rounds, it uses the rounded mean of up to four previous contributions starting next round. Manual input resumes the round after reconnection. The data distinguish deliberate zeros, timeouts, automatic entries and withdrawals. Unanswered forecasts remain blank.
 
-After round 24, two optional questions ask how movers were selected and whether and why the participant changed their contribution. Participants may skip without affecting payment. The teacher confirms closing the survey to release payment and the debrief. Pay ¥2 per main point, ¥5 per pre-task point and ¥10 per prediction within one point. Round only the total. Participants who withdraw receive the settled portion. Attendance fees and actual disbursement are separate.
+The following rates exclude new pilot rooms. After round 24, two optional questions ask how movers were selected and whether and why the participant changed their contribution. Participants may skip without affecting payment. The teacher confirms closing the survey to release payment and the debrief. Pay ¥2 per main point, ¥5 per pre-task point and ¥10 per prediction within one point. Round only the total. Participants who withdraw receive the settled portion. Attendance fees and actual disbursement are separate.
 
 Research JSON includes `config.pairedRevision` set to 2 and `revealDeparture` for the visibility condition. Each round’s viewer ID and `letters` map identify the labels each viewer saw. The `allocation` records include unit number and order, source and destination, types, movers and each viewer’s exchange table in `displays`. The `participants` records include waiting reasons, fixed payments, option order, answers and survey. A null `survey` means the participant declined. A missing field means no submission.
 

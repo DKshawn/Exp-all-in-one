@@ -63,9 +63,21 @@ New rooms and demos balance question positions within each market while preservi
 
 Each participant runs a single-slot receiver (called a firm in job context or receiver in neutral context). All n − 1 other receivers and all n applicants are truthful computer robots under applicant-proposing DA (SOSM). Valuations are independent uniform integers from 1 to 100 with hidden random tie-breaking; your round score equals the finalized applicant’s valuation (0 if unmatched).
 
-The quiz and practice can be disabled separately. Incorrect answers clear the selection. Both practice markets have 30 firms and 30 applicants, with list limits of 10 then 30. Confirm the market conditions before each block. The chart includes all applicants. Stripes and a question mark indicate an undisclosed listing count. A check mark means everyone listed you. Choose a cutoff from 0 to 95 in steps of five or decline everyone. Every result shows listing coverage and the scores for all choices.
+In Custom, the quiz and practice can be disabled separately. Incorrect answers clear the selection. Both practice markets have 30 firms and 30 applicants, with list limits of 10 then 30. Confirm the market conditions before each block. The chart includes all applicants. Stripes and a question mark indicate an undisclosed listing count. A check mark means everyone listed you. Choose a cutoff from 0 to 95 in steps of five or decline everyone. Every result shows listing coverage and the scores for all choices.
 
-For zero-based arrival index i, the sequence is (i mod 18) + 1 and the bank is (i mod 10) + 1. Short uses the first three questions per set. One uniformly drawn main round pays 30 JPY per point. Student payment display defaults to off.
+For zero-based arrival index i, the sequence is (i mod 18) + 1 and the bank is (i mod 10) + 1. Short uses the first three questions per set.
+
+Kojima live rooms and demos default to Custom with an editable 30 JPY per point and payment display off. The OSF preset draws one of 36 main rounds uniformly, calculates the Matching bonus separately at 8 JPY per point and shows it by default. Round numbers on the completion screen wrap to fit the screen. The last row starts at the left and keeps the same spacing as the rows above.
+
+OSF fixes the job context, six quiz questions, two practice rounds and nine markets of four rounds. Round the bonus up in units of 1,280/12 JPY, then to the nearest yen (72 points pays 640 JPY). In Payment sheet, enter the participation fee and optionally paste two columns for everyone, participant ID and other finalized payments in whole yen (0 if none). Totals are not rounded again. Inputs are temporary. Incomplete participants have blank totals.
+
+`payment_plan`, `raw_matching_yen`, `matching_units`, `paid_yen`.
+
+Create a two-part series with Senior pilot followed by Kojima–Pathak OSF. After PGG, select Next experiment and open Combined payments on the Matching teacher screen. Shared participant IDs link the independent bonuses. The participation fee is added once (default 90 minutes, 1,920 JPY). Adjust attendance in five-minute increments. Once all rows are complete and verified, save the sheet and download the payment CSV. Incomplete runs, unmatched IDs and withdrawals produce a review CSV with blank totals for affected rows. The saved attendance time and itemized payments belong to this series. Independent demos do not share a roster.
+
+Configure every demo before starting the series. PGG Pilot and Matching OSF share simulated participant IDs. PGG fillers are excluded from Matching and the payment sheet. Export the demo sheet as CSV before reloading the page, which resets progress and the sheet.
+
+In live and demo PGG Pilot → Matching OSF series, keep the page open when the red reminder appears after the PGG survey. If you accidentally close a live room, rejoin with the original room code and student ID under the default settings. Enter your original PIN if enabled. Confirming withdrawal in PGG prevents reentry. The series omits the PGG debriefing. With **Show payment at the end** enabled, once everyone finishes Matching each student sees one table with their two bonuses, one participation fee and the total. The selected Matching round and conversion details are omitted. Estimates update to confirmed amounts when the instructor saves the sheet.
 
 | ID    | n    | k    |
 | ----- | ---- | ---- |

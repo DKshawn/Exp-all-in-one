@@ -53,6 +53,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
                     schedule: config.schedule,
                     context: config.context,
                     formatOrder: config.formatOrder,
+                    paymentPlan: config.paymentPlan ?? "custom",
                     baseYenPerPoint: config.baseYenPerPoint,
                     softPromptSec: config.softPromptSec,
                     quizEnabled: config.quizEnabled,

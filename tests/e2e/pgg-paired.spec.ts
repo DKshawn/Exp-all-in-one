@@ -356,6 +356,57 @@ test("PGG teacher sees entry IDs, individual progress and latest quiz inline", a
   }
 });
 
+for (const preset of [
+  professorProtocol,
+  seniorProtocol,
+  integratedProtocol,
+  pilotProtocol,
+]) {
+  test(`PGG demo teacher layout for ${preset}`, async ({ page }, info) => {
+    await page.goto("/pgg/demo?preset=" + preset);
+    await enterTeacherPage(page);
+    await expect(page.locator("#preset")).toHaveValue(preset);
+    await page.getByRole("link", { name: "実験説明へ" }).click();
+    await page.locator("#tourClose").click();
+    await page.locator("#switchDemo").click();
+    const roster = page.locator("#liveMembers");
+    await expect(roster).toContainText("学籍番号");
+    await expect(roster).toContainText("理解問題の正答率（直近）");
+    await expect(roster).toContainText("未提出");
+    await expect(page.locator("#copyJoin, #export, #advance")).toHaveCount(0);
+    const ids = await roster
+      .locator("tbody tr td:first-of-type")
+      .allTextContents();
+    expect(ids.length).toBeGreaterThan(1);
+    expect(ids).toEqual(
+      ids.map((_, i) => "D" + String(i + 1).padStart(6, "0")),
+    );
+    await expect(page.locator("#joinedCount")).toHaveText(
+      ids.length + " / " + ids.length,
+    );
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      await expect(page.locator("#demoSkip")).toBeVisible();
+      if (preset === pilotProtocol)
+        await page.screenshot({
+          path: info.outputPath("teacher-" + width + ".png"),
+        });
+    }
+    await page.locator("#demoSkip").click();
+    await expect(page.locator("#dashboard")).toBeVisible();
+    await page.locator("#demoPause").click();
+    await expect(page.locator("#demoPause")).toHaveText("再開");
+    await page.locator("#switchDemo").click();
+    await expect(roster).toBeEmpty();
+    await expect(page.locator("#demoPause")).toHaveText("再開");
+  });
+}
+
 test("teacher and demo settings default to 30 seconds per forecast", async ({
   page,
 }) => {

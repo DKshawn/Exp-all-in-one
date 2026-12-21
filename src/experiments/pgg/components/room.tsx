@@ -1,4 +1,5 @@
 "use client";
+import { useDemoStep } from "@/components/series-step";
 import { useSeriesCode } from "@/components/series-room";
 import { StudentDownloads } from "@/components/student-downloads";
 import { useEffect, useRef } from "react";
@@ -12,15 +13,40 @@ export function PggRoom({
   code = "",
   role,
   selection,
+  onRestart,
 }:
-  | { role: "student" | "teacher"; code: string; selection?: never }
-  | { role: "demo"; code?: never; selection: DemoSelection }) {
+  | {
+      onRestart?: never;
+      role: "student" | "teacher";
+      code: string;
+      selection?: never;
+    }
+  | {
+      onRestart?: () => void;
+      role: "demo";
+      code?: never;
+      selection: DemoSelection;
+    }) {
   const series = useSeriesCode();
+  const step = useDemoStep();
+  const onPilotDone = step?.onPilotDone;
+  const deferDemoPayment = step?.deferPayment;
+  const demoSession = useRef({ code: "" });
+  const restart = useRef(onRestart);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (root.current)
-      return mountPgg(root.current, { code, role, selection, series });
-  }, [code, role, selection, series]);
+      return mountPgg(root.current, {
+        code,
+        role,
+        selection,
+        series,
+        onPilotDone,
+        deferDemoPayment,
+        onRestart: restart.current,
+        demoSession: restart.current ? demoSession.current : undefined,
+      });
+  }, [code, role, selection, series, onPilotDone, deferDemoPayment]);
   return (
     <>
       {role !== "demo" && (

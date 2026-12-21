@@ -23,6 +23,8 @@ import { PggService } from "../src/experiments/pgg/server/service";
 import { seniorQuiz } from "../src/experiments/pgg/server/paired-content";
 import {
   pilotRobots,
+  pilotReward,
+  reward,
   startPaired,
   swapPaired,
   settlePaired,
@@ -306,4 +308,46 @@ test("one real student can finish the entire pilot including survey and payout, 
   } finally {
     await pg.close();
   }
+});
+
+test("pilot rounds the fractional subtotal once and excludes other seats and post-exit rounds", () => {
+  const person = {
+    ...newSeat(0, 0),
+    pregame: { conditional: true, payoff: 28, amount: 10 },
+  };
+  const rows = Array.from({ length: 24 }, (_, i) => ({
+    id: 0,
+    round: i + 1,
+    feedback: { score: 27.5 },
+    forecast: i < 2 ? { bonus: 5 } : undefined,
+  })) as Row[];
+  const result = pilotReward(person, [...rows, { ...rows[0], id: 1 }]);
+  assert.deepEqual(
+    [
+      result.roundYen,
+      result.preYen,
+      result.preQuestion,
+      result.forecastYen,
+      result.rawYen,
+      result.paymentUnits,
+      result.yen,
+    ],
+    [165, 28, 2, 20, 213, 2, 213],
+  );
+  assert.equal(reward(person, rows).yen, 1480);
+  assert.equal(pilotReward({ ...person, leftAfter: 1 }, rows).rawYen, 44.875);
+  assert.equal(
+    pilotReward(
+      { ...person, pregame: { ...person.pregame, payoff: 28.375 } },
+      rows,
+    ).yen,
+    320,
+  );
+  assert.equal(
+    pilotReward(
+      person,
+      rows.map((r) => ({ ...r, feedback: { ...r.feedback, score: 100 } })),
+    ).yen,
+    427,
+  );
 });
