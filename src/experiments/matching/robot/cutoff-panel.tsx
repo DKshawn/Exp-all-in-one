@@ -90,13 +90,15 @@ export function CutoffPanel({
             <tr>
               <th scope="col">{t("評価点", "评分", "Score")}</th>
               <th scope="col">
-                {listing.m !== undefined || listing.k < listing.n
-                  ? t(
-                      `全体（${applicants}人）`,
-                      `全体（${applicants}人）`,
-                      `All (${applicants})`,
-                    )
-                  : t("人数", "人数", "Applicants")}
+                <span className={styles.countHeading}>
+                  {listing.m !== undefined || listing.k < listing.n
+                    ? t(
+                        `全体（${applicants}人）`,
+                        `全体（${applicants}人）`,
+                        `All (${applicants})`,
+                      )
+                    : t("人数", "人数", "Applicants")}
+                </span>
               </th>
             </tr>
           </thead>
