@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { postgresDatabase, migrate } from "../src/lib/server/database";
 import { MatchingService } from "../src/experiments/matching/server/service";
+import { PggService } from "../src/experiments/pgg/server/service";
+import { pilotConfig } from "../src/experiments/pgg/protocol";
+import { seniorQuiz } from "../src/experiments/pgg/server/paired-content";
 import { AuctionService } from "../src/experiments/double-auction/server/service";
 import {
   RealtimeBroker,
@@ -25,6 +28,150 @@ import {
 
 const url = process.env.LOCAL_TEST_DATABASE_URL;
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test(
+  "local PostgreSQL: concurrent admissions preserve Kojima order, assignments and credentials",
+  { skip: !url },
+  async (t) => {
+    const db = postgresDatabase(url!);
+    const k = new MatchingService(db);
+    const key = process.env.TEACHER_ACCESS_KEY ?? "";
+    await migrate(db);
+    const room = await k.create(
+      {
+        variant: "robot",
+        title: "Parallel admission",
+        password: "local-test",
+        paymentPlan: "osf-v1",
+        regularityExtension: "regularity+akl",
+      },
+      key,
+    );
+    t.after(async () => {
+      try {
+        await k.remove(room.code, key);
+      } finally {
+        await db.close();
+      }
+    });
+    const join = (i: number, pin = "1234") =>
+      k.join(room.code, "s" + i, pin, "person" + i);
+    const all = await Promise.all(
+      Array.from({ length: 20 }, (_, i) => join(i % 16)),
+    );
+    const roster = async () =>
+      (
+        await db.query(
+          "SELECT admission_order,market,nickname,robot_state FROM matching_applicants WHERE room=$1 ORDER BY admission_order",
+          [room.code],
+        )
+      ).rows;
+    const prior = await roster();
+    assert.deepEqual(
+      prior.map((r) => r.admission_order),
+      Array.from({ length: 16 }, (_, i) => i + 1),
+    );
+    assert.equal(new Set(prior.map((r) => r.nickname)).size, 16);
+    assert.ok(prior.every((r) => r.market === r.admission_order));
+    assert.equal((await k.view(room.code, room.token, "teacher")).joined, 16);
+    await assert.rejects(join(4, "5678"), /確認/);
+    const again = await join(4);
+    await assert.rejects(k.view(room.code, all[4].token, "student"), /入室/);
+    assert.equal(
+      (await k.view(room.code, again.token, "student")).phase,
+      "waiting",
+    );
+    assert.deepEqual(await roster(), prior);
+  },
+);
+
+test(
+  "local PostgreSQL: PGG host and student polls share a room, and concurrent deadline reads advance once",
+  { skip: !url },
+  async (t) => {
+    const db = postgresDatabase(url!);
+    let now = Date.now();
+    const svc = new PggService(db, async () => now);
+    await migrate(db);
+    const room = await svc.create(
+      "Poll race",
+      "local-pilot",
+      "practice",
+      pilotConfig(2),
+    );
+    t.after(async () => {
+      try {
+        await svc.remove(room.code, process.env.TEACHER_ACCESS_KEY ?? "");
+      } finally {
+        await db.close();
+      }
+    });
+    const join = (id: number, pin = "1234") =>
+      svc.join(room.code, { studentId: "test" + id, nickname: "s" + id, pin });
+    await Promise.all([join(0), join(0)]);
+    const students = await Promise.all([join(0), join(1)]);
+    await assert.rejects(join(1, "5678"), /確認/);
+    await assert.rejects(join(2), /満室/);
+    const host = async () =>
+      (await svc.command(room.code, "teacher", room.token, "host", {})) as {
+        rev: number;
+        phase: string;
+        joined: number;
+        round: number;
+      };
+    const student = (i: number, op = "state", args = {}) =>
+      svc.command(room.code, "student", students[i].token, op, args);
+    // A second FOR UPDATE here would wait on this connection until timeout.
+    await db.transaction(async (tx) => {
+      await tx.query("SELECT code FROM pgg_rooms WHERE code=$1 FOR SHARE", [
+        room.code,
+      ]);
+      const [view] = await Promise.all([host(), student(0), student(1)]);
+      assert.equal(view.joined, 2);
+    });
+    for (const i of [0, 1]) {
+      await student(i, "finishTour");
+      const s = (await student(i)) as {
+        questions: { options: string[] | null }[];
+      };
+      const quiz = seniorQuiz.map((q, j) =>
+        q.options
+          ? s.questions[j].options!.indexOf(q.options[q.correct])
+          : q.correct,
+      );
+      await student(i, "quiz", { quiz });
+    }
+    await Promise.all(
+      students.map((_, i) =>
+        student(i, "ready", { pre: 10, curve: Array(11).fill(10) }),
+      ),
+    );
+    await svc.command(room.code, "teacher", room.token, "advance", {
+      rev: (await host()).rev,
+      ready: 2,
+    });
+    const start = await host();
+    assert.equal(start.phase, "countdown");
+    now += 10001;
+    const polls = await Promise.all(
+      Array.from({ length: 15 }, (_, i) =>
+        i % 3 === 0 ? host() : student(i % 2),
+      ),
+    );
+    assert.ok(
+      polls.every(
+        (s) =>
+          "round" in s && s.round === 1 && "phase" in s && s.phase === "open",
+      ),
+    );
+    assert.equal((await host()).rev, start.rev + 1);
+    const marked = await db.query(
+      "SELECT id FROM pgg_seats WHERE room=$1 AND profile->>'seenRound'='1'",
+      [room.code],
+    );
+    assert.equal(marked.rows.length, 2);
+  },
+);
 
 test(
   "local PostgreSQL: a cached root is revalidated after waiting for a concurrent writer's lock",

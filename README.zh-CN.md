@@ -102,6 +102,8 @@ Chen–Sönmez 的实验设置在无人入室时也会自动保存。点击「�
 
 技术栈为 Next.js / React / TypeScript，部署使用 Vercel + Neon PostgreSQL，运行环境为 Node.js 24.x。正式实验以独立模块共同维护在 `main` 分支。
 
+新建 Neon 数据库或变更表结构时，确认目标数据库后，在发布前运行 `npm run db:migrate`。本次并发入室优化无需重建已有房间。
+
 PR 中的 **Documentation sync** 检查会提醒日中英 README 及相关指南中遗漏的更新。
 
 - [本地启动、环境变量、部署与验证](docs/guide/zh-CN/development.md)

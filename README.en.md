@@ -102,6 +102,8 @@ Teachers can sign in with their teacher key to try the demos or reopen a room th
 
 Built with Next.js / React / TypeScript, deployed on Vercel + Neon PostgreSQL, and run with Node.js 24.x. Released experiments are independent modules maintained together on `main`.
 
+For a new Neon database or a schema change, verify the target database and run `npm run db:migrate` before deployment. Existing rooms can stay in use after this admission update.
+
 The **Documentation sync** PR check warns about missing Japanese, Chinese, or English updates to READMEs and related guides.
 
 - [Local setup, environment variables, deployment, and verification](docs/guide/en/development.md)

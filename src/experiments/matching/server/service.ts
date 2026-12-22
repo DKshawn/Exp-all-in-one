@@ -39,6 +39,7 @@ import {
   newToken,
   passwordHash,
   passwordMatches,
+  prepareSeatPin,
 } from "@/lib/server/auth";
 import { AuctionError, requireNewSeatNickname } from "@/lib/server/errors";
 import type { RoomSession } from "@/lib/room-session";
@@ -548,6 +549,11 @@ export class MatchingService {
     reentryOnly = false,
   ) {
     const token = newToken();
+    const prior = await this.db.query<{ pin_hash: string }>(
+      "SELECT pin_hash FROM matching_applicants WHERE room=$1 AND nickname=$2",
+      [code, nickname],
+    );
+    const credential = await prepareSeatPin(pin, prior.rows[0]?.pin_hash);
     return this.db.transaction(async (tx) => {
       const r = await room(tx, code, true);
       const existing = (
@@ -557,7 +563,7 @@ export class MatchingService {
         )
       ).rows[0];
       if (existing) {
-        if (!passwordMatches(pin, existing.pin_hash))
+        if (!credential.matches(existing.pin_hash))
           throw new AuctionError(
             "ニックネームまたは暗証番号を確認してください。",
             403,
@@ -582,29 +588,7 @@ export class MatchingService {
           );
         requireNewSeatNickname(reentryOnly);
         const order = r.joined + 1;
-        if (open && r.robot_config) {
-          await tx.query(
-            "INSERT INTO matching_markets(room,market,mechanism) VALUES ($1,$2,'da')",
-            [code, order],
-          );
-        }
-        const {
-          rows: [seat],
-        } = await tx.query<{ market: number }>(
-          r.arrival_treatment
-            ? "INSERT INTO matching_applicants(room,market,applicant,admission_order,nickname,pin_hash,token_hash,display_nickname) VALUES ($1,0,$2,$2,$3,$4,$5,$6) RETURNING market"
-            : open
-              ? "INSERT INTO matching_applicants(room,market,applicant,admission_order,nickname,pin_hash,token_hash,display_nickname) VALUES ($1,$2,1,$2,$3,$4,$5,$6) RETURNING market"
-              : "UPDATE matching_applicants SET nickname=$3,pin_hash=$4,token_hash=$5,display_nickname=$6 WHERE room=$1 AND admission_order=$2 RETURNING market",
-          [
-            code,
-            order,
-            nickname,
-            passwordHash(pin),
-            digest(token),
-            displayNickname ?? null,
-          ],
-        );
+        let run: Run | undefined;
         if (r.robot_config) {
           const cfg = normalizeRobotConfig(r.robot_config);
           const assigned = assignParticipantPlan(
@@ -613,7 +597,7 @@ export class MatchingService {
             cfg.thresholdDesign,
             cfg.kp,
           );
-          const run = newRun({
+          run = newRun({
             arrivalIndex: order - 1,
             now: 0, // The classroom clock starts when the teacher opens the room.
             config: cfg,
@@ -621,12 +605,45 @@ export class MatchingService {
             bankId: assigned.bankId,
             swapHalves: assigned.swapHalves,
           });
-          await saveRun(tx, code, seat.market, run, 1);
         }
-        await tx.query(
-          "UPDATE matching_rooms SET joined=joined+1 WHERE code=$1",
-          [code],
+        // Admit the next seat and increment the counter in one round trip.
+        // Never reserve an arrival number until the room is locked.
+        const market =
+          open && run
+            ? `market AS (
+               INSERT INTO matching_markets(room,market,mechanism)
+               VALUES ($1,$2,'da') RETURNING room,market
+             ),`
+            : "";
+        const claim = r.arrival_treatment
+          ? `INSERT INTO matching_applicants(room,market,applicant,admission_order,nickname,pin_hash,token_hash,display_nickname)
+              VALUES ($1,0,$2,$2,$3,$4,$5,$6)`
+          : open
+            ? `INSERT INTO matching_applicants(room,market,applicant,admission_order,nickname,pin_hash,token_hash,display_nickname,robot_state,robot_view)
+                SELECT room,market,1,market,$3,$4,$5,$6,$7::jsonb,$8::jsonb FROM market`
+            : `UPDATE matching_applicants SET nickname=$3,pin_hash=$4,token_hash=$5,display_nickname=$6
+                ${run ? ",robot_state=$7::jsonb,robot_view=$8::jsonb" : ""}
+                WHERE room=$1 AND admission_order=$2`;
+        const claimed = await tx.query(
+          `WITH ${market} seat AS (${claim} RETURNING room)
+            UPDATE matching_rooms SET joined=joined+1 FROM seat
+            WHERE code=seat.room RETURNING joined`,
+          [
+            code,
+            order,
+            nickname,
+            credential.forInsert(),
+            digest(token),
+            displayNickname ?? null,
+            ...(run
+              ? [
+                  JSON.stringify(run),
+                  JSON.stringify(participantState(robotBank, run)),
+                ]
+              : []),
+          ],
         );
+        if (!claimed.rows.length) throw new Error("Missing matching seat");
       }
       return { code, token };
     });

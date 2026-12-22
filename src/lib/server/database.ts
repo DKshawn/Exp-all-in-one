@@ -159,8 +159,9 @@ async function open(): Promise<Database> {
           const client = await timed("db.pool_wait", () => pool.connect());
           try {
             await client.query("BEGIN");
-            await client.query("SET LOCAL lock_timeout = '8s'");
-            await client.query("SET LOCAL statement_timeout = '15s'");
+            await client.query(
+              "SELECT set_config('lock_timeout', '8s', true), set_config('statement_timeout', '15s', true)",
+            );
             const result = await timed("db.transaction_body", () => fn(client));
             await timed("db.commit", () => client.query("COMMIT"));
             return result;
@@ -187,13 +188,15 @@ async function open(): Promise<Database> {
     await mkdir(path.dirname(dir), { recursive: true });
     db = localDatabase(new PGlite(dir));
   }
-  await migrate(db);
+  // Neon is provisioned separately with db:migrate. A burst of new function
+  // instances must never run DDL or acquire the migration lock on a request.
+  if (db.mode === "local") await migrate(db);
   return db;
 }
 
 export async function migrate(db: Database) {
   await db.transaction(async (tx) => {
-    // Concurrent cold starts must not race CREATE TABLE in the system catalogs.
+    // Serialize explicit migrations and local first-time setup.
     await tx.query("SELECT pg_advisory_xact_lock(21433, 1)");
     for (const statement of SCHEMA) await tx.query(statement);
   });

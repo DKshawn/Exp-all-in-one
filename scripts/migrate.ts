@@ -1,9 +1,10 @@
-import { database } from "../src/lib/server/database";
+import { database, migrate } from "../src/lib/server/database";
 import { existsSync } from "node:fs";
 
 async function main() {
   if (existsSync(".env.local")) process.loadEnvFile(".env.local");
-  await database();
+  const db = await database();
+  if (db.mode === "online") await migrate(db);
   console.log("データベースの準備が完了しました。");
 }
 main()

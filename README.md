@@ -102,6 +102,8 @@ Chen–Sönmez では、入室時に応募者であることが表示され、�
 
 Next.js / React / TypeScript、Vercel + Neon PostgreSQL。Node.js 24.x を使います。正式な実験は同じ `main` で独立モジュールとして管理します。
 
+Neon の新規作成時とスキーマ変更時は、対象のデータベースを確認して公開前に `npm run db:migrate` を実行します。今回の同時入室対策による既存ルームの再作成は不要です。
+
 PR の **Documentation sync** チェックは、日中英の README と関連ガイドの更新漏れを警告します。
 
 - [ローカル起動・環境変数・デプロイ・検証](docs/guide/ja/development.md)

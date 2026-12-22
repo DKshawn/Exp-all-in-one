@@ -48,7 +48,9 @@ Windows 上可使用 `pwsh -NoProfile -File scripts/dev-local.ps1` 启动隔离�
 | `TEACHER_ACCESS_KEY` | 用于教师入口认证及会话签名的共用密钥，Vercel 必需，不分享给学生 |
 | `PGLITE_DATA_DIR`    | 可选的本地数据保存目录                                          |
 
-通过 GitHub 部署到 Vercel。`vercel.json` 的函数区域为 `sin1`，与 Neon Singapore 一致。首次连接自动初始化表，也可手动运行 `npm run db:migrate`。生产环境不会回退到本地数据库。
+通过 GitHub 部署到 Vercel。`vercel.json` 的函数区域为 `sin1`，与 Neon Singapore 一致。新建 Neon 数据库或变更表结构时，确认 `DATABASE_URL` 指向目标数据库，在发布前运行 `npm run db:migrate`。仅本地数据库首次连接会自动初始化。生产环境不会回退到本地数据库。
+
+Matching 和 PGG 在取得房间锁前计算入室密码的校验值，取得锁后再次核对席位和凭据。PGG 的普通状态查询可并行处理，到达截止时间时取得写锁后再核对时钟。已有房间的房间码、设置和席位继续有效。
 
 `.env*`、`.data`、`work` 和测试产物不提交到 Git。预览环境应使用单独的 Neon 分支。
 

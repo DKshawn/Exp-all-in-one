@@ -48,7 +48,9 @@ Screen-size previews allow same-origin embedding only for `/demo` and `/emh/demo
 | `TEACHER_ACCESS_KEY` | Shared key for teacher-entry authentication and session signing; required on Vercel and not shared with students |
 | `PGLITE_DATA_DIR`    | Optional local data directory                                                                                    |
 
-Deploy from GitHub to Vercel. The function region in `vercel.json` is `sin1`, matching Neon Singapore. Tables initialize on first connection, or manually with `npm run db:migrate`. Production does not fall back to a local database.
+Deploy from GitHub to Vercel. The function region in `vercel.json` is `sin1`, matching Neon Singapore. For a new Neon database or a schema change, verify the target of `DATABASE_URL` and run `npm run db:migrate` before deployment. Only local databases initialize on first connection. Production does not fall back to a local database.
+
+Matching and PGG derive the entry PIN verifier before locking the room and recheck the seat and credentials under the lock. Regular PGG status checks run concurrently. At a deadline the service rechecks the clock after acquiring a write lock. Existing room codes, settings and seats remain valid.
 
 Keep `.env*`, `.data`, `work`, and test artifacts out of Git. Use a separate Neon branch for preview environments.
 

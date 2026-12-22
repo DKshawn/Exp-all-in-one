@@ -1,6 +1,7 @@
 import {
   createHash,
   randomBytes,
+  scrypt,
   scryptSync,
   timingSafeEqual,
 } from "node:crypto";
@@ -24,6 +25,23 @@ export function passwordMatches(password: string, hash: string) {
     Boolean(salt && key) &&
     equal(scryptSync(password, salt, 32).toString("hex"), key)
   );
+}
+
+// Derive the usual scrypt verifier before queuing for a room. The locked
+// lookup below each caller remains authoritative, including concurrent logins.
+export async function prepareSeatPin(pin: string, previous?: string) {
+  const salt = previous?.split(":")[0] || randomBytes(16).toString("hex");
+  const key = await new Promise<Buffer>((resolve, reject) => {
+    scrypt(pin, salt, 32, (err, bytes) => (err ? reject(err) : resolve(bytes)));
+  });
+  const candidate = `${salt}:${key.toString("hex")}`;
+  return {
+    forInsert: () => (previous ? passwordHash(pin) : candidate),
+    matches: (current: string) =>
+      current === previous
+        ? equal(candidate, current)
+        : passwordMatches(pin, current),
+  };
 }
 export function assertTeacherAccess(accessKey: string) {
   if (process.env.VERCEL && !process.env.TEACHER_ACCESS_KEY)
