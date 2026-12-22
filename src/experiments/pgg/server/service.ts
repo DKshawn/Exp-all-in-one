@@ -19,6 +19,7 @@ import {
   equal,
   passwordHash,
   passwordMatches,
+  prepareSeatPin,
   assertTeacherAccess,
 } from "@/lib/server/auth";
 import type { RoomSummary } from "@/lib/room-management";
@@ -189,11 +190,12 @@ function approved(r: Room) {
     );
   }
 }
-async function load(tx: Sql, code: string) {
+async function load(tx: Sql, code: string, poll = false) {
   const r = (
-    await tx.query<Room>("SELECT * FROM pgg_rooms WHERE code=$1 FOR UPDATE", [
-      code,
-    ])
+    await tx.query<Room>(
+      `SELECT * FROM pgg_rooms WHERE code=$1 FOR ${poll ? "SHARE" : "UPDATE"}`,
+      [code],
+    )
   ).rows[0];
   check(r, "ルームが見つかりません。", 404);
   r.config.alpha ??= defaultAlpha;
@@ -533,20 +535,24 @@ async function counts(tx: Sql, r: Room) {
         : undefined,
   };
 }
-// The room is locked for the transaction. Only the first eligible participant
+function needsQuizStart(r: Room, p: Seat) {
+  const c = r.clock;
+  return (
+    isPairedRoom(r.config) &&
+    c.phase === "lobby" &&
+    c.quizStarted === undefined &&
+    c.preStarted === undefined &&
+    !c.paused &&
+    !p.ready &&
+    !p.tourPending
+  );
+}
+
+// Called under the exclusive room lock. Only the first eligible participant
 // starts the shared timer, even if several tours finish at the same time.
 async function startQuizIfReady(tx: Sql, r: Room, p: Seat, now: number) {
   const c = r.clock;
-  if (
-    !isPairedRoom(r.config) ||
-    c.phase !== "lobby" ||
-    c.quizStarted !== undefined ||
-    c.preStarted !== undefined ||
-    c.paused ||
-    p.ready ||
-    p.tourPending
-  )
-    return;
+  if (!needsQuizStart(r, p)) return;
   // Original five-condition rooms still synchronize after two practice rounds.
   if (
     designOf(r.config) === "fixed" &&
@@ -669,6 +675,10 @@ async function liveMonitor(
       quiz: latestQuizScore(p, answers),
     })),
   };
+}
+
+class ClockChange {
+  constructor(readonly rev: number) {}
 }
 
 export class PggService {
@@ -848,30 +858,41 @@ export class PggService {
     agree: string | null = null,
   ) {
     const token = newToken();
+    const prior = await this.db.query<{ pin_hash: string }>(
+      "SELECT pin_hash FROM pgg_student_logins WHERE room=$1 AND student_id=$2",
+      [code, input.studentId],
+    );
+    const credential = await prepareSeatPin(input.pin, prior.rows[0]?.pin_hash);
     const ok = await this.db.transaction(async (tx) => {
       const r = await load(tx, code);
       check(r.mode !== "demo", "入室できません。", 403);
-      const now = await this.time(tx);
       const login = (
         await tx.query<{
-          id: number;
+          now: string;
+          joined: number;
+          id: number | null;
           pin_hash: string;
           locked_until: string;
           left_room: boolean;
         }>(
-          `SELECT l.id,l.pin_hash,l.locked_until, (s.profile->>'left')::boolean AS left_room
-         FROM pgg_student_logins l JOIN pgg_seats s USING(room,id)
-         WHERE l.room=$1 AND l.student_id=$2`,
+          `SELECT (extract(epoch FROM clock_timestamp()) * 1000)::bigint AS now,
+            roster.joined,l.id,l.pin_hash,l.locked_until, (s.profile->>'left')::boolean AS left_room
+         FROM (SELECT count(*)::int AS joined FROM pgg_seats
+               WHERE room=$1 AND profile->>'robot' IS NULL) roster
+         LEFT JOIN pgg_student_logins l ON l.room=$1 AND l.student_id=$2
+         LEFT JOIN pgg_seats s ON s.room=l.room AND s.id=l.id`,
           [code, input.studentId],
         )
       ).rows[0];
-      if (login) {
+      const now =
+        this.time === databaseTime ? Number(login.now) : await this.time(tx);
+      if (login.id !== null) {
         check(
           Number(login.locked_until) <= now,
           "1分後に再試行してください。",
           429,
         );
-        if (!passwordMatches(input.pin, login.pin_hash)) {
+        if (!credential.matches(login.pin_hash)) {
           await tx.query(
             `UPDATE pgg_student_logins SET failures=(failures+1)%5,
             locked_until=CASE WHEN failures>=4 THEN $3::bigint ELSE 0 END WHERE room=$1 AND id=$2`,
@@ -907,29 +928,29 @@ export class PggService {
           agree === consentFor(r.config.protocol),
         "現在の説明への同意が必要です。",
       );
-      const { joined } = await counts(tx, r);
+      const { joined } = login;
       check(joined < r.config.size, "満室です。", 400, "ROOM_FULL");
       requireNewSeatNickname(input.reentryOnly);
-      await tx.query("INSERT INTO pgg_seats VALUES($1,$2,$3,$4::jsonb)", [
-        code,
-        joined,
-        digest(token),
-        JSON.stringify({
-          ...newSeat(joined, now, agree),
-          ...(revisedRoom(r.config)
-            ? { quizOrder: quizOrder(Number(r.seed), joined) }
-            : {}),
-          tourPending: true,
-        }),
-      ]);
       await tx.query(
-        "INSERT INTO pgg_student_logins(room,id,student_id,nickname,pin_hash) VALUES($1,$2,$3,$4,$5)",
+        `WITH seat AS (
+        INSERT INTO pgg_seats(room,id,token_hash,profile) VALUES($1,$2,$3,$4::jsonb)
+        RETURNING room,id
+      ) INSERT INTO pgg_student_logins(room,id,student_id,nickname,pin_hash)
+        SELECT room,id,$5,$6,$7 FROM seat`,
         [
           code,
           joined,
+          digest(token),
+          JSON.stringify({
+            ...newSeat(joined, now, agree),
+            ...(revisedRoom(r.config)
+              ? { quizOrder: quizOrder(Number(r.seed), joined) }
+              : {}),
+            tourPending: true,
+          }),
           input.studentId,
           input.nickname,
-          passwordHash(input.pin),
+          credential.forInsert(),
         ],
       );
       return true;
@@ -1057,8 +1078,36 @@ export class PggService {
     d: Input,
   ) {
     check(token, "再入室してください。", 401);
+    let retry: ClockChange | undefined;
+    for (;;) {
+      const result = await this.execute(code, role, token, op, d, retry);
+      if (!(result instanceof ClockChange)) return result;
+      // Release the shared lock before taking a write lock. Re-read the clock
+      // and credentials so simultaneous polls never advance a deadline twice.
+      retry = result;
+    }
+  }
+  private async execute(
+    code: string,
+    role: "teacher" | "student",
+    token: string,
+    op: string,
+    d: Input,
+    retry?: ClockChange,
+  ) {
     return this.db.transaction(async (tx) => {
-      const r = await load(tx, code),
+      let poll = op === "state" || op === "host";
+      if (retry) {
+        // Only the first reader of an expired revision needs a write lock.
+        // If the clock has already advanced, resume as a shared reader.
+        const lock = await tx.query(
+          `SELECT code FROM pgg_rooms WHERE code=$1
+           AND (clock->>'rev')::int IS NOT DISTINCT FROM $2::int FOR UPDATE`,
+          [code, retry.rev],
+        );
+        poll = lock.rows.length === 0;
+      }
+      const r = await load(tx, code, poll),
         c = r.clock,
         cfg = r.config;
       let p: Seat | undefined;
@@ -1088,6 +1137,13 @@ export class PggService {
           : seniorDebrief;
       const initialRevision = c.rev;
       const now = await this.time(tx);
+      if (
+        poll &&
+        ((c.deadline !== null && now >= c.deadline) ||
+          (p && !p.waiting && op === "state" && needsQuizStart(r, p)))
+      ) {
+        return new ClockChange(c.rev);
+      }
       // Advance on the persisted schedule even after suspension or an idle server.
       while (c.deadline !== null && now >= c.deadline) {
         await advance(tx, r, c.deadline, true);
@@ -1122,6 +1178,9 @@ export class PggService {
             protocol: cfg.protocol,
           };
       }
+      // Concurrent polls hold a shared room lock. Only update this seat's
+      // presence markers, never overwrite another poll's profile snapshot.
+      const presence: Pick<Seat, "seenRound" | "returnRound"> = {};
       if (
         p &&
         paired &&
@@ -1130,15 +1189,20 @@ export class PggService {
         p.autoFrom &&
         !p.returnRound
       ) {
-        p.returnRound = c.round + 1;
-        await saveRoster(tx, code, [p]);
+        presence.returnRound = p.returnRound = c.round + 1;
       }
       if (p && paired && c.phase === "open" && p.seenRound !== c.round) {
-        p.seenRound = c.round;
-        await saveRoster(tx, code, [p]);
+        presence.seenRound = p.seenRound = c.round;
+      }
+      if (p && Object.keys(presence).length) {
+        await tx.query(
+          "UPDATE pgg_seats SET profile=profile || $3::jsonb WHERE room=$1 AND id=$2",
+          [code, p.id, JSON.stringify(presence)],
+        );
       }
       // Resume participants who already finished the tour in an older room.
       if (
+        !poll &&
         p &&
         paired &&
         c.quizStarted === undefined &&

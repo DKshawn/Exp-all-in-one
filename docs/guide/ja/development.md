@@ -48,7 +48,9 @@ Windows の隔離したローカル検証環境は、`pwsh -NoProfile -File scri
 | `TEACHER_ACCESS_KEY` | 教員入口の認証・セッション署名に使う共通キー。Vercelで必須。学生に共有しない |
 | `PGLITE_DATA_DIR`    | ローカルの任意のデータ保存先                                                 |
 
-GitHubからVercelにデプロイします。関数リージョンは `vercel.json` の `sin1` で、Neon Singaporeと合わせています。テーブルは初回接続で初期化します。手動の場合は `npm run db:migrate`。本番でローカルDBへはフォールバックしません。
+GitHubからVercelにデプロイします。関数リージョンは `vercel.json` の `sin1` で、Neon Singaporeと合わせています。新しいNeonデータベースを使うときやスキーマを変更するときは、`DATABASE_URL` の接続先を確認し、公開前に `npm run db:migrate` を実行します。ローカルDBだけは初回接続で初期化します。本番でローカルDBへはフォールバックしません。
+
+MatchingとPGGは入室時の暗証番号の計算をルームのロック前に行い、ロック取得後に座席と認証情報を再確認します。PGGの通常の状態取得は並行して処理し、期限に達した場合は書き込みロックを取得してから時計を再確認します。既存ルームのコード、設定、座席はそのまま使えます。
 
 `.env*`、`.data`、`work`、テスト成果物をGitに含めません。プレビュー用には別のNeonブランチを用意してください。
 

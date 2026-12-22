@@ -144,8 +144,10 @@ test("only missing students are filled, once, and can participate in the next ro
     second.markets[1].grades?.boston,
     first.markets[1].grades?.boston,
   );
-  assert.equal(second.attendance?.[absent].autoFilled?.boston, "timeout");
-  assert.deepEqual(second.attendance?.[absent].submitted, []);
+  // Concurrent requests can acquire the room lock in a different order.
+  const lateSeat = second.attendance?.find((r) => r.nickname === "S" + absent);
+  assert.equal(lateSeat?.autoFilled?.boston, "timeout");
+  assert.deepEqual(lateSeat?.submitted, []);
   assert.equal(resumed.applicant, seat.applicant);
   assert.deepEqual(resumed.truth, seat.truth);
   assert.equal(resumed.report, null);
@@ -195,10 +197,14 @@ test("only missing students are filled, once, and can participate in the next ro
   assert.equal(concurrent.study.round, 3);
   assert.equal(third.study.deadlineAt, clock.now + 120000);
   assert.equal(third.study.forced, false);
-  assert.equal(third.attendance?.[absent].submitted[0], "da");
   assert.equal(
-    third.attendance?.[(absent + 1) % 4].autoFilled?.da,
-    "teacher_forced",
+    third.attendance?.find((r) => r.nickname === "S" + absent)?.submitted[0],
+    "da",
+  );
+  assert.equal(
+    third.attendance?.filter((r) => r.autoFilled?.da === "teacher_forced")
+      .length,
+    3,
   );
   await Promise.all(logins.map((_, i) => submit(i, 3)));
   const final = await student(absent);
