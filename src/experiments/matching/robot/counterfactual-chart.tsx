@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import styles from "../components/room.module.css";
@@ -39,6 +39,8 @@ export function CounterfactualChart({
   const [pinnedIndex, setPinnedIndex] = useState<number | null>(null);
 
   const cutoffMarket = result.cutoff !== undefined;
+  const container = useRef<HTMLDivElement>(null);
+  const [chartWidth, setChartWidth] = useState(680);
   const sortedCandidates = cutoffMarket
     ? []
     : [...candidates].sort((a, b) => b.value - a.value);
@@ -66,7 +68,18 @@ export function CounterfactualChart({
         tick: String(e),
       }));
 
-  if (bars.length === 0) return null;
+  const hasBars = bars.length > 0;
+  useLayoutEffect(() => {
+    const node = container.current;
+    if (!node || !cutoffMarket) return;
+    const resize = () => setChartWidth(Math.min(680, node.clientWidth || 680));
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [cutoffMarket, hasBars]);
+
+  if (!hasBars) return null;
 
   const selectedIndex = cutoffMarket
     ? result.cutoff === REJECT_ALL
@@ -161,18 +174,19 @@ export function CounterfactualChart({
         );
 
   // SVG coordinate system
-  const W = 680;
-  const padL = 42;
+  const W = cutoffMarket ? chartWidth : 680;
+  const compact = W < 480;
+  const padL = compact ? 32 : 42;
   const padR = 16;
   const padT = 36;
-  const padB = 50;
+  const padB = compact ? 70 : 50;
   const plotW = W - padL - padR;
   const plotH = 296;
   const H = padT + plotH + padB;
   const count = bars.length;
   const stepW = plotW / count;
-  const gap = count > 14 ? 3 : 7;
-  const barW = Math.max(8, stepW - gap);
+  const gap = compact ? 2 : count > 14 ? 3 : 7;
+  const barW = Math.max(1, stepW - gap);
   const yOf = (val: number) => padT + plotH * (1 - val / 100);
 
   // Precompute selected callout pill geometry for collision avoidance
@@ -250,6 +264,19 @@ export function CounterfactualChart({
       y2: labelY + 3,
     };
     if (placedBoxes.some((placed) => overlaps(box, placed))) continue;
+    // On narrow screens a label may extend across a taller adjacent bar.
+    if (
+      compact &&
+      bars.some((bar, i) => {
+        const cx = padL + (i + 0.5) * stepW;
+        return (
+          yOf(bar.score) < box.y2 &&
+          cx + barW / 2 > box.x1 &&
+          cx - barW / 2 < box.x2
+        );
+      })
+    )
+      continue;
 
     placedBoxes.push(box);
     plateauLabels.push({ x: clampedX, y: labelY, text, score: run.score });
@@ -259,7 +286,11 @@ export function CounterfactualChart({
     if (!cutoffMarket) return true;
     if (i === SCORE_CUTOFFS.length) return true;
     if (i === selectedIndex) return true;
-    return i % 2 === 0;
+    // Reserve space around the active tick and the final decline-all label.
+    if (selectedIndex !== null && Math.abs(i - selectedIndex) * stepW < 19)
+      return false;
+    if ((SCORE_CUTOFFS.length - i) * stepW < 26) return false;
+    return i % (compact ? 4 : 2) === 0;
   };
 
   const togglePin = (index: number) => {
@@ -302,46 +333,10 @@ export function CounterfactualChart({
         </div>
       )}
 
-      {cutoffMarket && (
-        <div className={styles.cutoffScores}>
-          {bars.map((bar, i) => (
-            <button
-              key={bar.key}
-              type="button"
-              className={`button small-button ${selectedIndex === i ? "primary" : "secondary"}`}
-              aria-label={`${selectedIndex === i ? choiceLabel + ": " : ""}${optionLabel(i)} ${formatScore(bar.score)}`}
-              aria-current={selectedIndex === i ? "true" : undefined}
-              aria-pressed={pinnedIndex === i}
-              onClick={() => togglePin(i)}
-              onFocus={() => setHoveredIndex(i)}
-              onBlur={() => setHoveredIndex(null)}
-              onMouseEnter={() => setHoveredIndex(i)}
-              onMouseLeave={() => setHoveredIndex(null)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  setPinnedIndex(null);
-                  setHoveredIndex(null);
-                }
-              }}
-            >
-              <span>
-                {bar.isRejectAll
-                  ? optionLabel(i)
-                  : t(
-                      `基準点 ${bar.tick}`,
-                      `分数线 ${bar.tick}`,
-                      `Cutoff ${bar.tick}`,
-                    )}
-              </span>
-              <strong>{formatScore(bar.score)}</strong>
-            </button>
-          ))}
-        </div>
-      )}
-      <div className={styles.stepChartScroll}>
+      <div ref={container} className={styles.stepChartScroll}>
         <svg
           className={`${styles.stepChartSvg} ${
-            cutoffMarket ? styles.stepChartSvgWide : ""
+            cutoffMarket ? styles.cutoffChartSvg : ""
           }`}
           viewBox={`0 0 ${W} ${H}`}
           role="group"
@@ -475,7 +470,10 @@ export function CounterfactualChart({
                 {showTick(i) && (
                   <text
                     x={cx}
-                    y={yOf(0) + 18}
+                    y={
+                      yOf(0) +
+                      (bar.isRejectAll && selectedIndex === i - 1 ? 33 : 18)
+                    }
                     textAnchor="middle"
                     aria-hidden="true"
                     className={
@@ -540,7 +538,7 @@ export function CounterfactualChart({
             </text>
             <text
               x={padL + plotW / 2}
-              y={H - 8}
+              y={H - (compact ? 29 : 8)}
               textAnchor="middle"
               className={styles.stepAxisCaption}
             >

@@ -1,7 +1,14 @@
 "use client";
 
 import { CORE_ROUNDS } from "./bank";
-import { useEffect, useId, useRef, useState, type DragEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useId,
+  useRef,
+  useState,
+  type DragEvent,
+} from "react";
 import { StudentWaitingCard } from "@/components/student-waiting-card";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
@@ -1126,6 +1133,13 @@ export function RobotParticipant({
   const t = translator(language);
   const s: ParticipantState = view.participant;
   const [guidedVersion, setGuidedVersion] = useState<number | null>(null);
+
+  // Polling or editing a cutoff must not move the participant's viewport.
+  useLayoutEffect(() => {
+    if (!document.querySelector("dialog[open]")) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  }, [s.stage, s.decision?.round, s.practice?.practiceIndex]);
 
   const send = (event: RobotEvent) => onEvent(s.version, event);
   function startActivity(type: "start_activity" | "read_p2", guided: boolean) {

@@ -131,7 +131,18 @@ export function CutoffPanel({
           ))}
         </table>
       </ListingLayout>
-      <div className="matching-actions">
+      <div className={styles.cutoffActions}>
+        <strong role="status" aria-atomic="true">
+          {cutoff === null
+            ? t("未選択", "未选择", "Not selected")
+            : cutoff === REJECT_ALL
+              ? t("全員を断る", "全部拒绝", "Decline all")
+              : t(
+                  `基準点 ${cutoff}点以上`,
+                  `分数线 ${cutoff} 分以上`,
+                  `Cutoff ${cutoff}+ pts`,
+                )}
+        </strong>
         <button
           type="button"
           className="button primary"

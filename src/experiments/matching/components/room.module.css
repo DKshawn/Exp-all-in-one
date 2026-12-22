@@ -1383,38 +1383,6 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.cutoffScores {
-  display: none;
-}
-@container (width < 33rem) {
-  .cutoffScores + .stepChartScroll {
-    display: none;
-  }
-  .cutoffScores {
-    display: grid;
-    gap: 0.35rem;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    font-variant-numeric: tabular-nums;
-  }
-  .cutoffScores button {
-    display: flex;
-    justify-content: space-between;
-    white-space: nowrap;
-    min-width: 0;
-    padding: 0.4rem;
-    font-size: clamp(0.72rem, 4.5cqi, 0.85rem);
-    line-height: 1.25;
-    gap: 0.15rem;
-  }
-  .cutoffScores button:last-child {
-    grid-column: 1/-1;
-    justify-content: center;
-    gap: 0.75rem;
-  }
-  .cutoffScores button[aria-pressed="true"] {
-    outline: 2px solid var(--accent);
-  }
-}
 .stepChartScroll {
   min-width: 0;
   overflow-x: auto;
@@ -1428,8 +1396,8 @@
   user-select: none;
   font-variant-numeric: tabular-nums;
 }
-.stepChartSvgWide {
-  min-inline-size: 33rem;
+.cutoffChartSvg {
+  min-inline-size: 0;
 }
 .stepAxisLine {
   stroke: var(--line);
@@ -2086,6 +2054,45 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* Clip the card corners without making the panel a scroll container. */
+.kojimaWorkspace :global(.matching-card):has(.cutoffActions) {
+  overflow: clip;
+}
+.ruleBody:has(.cutoffActions) {
+  display: flex;
+  flex-direction: column;
+}
+.cutoffActions {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding-block: 0.55rem max(0.55rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.kojimaWorkspace:has(dialog[open]) .cutoffActions {
+  position: static;
+}
+.cutoffTable .cutSlot {
+  scroll-margin-bottom: 6rem;
+}
+@media (max-width: 420px) {
+  .cutoffActions {
+    font-size: 0.85rem;
+  }
+  .cutoffActions button {
+    padding-inline: 0.6rem;
+    font-size: 0.82rem;
+  }
+}
 .room .cutoffTable {
   --count-width: 6.75rem;
   border-collapse: separate;
@@ -2242,6 +2249,22 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "status" "choices";
     gap: 0.55rem;
+  }
+  .listingLayout:has(.cutoffTable) {
+    display: flex;
+    flex-direction: column;
+  }
+  .kojimaWorkspace:not(:has(dialog[open]))
+    .listingLayout:has(.cutoffTable)
+    .listingStatus {
+    position: sticky;
+    top: env(safe-area-inset-top, 0px);
+    z-index: 2;
+    background: var(--paper);
+    padding-bottom: 0.35rem;
+  }
+  .cutoffTable .cutSlot {
+    scroll-margin-top: calc(6rem + env(safe-area-inset-top, 0px));
   }
   .listingHeading {
     text-align: start;
