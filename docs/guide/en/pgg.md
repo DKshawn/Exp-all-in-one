@@ -10,6 +10,10 @@ Teachers create a pilot or research room in Public Goods Games. Consent is handl
 
 Teachers can download **Attendance CSV** and **Individual results CSV**. By default, the latter lists each student’s ID, nickname, contribution and score for each settled round. Other group members still see only aliases.
 
+Daily cleanup removes PGG demos and their related data more than seven days after creation. It preserves formal and practice rooms and demos using the Pilot preset. Opening a removed demo returns you to setup. A demo must be older than 168 hours. Activity does not extend the deadline. Locked rooms wait until the next run.
+
+Set a dedicated `CRON_SECRET` in Vercel Production. Vercel schedules `/api/cron/pgg-demos` daily at 18:00 UTC (`0 18 * * *`), during the 03:00 hour the next day in Japan. If the secret is missing, the job deletes nothing.
+
 ## Instructions
 
 The Japanese tour starts on admission. It uses examples on the same decision and results screens as the main rounds. Each step highlights one area and shows a tip beside it. Dimmed controls are inactive. Select × or press Esc to pause, then select 説明を再開 to resume at the same step. The first of four steps lets you try allocating 0–20 points and shows the decision time limit for the main rounds. The next three steps cover each group member’s allocation, your score and its formula, and what happens next. You can go back and change the example. Reloading the same tab restores your step and example. The example stays in the tab and clears when you finish. It never reaches the server or counts toward practice, payment or exports.

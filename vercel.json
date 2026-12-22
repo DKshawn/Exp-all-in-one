@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["sin1"],
+  "crons": [{ "path": "/api/cron/pgg-demos", "schedule": "0 18 * * *" }],
   "functions": {
     "src/app/api/rooms/*/events/route.ts": {
       "supportsCancellation": true
