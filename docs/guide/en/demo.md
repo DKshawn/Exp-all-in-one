@@ -125,3 +125,5 @@ Kojima live rooms and demos default to Custom with an editable 30 JPY per point 
 In new rooms and demos, the first unpaid practice shows how a high cutoff can leave a position vacant. The second shows how raising the cutoff can improve the score. Existing rooms keep their original practice. Change Participant number (default 1) during setup, while waiting or while answering in the demo. Higher numbers add participants and simulate earlier rounds for them. Switching shows the selected participant’s progress and clears unsubmitted choices. Submitted answers stay with their original participant.
 
 Demo attendance defaults to one and supports up to 5,000. All participants except the one you select advance automatically. The teacher view shows progress and offers the same CSV as live rooms. [Kojima–Pathak](matching.md)
+
+[Matching](matching.md) · Standalone Kojima–Pathak OSF rooms and demos offer three choices under **Extension**. None (36 rounds) is the default. KP regularity gives 48 rounds and KP + AKL gives 52. The core and extension each have one independent draw. **Show payment at the end** defaults to on and retains its setting when the extension changes.

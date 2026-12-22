@@ -165,7 +165,56 @@ export function KojimaCompletion({
           )}
         </p>
       )}
-      {summary && !bill && (
+      {summary?.extensionDraw && !bill && (
+        <section className={`panel ${styles.payment}`}>
+          <h2>{t("成果報酬の抽選結果", "报酬抽签结果", "Bonus draws")}</h2>
+          <dl>
+            {[
+              [
+                t("本番", "原实验", "Core"),
+                summary.paidRound,
+                summary.paidPoints,
+              ],
+              [
+                t("追加実験", "追加实验", "Extension"),
+                summary.extensionDraw.round,
+                summary.extensionDraw.points,
+              ],
+            ].map(([label, round, points]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>
+                  {t(
+                    `第${round}ラウンド · ${points}点`,
+                    `第 ${round} 轮 · ${points} 分`,
+                    `Round ${round} · ${points} pts`,
+                  )}
+                </dd>
+              </div>
+            ))}
+            <div>
+              <dt>
+                {t(
+                  "本番36回分の成果報酬",
+                  "原36轮奖金",
+                  "Core bonus (36 rounds)",
+                )}
+              </dt>
+              <dd>
+                {summary.paidYen.toLocaleString(lang)} {t("円", "日元", "JPY")}
+              </dd>
+            </div>
+          </dl>
+          <p>
+            {t(
+              "追加実験の報酬は別途計算します。",
+              "追加实验报酬另行计算。",
+              "The extension bonus is calculated separately.",
+            )}
+          </p>
+        </section>
+      )}
+      {summary && !summary.extensionDraw && !bill && (
         <section className={`panel ${styles.payment}`}>
           <h2>{t("この実験の報酬", "本次实验报酬", "Experiment payment")}</h2>
           <dl>

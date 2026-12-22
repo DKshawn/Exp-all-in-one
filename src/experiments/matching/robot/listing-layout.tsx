@@ -6,19 +6,26 @@ import type { WordingContext } from "./tasks";
 
 export type ApplicantListing = {
   n: number;
+  m?: number;
   k: number;
   context: WordingContext;
   displayedCards?: number;
 };
 
 export function ListingLayout({
-  listing: { n, k, context, displayedCards },
+  listing: { n, m, k, context, displayedCards },
   children,
 }: {
   listing: ApplicantListing;
   children: ReactNode;
 }) {
   const t = translator(useExperimentLanguage());
+  if (m !== undefined && k === n)
+    return (
+      <div className={styles.listingContainer}>
+        <div className={styles.listingContent}>{children}</div>
+      </div>
+    );
   const job = context === "job";
   // The card markets reveal the entire candidate set. A short-list histogram
   // covers everyone in the market and reveals no candidate count.

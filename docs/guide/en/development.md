@@ -119,3 +119,5 @@ Integrated research rooms check `PGG_INTEGRATED_APPROVAL_JSON` at creation, admi
 ## Matching
 
 New Chen–Sönmez groups start with the `formal` profile at every size. Earlier groups that started with `practice` keep their stored rules. Each group saves its common draw at start under full information or at settlement under the other disclosure levels. Retries and exports use the stored draw. `node --import tsx --test tests/matching.test.ts` Experiment 2 stores robot_config per room and robot_state per participant. The server versions decisions and stores replayable round seeds. Tests are in tests/matching-robot.test.ts. [Rules and data](matching.md)
+
+Only standalone Matching OSF rooms and demos support `regularityExtension`. Run `npx tsx scripts/generate-kojima-regularity.ts` to generate only the 120 extra questions and selection report. Run `npx tsx --test tests/matching-regularity.test.ts` to check original digests, replay, assignments and draws. Run `npx tsx scripts/generate-kojima-regularity.ts --akl` separately for the 40 A200 questions and their selection report.

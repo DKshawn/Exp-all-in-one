@@ -11,7 +11,7 @@ import {
 } from "../components/demo-controls";
 import { SELECTION_TITLE } from "../components/labels";
 import styles from "../components/room.module.css";
-import { type BankDataset, getScheduleCounts } from "./bank";
+import { type BankDataset, extraRounds, getScheduleCounts } from "./bank";
 import { advanceDemoRuns, createDemoRuns, extendKpDemo } from "./demo-markets";
 import { robotCsv } from "./export";
 import { RobotFields } from "./fields";
@@ -129,7 +129,11 @@ export function RobotDemo({
           }}
         >
           {selector}
-          <RobotFields config={config} change={setConfig} />
+          <RobotFields
+            standalone={!sequence}
+            config={config}
+            change={setConfig}
+          />
           {participantField}
           <button type="submit" className="button primary">
             {sequence && !sequence.playing
@@ -155,7 +159,9 @@ export function RobotDemo({
     : ended || finished === runs.length
       ? "finished"
       : "running";
-  const totalRounds = getScheduleCounts(config.schedule).totalRounds;
+  const totalRounds =
+    getScheduleCounts(config.schedule).totalRounds +
+    extraRounds(config.regularityExtension);
   function studentReceipt(): StudentReceipt | undefined {
     if (!sequence?.pilotPayments || config.paymentPlan !== "osf-v1") return;
     if (phase !== "finished") return { state: "waiting" };

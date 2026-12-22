@@ -121,6 +121,8 @@ export function robotStageLabel(
     case "practice_p1":
     case "practice_p1_result":
       return t("第1期 練習", "第 1 阶段练习", "P1 Practice");
+    case "extension_notice":
+      return t("追加案内", "追加说明", "Extension intro");
     case "block_intro":
       return t("ブロック案内", "区块说明", "Block intro");
     case "decision":

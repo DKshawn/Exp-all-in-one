@@ -162,13 +162,13 @@ export function CounterfactualChart({
 
   // SVG coordinate system
   const W = 680;
-  const H = 234;
   const padL = 42;
   const padR = 16;
   const padT = 36;
   const padB = 50;
   const plotW = W - padL - padR;
-  const plotH = H - padT - padB;
+  const plotH = 296;
+  const H = padT + plotH + padB;
   const count = bars.length;
   const stepW = plotW / count;
   const gap = count > 14 ? 3 : 7;

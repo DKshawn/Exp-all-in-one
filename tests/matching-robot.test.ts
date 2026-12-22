@@ -1511,6 +1511,7 @@ test("new and previously drawn 28-round payments settle once on final submission
     assert.ok(result.summary?.paidRound);
     if (priorDraw) assert.equal(result.summary.paidRound, priorDraw);
     const selected = last.records[result.summary.paidRound - 1];
+    assert.ok(selected.yenPerPoint !== null);
     assert.equal(
       result.summary.paidYen,
       selected.payoff * selected.yenPerPoint,
