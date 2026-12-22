@@ -701,6 +701,12 @@ export function mountPgg(
         watching = false;
     } catch (e) {
       if (activeRead !== request) return;
+      if (demo && e.status === 404) {
+        watching = false;
+        clearTour(session.code);
+        restartDemo();
+        return;
+      }
       if (e.status === 401) {
         watching = false;
         if (teacher) {
