@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type DragEvent } from "react";
+import { CORE_ROUNDS } from "./bank";
+import {
+  useEffect,
+  useLayoutEffect,
+  useId,
+  useRef,
+  useState,
+  type DragEvent,
+} from "react";
 import { StudentWaitingCard } from "@/components/student-waiting-card";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
@@ -120,6 +128,7 @@ function DecisionInput({
   histogram,
   candidates,
   n,
+  m,
   k,
   context,
   busy,
@@ -131,6 +140,7 @@ function DecisionInput({
 }: Pick<PanelProps, "candidates" | "busy"> & {
   histogram?: number[];
   n: number;
+  m?: number;
   k: number;
   context: WordingContext;
   format: ReportFormat;
@@ -171,6 +181,7 @@ function DecisionInput({
     );
   const listing = {
     n,
+    m,
     k,
     context,
     displayedCards: format === "cutoff" ? undefined : candidates.length,
@@ -886,6 +897,7 @@ function MarketCondition({ children }: { children: string }) {
 
 function MarketDescription({
   n,
+  m,
   k,
   context,
   format,
@@ -894,6 +906,7 @@ function MarketDescription({
   practiceGuide,
 }: {
   n: number;
+  m?: number;
   k: number;
   context: WordingContext;
   format: ReportFormat;
@@ -943,7 +956,7 @@ function MarketDescription({
               {t("応募者数", job ? "应聘者数" : "申请者数", "Applicants")}
             </dt>
             <dd>
-              <strong>{n}</strong>
+              <strong>{m ?? n}</strong>
               {people}
             </dd>
             <dt>
@@ -1076,6 +1089,7 @@ function DecisionHeader({
 
       <MarketDescription
         n={n}
+        m={decision.m}
         k={k}
         context={context}
         format={format}
@@ -1120,6 +1134,13 @@ export function RobotParticipant({
   const s: ParticipantState = view.participant;
   const [guidedVersion, setGuidedVersion] = useState<number | null>(null);
 
+  // Polling or editing a cutoff must not move the participant's viewport.
+  useLayoutEffect(() => {
+    if (!document.querySelector("dialog[open]")) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  }, [s.stage, s.decision?.round, s.practice?.practiceIndex]);
+
   const send = (event: RobotEvent) => onEvent(s.version, event);
   function startActivity(type: "start_activity" | "read_p2", guided: boolean) {
     setGuidedVersion(guided ? s.version + 1 : null);
@@ -1160,6 +1181,41 @@ export function RobotParticipant({
         max={s.taskProgress.total}
         style={{ ["--progress-segments" as string]: s.taskProgress.total }}
       />
+      {s.stage === "extension_notice" && (
+        <section className="panel matching-card">
+          <h2>
+            {t(
+              `追加の${s.taskProgress.total}ラウンド`,
+              `追加 ${s.taskProgress.total} 轮`,
+              `${s.taskProgress.total} additional rounds`,
+            )}
+          </h2>
+          <p>
+            {t(
+              `ここまでの36ラウンドは終わりです。続けて、追加の${s.taskProgress.total}ラウンドを行います。やり方はこれまでと同じです。`,
+              `前36轮已完成。接下来按相同规则进行${s.taskProgress.total}轮。`,
+              `You have completed 36 rounds. You will now play ${s.taskProgress.total} more rounds with the same rules.`,
+            )}
+          </p>
+          <p>
+            {t(
+              `追加の${s.taskProgress.total}ラウンドからも、コンピュータが1ラウンドを無作為に選びます。選ばれたラウンドの得点は、報酬に加わります。`,
+              `系统会从追加的${s.taskProgress.total}轮中再随机抽取1轮，该轮得分将用于计算追加报酬。`,
+              `The computer will randomly select one of the ${s.taskProgress.total} additional rounds. Its score will count toward an additional bonus.`,
+            )}
+          </p>
+          <div className="matching-actions">
+            <button
+              type="button"
+              className="button primary"
+              disabled={busy}
+              onClick={() => send({ type: "start_activity" })}
+            >
+              {t("次へ", "下一步", "Next")}
+            </button>
+          </div>
+        </section>
+      )}
       {s.kp && s.stage === "intro_cutoff" && (
         <section className="panel matching-card">
           <CutoffRules
@@ -1202,21 +1258,27 @@ export function RobotParticipant({
                     `Receivers ${s.block.n}`,
                   ),
               t(
-                `応募者数 ${s.block.n}人`,
-                `申请者 ${s.block.n} 人`,
-                `Applicants ${s.block.n}`,
+                `応募者数 ${s.block.m ?? s.block.n}人`,
+                `申请者 ${s.block.m ?? s.block.n} 人`,
+                `Applicants ${s.block.m ?? s.block.n}`,
               ),
-              s.context === "job"
+              view.config.regularityExtension && s.round >= CORE_ROUNDS
                 ? t(
-                    `就職希望リストの上限 ${s.block.k}社`,
-                    `每人可填报 ${s.block.k} 家`,
-                    `Firms per list ${s.block.k}`,
+                    `リストの上限 ${s.block.k}社（全社）`,
+                    `志愿上限 ${s.block.k} 家（全部）`,
+                    `List limit: all ${s.block.k} firms`,
                   )
-                : t(
-                    `申込リストの上限 ${s.block.k}人`,
-                    `每人可填报 ${s.block.k} 人`,
-                    `Receivers per list ${s.block.k}`,
-                  ),
+                : s.context === "job"
+                  ? t(
+                      `就職希望リストの上限 ${s.block.k}社`,
+                      `每人可填报 ${s.block.k} 家`,
+                      `Firms per list ${s.block.k}`,
+                    )
+                  : t(
+                      `申込リストの上限 ${s.block.k}人`,
+                      `每人可填报 ${s.block.k} 人`,
+                      `Receivers per list ${s.block.k}`,
+                    ),
             ].map((label) => (
               <span className={styles.infoPill} key={label}>
                 {label}
@@ -1393,6 +1455,7 @@ export function RobotParticipant({
           <DecisionInput
             key={s.decision.round}
             n={s.decision.n}
+            m={s.decision.m}
             k={s.decision.k}
             context={s.context}
             histogram={s.decision.histogram}

@@ -2,6 +2,8 @@ import { idHeader } from "@/lib/entry-fields";
 import { PERIOD1_QUIZ_COUNT, PERIOD2_QUIZ_COUNT } from "./tasks";
 import { csv } from "@/experiments/double-auction/lib/csv";
 import {
+  CORE_ROUNDS,
+  extensionOrder,
   type BankDataset,
   getBankMarket,
   getDisplayCandidates,
@@ -67,6 +69,19 @@ export function robotExportRows(
       ]
     : [];
   const withIds = seats.some((s) => s.student_id !== undefined);
+  const extraHeaders = seats.some(
+    ({ robot_state: s }) => isV3Run(s) && s.regularityExtension,
+  )
+    ? [
+        "phase",
+        "extension_order",
+        "extension_block",
+        "M",
+        "paid_round_core",
+        "paid_round_ext",
+        "ext_notice_ms",
+      ]
+    : [];
   const headers = [
     "room",
     "participant",
@@ -124,6 +139,7 @@ export function robotExportRows(
     "payment_plan",
     "raw_matching_yen",
     "matching_units",
+    ...extraHeaders,
   ];
 
   const rows: unknown[][] = [];
@@ -144,7 +160,24 @@ export function robotExportRows(
 
     const r = raw;
     const summary = computeFinalSummary(r);
-    const settled = hasCompletedDecisions(r);
+    const settled = r.regularityExtension
+      ? r.paidRound != null
+      : hasCompletedDecisions(r);
+    function extraCells(round = 0, block?: number, applicants?: number) {
+      if (!extraHeaders.length) return [];
+      const extra = round > CORE_ROUNDS;
+      return [
+        extra ? "extension" : "core",
+        r.regularityExtension
+          ? (r.extensionOrder ?? extensionOrder(r.sequenceId))
+          : null,
+        extra ? block : null,
+        applicants ?? null,
+        r.paidRound,
+        r.paidRoundExt ?? null,
+        r.extensionNoticeMs ?? null,
+      ];
+    }
     const payment = [
       r.paymentPlan ?? "legacy",
       settled ? summary.rawYen : null,
@@ -196,11 +229,13 @@ export function robotExportRows(
               : null,
         ),
         ...payment,
+        ...extraCells(),
       ]);
       continue;
     }
 
     for (const rec of r.records) {
+      const extra = r.regularityExtension && rec.round > CORE_ROUNDS;
       let candidateValues = "";
       let displayOrder = "";
       try {
@@ -250,8 +285,14 @@ export function robotExportRows(
         rec.over90s ? 1 : 0,
         rec.resultViewedMs ?? null,
         ...quizMeta,
-        settled ? Number(rec.round === r.paidRound) : null,
-        settled ? summary.paidYen : null,
+        extra
+          ? r.paidRoundExt
+            ? Number(rec.round === r.paidRoundExt)
+            : null
+          : settled
+            ? Number(rec.round === r.paidRound)
+            : null,
+        !extra && settled ? summary.paidYen : null,
         new Date(rec.openedAt).toISOString(),
         new Date(rec.submittedAt).toISOString(),
         summary.quizQuestionsAnswered,
@@ -269,7 +310,8 @@ export function robotExportRows(
               Number(rec.cutoff === REJECT_ALL),
             ]
           : Array(cutoffHeaders.length).fill(null)),
-        ...payment,
+        ...(extra ? [r.paymentPlan, null, null] : payment),
+        ...extraCells(rec.round, rec.blockIndex, rec.m ?? rec.n),
       ]);
     }
   }

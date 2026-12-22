@@ -37,6 +37,7 @@ export function createDemoRuns(
       cfg.kp,
     );
     return newRun({
+      arrivalIndex: firstIndex + idx,
       config,
       sequenceId: assigned.sequenceId,
       bankId: assigned.bankId,
@@ -61,6 +62,7 @@ function stepSimulatedPeer(dataset: BankDataset, peer: Run, now: number): Run {
     case "intro_practice_p1":
     case "intro_practice_p2":
     case "intro_cutoff":
+    case "extension_notice":
     case "intro_payment":
       return transition(
         dataset,

@@ -27,6 +27,9 @@ const robot = z
     schedule: z.enum(["full", "short", "classroom20", "quick"]).optional(),
     context: z.enum(["job", "neutral"]).optional(),
     formatOrder: z.enum(["balanced", "T_first", "L_first"]).optional(),
+    regularityExtension: z
+      .union([z.boolean(), z.literal("regularity+akl")])
+      .optional(),
     paymentPlan: z.enum(["osf-v1", "custom"]).optional(),
     baseYenPerPoint: z.number().int().min(1).max(1000).optional(),
     softPromptSec: z.number().int().min(10).max(600).nullable().optional(),

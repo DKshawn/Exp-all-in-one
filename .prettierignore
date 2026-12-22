@@ -14,3 +14,7 @@ CLAUDE.md
 .next-*
 src/experiments/judgment/vendor
 docs/upstream
+
+# Preserve the SHA-256 hashes of the generated OSF selection records.
+docs/experiments/kp-akl-bank.json
+docs/experiments/kp-regularity-bank.json

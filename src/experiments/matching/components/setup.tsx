@@ -59,6 +59,10 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
                     quizEnabled: config.quizEnabled,
                     practiceEnabled: config.practiceEnabled,
                     showPayment: config.showPayment,
+                    ...(!series &&
+                      config.regularityExtension && {
+                        regularityExtension: config.regularityExtension,
+                      }),
                   }
                 : {
                     entryFields: readEntryFields(data),
@@ -117,7 +121,11 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
         )}
         {variant === "robot" && (
           <>
-            <RobotFields config={config} change={setConfig} />
+            <RobotFields
+              standalone={!series}
+              config={config}
+              change={setConfig}
+            />
           </>
         )}
         {error && (

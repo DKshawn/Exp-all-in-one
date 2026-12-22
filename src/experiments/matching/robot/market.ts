@@ -25,7 +25,10 @@ export const MARKET_TYPES = [
   { id: "L2000", n: 2000, k: 2000, seedBase: 4910000 },
 ] as const;
 export type KpMarket = (typeof MARKET_TYPES)[number]["id"];
+export type RegularityMarket = "C20" | "C50" | "C200";
 export type MarketType =
+  | "A200"
+  | RegularityMarket
   | KpMarket
   | "small_1x"
   | "large_1x"

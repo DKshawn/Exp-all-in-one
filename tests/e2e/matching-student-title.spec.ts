@@ -1099,6 +1099,7 @@ test("the short-list cutoff room reveals the number who listed the firm only aft
   ).toBeChecked();
   await page.getByRole("button", { name: "この内容で確定する" }).click();
   await expect(countNote).toBeVisible();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
   const chart = page.getByRole("figure", {
     name: "別の基準点を選んだ場合の得点",
   });
@@ -1110,10 +1111,42 @@ test("the short-list cutoff room reveals the number who listed the firm only aft
   await expect(
     chart.locator('[role="button"][aria-current="true"]'),
   ).toHaveAttribute("aria-label", "今回の選択: 全員を断る 0点");
+  await page.setViewportSize({ width: 320, height: 720 });
+  const svg = chart.locator("svg");
+  await expect(svg).toBeVisible();
+  await expect(svg.getByRole("button")).toHaveCount(21);
+  await expect
+    .poll(() =>
+      svg.evaluate(
+        (el) => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth,
+      ),
+    )
+    .toBe(true);
+  await svg.getByRole("button").nth(10).click();
+  await expect(chart.getByTestId("step-chart-readout")).toContainText(
+    "基準点 50点以上",
+  );
   await page.reload();
   await expect(countNote).toBeVisible();
   await page.getByRole("button", { name: "次へ進む" }).click();
   await expectCutoffTable(page, 10);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  const summary = page.getByRole("status").filter({ hasText: "未選択" });
+  await expect(summary).toBeVisible();
+  await page.getByRole("radio", { name: "基準点 70点", exact: true }).check();
+  await expect(listing).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(listing).toBeInViewport({ ratio: 1 });
+  await expect(listing.locator("strong")).toHaveText("人数・該当者は不明");
+  await expect(
+    page.getByRole("radio", { name: "基準点 0点", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole("status").filter({ hasText: "基準点 70点以上" }),
+  ).toBeInViewport();
+  await expect(
+    page.getByRole("button", { name: "この内容で確定する" }),
+  ).toBeInViewport();
   await expect(countNote).toHaveCount(0);
 });
 

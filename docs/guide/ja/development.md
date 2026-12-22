@@ -121,3 +121,5 @@ npm run docs:check -- --base origin/main --head HEAD
 ## Matching
 
 Chen–Sönmez の新規グループは全規模で `formal` を使います。旧 `practice` で開始済みのグループは当時のルールを引き継ぎます。共通抽選順は完全情報では開始時、他の条件では採用確定時に保存し、再送と CSV 出力でも同じ順を使います。 `node --import tsx --test tests/matching.test.ts` 実験2ではルームの robot_config と個人の robot_state を保存します。サーバーは回答の版と各回の乱数シードを管理します。テストは tests/matching-robot.test.ts です。 [ルールとデータ](matching.md)
+
+単独の Matching OSF 版だけが `regularityExtension` を有効にできます。`npx tsx scripts/generate-kojima-regularity.ts` は追加120問と選定記録だけを生成します。`npx tsx --test tests/matching-regularity.test.ts` で既存ファイルのハッシュ、再計算、割り当て、抽選を確認します。 さらに `npx tsx scripts/generate-kojima-regularity.ts --akl` で A200 の40問と選定記録を別ファイルに生成します。

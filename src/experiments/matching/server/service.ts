@@ -68,6 +68,7 @@ import {
 
 import {
   assignParticipantPlan,
+  extraRounds,
   getScheduleCounts,
   type FormatOrder,
 } from "../robot/bank";
@@ -613,6 +614,7 @@ export class MatchingService {
             cfg.kp,
           );
           const run = newRun({
+            arrivalIndex: order - 1,
             now: 0, // The classroom clock starts when the teacher opens the room.
             config: cfg,
             sequenceId: assigned.sequenceId,
@@ -660,11 +662,9 @@ export class MatchingService {
     };
     if (r.robot_config) {
       const cfg = normalizeRobotConfig(r.robot_config);
-      const totalRoundsDefault = getScheduleCounts(
-        cfg.schedule,
-        cfg.thresholdDesign,
-        cfg.kp,
-      ).totalRounds;
+      const totalRoundsDefault =
+        getScheduleCounts(cfg.schedule, cfg.thresholdDesign, cfg.kp)
+          .totalRounds + extraRounds(cfg.regularityExtension);
       const shared = {
         ...base,
         variant: "robot" as const,
@@ -1463,7 +1463,7 @@ export class MatchingService {
             normalizeRobotConfig(r.robot_config).schedule,
             r.robot_config.thresholdDesign ?? false,
             !!r.robot_config.kp,
-          ).totalRounds
+          ).totalRounds + extraRounds(r.robot_config.regularityExtension)
         : r.chen_study
           ? 3
           : 1,

@@ -17,6 +17,7 @@ import { translator } from "@/lib/ui-language";
 import { MATCHING_VARIANT_LABELS } from "../variant-labels";
 import { RobotParticipant } from "../robot/participant";
 import { RobotTeacher } from "../robot/teacher";
+import { Downloads, Observer } from "../observations/client";
 import type { RobotEvent } from "../robot/protocol";
 import { ApplicantHeader, ApplicantPanel, TeacherPanel } from "./panels";
 import { useRoomSync } from "./use-room-sync";
@@ -138,12 +139,30 @@ export function MatchingRoom({
           <p role="status">{t("読み込み中…", "加载中…", "Loading…")}</p>
         )}
         {view?.variant === "robot" &&
+          view.role === "student" &&
+          view.config.kp &&
+          view.sessionTag && (
+            <Observer
+              target={{ code, sessionTag: view.sessionTag }}
+              stage={
+                view.phase === "waiting" ? "waiting" : view.participant.stage
+              }
+              round={view.participant.round}
+              version={view.participant.version}
+            />
+          )}
+        {view?.variant === "robot" &&
           (view.role === "teacher" ? (
             <RobotTeacher
               v={view}
               busy={busy}
               command={(action) => post({ action })}
-              download={download}
+              download={
+                <>
+                  {download}
+                  {view.config.kp && <Downloads code={code} />}
+                </>
+              }
             />
           ) : (
             <RobotParticipant

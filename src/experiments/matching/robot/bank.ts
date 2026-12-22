@@ -1,10 +1,11 @@
-import { MARKET_TYPES, type KpMarket } from "./market";
+import { MARKET_TYPES, type KpMarket, type RegularityMarket } from "./market";
 import { seededRandom } from "@/lib/seeded-random";
 import type { CandidateCard, MarketType, ReportFormat } from "./market";
 
 export type BankMarket = {
   id: string;
   n: number;
+  m?: number;
   k: number;
   seed: number;
   seat: number;
@@ -52,7 +53,36 @@ export type RoundPlanEntry = {
   marketId: string;
 };
 
+export type Extension = boolean | "regularity+akl";
+type ExtensionMarket = RegularityMarket | "A200";
+function permutations(items: ExtensionMarket[]): ExtensionMarket[][] {
+  if (!items.length) return [[]];
+  return items.flatMap((type) =>
+    permutations(items.filter((item) => item !== type)).map((rest) => [
+      type,
+      ...rest,
+    ]),
+  );
+}
+const regularityOrders = permutations(["C20", "C50", "C200"]);
+const combinedOrders = permutations(["C20", "C50", "C200", "A200"]);
+export const CORE_ROUNDS = 36;
+export const extraRounds = (mode?: Extension) =>
+  mode === "regularity+akl" ? 16 : mode ? 12 : 0;
+export function arrivalOrder(index?: number) {
+  if (index === undefined || !Number.isSafeInteger(index) || index < 0)
+    throw Error("KP extension requires an arrival index");
+  return index % combinedOrders.length;
+}
+export const extensionOrder = (sequenceId: number) =>
+  (sequenceId - 1) % regularityOrders.length;
+
 export type BankDataset = {
+  akl?: { banks: { A200: string[] }[]; markets: Record<string, BankMarket> };
+  regularity?: {
+    banks: Record<RegularityMarket, string[]>[];
+    markets: Record<string, BankMarket>;
+  };
   version: number;
   practice: {
     p1: BankMarket;
@@ -242,6 +272,8 @@ export function getBankMarket(
   const found =
     dataset.markets[marketId] ??
     dataset.threshold?.markets[marketId] ??
+    dataset.akl?.markets[marketId] ??
+    dataset.regularity?.markets[marketId] ??
     dataset.pilot?.markets[marketId];
   if (!found) throw new Error(`Unknown market id: ${marketId}`);
   return found;
@@ -370,6 +402,8 @@ export function buildRoundPlan(
     thresholdDesign?: boolean;
     kp?: boolean;
     balancedQuestionOrder?: boolean;
+    regularityExtension?: Extension;
+    extensionOrder?: number;
   },
 ): RoundPlanEntry[] {
   const thresholdDesign =
@@ -404,7 +438,7 @@ export function buildRoundPlan(
       opts.balancedQuestionOrder === false
         ? undefined
         : balancedRotations(opts.bankId, perBlock).get(spec.sequenceId);
-    return spec.period1Markets.flatMap((type, i) =>
+    const core = spec.period1Markets.flatMap((type, i) =>
       scheduledMarkets(group[type as KpMarket], perBlock, rotations?.[i]).map(
         (marketId, j): RoundPlanEntry => ({
           round: i * perBlock + j + 1,
@@ -419,6 +453,41 @@ export function buildRoundPlan(
         }),
       ),
     );
+    if (!opts.regularityExtension) return core;
+    const extra = dataset.regularity?.banks[opts.bankId - 1];
+    if (!extra || core.length !== CORE_ROUNDS)
+      throw Error("Invalid KP extension bank");
+    // sequenceId-1 is arrival index mod 18, so it preserves mod 6.
+    const order =
+      opts.regularityExtension === "regularity+akl"
+        ? combinedOrders[opts.extensionOrder ?? -1]
+        : regularityOrders[extensionOrder(spec.sequenceId)];
+    if (!order) throw Error("Missing extension order");
+    const extension = order.flatMap((type, i) => {
+      // Use the rotation of the corresponding same-size registered market.
+      const sibling = spec.period1Markets.findIndex(
+        (m) => m === "S" + type.slice(1),
+      );
+      const ids =
+        type === "A200"
+          ? dataset.akl?.banks[opts.bankId - 1]?.A200
+          : extra[type];
+      if (ids?.length !== 4) throw Error("Missing extension questions");
+      return scheduledMarkets(ids, perBlock, rotations?.[sibling]).map(
+        (marketId, j): RoundPlanEntry => ({
+          round: CORE_ROUNDS + i * perBlock + j + 1,
+          period: 1,
+          blockIndex: i + 1,
+          roundInBlock: j + 1,
+          blockSize: perBlock,
+          format: "cutoff",
+          marketType: type,
+          multiplier: 1,
+          marketId,
+        }),
+      );
+    });
+    return core.concat(extension);
   }
   const bank = getBank(dataset, opts.bankId);
   const small1xT = opts.swapHalves ? bank.small1xB : bank.small1xA;

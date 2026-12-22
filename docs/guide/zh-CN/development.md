@@ -119,3 +119,5 @@ npm run docs:check -- --base origin/main --head HEAD
 ## Matching
 
 Chen–Sönmez 新开始的组在所有规模下均使用 `formal`。此前按 `practice` 开始的组沿用原规则。完全信息组在开始时保存共同抽签顺序，其余档位在结算时保存，重试与导出复用同一顺序。 `node --import tsx --test tests/matching.test.ts` 实验二房间使用独立的 robot_config 和个人 robot_state。服务器按版本接受决策并保留逐轮种子。回归测试为 tests/matching-robot.test.ts。 [规则与数据](matching.md)
+
+仅单独的 Matching OSF 版可启用 `regularityExtension`。`npx tsx scripts/generate-kojima-regularity.ts` 只生成追加120题和选题记录。用 `npx tsx --test tests/matching-regularity.test.ts` 核对原文件哈希、题目复算、分配与抽签。另用 `npx tsx scripts/generate-kojima-regularity.ts --akl` 单独生成 A200 的40题与选题记录。

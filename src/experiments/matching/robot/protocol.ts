@@ -1,6 +1,10 @@
 import { MAX_ACTION_LOG, type ActionEvent } from "./telemetry";
 import { randomInt } from "@/experiments/double-auction/lib/random";
 import {
+  CORE_ROUNDS,
+  extraRounds,
+  arrivalOrder,
+  type Extension,
   type BankDataset,
   buildRoundPlan,
   getBankMarket,
@@ -63,6 +67,7 @@ export function matchingBonus(
 }
 
 export type RobotConfig = {
+  regularityExtension?: Extension;
   paymentPlan?: PaymentPlan;
   practiceVersion?: 1 | 2;
   kp?: boolean;
@@ -108,7 +113,14 @@ export const OSF_CONFIG: RobotConfig = {
 export function normalizeRobotConfig(raw: unknown): RobotConfig {
   const c = (raw && typeof raw === "object" ? raw : {}) as Partial<RobotConfig>;
   if (c.paymentPlan === "osf-v1")
-    return { ...OSF_CONFIG, showPayment: c.showPayment ?? true };
+    return {
+      ...OSF_CONFIG,
+      ...((c.regularityExtension === true ||
+        c.regularityExtension === "regularity+akl") && {
+        regularityExtension: c.regularityExtension,
+      }),
+      showPayment: c.showPayment ?? OSF_CONFIG.showPayment,
+    };
   const requestedSchedule =
     c.schedule === "short" ||
     c.schedule === "classroom20" ||
@@ -174,6 +186,7 @@ export function normalizeRobotConfig(raw: unknown): RobotConfig {
 }
 
 export type Stage =
+  | "extension_notice"
   | "rules_p1"
   | "intro_quiz_p1"
   | "intro_quiz_p2"
@@ -244,10 +257,11 @@ export type RoundRecord = {
   roundInBlock: number;
   format: ReportFormat;
   marketType: MarketType;
+  m?: number;
   n: number;
   k: number;
   multiplier: 1 | 3;
-  yenPerPoint: number;
+  yenPerPoint: number | null;
   marketId: string;
   seed: number;
   seat: number;
@@ -274,6 +288,10 @@ export type RoundRecord = {
 };
 
 export type Run = {
+  regularityExtension?: Extension;
+  extensionNoticeMs?: number;
+  extensionOrder?: number;
+  paidRoundExt?: number;
   paymentPlan?: PaymentPlan;
   practiceVersion?: 1 | 2;
   balancedQuestionOrder?: boolean;
@@ -336,6 +354,8 @@ export function runPlan(dataset: BankDataset, r: Run): RoundPlanEntry[] {
     thresholdDesign: Boolean(r.thresholdDesign),
     kp: !!r.kp,
     balancedQuestionOrder: !!r.balancedQuestionOrder,
+    regularityExtension: r.regularityExtension,
+    extensionOrder: r.extensionOrder,
     schedule: r.schedule,
   });
 }
@@ -365,6 +385,7 @@ function openNextRound(run: Run, now: number): Run {
 }
 
 export function newRun(opts: {
+  arrivalIndex?: number;
   now?: number;
   config: RobotConfig;
   sequenceId: number;
@@ -384,6 +405,12 @@ export function newRun(opts: {
     schedule: cfg.schedule,
     context: cfg.context,
     paymentPlan: cfg.paymentPlan,
+    ...(cfg.regularityExtension && {
+      regularityExtension: cfg.regularityExtension,
+    }),
+    ...(cfg.regularityExtension === "regularity+akl" && {
+      extensionOrder: arrivalOrder(opts.arrivalIndex),
+    }),
     baseYenPerPoint: cfg.baseYenPerPoint,
     softPromptSec: cfg.softPromptSec,
     quizEnabled: cfg.quizEnabled,
@@ -451,7 +478,7 @@ function evaluateCutoff(
   const choice = event.cutoff;
   if (choice === undefined || event.acceptedIds.length || !market.histogram)
     throw new ProtocolError("Invalid score cutoff");
-  let excludedCount = market.n;
+  let excludedCount = market.m ?? market.n;
   let payoff = 0;
   let matchedId: string | null = null;
   if (choice !== REJECT_ALL) {
@@ -542,11 +569,19 @@ export function transition(
   const r: Run = { ...run, version: version + 1, lastEvent: event };
   const spec = getSequenceSpec(r.sequenceId, r.thresholdDesign, !!r.kp);
   const totalRounds = plan.length;
+  const coreRounds = r.regularityExtension ? CORE_ROUNDS : totalRounds;
   const period1LastRound = plan.filter((p) => p.period === 1).length;
 
   switch (event.type) {
     case "start_activity":
       switch (run.stage) {
+        case "extension_notice":
+          return {
+            ...r,
+            stage: "block_intro",
+            extensionNoticeMs: Math.max(0, now - run.openedAt),
+            openedAt: now,
+          };
         case "intro_quiz_p1":
           return { ...r, stage: "quiz_p1" };
         case "intro_quiz_p2":
@@ -580,7 +615,7 @@ export function transition(
         locale: "en",
         context: r.context,
         firstPeriodCount: firstPeriodQuizCount(r.quizErrors),
-        totalRounds,
+        totalRounds: coreRounds,
         baseYenPerPoint: r.baseYenPerPoint,
         periodFormat: spec.period1Format,
       });
@@ -751,7 +786,10 @@ export function transition(
           : serverRtMs;
       const thresholdMs = (r.softPromptSec ?? DEFAULT_SOFT_PROMPT_SEC) * 1000;
       const over90s = rtMs >= thresholdMs;
-      const yenPerPoint = r.baseYenPerPoint * entry.multiplier;
+      const yenPerPoint =
+        r.regularityExtension && entry.round > CORE_ROUNDS
+          ? null
+          : r.baseYenPerPoint * entry.multiplier;
 
       const record: RoundRecord = {
         ...(entry.format === "cutoff" ? { cutoff: event.cutoff } : {}),
@@ -767,6 +805,7 @@ export function transition(
         format: entry.format,
         marketType: entry.marketType,
         n: market.n,
+        ...(market.m && { m: market.m }),
         k: market.k,
         multiplier: entry.multiplier,
         yenPerPoint,
@@ -795,7 +834,12 @@ export function transition(
         stage: "result",
         paidRound:
           r.paidRound ??
-          (r.round === totalRounds ? randomInt(totalRounds) + 1 : null),
+          (r.round === coreRounds ? randomInt(coreRounds) + 1 : null),
+        ...(r.regularityExtension &&
+          r.round === totalRounds && {
+            paidRoundExt:
+              CORE_ROUNDS + 1 + randomInt(extraRounds(r.regularityExtension)),
+          }),
         rankErrorCount: (r.rankErrorCount ?? 0) + (evalRes.rankError ? 1 : 0),
         records: [...r.records, record],
       };
@@ -812,6 +856,9 @@ export function transition(
         };
       }
       const updated = { ...r, records };
+      if (updated.regularityExtension && updated.round === CORE_ROUNDS) {
+        return { ...updated, stage: "extension_notice", openedAt: now };
+      }
       if (updated.round === totalRounds) {
         return { ...updated, stage: "done" };
       }
@@ -888,11 +935,13 @@ export function hasCompletedDecisions(r: Run) {
   return (
     r.records.length ===
     getScheduleCounts(r.schedule, Boolean(r.thresholdDesign), !!r.kp)
-      .totalRounds
+      .totalRounds +
+      extraRounds(r.regularityExtension)
   );
 }
 
 function runPeriod(r: Run): 1 | 2 {
+  if (r.regularityExtension) return 1;
   if (r.stage.includes("_p1")) return 1;
   if (r.stage.includes("_p2")) return 2;
   const counts = getScheduleCounts(
@@ -945,12 +994,19 @@ export function quizProgress(r: QuizProgressState, period: 1 | 2) {
 
 export function computeFinalSummary(r: Run) {
   const paidRec = r.records.find((rec) => rec.round === r.paidRound) ?? null;
+  const extension =
+    r.regularityExtension && r.paidRoundExt != null
+      ? r.records.find((rec) => rec.round === r.paidRoundExt)
+      : undefined;
   const paidPoints = paidRec ? paidRec.payoff : 0;
-  const yenPerPoint = paidRec ? paidRec.yenPerPoint : r.baseYenPerPoint;
+  const yenPerPoint = paidRec?.yenPerPoint ?? r.baseYenPerPoint;
   const bonus = matchingBonus(paidPoints, yenPerPoint, r.paymentPlan);
   const totalQuizQuestions = r.quizEnabled ? r.quizErrors.length : 0;
   const quiz = quizProgress(r, runPeriod(r));
   return {
+    ...(extension && {
+      extensionDraw: { round: extension.round, points: extension.payoff },
+    }),
     paidRound: r.paidRound,
     paidPeriod: paidRec?.period ?? null,
     paidMarketType: paidRec?.marketType ?? null,
@@ -997,8 +1053,11 @@ export function participantState(dataset: BankDataset, r: Run) {
     r = stage === "decision" ? openNextRound(r, 0) : { ...r, stage };
   }
   const spec = getSequenceSpec(r.sequenceId, r.thresholdDesign, !!r.kp);
+  const inExtension = r.regularityExtension && isExtensionStage(r);
   const totalRounds = plan.length;
-  const period1Rounds = plan.filter((p) => p.period === 1).length;
+  const period1Rounds = r.regularityExtension
+    ? totalRounds
+    : plan.filter((p) => p.period === 1).length;
   const period2Rounds = totalRounds - period1Rounds;
 
   const currentPeriod = runPeriod(r);
@@ -1083,10 +1142,11 @@ export function participantState(dataset: BankDataset, r: Run) {
     blockSize: number;
     format: ReportFormat;
     marketType: MarketType;
+    m?: number;
     n: number;
     k: number;
     multiplier: 1 | 3;
-    yenPerPoint: number;
+    yenPerPoint?: number;
     histogram?: number[];
     candidates: { id: string; value: number }[];
   } | null = null;
@@ -1104,9 +1164,12 @@ export function participantState(dataset: BankDataset, r: Run) {
       format: entry.format,
       marketType: entry.marketType,
       n: market.n,
+      ...(inExtension && { m: market.m ?? market.n }),
       k: market.k,
       multiplier: entry.multiplier,
-      yenPerPoint: r.baseYenPerPoint * entry.multiplier,
+      yenPerPoint: inExtension
+        ? undefined
+        : r.baseYenPerPoint * entry.multiplier,
       ...(entry.format === "cutoff" ? { histogram: market.histogram } : {}),
       candidates: display.map((c) => ({ id: c.id, value: c.value })),
     };
@@ -1156,8 +1219,8 @@ export function participantState(dataset: BankDataset, r: Run) {
     block:
       r.kp && r.stage === "block_intro"
         ? (() => {
-            const { n, k } = getBankMarket(dataset, plan[r.round].marketId);
-            return { n, k, index: plan[r.round].blockIndex };
+            const { n, m, k } = getBankMarket(dataset, plan[r.round].marketId);
+            return { n, ...(m && { m }), k, index: plan[r.round].blockIndex };
           })()
         : null,
     stage: r.stage,
@@ -1179,16 +1242,21 @@ export function participantState(dataset: BankDataset, r: Run) {
     period1Rounds,
     period2Rounds,
     completed: r.records.length,
-    taskProgress: {
-      completed:
-        passedQuizQuestions(r, currentPeriod) +
-        r.practiceRecords.length +
-        r.records.length,
-      total:
-        (r.quizEnabled ? r.quizErrors.length : 0) +
-        (r.practiceEnabled ? 2 : 0) +
-        totalRounds,
-    },
+    taskProgress: inExtension
+      ? {
+          completed: r.records.length - CORE_ROUNDS,
+          total: extraRounds(r.regularityExtension),
+        }
+      : {
+          completed:
+            passedQuizQuestions(r, currentPeriod) +
+            r.practiceRecords.length +
+            r.records.length,
+          total:
+            (r.quizEnabled ? r.quizErrors.length : 0) +
+            (r.practiceEnabled ? 2 : 0) +
+            (r.regularityExtension ? CORE_ROUNDS : totalRounds),
+        },
     quizIndex: r.quizIndex,
     firstPeriodQuizCount: firstPeriodQuizCount(r.quizErrors),
     quizCount:
@@ -1206,12 +1274,25 @@ export function participantState(dataset: BankDataset, r: Run) {
 export type ParticipantState = ReturnType<typeof participantState>;
 
 // Keep the full summary in the saved view for teacher progress and exports.
+function isExtensionStage({ round, stage }: { round: number; stage: Stage }) {
+  return (
+    round > CORE_ROUNDS ||
+    stage === "extension_notice" ||
+    (stage === "block_intro" && round === CORE_ROUNDS)
+  );
+}
+
 // Only the participant response (including re-entry and demo) is filtered.
 export function studentPresentation(
   state: ParticipantState,
   showPayment: boolean,
 ): ParticipantState {
   const result = { ...state };
+  // Keep the registered task count, quiz and progress unchanged through result 36.
+  if (state.kp && state.totalRounds > CORE_ROUNDS && !isExtensionStage(state)) {
+    result.totalRounds = CORE_ROUNDS;
+    result.period1Rounds = CORE_ROUNDS;
+  }
   if (!showPayment) delete result.summary;
   // Rooms saved on the previous payment prompt resume on the final screen.
   if (result.stage === "intro_payment") result.stage = "done";

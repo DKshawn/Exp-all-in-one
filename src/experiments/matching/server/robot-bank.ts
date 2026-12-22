@@ -1,3 +1,5 @@
+import akl from "../robot/akl-bank.json";
+import regularity from "../robot/regularity-bank.json";
 import pilot from "../robot/pilot-bank.json";
 import data from "../robot/market-bank.json";
 import threshold from "../robot/threshold-bank.json";
@@ -18,6 +20,8 @@ const practiceV2 = [7100042, 7100034].map((seed, i) =>
 );
 export const robotBank: BankDataset = {
   ...data,
+  regularity,
+  akl,
   threshold: { ...threshold, practiceV2 },
   pilot,
 };

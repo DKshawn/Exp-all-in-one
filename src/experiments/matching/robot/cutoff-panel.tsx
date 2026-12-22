@@ -22,6 +22,7 @@ export function CutoffPanel({
   const t = translator(useExperimentLanguage());
   const [cutoff, setCutoff] = useState<CutoffChoice | null>(null);
   const id = useId();
+  const applicants = listing.m ?? listing.n;
   const bands = SCORE_CUTOFFS.map((low, i) => {
     const first = Math.max(1, low);
     const last = (SCORE_CUTOFFS[i + 1] ?? 101) - 1;
@@ -74,9 +75,9 @@ export function CutoffPanel({
     <div className={styles.ruleBody}>
       <h2 id={id + "-distribution"}>
         {t(
-          `応募者${listing.n}人の評価点の分布`,
-          `${listing.n} 名申请者的评分分布`,
-          `Scores of all ${listing.n.toLocaleString("en")} applicants`,
+          `応募者${applicants}人の評価点の分布`,
+          `${applicants} 名申请者的评分分布`,
+          `Scores of all ${applicants.toLocaleString("en")} applicants`,
         )}
       </h2>
       <ListingLayout listing={listing}>
@@ -89,13 +90,15 @@ export function CutoffPanel({
             <tr>
               <th scope="col">{t("評価点", "评分", "Score")}</th>
               <th scope="col">
-                {listing.k < listing.n
-                  ? t(
-                      `全体（${listing.n}人）`,
-                      `全体（${listing.n}人）`,
-                      `All (${listing.n})`,
-                    )
-                  : t("人数", "人数", "Applicants")}
+                <span className={styles.countHeading}>
+                  {listing.m !== undefined || listing.k < listing.n
+                    ? t(
+                        `全体（${applicants}人）`,
+                        `全体（${applicants}人）`,
+                        `All (${applicants})`,
+                      )
+                    : t("人数", "人数", "Applicants")}
+                </span>
               </th>
             </tr>
           </thead>
@@ -128,7 +131,18 @@ export function CutoffPanel({
           ))}
         </table>
       </ListingLayout>
-      <div className="matching-actions">
+      <div className={styles.cutoffActions}>
+        <strong role="status" aria-atomic="true">
+          {cutoff === null
+            ? t("未選択", "未选择", "Not selected")
+            : cutoff === REJECT_ALL
+              ? t("全員を断る", "全部拒绝", "Decline all")
+              : t(
+                  `基準点 ${cutoff}点以上`,
+                  `分数线 ${cutoff} 分以上`,
+                  `Cutoff ${cutoff}+ pts`,
+                )}
+        </strong>
         <button
           type="button"
           className="button primary"

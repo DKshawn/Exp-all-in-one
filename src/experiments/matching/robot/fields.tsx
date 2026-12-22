@@ -43,9 +43,11 @@ export function VariantField({
 }
 
 export function RobotFields({
+  standalone,
   config,
   change,
 }: {
+  standalone: boolean;
   config: RobotConfig;
   change: (c: RobotConfig) => void;
 }) {
@@ -268,6 +270,56 @@ export function RobotFields({
               />
             </label>
           </div>
+        </>
+      )}
+      {standalone && osf && (
+        <>
+          <label className="field">
+            {t("追加実験", "追加实验", "Extension")}
+            <select
+              name="regularityExtension"
+              value={
+                config.regularityExtension === true
+                  ? "regularity"
+                  : config.regularityExtension || "off"
+              }
+              onChange={(event) => {
+                const mode = event.target.value;
+                change({
+                  ...config,
+                  regularityExtension:
+                    mode === "regularity+akl" ? mode : mode === "regularity",
+                });
+              }}
+            >
+              <option value="off">
+                {t("なし（全36回）", "关闭（共36轮）", "None (36 rounds)")}
+              </option>
+              <option value="regularity">
+                {t(
+                  "KP正則性（＋12回）",
+                  "KP 正则性（+12轮）",
+                  "KP regularity (+12)",
+                )}
+              </option>
+              <option value="regularity+akl">
+                {t(
+                  "KP正則性＋AKL（＋16回）",
+                  "KP 正则性＋AKL（+16轮）",
+                  "KP + AKL (+16)",
+                )}
+              </option>
+            </select>
+          </label>
+          {config.regularityExtension && (
+            <p>
+              {t(
+                "追加分から別途1回を抽選します。追加分の報酬はCSVの得点から別途計算してください。",
+                "追加部分单独抽1轮。请根据 CSV 得分另算追加报酬。",
+                "One separate draw from the extra rounds. Calculate the extra bonus separately using the CSV score.",
+              )}
+            </p>
+          )}
         </>
       )}
       <label className={styles.single}>

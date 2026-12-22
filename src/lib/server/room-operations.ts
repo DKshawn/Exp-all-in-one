@@ -83,6 +83,8 @@ export async function createStep(
     }
     case "matching": {
       const { entryFields: fields, ...d } = validate(matching);
+      if (d.variant === "robot" && d.regularityExtension)
+        throw new AuctionError("KP正則性の追加は単独実験でのみ利用できます。");
       const login = await new MatchingService(db).create(
         d.variant === "robot"
           ? d

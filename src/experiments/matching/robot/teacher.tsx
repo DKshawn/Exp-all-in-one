@@ -59,29 +59,54 @@ export function RobotTeacher({
       </h2>
       <div className={styles.marketInfoPills}>
         <span className={`${styles.infoPill} ${styles.infoPillAccent}`}>
-          {!v.config.kp &&
-          (v.config.schedule === "full" || v.config.schedule === "short")
-            ? t(
-                `${counts.totalRounds}ラウンド`,
-                `${counts.totalRounds}轮`,
-                `${counts.totalRounds} rounds`,
-              )
-            : scheduleName(v.config.schedule, t)}
+          {v.config.regularityExtension
+            ? v.config.regularityExtension === "regularity+akl"
+              ? t("全52回（36＋16）", "共52轮（36＋16）", "52 rounds (36 + 16)")
+              : t("全48回（36＋12）", "共48轮（36＋12）", "48 rounds (36 + 12)")
+            : !v.config.kp &&
+                (v.config.schedule === "full" || v.config.schedule === "short")
+              ? t(
+                  `${counts.totalRounds}ラウンド`,
+                  `${counts.totalRounds}轮`,
+                  `${counts.totalRounds} rounds`,
+                )
+              : scheduleName(v.config.schedule, t)}
         </span>
+        {v.config.regularityExtension && (
+          <span className={styles.infoPill}>
+            {v.config.regularityExtension === "regularity+akl"
+              ? t(
+                  "KP＋AKL 4市場 × 4回",
+                  "KP＋AKL 4 个市场 × 4 轮",
+                  "KP + AKL · 4 markets × 4 rounds",
+                )
+              : t(
+                  "KP追加 3市場 × 4回",
+                  "KP 追加 3 个市场 × 4 轮",
+                  "KP extension · 3 markets × 4 rounds",
+                )}
+          </span>
+        )}
         <span className={styles.infoPill}>{contextLabel}</span>
         <span className={styles.infoPill}>{orderLabel}</span>
         <span className={styles.infoPill}>
-          {v.config.thresholdDesign
+          {v.config.regularityExtension
             ? t(
-                `1点＝${v.config.baseYenPerPoint}円`,
-                `1 分＝${v.config.baseYenPerPoint} 日元`,
-                `${v.config.baseYenPerPoint} JPY/point`,
+                "本番36回は1点＝8円",
+                "前36轮每分8日元",
+                "8 JPY/point for rounds 1–36",
               )
-            : t(
-                `1倍=${v.config.baseYenPerPoint}円 / 3倍=${yen3}円`,
-                `1倍=${v.config.baseYenPerPoint}日元 / 3倍=${yen3}日元`,
-                `1x=${v.config.baseYenPerPoint} / 3x=${yen3} JPY`,
-              )}
+            : v.config.thresholdDesign
+              ? t(
+                  `1点＝${v.config.baseYenPerPoint}円`,
+                  `1 分＝${v.config.baseYenPerPoint} 日元`,
+                  `${v.config.baseYenPerPoint} JPY/point`,
+                )
+              : t(
+                  `1倍=${v.config.baseYenPerPoint}円 / 3倍=${yen3}円`,
+                  `1倍=${v.config.baseYenPerPoint}日元 / 3倍=${yen3}日元`,
+                  `1x=${v.config.baseYenPerPoint} / 3x=${yen3} JPY`,
+                )}
         </span>
         {v.config.softPromptSec && (
           <span className={styles.infoPill}>
@@ -104,23 +129,35 @@ export function RobotTeacher({
           </>
         )}
         {" · "}
-        {v.config.kp
-          ? t(
-              `基準点方式・9市場 × ${counts.perBlock}回`,
-              `分数线方式 · 9 个市场 × ${counts.perBlock} 轮`,
-              `Score cutoff · 9 markets × ${counts.perBlock} rounds`,
-            )
-          : v.config.thresholdDesign
+        {v.config.regularityExtension
+          ? v.config.regularityExtension === "regularity+akl"
             ? t(
-                `線引き ${counts.perBlock * 2}回・基準点 ${counts.perBlock * 2}回・リスト ${counts.lPeriodRounds}回`,
-                `划线 ${counts.perBlock * 2} 轮、分数线 ${counts.perBlock * 2} 轮、列表 ${counts.lPeriodRounds} 轮`,
-                `${counts.perBlock * 2} line, ${counts.perBlock * 2} score-cutoff and ${counts.lPeriodRounds} list rounds`,
+                "基準点方式・全13市場",
+                "分数线方式 · 共13个市场",
+                "Score cutoff · 13 markets",
               )
             : t(
-                `T=${counts.tPeriodRounds}回 / L+LS=${counts.lPeriodRounds}回`,
-                `T=${counts.tPeriodRounds}轮 / L+LS=${counts.lPeriodRounds}轮`,
-                `T=${counts.tPeriodRounds} / L+LS=${counts.lPeriodRounds}`,
-              )}
+                "基準点方式・全12市場",
+                "分数线方式 · 共12个市场",
+                "Score cutoff · 12 markets",
+              )
+          : v.config.kp
+            ? t(
+                `基準点方式・9市場 × ${counts.perBlock}回`,
+                `分数线方式 · 9 个市场 × ${counts.perBlock} 轮`,
+                `Score cutoff · 9 markets × ${counts.perBlock} rounds`,
+              )
+            : v.config.thresholdDesign
+              ? t(
+                  `線引き ${counts.perBlock * 2}回・基準点 ${counts.perBlock * 2}回・リスト ${counts.lPeriodRounds}回`,
+                  `划线 ${counts.perBlock * 2} 轮、分数线 ${counts.perBlock * 2} 轮、列表 ${counts.lPeriodRounds} 轮`,
+                  `${counts.perBlock * 2} line, ${counts.perBlock * 2} score-cutoff and ${counts.lPeriodRounds} list rounds`,
+                )
+              : t(
+                  `T=${counts.tPeriodRounds}回 / L+LS=${counts.lPeriodRounds}回`,
+                  `T=${counts.tPeriodRounds}轮 / L+LS=${counts.lPeriodRounds}轮`,
+                  `T=${counts.tPeriodRounds} / L+LS=${counts.lPeriodRounds}`,
+                )}
       </p>
 
       {!v.config.kp && (
@@ -220,9 +257,19 @@ export function RobotTeacher({
         </details>
       )}
 
-      {v.config.kp && v.phase !== "waiting" && v.progress.length > 0 && (
-        <PaymentSheet key={v.code} view={v} />
+      {v.config.regularityExtension && (
+        <p>
+          {t(
+            "金額は本番36回分のみです。追加分は結果CSVの paid_round_ext に該当する回の得点から別途計算してください。",
+            "金额仅含原36轮。追加奖金请按结果 CSV 中 paid_round_ext 对应轮次的得分另算。",
+            "Amounts cover the original 36 rounds only. Use the score for paid_round_ext in the results CSV to calculate the extra bonus separately.",
+          )}
+        </p>
       )}
+      {v.config.kp &&
+        !v.config.regularityExtension &&
+        v.phase !== "waiting" &&
+        v.progress.length > 0 && <PaymentSheet key={v.code} view={v} />}
       {confirm && (
         <ConfirmDialog
           title={t(
