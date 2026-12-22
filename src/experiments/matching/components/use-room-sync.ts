@@ -62,7 +62,7 @@ function stillOpen(view: View, command: Command) {
 }
 
 export function useRoomSync(url: string) {
-  const [view, setView] = useState<View | null>(null);
+  const [view, setView] = useState<Snapshot | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [error, setError] = useState("");

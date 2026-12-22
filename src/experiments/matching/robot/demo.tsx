@@ -32,6 +32,8 @@ import {
   type Run,
 } from "./protocol";
 import { RobotTeacher } from "./teacher";
+import { Downloads, Observer } from "../observations/client";
+import { reportCsv, type Observation } from "../observations/reports";
 
 export function RobotDemo({
   selector,
@@ -48,6 +50,7 @@ export function RobotDemo({
     paymentPlan: "custom",
   });
   const [runs, setRuns] = useState<Run[]>([]);
+  const [logs] = useState(() => new Map<string, Observation>());
   const [created, setCreated] = useState(false);
   const [arrivals, setArrivals] = useState("1");
   const [chosenSeat, setSeat] = useState<number>();
@@ -194,6 +197,7 @@ export function RobotDemo({
         teacher={teacher}
         onSwitchView={() => setTeacher(!teacher)}
         onBack={() => {
+          logs.clear();
           setRuns([]);
           setCreated(false);
         }}
@@ -209,6 +213,14 @@ export function RobotDemo({
         )}
         {participantField}
       </MatchingDemoControls>
+      {!teacher && run && kp && (
+        <Observer
+          target={{ logs, participant: studentIndex + 1 }}
+          stage={run.stage}
+          round={run.round}
+          version={run.version}
+        />
+      )}
       {teacher ? (
         <RobotTeacher
           busy={false}
@@ -248,31 +260,47 @@ export function RobotDemo({
           command={async (action) => {
             if (action === "finish") return setEnded(true);
             if (!validJoined) return;
+            logs.clear();
             setRuns(createDemoRuns(config, joined));
             setTeacher(false);
           }}
           download={
             run && (
-              <a
-                className="button secondary small-button"
-                download="matching-kojima-demo.csv"
-                href={
-                  "data:text/csv;charset=utf-8," +
-                  encodeURIComponent(
-                    robotCsv(
-                      dataset,
-                      "DEMO",
-                      runs.map((r, i) => ({
-                        nickname: seatName(i),
-                        market: i + 1,
-                        robot_state: r,
-                      })),
-                    ),
-                  )
-                }
-              >
-                {t("CSVを保存", "下载 CSV", "Download CSV")}
-              </a>
+              <>
+                <a
+                  className="button secondary small-button"
+                  download="matching-kojima-demo.csv"
+                  href={
+                    "data:text/csv;charset=utf-8," +
+                    encodeURIComponent(
+                      robotCsv(
+                        dataset,
+                        "DEMO",
+                        runs.map((r, i) => ({
+                          nickname: seatName(i),
+                          market: i + 1,
+                          robot_state: r,
+                        })),
+                      ),
+                    )
+                  }
+                >
+                  {t("CSVを保存", "下载 CSV", "Download CSV")}
+                </a>
+                {kp && (
+                  <Downloads
+                    generate={(kind) =>
+                      reportCsv(
+                        kind,
+                        "DEMO",
+                        normalizeRobotConfig(config),
+                        runs.map((run, i) => ({ participant: i + 1, run })),
+                        Array.from(logs.values()),
+                      )
+                    }
+                  />
+                )}
+              </>
             )
           }
         />

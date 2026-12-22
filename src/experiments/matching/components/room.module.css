@@ -374,6 +374,10 @@
 .actualOutcome th {
   box-shadow: inset 3px 0 var(--accent);
 }
+.room :global(.matching-card):has(> .marketInfoPills) {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
 .room :global(.matching-actions) {
   display: flex;
   flex-wrap: wrap;

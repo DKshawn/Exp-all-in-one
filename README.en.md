@@ -56,6 +56,8 @@ Chen saves student rankings concurrently and grades each group separately. The c
 
 Kojima–Pathak uses score cutoffs throughout nine markets, with four rounds each (36 total) or three in Short (27 total). Instructions precede six quiz questions, two unpaid practice rounds and the main rounds. Select **Next** to start the first practice round with the guide open. In live rooms and demos, **Screen tour** is available only on the decision and result screens of both practice rounds.
 
+In Kojima score-cutoff rooms, teachers can download Session CSV, Interactions CSV and Practice CSV alongside the original CSV. Live rooms automatically send browser activity counts separately. The demo keeps them in browser memory only.
+
 Standalone Kojima–Pathak OSF rooms and demos offer three choices under **Extension**. None (36 rounds) is the default. KP regularity gives 48 rounds and KP + AKL gives 52. The core and extension each have one independent draw. The feedback chart keeps its 0–100 scale and doubles the height of the plotting area. **Show payment at the end** defaults to on and retains its setting when the extension changes. In A200, “Listed your firm” shows “✓ All 180”.
 
 For cutoff decisions, the current selection and confirmation button stay at the bottom of the screen. Each round opens at the top. On phones, the listing status stays at the top as you scroll through cutoffs. On phones and computers, select a bar in the feedback chart to see the score for that cutoff.

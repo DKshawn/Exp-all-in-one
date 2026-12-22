@@ -1,6 +1,41 @@
 import type { NextConfig } from "next";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+
+function revision() {
+  if (process.env.VERCEL_GIT_COMMIT_SHA)
+    return process.env.VERCEL_GIT_COMMIT_SHA;
+  try {
+    const git = (...args: string[]) =>
+      execFileSync("git", args, {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+    return (
+      git("rev-parse", "HEAD") +
+      (git("status", "--porcelain", "--", "src", "next.config.ts")
+        ? "-dirty"
+        : "")
+    );
+  } catch {
+    return "unknown";
+  }
+}
+const bankHash = (name: string) =>
+  createHash("sha256")
+    .update(
+      readFileSync("src/experiments/matching/robot/" + name + "-bank.json"),
+    )
+    .digest("hex");
 
 const config: NextConfig = {
+  env: {
+    NEXT_PUBLIC_KOJIMA_REVISION: revision(),
+    NEXT_PUBLIC_KOJIMA_CORE: bankHash("threshold"),
+    NEXT_PUBLIC_KOJIMA_KP: bankHash("regularity"),
+    NEXT_PUBLIC_KOJIMA_AKL: bankHash("akl"),
+  },
   // Separate build output for a second, local verification server.
   distDir: process.env.LOCAL_NEXT_DIST_DIR || ".next",
   // Allow the numeric loopback URL when `next dev` starts with localhost.

@@ -49,4 +49,10 @@ export const MATCHING_SCHEMA = [
   `ALTER TABLE matching_applicants ADD COLUMN IF NOT EXISTS chen_history jsonb NOT NULL DEFAULT '{}'`,
   `ALTER TABLE matching_applicants ADD COLUMN IF NOT EXISTS is_bot boolean NOT NULL DEFAULT false`,
   `ALTER TABLE matching_applicants ADD COLUMN IF NOT EXISTS robot_state jsonb, ADD COLUMN IF NOT EXISTS robot_view jsonb`,
+  `CREATE TABLE IF NOT EXISTS matching_observations (
+    room text NOT NULL, participant integer NOT NULL, segment uuid NOT NULL,
+    visit text NOT NULL, sample jsonb NOT NULL, build jsonb NOT NULL,
+    PRIMARY KEY(room, participant, segment),
+    FOREIGN KEY(room,participant) REFERENCES matching_applicants(room,admission_order) ON DELETE CASCADE
+  )`,
 ];
