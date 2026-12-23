@@ -86,6 +86,8 @@ Senior, Senior pilot and Integrated allow 30 seconds by default for each of the 
 
 The PGG teacher page shows each participant’s student ID, current stage and latest saved quiz score as both a percentage and a count. Missing submissions show `未提出`. Round results appear on the same page. The demo teacher view uses the same layout with simulated student IDs starting at D000001 in entry order.
 
+In PGG pilot and research rooms, participants can submit contributions and forecasts in parallel. Each round records only the first accepted contribution and the first accepted forecast per participant.
+
 All presets let you set the marginal per capita return α. It defaults to 0.4. Values start at 0.21 in steps of 0.01 and can equal or exceed 1.
 
 In the Senior and Integrated versions of [Public Goods Games](docs/guide/en/pgg.md), students go straight from the tour to the quiz. Question 3 asks for the student’s payoff when nobody contributes to the group account. Question 5 asks how much goes into that account after a timeout. The first student to finish the tour starts the shared timer, which defaults to six minutes. The class begins the pre-task together once at least 70 students are present and everyone present has passed, or after the teacher completes a class review when time runs out. Once the demo checks for saved progress, you can adjust settings and start or resume the session.

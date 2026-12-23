@@ -86,7 +86,7 @@ test(
 );
 
 test(
-  "local PostgreSQL: PGG host and student polls share a room, and concurrent deadline reads advance once",
+  "local PostgreSQL: PGG polls and submissions share the clock, serialize each seat and advance deadlines once",
   { skip: !url },
   async (t) => {
     const db = postgresDatabase(url!);
@@ -170,6 +170,132 @@ test(
       [room.code],
     );
     assert.equal(marked.rows.length, 2);
+
+    for (const op of ["pause", "resume"]) {
+      await svc.command(room.code, "teacher", room.token, op, {
+        rev: (await host()).rev,
+      });
+      if (op === "pause")
+        await assert.rejects(
+          student(0, "vote", { round: 1, value: 7 }),
+          /一時停止/,
+        );
+    }
+
+    // Stop the first submit after authorization, while it still holds locks.
+    // A different seat can commit, but the clock cannot be changed under it.
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const held = new PggService(db, async () => {
+      entered.resolve();
+      await release.promise;
+      return now;
+    }).command(room.code, "student", students[0].token, "vote", {
+      round: 1,
+      value: 7,
+    });
+    try {
+      await Promise.race([entered.promise, held]);
+      await student(1, "vote", { round: 1, value: 13 });
+      await assert.rejects(
+        db.transaction((tx) =>
+          tx.query(
+            "SELECT code FROM pgg_rooms WHERE code=$1 FOR UPDATE NOWAIT",
+            [room.code],
+          ),
+        ),
+        { code: "55P03" },
+      );
+    } finally {
+      release.resolve();
+      await held;
+    }
+    await assert.rejects(
+      student(0, "vote", { round: 1, value: 2 }),
+      /送信済み/,
+    );
+    now += 29999;
+    await assert.rejects(
+      student(0, "vote", { round: 1, value: 2 }),
+      /受付していません/,
+    );
+    // A clock writer may still be waiting for earlier readers. Followers
+    // must let it lock the room, even if it exits without advancing the clock.
+    const elected = Promise.withResolvers<void>();
+    const writer = db.transaction(async (tx) => {
+      await tx.query("SELECT pg_advisory_xact_lock(21435, hashtext($1))", [
+        room.code,
+      ]);
+      elected.resolve();
+      for (let i = 0; i < 200; i++) {
+        const waiting = await tx.query(
+          `SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted
+           AND pg_backend_pid() = ANY(pg_blocking_pids(pid))`,
+        );
+        if (waiting.rows.length) {
+          await tx.query(
+            "SELECT code FROM pgg_rooms WHERE code=$1 FOR UPDATE NOWAIT",
+            [room.code],
+          );
+          return;
+        }
+        await delay(10);
+      }
+      assert.fail("The clock follower did not wait for the elected writer");
+    });
+    await Promise.race([elected.promise, writer]);
+    const [settled] = await Promise.all([host(), writer]);
+    assert.equal(settled.phase, "feedback");
+    assert.equal(settled.rev, start.rev + 4);
+    const recorded = await db.query<{ amount: number }>(
+      `SELECT amount FROM pgg_votes JOIN pgg_student_logins USING (room,id)
+       WHERE room=$1 AND round=1 ORDER BY amount`,
+      [room.code],
+    );
+    assert.deepEqual(
+      recorded.rows.map((v) => v.amount),
+      [7, 13],
+    );
+
+    // Both submissions hit an expired clock without an intervening poll.
+    for (let round = 2; round <= 7; round++) {
+      now += round === 2 ? 10000 : 40000;
+      await Promise.all(
+        students.map((_, i) => student(i, "vote", { round, value: i + 1 })),
+      );
+    }
+    now += 40000;
+    assert.equal((await host()).phase, "forecast");
+    // Forecasts live in the profile. Concurrent writes must not overwrite
+    // the accepted value, even when another participant is also submitting.
+    const results = await db.transaction(async (tx) => {
+      await tx.query("SELECT code FROM pgg_rooms WHERE code=$1 FOR SHARE", [
+        room.code,
+      ]);
+      return Promise.allSettled([
+        student(0, "forecast", { round: 8, value: 4 }),
+        student(0, "forecast", { round: 8, value: 6 }),
+        student(1, "forecast", { round: 8, value: 9 }),
+      ]);
+    });
+    assert.equal(results[2].status, "fulfilled");
+    const rejected = results.filter((r) => r.status === "rejected");
+    assert.equal(rejected.length, 1);
+    assert.match(rejected[0].reason.message, /送信済み/);
+    const states = (await Promise.all([student(0), student(1)])) as {
+      forecastValue: number;
+    }[];
+    assert.deepEqual(
+      states.map((s) => s.forecastValue),
+      [results[0].status === "fulfilled" ? 4 : 6, 9],
+    );
+    now += 30000;
+    await assert.rejects(
+      student(1, "forecast", { round: 8, value: 15 }),
+      /予想を受け付けていません/,
+    );
+    await student(1, "vote", { round: 8, value: 12 });
+    assert.equal((await host()).phase, "open");
   },
 );
 

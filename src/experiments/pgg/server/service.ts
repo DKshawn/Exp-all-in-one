@@ -190,10 +190,10 @@ function approved(r: Room) {
     );
   }
 }
-async function load(tx: Sql, code: string, poll = false) {
+async function load(tx: Sql, code: string, shared = false) {
   const r = (
     await tx.query<Room>(
-      `SELECT * FROM pgg_rooms WHERE code=$1 FOR ${poll ? "SHARE" : "UPDATE"}`,
+      `SELECT * FROM pgg_rooms WHERE code=$1 FOR ${shared ? "SHARE" : "UPDATE"}`,
       [code],
     )
   ).rows[0];
@@ -1083,7 +1083,7 @@ export class PggService {
       const result = await this.execute(code, role, token, op, d, retry);
       if (!(result instanceof ClockChange)) return result;
       // Release the shared lock before taking a write lock. Re-read the clock
-      // and credentials so simultaneous polls never advance a deadline twice.
+      // and credentials so concurrent requests never advance a deadline twice.
       retry = result;
     }
   }
@@ -1096,18 +1096,33 @@ export class PggService {
     retry?: ClockChange,
   ) {
     return this.db.transaction(async (tx) => {
-      let poll = op === "state" || op === "host";
+      // Hold the clock stable through commit, but serialize only submissions
+      // for the same seat. Demos also write the room revision on every answer.
+      const submission =
+        role === "student" &&
+        (op === "vote" || op === "forecast") &&
+        !code.startsWith("D-");
+      let shared = op === "state" || op === "host" || submission;
       if (retry) {
-        // Only the first reader of an expired revision needs a write lock.
-        // If the clock has already advanced, resume as a shared reader.
+        // Elect one clock writer per room. A revision predicate alone still
+        // queues stale readers for exclusive locks when the deadline passes.
+        // Followers wait *before* taking SHARE on the room. Otherwise a
+        // stream of readers can prevent the writer from ever advancing it.
         const lock = await tx.query(
           `SELECT code FROM pgg_rooms WHERE code=$1
-           AND (clock->>'rev')::int IS NOT DISTINCT FROM $2::int FOR UPDATE`,
+           AND (clock->>'rev')::int IS NOT DISTINCT FROM $2::int
+           AND pg_try_advisory_xact_lock(21435, hashtext($1)) FOR UPDATE`,
           [code, retry.rev],
         );
-        poll = lock.rows.length === 0;
+        shared = lock.rows.length === 0;
+        if (shared) {
+          await tx.query(
+            "SELECT pg_advisory_xact_lock_shared(21435, hashtext($1))",
+            [code],
+          );
+        }
       }
-      const r = await load(tx, code, poll),
+      const r = await load(tx, code, shared),
         c = r.clock,
         cfg = r.config;
       let p: Seat | undefined;
@@ -1120,7 +1135,7 @@ export class PggService {
       else {
         p = (
           await tx.query<{ profile: Seat }>(
-            "SELECT profile FROM pgg_seats WHERE room=$1 AND token_hash=$2",
+            `SELECT profile FROM pgg_seats WHERE room=$1 AND token_hash=$2${submission ? " FOR NO KEY UPDATE" : ""}`,
             [code, digest(token)],
           )
         ).rows[0]?.profile;
@@ -1138,7 +1153,7 @@ export class PggService {
       const initialRevision = c.rev;
       const now = await this.time(tx);
       if (
-        poll &&
+        shared &&
         ((c.deadline !== null && now >= c.deadline) ||
           (p && !p.waiting && op === "state" && needsQuizStart(r, p)))
       ) {
@@ -1202,7 +1217,7 @@ export class PggService {
       }
       // Resume participants who already finished the tour in an older room.
       if (
-        !poll &&
+        !shared &&
         p &&
         paired &&
         c.quizStarted === undefined &&
