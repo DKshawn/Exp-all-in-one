@@ -18,6 +18,7 @@ export type RoomSummary = RoomExperiment & {
   code: string;
   title: string;
   series?: RoomSeries;
+  archived?: boolean;
   createdAt: number;
   phase: Phase;
   round: number;

@@ -59,7 +59,17 @@ export function TeacherDashboard({
                 view.participantCount !== view.config.capacity ||
                 (view.phase === "waiting" && editingMarkets)
               }
-              onClick={() => void command({ type: "start" })}
+              onClick={() => {
+                if (
+                  view.phase !== "waiting" ||
+                  window.confirm(
+                    "参加者 " +
+                      view.participantCount +
+                      "人で実験を開始しますか？",
+                  )
+                )
+                  void command({ type: "start" });
+              }}
             >
               <Play size={16} />
               {view.phase === "waiting"

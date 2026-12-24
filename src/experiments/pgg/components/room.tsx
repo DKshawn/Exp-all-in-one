@@ -1,4 +1,8 @@
 "use client";
+import {
+  useStudentSignals,
+  useStudentStore,
+} from "@/components/student-recovery";
 import { useDemoStep } from "@/components/series-step";
 import { useSeriesCode } from "@/components/series-room";
 import { StudentDownloads } from "@/components/student-downloads";
@@ -27,6 +31,8 @@ export function PggRoom({
       code?: never;
       selection: DemoSelection;
     }) {
+  const studentStore = useStudentStore();
+  const { notice, report } = useStudentSignals("pgg");
   const series = useSeriesCode();
   const step = useDemoStep();
   const onPilotDone = step?.onPilotDone;
@@ -39,6 +45,8 @@ export function PggRoom({
       return mountPgg(root.current, {
         code,
         role,
+        studentStore,
+        report,
         selection,
         series,
         onPilotDone,
@@ -46,7 +54,16 @@ export function PggRoom({
         onRestart: restart.current,
         demoSession: restart.current ? demoSession.current : undefined,
       });
-  }, [code, role, selection, series, onPilotDone, deferDemoPayment]);
+  }, [
+    studentStore,
+    report,
+    code,
+    role,
+    selection,
+    series,
+    onPilotDone,
+    deferDemoPayment,
+  ]);
   return (
     <>
       {role !== "demo" && (
@@ -71,6 +88,7 @@ export function PggRoom({
             参加情報
           </a>
           <p id="mode"></p>
+          {role !== "teacher" && notice}
           <article id="view" aria-label="実験画面"></article>
           {role !== "student" && (
             <>

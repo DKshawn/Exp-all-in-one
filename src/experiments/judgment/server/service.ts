@@ -19,7 +19,10 @@ import {
   passwordHash,
   passwordMatches,
 } from "@/lib/server/auth";
-import { claimCode } from "@/lib/server/experiment-registry";
+import {
+  claimCode,
+  requireCurrentRoom,
+} from "@/lib/server/experiment-registry";
 import { AuctionError, requireNewSeatNickname } from "@/lib/server/errors";
 import type { RoomSummary } from "@/lib/room-management";
 import type {
@@ -349,10 +352,11 @@ export class JudgmentService {
         lastSeen: number;
         runId: string | null;
         status: "active" | "completed" | "withdrawn" | null;
+        endReason: import("../types").EndReason | null;
         answered: number;
         totalTrials: number;
       }>(
-        `SELECT p.student_id AS "studentId",(p.state->>'lastSeen')::double precision AS "lastSeen",r.id AS "runId",r.state->>'status' AS status,
+        `SELECT p.student_id AS "studentId",(p.state->>'lastSeen')::double precision AS "lastSeen",r.id AS "runId",r.state->>'status' AS status,r.state->>'endReason' AS "endReason",
       COALESCE((SELECT sum((step->>'currentIndex')::int) FROM jsonb_array_elements(r.state->'steps') step),0)::int AS answered,
       COALESCE((SELECT sum(jsonb_array_length(step->'protocol'->'trials')) FROM jsonb_array_elements(r.state->'steps') step),0)::int AS "totalTrials"
       FROM judgment_participants p LEFT JOIN judgment_runs r ON r.room_code=p.room_code AND r.participant_id=p.id AND r.lesson_id=$2 WHERE p.room_code=$1 ORDER BY p.student_id`,
@@ -380,6 +384,7 @@ export class JudgmentService {
     return this.transaction(async (tx) => {
       const room = await roomFor(tx, code, true);
       teacher(room, token);
+      await requireCurrentRoom(code, tx);
       const payloadHash = fingerprint(command);
       const prior = (
         await tx.query<{ payload_hash: string }>(
@@ -432,7 +437,7 @@ export class JudgmentService {
         ).rows;
         for (const { state: run } of runs) {
           if (run.status === "active") {
-            withdraw(run, now);
+            withdraw(run, now, "teacher_end");
             await saveRun(tx, run);
           }
         }
@@ -562,6 +567,7 @@ export class JudgmentService {
         "received_at",
         "analysis",
         "nickname",
+        "end_reason",
       ];
       const rows = runs.flatMap((run) =>
         records(run).sessions.flatMap((session) =>
@@ -587,6 +593,7 @@ export class JudgmentService {
             response.receivedAt,
             encoded(session.analysis),
             names.get(run.studentId) ?? "",
+            run.endReason ?? "",
           ]),
         ),
       );

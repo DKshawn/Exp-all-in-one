@@ -2,6 +2,8 @@
 
 Use the globe icon at the top right to choose the display language on demo selection, setup, and preview pages. Switching languages preserves demo progress and any settings you entered.
 
+Demo students receive the same resumption and cancellation notices as live participants. Switching to the teacher view and back preserves the same participant’s draft for the current task. A new demo starts without the old drafts.
+
 The demo list and screens use a yellow theme, with the demo-mode label in plain gold text beside the site name. The label and current round use the same gold (`#F4CB51`) as the Resume button. The blue-purple **DEMOモードを終了** button returns to the corresponding teacher setup, or to teacher experiment selection from the demo list.
 
 [日本語](../ja/demo.md) · [中文](../zh-CN/demo.md) · [English](../en/demo.md)
@@ -26,12 +28,14 @@ Double Auction, EMH, and Stochastic Evolutionary Games demos support up to 5,000
 
 For Stag Hunt v3, enter **Decision time (s)** at creation (default 5, decimals allowed). Feedback lasts 1 second. The demo simulates 149 of the 150 seats. The controls stay at the top in both views. Reloading in the same tab restores the locked settings in the lobby and resets practice progress. See the [evolution game guide](evolution.md).
 
+Use the teacher view to rehearse the live start and end checks. Cancel PGG during the start countdown, or Matching and Double Auction within the initial five seconds. Demo retains sample answers and practice navigation.
+
 ## Double Auction
 
 Open [`/demo`](https://exp-all-in-one.vercel.app/demo) directly or choose Double Auction from the demo list. It starts with the same settings form used for production experiments. The defaults are one market and 16 participants; institutions, periods per institution, markets, participants, and timing are configurable using the same validation rules as room creation.
 
 1. **デモルームを作成** opens a teacher view containing you and virtual participants. Use **作成前に詳細を設定** for detailed configuration before creation. Before starting, **実験設定を変更** can change institutions, periods, timing, values, and costs.
-2. Close admission with **入室を締め切って割り当て** or the admission timer to allocate actual participants to markets and buyer/seller roles. **実験を開始** begins a five-second countdown before trading. **学生画面を見る** shows the transition from waiting to trading.
+2. Close admission manually or let the timer assign markets and trading roles. After confirming **実験を開始**, you have five seconds to cancel before the usual five-second trading countdown. Preview the transition with **学生画面を見る**.
 3. Each selected institution runs for its configured number of periods. CDA trades through the order book; Call clears public orders together at the deadline; Posted lets all buyers purchase directly at sellers' published prices.
 4. **教員画面を見る** shows all-market results and both sides' orders, conditions, and profits for the selected market. The teacher view always displays both sides; roles cannot be switched there.
 5. **一時停止** stops every market clock and virtual participant. **30秒進める** advances time while processing clearings and purchases. The last period of each institution has an eight-second results view before advancing, and the demo ends after the configured total periods. Switching to the teacher view does not place orders or make purchases on your behalf.
@@ -122,7 +126,7 @@ Kojima–Pathak uses score cutoffs throughout nine markets, with four rounds eac
 
 Kojima live rooms and demos default to Custom with an editable 30 JPY per point and payment display off. The OSF preset draws one of 36 main rounds uniformly, calculates the Matching bonus separately at 8 JPY per point and shows it by default.
 
-In new rooms and demos, the first unpaid practice shows how a high cutoff can leave a position vacant. The second shows how raising the cutoff can improve the score. Existing rooms keep their original practice. Change Participant number (default 1) during setup, while waiting or while answering in the demo. Higher numbers add participants and simulate earlier rounds for them. Switching shows the selected participant’s progress and clears unsubmitted choices. Submitted answers stay with their original participant.
+In new rooms and demos, the first unpaid practice shows how a high cutoff can leave a position vacant. The second shows how raising the cutoff can improve the score. Existing rooms keep their original practice. Change Participant number (default 1) during setup, while waiting or while answering in the demo. Higher numbers add participants and simulate earlier rounds for them. Switching shows the selected participant’s progress. Submitted answers and current drafts stay with their original participant.
 
 Demo attendance defaults to one and supports up to 5,000. All participants except the one you select advance automatically. The teacher view shows progress and offers the same CSV as live rooms. [Kojima–Pathak](matching.md)
 

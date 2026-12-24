@@ -95,7 +95,13 @@ export function JudgmentPreview({
         <ConfirmDialog
           danger
           title={t("実験を終了")}
-          message={t("デモを終了して実験設定に戻ります。")}
+          message={
+            t("未完了") +
+            " " +
+            (progress.status === "active" ? 1 : 0) +
+            " · " +
+            t("デモを終了して実験設定に戻ります。")
+          }
           confirmLabel={t("終了する")}
           cancelLabel={t("戻る")}
           pendingLabel={t("処理中…")}

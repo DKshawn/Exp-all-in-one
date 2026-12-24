@@ -4,6 +4,7 @@ import { Pause, Play, SkipForward } from "lucide-react";
 import { EndExperimentButton } from "@/components/end-experiment-button";
 import { RoundStrip, clockText } from "@/components/round-strip";
 import { AdmissionTimer } from "@/components/admission-timer";
+import { translator } from "@/lib/ui-language";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { displayChoices, label, type Key, type Lang } from "../locale";
 import { roundedAmount } from "../numbers";
@@ -96,6 +97,19 @@ export function SessionOverview({
       setConfirm(a);
     else void act(a);
   }
+  const translate = translator(lang);
+  const impact =
+    v.role === "teacher" && v.phase === "playing"
+      ? translate("未提出", "未提交", "Pending") +
+        " " +
+        v.impact.pending +
+        (memo
+          ? ""
+          : " · " +
+            translate("未確定ペア", "未结算配对", "Unsettled pairs") +
+            " " +
+            v.impact.pairs)
+      : "";
   const confirmLabel =
     confirm?.kind === "end"
       ? "end"
@@ -234,13 +248,22 @@ export function SessionOverview({
         <ConfirmDialog
           danger={confirm.kind === "end"}
           title={t(confirmLabel)}
-          message={t(
-            confirm.kind === "end"
-              ? "endPrompt"
-              : confirm.kind === "shorten"
-                ? "shortenPrompt"
-                : "skipPrompt",
-          )}
+          message={
+            (impact ? impact + "。 " : "") +
+            (confirm.kind === "shorten" && remainingSeconds <= 30
+              ? translate(
+                  "残り30秒以下のため、今すぐ終了します。",
+                  "剩余不超过 30 秒，本轮将立即结束。",
+                  "At most 30 seconds remain. This round will end immediately.",
+                )
+              : t(
+                  confirm.kind === "end"
+                    ? "endPrompt"
+                    : confirm.kind === "shorten"
+                      ? "shortenPrompt"
+                      : "skipPrompt",
+                ))
+          }
           cancelLabel={t("back")}
           pendingLabel={t("processing")}
           confirmLabel={t(confirmLabel)}
@@ -373,7 +396,22 @@ export function Admission({
             <button
               className="button primary"
               disabled={busy}
-              onClick={() => act({ kind: "start", revision })}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    translator(lang)(
+                      "参加者 " + v.count + "人・グループ別人数 ",
+                      "共 " + v.count + " 人，各组人数 ",
+                      "Participants " + v.count + " · Group sizes ",
+                    ) +
+                      v.sizes.join(" / ") +
+                      "\n" +
+                      t("start") +
+                      "?",
+                  )
+                )
+                  void act({ kind: "start", revision });
+              }}
             >
               <Play size={16} />
               {t("start")}

@@ -234,10 +234,18 @@ export function advanceDemoRuns(
   event: RobotEvent,
   advancePeers = true,
   studentIndex = 0,
+  pauses?: import("../control").BreakTime[],
 ): Run[] {
   const now = Date.now();
   const current = runs[studentIndex];
-  const student = transition(dataset, current, current.version, event, now);
+  const student = transition(
+    dataset,
+    current,
+    current.version,
+    event,
+    now,
+    pauses,
+  );
   return runs.map((r, i) => {
     if (i === studentIndex) return student;
     if (

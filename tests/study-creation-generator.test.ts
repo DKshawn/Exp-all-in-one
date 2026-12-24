@@ -60,7 +60,9 @@ test("teacher creation keeps details in a dialog and restores an editable custom
   );
   assert.match(form, /aria-haspopup="dialog">作成前に詳細を設定/);
   assert.doesNotMatch(form, /study-preset-picker/);
-  assert.doesNotMatch(form, /<button[^>]*disabled=""/);
+  // React attaches the submit handler after this initial server render.
+  assert.match(form, /<form\b[^>]*\sinert=""/);
+  assert.match(form, /<button\b[^>]*\sdisabled=""[^>]*>ルーム作成<\/button>/);
   const markup = renderToStaticMarkup(
     createElement(StudyPresetPicker, {
       units: 16,

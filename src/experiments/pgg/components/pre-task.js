@@ -30,7 +30,7 @@ export function preTaskForm({ single, conditional, pairedRevision }, options) {
   </form>`;
 }
 
-export function mountPreTask(form, draft) {
+export function mountPreTask(form, draft, saveDraft) {
   const fields = [...form.querySelectorAll(".score-field")];
   const workspace = form.querySelector(".pre-workspace");
   const picker = form.querySelector("#prePicker");
@@ -84,6 +84,7 @@ export function mountPreTask(form, draft) {
     key.onclick = (event) => {
       active.value = key.value;
       draft.fields[active.id] = key.value;
+      saveDraft?.();
       renderAnswer(active);
       const next =
         fields.slice(fields.indexOf(active) + 1).find(unanswered) ??

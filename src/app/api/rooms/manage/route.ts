@@ -1,3 +1,4 @@
+import { manageRoom } from "@/lib/server/room-safety";
 import { database } from "@/lib/server/database";
 import type { RoomSeries } from "@/lib/experiment-series";
 import { emhService } from "@/experiments/emh/server/service";
@@ -13,13 +14,27 @@ import { teacherAccessKey } from "@/lib/server/teacher-session";
 
 export const runtime = "nodejs";
 const schema = z
-  .object({ accessKey: z.string().max(256).default("") })
+  .object({
+    accessKey: z.string().max(256).default(""),
+    code: z.string().max(20).optional(),
+    action: z.enum(["archive", "restore", "inspect"]).optional(),
+  })
   .strict();
 
 export async function POST(request: NextRequest) {
   try {
     const data = await body(request, schema);
     const accessKey = teacherAccessKey(request, data.accessKey);
+    const db = await database();
+    if (data.code && data.action)
+      return json(await manageRoom(db, data.code, accessKey, data.action));
+    const archived = new Set(
+      (
+        await db.query<{ code: string }>(
+          "SELECT code FROM lab_room_registry WHERE archived_at IS NOT NULL",
+        )
+      ).rows.map((x) => x.code),
+    );
     const rooms = [
       ...(await (await matchingService()).list(accessKey)),
       ...(await (await pggService()).list(accessKey)),
@@ -38,9 +53,16 @@ export async function POST(request: NextRequest) {
     );
     const visible = rooms.flatMap((room) => {
       const series = grouped.get(room.code);
-      if (!series) return [room];
+      if (!series) return [{ ...room, archived: archived.has(room.code) }];
       return series.steps[series.position].code === room.code
-        ? [{ ...room, code: series.code, series }]
+        ? [
+            {
+              ...room,
+              code: series.code,
+              series,
+              archived: archived.has(series.code),
+            },
+          ]
         : [];
     });
     return json({ rooms: visible.sort((a, b) => b.createdAt - a.createdAt) });

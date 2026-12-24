@@ -32,6 +32,25 @@
   --shadow: 0 8px 36px #29366505;
   color-scheme: light;
 }
+.student-change:empty {
+  display: none;
+}
+.student-change:not(:empty) {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  pointer-events: none;
+  margin: 0 auto 0.6rem;
+  padding: 0.5rem 0.8rem;
+  max-width: 68rem;
+  background: var(--lavender);
+  border-inline-start: 4px solid var(--formal-accent);
+  color: var(--ink);
+  border-radius: 0.5rem;
+  line-height: 1.45;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
 * {
   box-sizing: border-box;
 }

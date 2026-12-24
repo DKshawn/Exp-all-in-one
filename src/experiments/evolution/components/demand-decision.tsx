@@ -1,3 +1,4 @@
+import { useStudentDraft } from "@/components/student-recovery";
 import { useEffect, useId, useRef, useState } from "react";
 import { label, sliderInstructions, type Lang } from "../locale";
 import {
@@ -27,7 +28,7 @@ export function DemandDecision({
   const initialPointer = useRef<number | null>(null);
   const pending = useRef<number | null>(null);
   const saving = useRef(false);
-  const [choice, setChoice] = useState(initialChoice);
+  const [choice, setChoice] = useStudentDraft("choice", initialChoice);
   const [saveFailed, setSaveFailed] = useState(false);
   const step = demandStep(settings);
   const value = choice === null ? null : demandLabel(choice);

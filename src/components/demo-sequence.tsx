@@ -1,4 +1,5 @@
 "use client";
+import { StudentNotice } from "./student-recovery";
 import { Activity, useState, type ReactNode } from "react";
 import {
   DemoStepContext,
@@ -105,6 +106,7 @@ export function DemoSequence({
   );
   return (
     <>
+      <StudentNotice name="seriesDemo" state={{ position: index }} />
       {panels.map(
         (panel, i) =>
           i <= plans.length && (
@@ -231,9 +233,9 @@ export function DemoSequence({
           title={next}
           message={
             t(
-              "次のデモを開始します。",
-              "将启动下一个演示。",
-              "Start the next demo?",
+              "現在のデモを残したまま次へ進みます。前のデモに戻れます。",
+              "保留当前演示并进入下一项，之后可返回。",
+              "Keep this demo and start the next one? You can return.",
             ) +
             " " +
             seriesLabel(plans[index + 1]?.item ?? ids[index + 1], lang)

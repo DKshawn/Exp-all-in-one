@@ -2,6 +2,8 @@
 
 [日本語](README.md) · [中文](README.zh-CN.md) · [English](README.en.md)
 
+Student screens in live rooms and demos show a brief notice at the top when a session resumes or a start is cancelled. No acknowledgement is required. Drafts stay with the current task. Submitted answers and timeout rules are unchanged.
+
 This platform offers six experiment modules for economics classes. The interface opens in Japanese. Use the globe icon in the header to switch to Chinese or English.
 
 [Teacher entry](https://exp-all-in-one.vercel.app/teacher) · [Student entry](https://exp-all-in-one.vercel.app) (the teacher entry has a separate URL)
@@ -62,7 +64,7 @@ Standalone Kojima–Pathak OSF rooms and demos offer three choices under **Exten
 
 For cutoff decisions, the current selection and confirmation button stay at the bottom of the screen. Each round opens at the top. On phones, the listing status stays at the top as you scroll through cutoffs. On phones and computers, select a bar in the feedback chart to see the score for that cutoff.
 
-In new rooms and demos, the first unpaid practice shows how a high cutoff can leave a position vacant. The second shows how raising the cutoff can improve the score. Existing rooms keep their original practice. Change Participant number (default 1) during setup, while waiting or while answering in the demo. Higher numbers add participants and simulate earlier rounds for them. Switching shows the selected participant’s progress and clears unsubmitted choices. Submitted answers stay with their original participant.
+In new rooms and demos, the first unpaid practice shows how a high cutoff can leave a position vacant. The second shows how raising the cutoff can improve the score. Existing rooms keep their original practice. Change Participant number (default 1) during setup, while waiting or while answering in the demo. Higher numbers add participants and simulate earlier rounds for them. Switching shows the selected participant’s progress. Submitted answers and current drafts stay with their original participant.
 
 New rooms and demos balance question positions within each market while preserving the bank, groups and market order. Across the first 40 arrivals in Standard or 30 in Short, each selected question appears once in each position. No two of the first 90 arrivals receive the same question at the same round number. The schedule repeats every 90 arrivals. Existing rooms retain their original order.
 
@@ -70,7 +72,7 @@ Kojima live rooms and demos default to Custom with an editable 30 JPY per point 
 
 In standalone Kojima rooms and demos, enter only the participation fee in the payment sheet. The total is the Matching bonus plus the participation fee.
 
-For small classes, select **先輩案 Pilot（自動補充）** under **実験プリセット**. You can start once one participant completes the pre-task. With 13 ready participants, seven robots fill four groups of five. Standard Senior and Integrated still require 70 participants. [Preview the pilot](https://exp-all-in-one.vercel.app/pgg/demo?preset=senior-pilot&size=13)
+For small classes, select **先輩案 Pilot（自動補充）** under **実験プリセット**. You can start once everyone still participating submits the pre-task. After the timer expires, you can keep waiting or, if at least one person has submitted, confirm the number of exclusions twice and start with those who finished. With 13 ready participants, seven robots fill four groups of five. Standard Senior and Integrated still require 70 participants. [Preview the pilot](https://exp-all-in-one.vercel.app/pgg/demo?preset=senior-pilot&size=13)
 
 New Senior pilot rooms pay 0.25 JPY per main point, 1 JPY per pre-task point and 10 JPY per correct forecast. The PGG subtotal rounds up in units of 1,280/12 JPY and then to the nearest yen, capped at four units (427 JPY). Robots receive no payment.
 
@@ -101,6 +103,8 @@ In Chen–Sönmez, students see their applicant role on entry and their applican
 Teachers can sign in with their teacher key to try the demos or reopen a room through **Room management** on the teacher home page.
 
 [Illustrated instructions, re-entry, and room management](docs/guide/en/classroom.md) · [Using Demo Model](docs/guide/en/demo.md)
+
+Archive and restore rooms before or after play. Permanent deletion requires a record count check and the room code. In a series, undo a switch only before any assignment or activity in the new step.
 
 ## Development and materials
 

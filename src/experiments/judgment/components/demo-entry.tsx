@@ -30,7 +30,13 @@ export function JudgmentDemoEntry({ studies }: { studies: Study[] }) {
 
   async function start(event: FormEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (
+      busy ||
+      !window.confirm(
+        t("{count}課題を開始しますか？", { count: settings.studyIds.length }),
+      )
+    )
+      return;
     setBusy(true);
     setError("");
     try {

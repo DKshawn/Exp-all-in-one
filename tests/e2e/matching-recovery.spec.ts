@@ -1,3 +1,4 @@
+import { startMatching } from "./helpers/safe-start";
 import {
   expect,
   test,
@@ -37,23 +38,23 @@ async function openRoom(
       data: { studentId: "REC001", nickname: "Classmate", pin: "1234" },
     }),
   ).toBeOK();
-  await expect(
-    await request.post(api + "/matching?session=teacher", {
-      data:
-        variant === "robot"
-          ? { action: "start" }
-          : {
-              action: "start",
-              grouping: {
-                by: "size",
-                value: 3,
-                companyCount: 3,
-                condition: "firms",
-                order: 0,
-              },
-            },
-    }),
-  ).toBeOK();
+  await startMatching(
+    request,
+    api + "/matching?session=teacher",
+    variant === "robot"
+      ? undefined
+      : { by: "size", value: 3, companyCount: 3, condition: "firms", order: 0 },
+  );
+  if (variant === "robot") {
+    // Reach the first scored decision before introducing network failures.
+    await page.goto("/room/" + code);
+    await page.getByRole("button", { name: "次へ進む" }).click();
+    await expect(page.getByText("ここから市場が変わります。")).toBeVisible();
+    await page.getByRole("button", { name: "次へ進む" }).click();
+    await expect(
+      page.getByRole("radio", { name: "全員を断る", exact: true }),
+    ).toBeVisible();
+  }
   return {
     room: "/room/" + code,
     student: api + "/matching?session=student",
@@ -66,7 +67,7 @@ async function choose(page: Page, variant: Variant) {
     await page.getByRole("button", { name: "企業 A", exact: true }).click();
     return page.getByRole("button", { name: "順位を提出" });
   }
-  await page.locator("button[aria-pressed]").nth(5).click();
+  await page.getByRole("radio", { name: "全員を断る", exact: true }).check();
   return page.getByRole("button", { name: "この内容で確定する" });
 }
 

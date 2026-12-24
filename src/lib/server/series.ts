@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { stageOf } from "./room-safety";
 import { seriesPayments, studentReceipt } from "./series-payments";
 import type { EntryFields } from "../entry-fields";
 import {
@@ -19,7 +20,7 @@ import {
   type Session,
 } from "./room-operations";
 
-type StoredSeries = RoomSeries & { teacher_hash: string };
+type StoredSeries = RoomSeries & { teacher_hash: string; revision: number };
 type CreateInput = {
   steps: SeriesChoice[];
   requestId: string;
@@ -36,9 +37,10 @@ function scoped(db: Database, tx: Sql): Database {
     transaction: (run) => run(tx),
   };
 }
-async function lock(tx: Sql, code: string) {
+async function readSeries(tx: Sql, code: string, forUpdate = true) {
   const { rows } = await tx.query<StoredSeries>(
-    "SELECT code,position,steps,teacher_hash FROM lab_room_series WHERE code=$1 FOR UPDATE",
+    "SELECT code,position,steps,teacher_hash,revision FROM lab_room_series WHERE code=$1" +
+      (forUpdate ? " FOR UPDATE" : ""),
     [code],
   );
   if (!rows[0])
@@ -90,27 +92,6 @@ function unseal(first: Session, sealed: string): Session[] {
 
 // Lock the native room while checking its stopping point. Waiting rooms can
 // be skipped explicitly. Live and paused experiments must be ended first.
-async function canLeave(db: Database, step: SeriesStep) {
-  const sql = {
-    matching:
-      "SELECT phase IN ('waiting','finished') AS ready FROM matching_rooms WHERE code=$1 FOR UPDATE",
-    pgg: "SELECT clock->>'phase' IN ('lobby','done') AS ready FROM pgg_rooms WHERE code=$1 FOR UPDATE",
-    evolution:
-      "SELECT game->>'phase' IN ('open','ready','finished') AS ready FROM evolution_rooms WHERE code=$1 FOR UPDATE",
-    judgment:
-      "SELECT state->>'activeLesson' IS NULL AS ready FROM judgment_rooms WHERE code=$1 FOR UPDATE",
-    emh: `SELECT state->>'status'<>'running' OR (SELECT bool_and(state->>'status'='completed')
-   FROM emh_markets WHERE room_code=$1) AS ready FROM emh_sessions WHERE code=$1 FOR UPDATE`,
-    institutions: `SELECT r.state->>'phase' IN ('waiting','finished') OR (SELECT bool_and(m.state->>'stage'='done' AND
-    (m.state->>'round')::int=(r.state->'config'->>'rounds')::int) FROM auction_markets m WHERE m.room_code=r.code)
-    AS ready FROM auction_rooms r WHERE r.code=$1 FOR UPDATE`,
-  };
-  return (
-    (await db.query<{ ready: boolean }>(sql[step.experiment], [step.code]))
-      .rows[0]?.ready === true
-  );
-}
-
 export class SeriesService {
   constructor(private db: Database) {}
   async find(code: string) {
@@ -180,7 +161,7 @@ export class SeriesService {
       // A single admission may reserve up to six seats during a classroom rush.
       await tx.query("SET LOCAL statement_timeout = '50s'");
       await tx.query("SET LOCAL lock_timeout = '45s'");
-      const series = await lock(tx, code);
+      const series = await readSeries(tx, code);
       const db = scoped(this.db, tx);
       const sessions: Session[] = [];
       for (const step of series.steps) {
@@ -215,7 +196,7 @@ export class SeriesService {
   }
   async recover(code: string, password: string) {
     const result = await this.db.transaction(async (tx) => {
-      const series = await lock(tx, code);
+      const series = await readSeries(tx, code);
       const db = scoped(this.db, tx);
       const sessions: Session[] = [];
       for (const step of series.steps) {
@@ -281,38 +262,97 @@ export class SeriesService {
   }
   async payments(code: string, token?: string, minutes?: number) {
     return this.db.transaction(async (tx) => {
-      const series = await lock(tx, code);
+      const series = await readSeries(tx, code);
       requireTeacher(series, token);
       return seriesPayments(tx, series, minutes);
     });
   }
-  async advance(code: string, position: number, token?: string) {
+  async transition(code: string, token?: string) {
     return this.db.transaction(async (tx) => {
-      const series = await lock(tx, code);
+      const series = await readSeries(tx, code, false);
       requireTeacher(series, token);
-      if (position !== series.position || position + 1 >= series.steps.length)
+      const current = series.steps[series.position];
+      const stage = await stageOf(tx, current, false);
+      const participants = (
+        await tx.query<{ n: number }>(
+          "SELECT count(*)::int n FROM lab_series_members WHERE series=$1",
+          [code],
+        )
+      ).rows[0].n;
+      return {
+        position: series.position,
+        revision: series.revision,
+        stage,
+        participants,
+      };
+    });
+  }
+  async advance(
+    code: string,
+    position: number,
+    token?: string,
+    intent: "next" | "skip" | "back" = "next",
+    expectedRevision?: number,
+    participants?: number,
+  ) {
+    return this.db.transaction(async (tx) => {
+      const series = await readSeries(tx, code);
+      requireTeacher(series, token);
+      const target = position + (intent === "back" ? -1 : 1);
+      if (
+        position !== series.position ||
+        !series.steps[target] ||
+        (expectedRevision !== undefined && expectedRevision !== series.revision)
+      )
         throw new AuctionError(
           "現在の実験を確認してください。",
           409,
           "SERIES_CHANGED",
         );
-      if (!(await canLeave(scoped(this.db, tx), series.steps[position])))
+      const stage = await stageOf(tx, series.steps[position]);
+      if (stage === "active" || stage === "survey")
         throw new AuctionError(
-          "現在の実験を終了してから次に進んでください。",
+          stage === "survey"
+            ? "質問票を終了してから次に進んでください。"
+            : "現在の実験を終了してから次に進んでください。",
           409,
           "SERIES_RUNNING",
         );
+      if (
+        (intent === "back" && stage !== "empty") ||
+        (intent === "next" && stage !== "finished") ||
+        (intent === "skip" && stage === "finished")
+      )
+        throw new AuctionError(
+          "実施状況をもう一度確認してください。",
+          409,
+          "SERIES_CHANGED",
+        );
+      if (
+        participants !== undefined &&
+        (
+          await tx.query<{ n: number }>(
+            "SELECT count(*)::int n FROM lab_series_members WHERE series=$1",
+            [code],
+          )
+        ).rows[0].n !== participants
+      )
+        throw new AuctionError(
+          "入室人数が変わりました。",
+          409,
+          "SERIES_CHANGED",
+        );
       await tx.query(
-        "UPDATE lab_room_series SET position=position+1 WHERE code=$1",
-        [code],
+        "UPDATE lab_room_series SET position=$2,revision=revision+1 WHERE code=$1",
+        [code, target],
       );
-      return position + 1;
+      return target;
     });
   }
   async remove(code: string, key: string) {
     assertTeacherAccess(key);
     await this.db.transaction(async (tx) => {
-      const series = await lock(tx, code);
+      const series = await readSeries(tx, code);
       const db = scoped(this.db, tx);
       for (const step of series.steps.slice().reverse())
         await removeRoom(db, step, key);

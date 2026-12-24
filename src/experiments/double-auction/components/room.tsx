@@ -1,4 +1,5 @@
 "use client";
+import { StudentNotice } from "@/components/student-recovery";
 import { PublicRoomCode, useSeriesCode } from "@/components/series-room";
 
 import { StudentDownloads } from "@/components/student-downloads";
@@ -258,6 +259,12 @@ export function Room({ code, entry }: { code: string; entry?: string }) {
             <p className="success-message">{notice}</p>
           ) : null}
         </div>
+        {!teacher && (
+          <StudentNotice
+            name="auction"
+            state={{ paused: view.phase === "paused", task: view.round }}
+          />
+        )}
         {teacher ? (
           <TeacherDashboard
             view={view}

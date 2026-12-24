@@ -38,7 +38,17 @@ export async function POST(
             tokenFor(request, code, "student"),
           ),
         ];
-    return sessionResponse(request, sessions, "student");
+    const response = sessionResponse(request, sessions, "student");
+    // Login credentials stay scoped to /api. The page only needs a fresh,
+    // non-authorizing draft namespace per admission, including series returns.
+    const root = room.seriesCode ?? code;
+    response.cookies.set("student_tab_" + root, crypto.randomUUID(), {
+      path: "/room/" + root,
+      httpOnly: true,
+      secure: request.nextUrl.protocol === "https:",
+      sameSite: "lax",
+    });
+    return response;
   } catch (error) {
     return failure(error);
   }

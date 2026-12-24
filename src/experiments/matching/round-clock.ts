@@ -10,9 +10,11 @@ export type RoundClock = {
   startedAt?: number;
   deadlineAt?: number;
   forced?: boolean;
+  previousDeadline?: number | null;
+  adjustments?: { round: number; action: ClockCommand["action"]; at: number }[];
 };
 export type ClockCommand = {
-  action: "extend" | "advance";
+  action: "extend" | "advance" | "cancelClose";
   round: number;
   deadlineAt: number | null;
 };
@@ -26,6 +28,7 @@ export function openRound<T extends RoundClock>(study: T, now: number): T {
       ? now + study.roundSeconds * 1000
       : undefined,
     forced: false,
+    previousDeadline: undefined,
   };
 }
 
@@ -43,19 +46,40 @@ export function changeClock<T extends RoundClock & { round: number }>(
   if (
     study.round !== command.round ||
     (study.deadlineAt ?? null) !== command.deadlineAt ||
-    study.forced ||
+    (study.forced && command.action !== "cancelClose") ||
     expired(study, now)
   )
     return study;
+  const adjustments = [
+    ...(study.adjustments ?? []),
+    { round: study.round, action: command.action, at: now },
+  ];
+  if (command.action === "cancelClose") {
+    if (!study.forced || study.previousDeadline === undefined) return study;
+    return {
+      ...study,
+      adjustments,
+      forced: false,
+      deadlineAt: study.previousDeadline ?? undefined,
+      previousDeadline: undefined,
+    };
+  }
   if (command.action === "extend") {
     if (study.deadlineAt === undefined) return study;
     return {
       ...study,
+      adjustments,
       deadlineAt: study.deadlineAt + EXTENSION_SECONDS * 1000,
     };
   }
   const deadlineAt = now + GRACE_SECONDS * 1000;
   if (study.deadlineAt !== undefined && study.deadlineAt <= deadlineAt)
     return study;
-  return { ...study, deadlineAt, forced: true };
+  return {
+    ...study,
+    adjustments,
+    previousDeadline: study.deadlineAt ?? null,
+    deadlineAt,
+    forced: true,
+  };
 }

@@ -139,12 +139,18 @@ const action = z.discriminatedUnion("action", [
     })
     .strict(),
   z
-    .object({ action: z.literal("start"), grouping: grouping.optional() })
+    .object({
+      action: z.enum(["start", "pause", "resume", "cancelStart"]),
+      joined: z.number().int().nonnegative(),
+      expectedControl: z.number().int().nonnegative(),
+      settingsRevision: z.number().int().nonnegative().optional(),
+      grouping: grouping.optional(),
+    })
     .strict(),
   z.object({ action: z.literal("finish") }).strict(),
   z
     .object({
-      action: z.enum(["extend", "advance"]),
+      action: z.enum(["extend", "advance", "cancelClose"]),
       round: z.number().int().min(1).max(3),
       deadlineAt: z.number().int().positive().nullable(),
     })
@@ -209,6 +215,7 @@ export async function POST(request: NextRequest, ctx: Context) {
         d.action,
         "grouping" in d ? d.grouping : undefined,
         d.action === "configure" ? d.revision : undefined,
+        "expectedControl" in d ? d : undefined,
       );
     return json({ ok: true });
   } catch (e) {

@@ -57,7 +57,7 @@ export async function entryFor(code: string, db?: Database) {
 }
 
 // Teachers may review or export a previous room but cannot start it again.
-export async function requireCurrentRoom(code: string, db?: Database) {
+export async function requireCurrentRoom(code: string, db?: Sql) {
   const { rows } = await (db ?? (await database())).query(
     `SELECT 1 FROM lab_room_registry r JOIN lab_room_series s ON s.code=r.series_code
    WHERE r.code=$1 AND (s.steps->s.position->>'code')<>r.code`,

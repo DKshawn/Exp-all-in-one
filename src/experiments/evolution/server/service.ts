@@ -1,7 +1,10 @@
 import type { EntryFields } from "@/lib/entry-fields";
 import { MAX_ROOM_PARTICIPANTS } from "@/lib/participant-config";
 import { randomInt, randomUUID } from "node:crypto";
-import { claimCode } from "@/lib/server/experiment-registry";
+import {
+  claimCode,
+  requireCurrentRoom,
+} from "@/lib/server/experiment-registry";
 import {
   database,
   databaseTime,
@@ -487,7 +490,10 @@ export class EvolutionService {
           choose(g, id, action.round, action.choice, now);
         else if (action.kind === "draft")
           saveDemandDraft(g, g.round, id, action.round, action.choice, now);
-        else teacherAction(g, action, now);
+        else {
+          await requireCurrentRoom(code, tx);
+          teacherAction(g, action, now);
+        }
         if (g.distributed) {
           if (old && old.closedAt === now) await writeEntries(tx, code, old);
           if (g.round && old !== g.round) await writeEntries(tx, code, g.round);

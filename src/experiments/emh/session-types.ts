@@ -39,12 +39,14 @@ export type SessionCommand = (
         | "reveal-all";
     }
   | { kind: "update-settings"; settings: EmhSettings }
-) & { expectedRevision: number };
+) & { expectedRevision: number; expectedMarkets?: string[] };
 export type RequestCommand = { requestId: string } & (
   | { scope: "session"; command: SessionCommand }
   | { scope: "market"; marketId: number; action: Action }
 );
 export type MarketSummary = Allocation & {
+  phaseKey?: string;
+  openOrders?: number;
   status: RoomView["status"];
   year: number;
   period: RoomView["period"];

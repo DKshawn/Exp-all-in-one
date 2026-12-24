@@ -1,3 +1,5 @@
+import { removeFixture } from "./helpers/fixture-room";
+import { approveStart } from "./helpers/safe-start";
 import { signInTeacher } from "./helpers/teacher-login";
 import {
   expect,
@@ -68,9 +70,7 @@ async function classroom(
   };
   const cleanup = async () => {
     for (const context of contexts) await context.close();
-    expect(
-      (await teacher.request.delete(path, { data: { confirmed: true } })).ok(),
-    ).toBe(true);
+    await removeFixture(teacher.request, code, "institutions");
   };
   try {
     for (const nickname of ["接続確認A", "接続確認B"]) {
@@ -183,6 +183,7 @@ test("short CDA rotates during End/Start, preserves fills, pauses the overlay an
     }
     await settings.getByRole("button", { name: "閉じる", exact: true }).click();
     await monitor(f.buyer.page);
+    approveStart(page);
     await page.getByRole("button", { name: "実験を開始", exact: true }).click();
     const roster = page.getByRole("region", { name: /^学生の割り当て/ });
     await expect(roster.locator(".study-roster-content")).toBeHidden();

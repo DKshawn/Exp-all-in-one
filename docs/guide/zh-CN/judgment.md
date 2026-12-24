@@ -2,6 +2,10 @@
 
 [日本語](../ja/judgment.md) · [中文](../zh-CN/judgment.md) · [English](../en/judgment.md)
 
+教师提前结束时，学生会收到提示。非限时题在同一标签页重新打开同一道题时恢复作答草稿。限时题仍按原中断与截止规则处理。
+
+结束任务前核对未完成人数。新中断记录区分学生主动退出和教师结束。逐题 CSV 的 `end_reason` 分别记录 `student_withdrawal` 和 `teacher_end`。旧记录没有原因时留空。
+
 在[组合实验](classroom.md)中加入 Judgement 并启用学号时，全组统一使用 7 位数字。任务仍在 Judgement 设置页选择。打包下载后，各实验的回答分别保存在对应文件夹的 `judgment.csv`。
 
 教师建房时可选择[学生入室信息](classroom.md)，默认勾选昵称和学号，重入 PIN 默认关闭。关闭学号时，CSV 改用参与编号。关闭昵称时，昵称列留空。

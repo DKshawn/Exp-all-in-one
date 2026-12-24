@@ -1,3 +1,4 @@
+import { removeFixture } from "./helpers/fixture-room";
 import {
   expect,
   test,
@@ -506,14 +507,7 @@ for (const experiment of ["exp1", "exp2"] as const) {
       await expect(student.locator(".score-status.final")).toBeVisible();
       expect(errors).toEqual([]);
     } finally {
-      if (code)
-        expect(
-          (
-            await page.request.delete(`/api/rooms/${code}?session=teacher`, {
-              data: { confirmed: true },
-            })
-          ).ok(),
-        ).toBe(true);
+      if (code) await removeFixture(page.request, code, "emh");
       for (const context of contexts) await context.close();
     }
   });

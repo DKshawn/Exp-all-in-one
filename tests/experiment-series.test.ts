@@ -185,7 +185,10 @@ test("one admission covers six native experiments, with independent sessions, re
     { code: "REENTRY_DENIED" },
   );
   for (let i = 0; i < 5; i++) {
-    assert.equal(await series.advance(code, i, first.token), i + 1);
+    await assert.rejects(series.advance(code, i, first.token), {
+      code: "SERIES_CHANGED",
+    });
+    assert.equal(await series.advance(code, i, first.token, "skip"), i + 1);
     await assert.rejects(series.advance(code, i, first.token), {
       code: "SERIES_CHANGED",
     });
@@ -332,7 +335,7 @@ test("series payments use IDs, preserve zero bonuses and flag incomplete seats",
     tokens.push(member.token);
   }
   await assert.rejects(series.payments(first.code, second.token));
-  await series.advance(first.code, 0, first.token);
+  await series.advance(first.code, 0, first.token, "skip");
   const pay = (minutes?: number) =>
     series.payments(first.code, first.token, minutes);
   await assert.rejects(pay(91));
@@ -446,4 +449,54 @@ test("series payments use IDs, preserve zero bonuses and flag incomplete seats",
   ]);
   assert.equal((await pay())?.saved, null);
   assert.equal((await pay())?.rows[0].status, "review_pgg");
+});
+
+import { manageRoom } from "../src/lib/server/room-safety";
+test("an untouched step can be reversed, but an active task or questionnaire cannot be skipped or erased", async (t) => {
+  const { db, series } = await setup(t);
+  const sessions = await series.create(create(all), key);
+  const { code, token } = sessions[0];
+  const state = () => series.transition(code, token);
+  const manage = (
+    a: "archive" | "restore" | "delete" | "inspect",
+    s?: string,
+  ) => manageRoom(db, code, key, a, s, true);
+  assert.equal((await manage("inspect")).totals?.length, 6);
+  await assert.rejects(manage("delete", code));
+  await manage("archive");
+  await manage("restore");
+  await assert.rejects(manage("delete", code));
+  const a = await state();
+  await series.join(code, student, fields);
+  await assert.rejects(series.advance(code, 0, token, "skip", a.revision, 0));
+  await series.advance(code, 0, token, "skip", a.revision, 1);
+  await assert.rejects(new MatchingService(db).command(code, token, "start"), {
+    code: "SERIES_INACTIVE",
+  });
+  await series.advance(code, 1, token, "back", (await state()).revision, 1);
+  await assert.rejects(series.advance(code, 0, token, "skip", a.revision, 1));
+  for (let i = 0; i < 3; i++) await series.advance(code, i, token, "skip");
+  const pgg = sessions[3].code;
+  await db.query(
+    "UPDATE pgg_rooms SET clock=clock || '{\"quizStarted\":1}'::jsonb WHERE code=$1",
+    [pgg],
+  );
+  assert.equal((await state()).stage, "active");
+  await assert.rejects(series.advance(code, 3, token, "back"));
+  await assert.rejects(manage("archive"));
+  await db.query(
+    'UPDATE pgg_rooms SET config=config || \'{"pairedRevision":2}\'::jsonb,clock=clock || \'{"phase":"done"}\'::jsonb WHERE code=$1',
+    [pgg],
+  );
+  assert.equal((await state()).stage, "survey");
+  await assert.rejects(series.advance(code, 3, token, "next"));
+  await db.query(
+    "UPDATE pgg_rooms SET clock=clock || '{\"released\":true}'::jsonb WHERE code=$1",
+    [pgg],
+  );
+  await series.advance(code, 3, token, "next");
+  await manage("archive");
+  await assert.rejects(manage("delete", "WRONG"));
+  await manage("delete", code);
+  assert.equal(await series.find(code), null);
 });

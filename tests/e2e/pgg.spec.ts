@@ -1,3 +1,4 @@
+import { removeFixture } from "./helpers/fixture-room";
 import { testStudent } from "../helpers/student";
 import {
   checkCountdownColor,
@@ -1088,9 +1089,7 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
       },
     );
     expect(cross.status).toBe(401);
-    await page.request.delete("/api/rooms/" + other.code, {
-      data: { confirmed: true },
-    });
+    await removeFixture(page.request, other.code);
     expect((await tc("host")).ready).toBe(150);
     await page.locator("#advance").click();
     await expect(page.locator("#clockLabel")).toHaveText("第1回開始まで");
@@ -1346,8 +1345,6 @@ test("PGG native teacher and student complete the 150-seat 24-round protocol and
     );
   } finally {
     await sc.close();
-    await page.request.delete("/api/rooms/" + code, {
-      data: { confirmed: true },
-    });
+    await removeFixture(page.request, code);
   }
 });

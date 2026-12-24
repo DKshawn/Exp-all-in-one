@@ -2,6 +2,8 @@
 
 Teachers choose [student entry fields](classroom.md) when creating the room. Nickname and student ID are selected by default. The reentry PIN is off by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
 
+Students see notices for a cancelled start, reinstatement or resumed trading. A pause preserves the draft price and quantity for the same order. Restoring a draft never places the order.
+
 Use the globe icon at the top right of room creation and demo setup to choose Japanese, Chinese, or English. The detailed setup uses the same language.
 
 [日本語](../ja/double-auction.md) · [中文](../zh-CN/double-auction.md) · [English](../en/double-auction.md)
@@ -50,7 +52,7 @@ Teachers can confirm withdrawal with **参加終了** in the roster. Before star
 - Pre-creation attendance presets determine the condition template and requested markets, and the initial virtual attendance in demos. Production rooms do not require fixed attendance, allow market-count changes during admission, and do not fill shortages with virtual participants.
 - Across multiple markets, all permutations of selected institutions are assigned randomly with counts differing by at most one. A single market follows CDA, Call, then Posted Offer, omitting unselected institutions. Period counts accumulate in each market's assigned order.
 - New arrivals appear in entry order until admission closes, when the roster groups by market. Before starting, allocation can be randomized again, keeping buyer and seller counts within one per market. There is no need to wait for a fixed expected attendance.
-- **実験を開始** displays a common five-second countdown in all markets. Period 1 begins when it ends. Students cannot see provisional conditions while waiting or trade during the countdown. Markets then advance independently. Pause, resume and early period closure apply across markets. The red **実験を終了** button asks for confirmation before ending all markets. Saved legacy rooms keep their previous admission and start behavior.
+- Before launch, reinstate students removed by mistake and assign markets again. Confirm the market counts. You have five seconds to cancel before private conditions appear, followed by the usual five-second trading countdown. Markets advance independently from period 1. Pause, resume and early closure apply across markets. Review outstanding orders before ending early. Legacy rooms retain their admission and launch flow.
 - Conditions JSON stores entry times, entry order, and final allocation. Fixed-attendance reshuffles use `participants-randomized`; open-admission closure and reallocation use `admission-closed`. Planned starts use `start-countdown`, and actual per-market starts use `period-started`.
 - The teacher's **全市場の結果** places each market's current period and green remaining-time label in one column. In the demo, teachers and students see the current period highlighted in gold. Statistics default to the current period. Selecting a past period changes quantities, prices, metrics, and the summarized institution, while progress, clocks, and status remain live.
 - The system manages matching, clocks, clearing, purchase order, and records. There are no student market moderators.

@@ -310,6 +310,9 @@ test("debrief mentions the history manipulation only after its material was show
   const unseen = makeRun(lesson(settings(["03-01", "23-01"])), "0012345", 0);
   state(unseen, 0);
   assert.deepEqual(withdraw(unseen, 100).debrief, []);
+  assert.equal(unseen.endReason, "student_withdrawal");
+  withdraw(unseen, 102, "teacher_end");
+  assert.equal(unseen.endReason, "student_withdrawal");
   const seen = makeRun(lesson(settings(["23-01"])), "0012345", 0);
   state(seen, 0);
   assert.match(withdraw(seen, 100).debrief![0], /歴史課題/);
@@ -503,6 +506,15 @@ test("teacher commands are idempotent; stale settings are rejected and later les
   );
   const v1 = (await service.studentView(student.code, student.token)).run!;
   await r.end();
+  assert.equal(
+    (await service.run(student.code, student.token, v1.id)).endReason,
+    "teacher_end",
+  );
+  assert.equal(
+    (await service.teacherView(r.teacher.code, r.teacher.token)).students[0]
+      .endReason,
+    "teacher_end",
+  );
   assert.equal(
     (await service.run(student.code, student.token, v1.id)).status,
     "withdrawn",

@@ -21,6 +21,7 @@ import { Downloads, Observer } from "../observations/client";
 import type { RobotEvent } from "../robot/protocol";
 import { ApplicantHeader, ApplicantPanel, TeacherPanel } from "./panels";
 import { useRoomSync } from "./use-room-sync";
+import { RunControl } from "./run-control";
 import styles from "./room.module.css";
 
 export function MatchingRoom({
@@ -37,6 +38,12 @@ export function MatchingRoom({
     t = translator(lang);
   const url = roomApiHref(code, role, "/matching");
   const { view, busy, notice, submittedRound, error, post } = useRoomSync(url);
+  const guard = {
+    expectedControl: view?.controls?.revision ?? 0,
+    joined: view?.joined ?? 0,
+    settingsRevision:
+      view && "settingsRevision" in view ? view.settingsRevision : undefined,
+  };
   const applicant = view?.role === "student" && view.variant !== "robot";
   const download = (
     <a
@@ -135,75 +142,108 @@ export function MatchingRoom({
           </div>
         )}
         {view?.role === "teacher" && teacherTools}
-        {!view && !error && !notice && (
-          <p role="status">{t("読み込み中…", "加载中…", "Loading…")}</p>
-        )}
-        {view?.variant === "robot" &&
-          view.role === "student" &&
-          view.config.kp &&
-          view.sessionTag && (
-            <Observer
-              target={{ code, sessionTag: view.sessionTag }}
-              stage={
-                view.phase === "waiting" ? "waiting" : view.participant.stage
-              }
-              round={view.participant.round}
-              version={view.participant.version}
-            />
+        <RunControl
+          student={
+            view?.role === "student"
+              ? view.variant === "robot"
+                ? { task: view.participant.version }
+                : {
+                    task: view.study?.round,
+                    forced: view.study?.forced,
+                    deadline: view.study?.deadlineAt ?? null,
+                    submitted: "report" in view && !!view.report,
+                  }
+              : undefined
+          }
+          controls={view?.controls}
+          serverNow={view?.serverNow}
+          teacher={role === "teacher"}
+          running={view?.phase === "running"}
+          busy={busy}
+          onChange={(action) => void post({ action, ...guard })}
+        >
+          {!view && !error && !notice && (
+            <p role="status">{t("読み込み中…", "加载中…", "Loading…")}</p>
           )}
-        {view?.variant === "robot" &&
-          (view.role === "teacher" ? (
-            <RobotTeacher
+          {view?.variant === "robot" &&
+            view.role === "student" &&
+            view.config.kp &&
+            view.sessionTag && (
+              <Observer
+                target={{ code, sessionTag: view.sessionTag }}
+                stage={
+                  view.phase === "waiting" ? "waiting" : view.participant.stage
+                }
+                round={view.participant.round}
+                version={view.participant.version}
+              />
+            )}
+          {view?.variant === "robot" &&
+            (view.role === "teacher" ? (
+              <RobotTeacher
+                v={view}
+                busy={busy}
+                command={(action) =>
+                  post(action === "finish" ? { action } : { action, ...guard })
+                }
+                download={
+                  <>
+                    {download}
+                    {view.config.kp && <Downloads code={code} />}
+                  </>
+                }
+              />
+            ) : (
+              <RobotParticipant
+                view={view}
+                busy={busy}
+                onEvent={(ver, event: RobotEvent) =>
+                  post({
+                    action: "robot",
+                    version: ver,
+                    event,
+                  })
+                }
+              />
+            ))}
+          {applicant && (
+            <ApplicantPanel
+              key={view.study?.round}
               v={view}
               busy={busy}
-              command={(action) => post({ action })}
-              download={
-                <>
-                  {download}
-                  {view.config.kp && <Downloads code={code} />}
-                </>
-              }
-            />
-          ) : (
-            <RobotParticipant
-              view={view}
-              busy={busy}
-              onEvent={(ver, event: RobotEvent) =>
-                post({
-                  action: "robot",
-                  version: ver,
-                  event,
+              submit={(report) =>
+                void post({
+                  action: "submit",
+                  report,
+                  round: view.study?.round,
                 })
               }
             />
-          ))}
-        {applicant && (
-          <ApplicantPanel
-            key={view.study?.round}
-            v={view}
-            busy={busy}
-            submit={(report) =>
-              void post({ action: "submit", report, round: view.study?.round })
-            }
-          />
-        )}
-        {view?.variant !== "robot" && view?.role === "teacher" && (
-          <TeacherPanel
-            v={view}
-            busy={busy}
-            onClock={post}
-            onSave={(grouping, revision) =>
-              api<void>(
-                url,
-                { action: "configure", grouping, revision },
-                AbortSignal.timeout?.(8000),
-                { keepalive: true },
-              )
-            }
-            command={(action, grouping) => post({ action, grouping })}
-            download={download}
-          />
-        )}
+          )}
+          {view?.variant !== "robot" && view?.role === "teacher" && (
+            <TeacherPanel
+              v={view}
+              busy={busy}
+              onClock={post}
+              onSave={(grouping, revision) =>
+                api<void>(
+                  url,
+                  { action: "configure", grouping, revision },
+                  AbortSignal.timeout?.(8000),
+                  { keepalive: true },
+                )
+              }
+              command={(action, grouping) =>
+                post(
+                  action === "finish"
+                    ? { action }
+                    : { action, grouping, ...guard },
+                )
+              }
+              download={download}
+            />
+          )}
+        </RunControl>
       </main>
     </div>
   );

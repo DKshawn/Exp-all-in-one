@@ -1,5 +1,6 @@
 "use client";
 
+import { StudentWorkspace } from "@/components/student-recovery";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -188,13 +189,15 @@ export default function DemoRoom({
             : view.phase === "paused"
               ? "時計と仮想参加者を停止中です。「再開」を押すと続けられます。"
               : market.stage === "countdown"
-                ? "全市場の開始まで5秒間カウントダウンします。"
+                ? market.preparingStart
+                  ? "開始準備中です。教員画面で開始を取り消せます。"
+                  : "全市場の取引開始まで5秒間カウントダウンします。"
                 : market.stage === "feedback"
                   ? "市場全員で8秒間、最終期の結果を確認します。時間が来ると自動で進みます。"
                   : teacher
                     ? "各市場は独立して次の期へ進みます。一時停止・再開は全市場に適用されます。"
                     : view.phase === "waiting"
-                      ? "割り当てが完了しました。教員画面の「実験を開始」で5秒後に取引が始まります。"
+                      ? "割り当てが完了しました。開始準備とカウントダウンの後に取引が始まります。"
                       : market.stage === "done"
                         ? "あなたの市場の実験は終了しました。教員画面で全市場の進行状況と結果を確認できます。"
                         : market.stage === "cda"
@@ -221,7 +224,7 @@ export default function DemoRoom({
             設定した{view.config.markets}市場・{view.config.capacity}
             人の実験を体験できます。あなた1人と仮想参加者
             {view.config.capacity - 1}
-            人が入室済みです。教員画面で市場と役割をランダムに割り当て、開始すると5秒後に取引が始まります。あなた以外の参加者は自動で取引します。
+            人が入室済みです。教員画面で市場と役割をランダムに割り当て、開始準備とカウントダウンの後に取引が始まります。あなた以外の参加者は自動で取引します。
           </p>
           <p className="demo-note">
             {view.study?.lobby?.admission
@@ -257,25 +260,27 @@ export default function DemoRoom({
     <div
       className={`demo-workspace${!teacher && view.phase !== "waiting" && !view.me.withdrawnAt ? " demo-trading" : ""}`}
     >
-      <StudyRoom
-        key={`${state.generation}-${teacher}`}
-        view={view}
-        now={now}
-        command={session.command}
-        disabled={false}
-        connected
-        error={state.error}
-        notice=""
-        retry={() => {}}
-        demo
-        toolbar={
-          controlsTarget ? createPortal(toolbar, controlsTarget) : toolbar
-        }
-        onConfigure={() =>
-          onConfigure(view.config, session.getGeneratorConfig())
-        }
-        loadExport={session.exportData}
-      />
+      <StudentWorkspace key={state.generation}>
+        <StudyRoom
+          key={`${state.generation}-${teacher}`}
+          view={view}
+          now={now}
+          command={session.command}
+          disabled={false}
+          connected
+          error={state.error}
+          notice=""
+          retry={() => {}}
+          demo
+          toolbar={
+            controlsTarget ? createPortal(toolbar, controlsTarget) : toolbar
+          }
+          onConfigure={() =>
+            onConfigure(view.config, session.getGeneratorConfig())
+          }
+          loadExport={session.exportData}
+        />
+      </StudentWorkspace>
     </div>
   );
 }

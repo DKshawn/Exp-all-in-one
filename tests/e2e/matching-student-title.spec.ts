@@ -1,3 +1,5 @@
+import { startMatching } from "./helpers/safe-start";
+import { approveStart } from "./helpers/safe-start";
 import { seniorQuiz } from "../../src/experiments/pgg/server/paired-content";
 import {
   assignParticipantPlan,
@@ -436,11 +438,7 @@ test("full 12/9 live room flow introduces the 6+1 quiz and covers T/L/LS formats
     expect(payload.match(privateMarketId)?.[0]).toBeUndefined();
   await expectStudentPage(page);
 
-  await expect(
-    await request.post(api + "/matching?session=teacher", {
-      data: { action: "start" },
-    }),
-  ).toBeOK();
+  await startMatching(request, api + "/matching?session=teacher");
 
   await enterActivity(page, "次は第1期の練習です");
   const progress = page.getByRole("progressbar", { name: "実験全体の進捗" });
@@ -742,11 +740,7 @@ test("Kojima introduces practice in a classroom and demo when only practice is e
   ).toBeOK();
   await page.goto(`/room/${code}`);
   await expect(page.getByText(/実験が始まるまで/)).toBeVisible();
-  await expect(
-    await request.post(api + "/matching?session=teacher", {
-      data: { action: "start" },
-    }),
-  ).toBeOK();
+  await startMatching(request, api + "/matching?session=teacher");
   const practice = page.getByRole("heading", { name: "第1期 練習ラウンド" });
   await expect(
     page.getByRole("heading", { name: "次は第1期の練習です" }),
@@ -797,6 +791,7 @@ test("Kojima introduces practice in a classroom and demo when only practice is e
   await page.locator('select[name="quizEnabled"]').selectOption("off");
   await page.locator('select[name="practiceEnabled"]').selectOption("on");
   await page.getByRole("button", { name: "デモを作成" }).click();
+  approveStart(page);
   await page.getByRole("button", { name: "実験を開始" }).click();
   await checkCutoffPractice(page);
 });
@@ -869,6 +864,7 @@ test("Kojima demo retains the configured seat and switches market and answer tog
   await expect(attendance).toHaveValue("11");
   await attendance.fill("4");
   await attendance.fill("40");
+  approveStart(page);
   await click("実験を開始");
   await click("次へ進む");
   await click("次へ進む");
@@ -882,7 +878,7 @@ test("Kojima demo retains the configured seat and switches market and answer tog
   await expect(choice).not.toBeChecked();
   await seat.fill("11");
   await expect(info).toHaveText(["2000社", "2000人", "100社"]);
-  await choice.check();
+  await expect(choice).toBeChecked();
   await click("この内容で確定する");
   await expect(page.getByRole("figure")).toBeVisible();
   await seat.fill("41");
@@ -917,11 +913,7 @@ test("Kojima live cutoff practice opens the guide only in round one", async ({
       data: { studentId: "Guide", nickname: "Trial", pin: "1234" },
     }),
   ).toBeOK();
-  await expect(
-    await request.post(api + "/matching?session=teacher", {
-      data: { action: "start" },
-    }),
-  ).toBeOK();
+  await startMatching(request, api + "/matching?session=teacher");
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/room/" + code);
   await checkCutoffPractice(page);
@@ -964,11 +956,7 @@ test("L0426 separates a 71-point tied choice from the reference rankings", async
       }),
     ).toBeOK();
   }
-  await expect(
-    await request.post(api + "/matching?session=teacher", {
-      data: { action: "start" },
-    }),
-  ).toBeOK();
+  await startMatching(request, api + "/matching?session=teacher");
   await page.goto("/room/" + code);
   // Round 1 is L0426 (n=2000, tied 71-pt candidates J and H). Include G, E, F, H (skipping tied J).
   await expect(
@@ -1064,11 +1052,7 @@ test("the short-list cutoff room reveals the number who listed the firm only aft
       }),
     ).toBeOK();
   }
-  await expect(
-    await request.post(api + "/matching?session=teacher", {
-      data: { action: "start" },
-    }),
-  ).toBeOK();
+  await startMatching(request, api + "/matching?session=teacher");
   await page.goto("/room/" + code);
   await page.getByRole("button", { name: "次へ進む" }).click();
   await expect(page.getByText("ここから市場が変わります。")).toBeVisible();
@@ -1092,6 +1076,7 @@ test("the short-list cutoff room reveals the number who listed the firm only aft
   await expect(listing.locator("strong")).toHaveText("人数・該当者は不明");
   await expect(page.getByText(/候補がちょうど/)).toHaveCount(0);
   await page.getByRole("radio", { name: "全員を断る", exact: true }).check();
+  await page.reload();
   await expect(page.getByRole("button", { name: "画面ガイド" })).toHaveCount(0);
   await expect(countNote).toHaveCount(0);
   await expect(
@@ -1161,6 +1146,7 @@ test("the short neutral demo shows all nine cutoff markets", async ({
   await page.locator('select[name="quizEnabled"]').selectOption("off");
   await page.locator('select[name="practiceEnabled"]').selectOption("off");
   await page.getByRole("button", { name: "デモを作成" }).click();
+  approveStart(page);
   await page.getByRole("button", { name: "実験を開始" }).click();
 
   const { perBlock } = getScheduleCounts("short");
@@ -1269,6 +1255,7 @@ test("classroom setup presets and solo demo support neutral wording, multi-peer 
   await page.locator('select[name="practiceEnabled"]').selectOption("off");
   await page.getByRole("button", { name: "デモを作成" }).click();
   await page.getByRole("spinbutton", { name: "デモ入室人数" }).fill("3");
+  approveStart(page);
   await page.getByRole("button", { name: "実験を開始" }).click();
   const next = page.getByRole("button", { name: "次へ進む" });
   await next.click();
@@ -1316,6 +1303,7 @@ test("Kojima demo shows the reminder per round and submits more than 250 operati
   await expect(payment).not.toBeChecked();
   await payment.check();
   await page.getByRole("button", { name: "デモを作成" }).click();
+  approveStart(page);
   await page.getByRole("button", { name: "実験を開始" }).click();
   const next = page.getByRole("button", { name: "次へ進む" });
   await next.click();
@@ -1455,14 +1443,11 @@ test("OSF Matching locks the live plan and pays one independent demo bonus", asy
           data: { studentId: "0012345", nickname: "OSF" },
         }),
       ).toBeOK();
-      await expect(
-        await page.request.post(api + "/matching?session=teacher", {
-          data: { action: "start" },
-        }),
-      ).toBeOK();
+      await startMatching(page.request, api + "/matching?session=teacher");
       await student.goto("/room/" + code);
     } else {
       await page.getByRole("button", { name: "デモを作成" }).click();
+      approveStart(page);
       await page.getByRole("button", { name: "実験を開始" }).click();
     }
     await finishOsf(student);
@@ -1720,12 +1705,10 @@ test("Pilot to OSF series saves a single payment per human after one admission",
   expect(
     (await page.request.post(pay, { data: { minutes: 90 } })).status(),
   ).toBe(409);
-  await expect(
-    await page.request.post(
-      "/api/rooms/" + steps[1].code + "/matching?session=teacher",
-      { data: { action: "start" } },
-    ),
-  ).toBeOK();
+  await startMatching(
+    page.request,
+    "/api/rooms/" + steps[1].code + "/matching?session=teacher",
+  );
   await rejoin();
   await finishOsf(student);
   const bill = await expectOnlySeriesReceipt(student);
@@ -1837,6 +1820,7 @@ test("Demo series configures Pilot and OSF before launch and exports a simulated
     .getByRole("button", { name: "次の実験へ" })
     .click();
   await expect(page.getByText("1点＝8円")).toBeVisible();
+  approveStart(page);
   await page.getByRole("button", { name: "実験を開始" }).click();
   await finishOsf(page);
   const bill = await expectOnlySeriesReceipt(page);
@@ -1881,7 +1865,7 @@ test("Demo series defers other experiment launches until shared settings", async
     await page.getByRole("button", { name: "次の実験へ" }).last().click();
     await page
       .getByRole("dialog")
-      .filter({ hasText: "次のデモを開始" })
+      .filter({ hasText: "現在のデモを残したまま" })
       .getByRole("button", { name: "次の実験へ" })
       .click();
   }

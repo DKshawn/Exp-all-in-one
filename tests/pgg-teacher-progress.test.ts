@@ -98,7 +98,20 @@ test("teacher progress follows individual submissions, group changes and surveys
       (await progress()).map((p) => p.stage),
       ["ready", "ready", "ready", "pre"],
     );
-    await teacher("advance", { rev: (await host()).rev, ready: 3 });
+    const start = { rev: (await host()).rev, ready: 3 };
+    now += 299_999;
+    await assert.rejects(teacher("advance", start), /制限時間/);
+    await assert.rejects(
+      teacher("advance", { ...start, excludeIncomplete: 1 }),
+      /制限時間/,
+    );
+    now++;
+    await assert.rejects(teacher("advance", start), /未完了人数/);
+    await assert.rejects(
+      teacher("advance", { ...start, excludeIncomplete: 2 }),
+      /未完了人数/,
+    );
+    await teacher("advance", { ...start, excludeIncomplete: 1 });
     now += 10_000;
     await student(0, "vote", { round: 1, value: 0 });
     const first = await progress();

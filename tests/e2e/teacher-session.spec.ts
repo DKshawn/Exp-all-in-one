@@ -1,3 +1,4 @@
+import { removeFixture } from "./helpers/fixture-room";
 import { expect, test } from "@playwright/test";
 import { verificationTarget } from "../../scripts/verification-target";
 import type { RoomSummary } from "../../src/lib/room-management";
@@ -379,14 +380,7 @@ test("one teacher login protects entry and authorizes all experiments and manage
       .getByRole("button", { name: "管理画面に入る", exact: true })
       .click();
     await expect(page).toHaveURL(`/room/${original}?entry=teacher`);
-    for (const code of codes)
-      expect(
-        (
-          await page.request.delete(`/api/rooms/${code}`, {
-            data: { confirmed: true },
-          })
-        ).ok(),
-      ).toBe(true);
+    for (const code of codes) await removeFixture(page.request, code);
     codes.length = 0;
     await page.goto("/teacher");
     await page.getByRole("button", { name: "ログアウト", exact: true }).click();
@@ -400,15 +394,7 @@ test("one teacher login protects entry and authorizes all experiments and manage
   } finally {
     // Clean up only this test's rooms, even if the UI check failed or logged out.
     for (const code of codes)
-      expect
-        .soft(
-          (
-            await page.request.delete(`/api/rooms/${code}`, {
-              data: { confirmed: true, accessKey },
-            })
-          ).ok(),
-        )
-        .toBe(true);
+      await removeFixture(page.request, code, undefined, accessKey);
     await outsider.close();
   }
 });

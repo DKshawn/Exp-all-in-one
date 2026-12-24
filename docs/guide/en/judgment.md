@@ -2,6 +2,10 @@
 
 [日本語](../ja/judgment.md) · [中文](../zh-CN/judgment.md) · [English](../en/judgment.md)
 
+Students are notified if the teacher ends the activity early. Untimed questions restore partial responses when reopened in the same tab. Timed trials keep their original interruption and deadline rules.
+
+Review the unfinished count before ending a task. New interruptions distinguish participant withdrawal from teacher closure. The trial CSV records `student_withdrawal` or `teacher_end` in `end_reason`. Older records without a reason keep a blank field.
+
 When [a series](classroom.md) includes Judgement and collects student IDs, the seven-digit requirement applies throughout. Select tasks on the Judgement setup page. The ZIP contains a separate `judgment.csv` with responses for each experiment.
 
 Teachers choose [student entry fields](classroom.md) when creating the room. Nickname and student ID are selected by default. The reentry PIN is off by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.

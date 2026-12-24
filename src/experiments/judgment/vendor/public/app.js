@@ -5,7 +5,7 @@ import { createTimedAttempt, captureTimedInput, finishTimedAttempt } from './tim
 import { rankingHTML, mountRanking, RANKING_CONTROL } from './ranking.js';
 import { createPreviewState, previewRun } from './preview-state.js';
 
-export function mountJudgment(app,{code='',isPreview=false,protocols=[],onPreviewState=()=>{},initialLanguage,onLanguageChange=()=>{},onLanguageDisabled=()=>{}}={}) {
+export function mountJudgment(app,{studentStore,report,code='',isPreview=false,protocols=[],onPreviewState=()=>{},initialLanguage,onLanguageChange=()=>{},onLanguageDisabled=()=>{}}={}) {
 let disposed=false;const controller=new AbortController();
 app.innerHTML='<p class="loading">読み込み中…</p>';
 const $=(selector,root=app)=>root.querySelector(selector);
@@ -173,7 +173,11 @@ function render(state,resume={}){
   reset();
   currentRun=state;view=state.status==='active'?'running':'finished';
   if(isPreview)onPreviewState({index:state.currentIndex,total:state.totalTrials,status:state.status});
-  if(state.status!=='active')return finish(state);
+  if(!isPreview)report?.({task:state.id,ended:state.endReason==="teacher_end"});
+  if(state.status!=='active'){
+    if(!isPreview)studentStore?.discard("judgment");
+    return finish(state);
+  }
   const trial=localizeTrial(state.trial,language);
   if(state.studentId?.startsWith('#')&&trial.fields.some(f=>f.id==='partnerStudentId')){
     const labels={ja:'話し相手の参加番号',zh:'交谈对象的参与编号',en:'Partner’s participant number'};
@@ -201,6 +205,18 @@ function render(state,resume={}){
     '<div class="task-bottom"><button id="withdraw" class="text-button">'+escape(t('中止する'))+'</button></div>'+
     '<dialog id="withdraw-dialog" aria-labelledby="withdraw-title"><h2 id="withdraw-title">'+escape(t('ここで実験を終了しますか。'))+'</h2><div class="dialog-actions"><button id="keep-going" class="button secondary">'+escape(t('戻る'))+'</button><button id="confirm-withdraw" class="button primary">'+escape(t('終了する'))+'</button></div><p id="withdraw-error" class="form-error" role="alert"></p></dialog></main>';
   const form=$('#answer-form'),next=$('#next'),error=$('#answer-error'),dialog=$('#withdraw-dialog');
+  // Timed trials keep their existing interruption and deadline rules.
+  if(!isPreview){
+    const key=state.id+"."+state.currentIndex;
+    const saved=studentStore?.draft("judgment",key);
+    if(trial.responseWindowMs||!saved)studentStore?.discard("judgment");
+    if(!trial.responseWindowMs){
+      resume.draft??=saved?.inputs;
+      const remember=()=>studentStore?.save("judgment",key,{inputs:captureDraft(form).filter(item=>item.key!=="partnerStudentId"&&item.key!=="pairCode")});
+      form.addEventListener("input",remember);
+      form.addEventListener("change",remember);
+    }
+  }
   restoreDraft(form,resume.draft);reportError(error,resume.error||'');
   const ranking=trial.rankFields?mountRanking($('.ranking-board',form),trial,{language,scroll:resume.rankingScroll}):null;
   let busy=false,frozen=storage.get('pending.'+state.id);

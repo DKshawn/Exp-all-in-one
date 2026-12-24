@@ -39,7 +39,7 @@ export function JudgmentTeacherRoom({
     [busy, setBusy] = useState(false),
     [needsLogin, setNeedsLogin] = useState(false);
   const [preview, setPreview] = useState<PreviewProtocol[] | null>(null),
-    [ending, setEnding] = useState(false);
+    [ending, setEnding] = useState<string | null>(null);
   const commandPending = useRef<Command | null>(null),
     busyRef = useRef(false);
   const base = `/api/rooms/${code}/judgment`;
@@ -100,7 +100,7 @@ export function JudgmentTeacherRoom({
       setData(view);
       setSettings(view.settings);
       commandPending.current = null;
-      setEnding(false);
+      setEnding(null);
     } catch (e) {
       setError(errorMessage(e));
       if (e instanceof ApiError && e.status < 500)
@@ -205,13 +205,26 @@ export function JudgmentTeacherRoom({
                     <EndExperimentButton
                       label={t("実験を終了")}
                       disabled={busy}
-                      onClick={() => setEnding(true)}
+                      onClick={() => setEnding(data.lesson?.id ?? null)}
                     />
                   ) : (
                     <button
                       className="button primary"
                       disabled={busy || !settings.studyIds.length}
-                      onClick={() => void command("start")}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            t("参加者 {count} 人", {
+                              count: data.students.length,
+                            }) +
+                              "\n" +
+                              t("{count}課題を開始しますか？", {
+                                count: settings.studyIds.length,
+                              }),
+                          )
+                        )
+                          void command("start");
+                      }}
                     >
                       {t(
                         busy
@@ -268,7 +281,17 @@ export function JudgmentTeacherRoom({
                       {data.students.map((s) => (
                         <tr key={s.studentId}>
                           <td>{s.studentId}</td>
-                          <td>{t(s.status ? statuses[s.status] : "待機中")}</td>
+                          <td>
+                            {t(
+                              s.endReason === "teacher_end"
+                                ? "教員が終了"
+                                : s.endReason === "student_withdrawal"
+                                  ? "本人が辞退"
+                                  : s.status
+                                    ? statuses[s.status]
+                                    : "待機中",
+                            )}
+                          </td>
                           <td>
                             {s.totalTrials
                               ? `${s.answered} / ${s.totalTrials}`
@@ -317,12 +340,14 @@ export function JudgmentTeacherRoom({
       {preview && (
         <JudgmentPreview protocols={preview} onClose={() => setPreview(null)} />
       )}
-      {ending && (
+      {ending && running && data?.lesson?.id === ending && (
         <EndDialog
+          pending={data.students.filter((s) => s.status === "active").length}
+          waiting={data.students.filter((s) => s.status === null).length}
           language={language}
           busy={busy}
           error={error}
-          onCancel={() => setEnding(false)}
+          onCancel={() => setEnding(null)}
           onConfirm={() => void command("end")}
         />
       )}
@@ -330,12 +355,16 @@ export function JudgmentTeacherRoom({
   );
 }
 function EndDialog({
+  pending,
+  waiting,
   language,
   busy,
   error,
   onCancel,
   onConfirm,
 }: {
+  pending: number;
+  waiting: number;
   language: Language;
   busy: boolean;
   error: string;
@@ -361,6 +390,9 @@ function EndDialog({
       }}
     >
       <h2 id="judgment-end-title">{t("今回の実施を終了しますか？")}</h2>
+      <p>
+        {t("回答中")} {pending} · {t("待機中の学生")} {waiting}
+      </p>
       <p>{t("回答中の学生も終了します。保存済みの回答は残ります。")}</p>
       {error && (
         <p role="alert" className="error-message">

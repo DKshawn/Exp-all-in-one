@@ -1,3 +1,4 @@
+import { approveStart } from "./helpers/safe-start";
 import { test, expect } from "@playwright/test";
 import { signInTeacher } from "./helpers/teacher-login";
 
@@ -25,11 +26,16 @@ test("static questions account for active time and exclude the withdrawal dialog
         data: { studentId: "0012345", nickname: "Classmate" },
       }),
     ).toBeOK();
+    approveStart(page);
     await page.getByRole("button", { name: "実施を開始", exact: true }).click();
     const student = await context.newPage();
     await student.clock.install();
     await student.goto("/room/" + code);
     await expect(student.locator("#answer-form")).toBeVisible();
+    const answer = student.locator('#answer-form input[type="number"]');
+    await answer.fill("41");
+    await student.reload();
+    await expect(answer).toHaveValue("41");
     await student.clock.fastForward(1000);
     await student.locator("#withdraw").click();
     await student.clock.fastForward(5000);

@@ -1,3 +1,4 @@
+import { launchMs, resumeClock, type Controls, type Guard } from "../control";
 import type { EntryFields } from "@/lib/entry-fields";
 import { robotBank } from "./robot-bank";
 import { randomInt } from "node:crypto";
@@ -31,7 +32,10 @@ import {
   type InformationLevel,
 } from "../information";
 import { database, type Database, type Sql } from "@/lib/server/database";
-import { claimCode } from "@/lib/server/experiment-registry";
+import {
+  claimCode,
+  requireCurrentRoom,
+} from "@/lib/server/experiment-registry";
 import {
   assertTeacherAccess,
   digest,
@@ -118,6 +122,7 @@ type RoomSettings = { title: string; password: string } & (
 );
 
 type Room = {
+  controls: Controls | null;
   settings_revision: number;
   chen_study: Study | null;
   information_level: InformationLevel;
@@ -186,7 +191,12 @@ async function advanceStudy(tx: Sql, r: Room, study: Study, now: number) {
 // Deadlines survive disconnections and server restarts. Only unfinished
 // markets are graded. Store substitutions in history, never as human reports.
 async function settleExpired(tx: Sql, r: Room, now: number) {
-  while (r.phase === "running" && r.chen_study && expired(r.chen_study, now)) {
+  while (
+    r.controls?.pausedAt === undefined &&
+    r.phase === "running" &&
+    r.chen_study &&
+    expired(r.chen_study, now)
+  ) {
     const study = r.chen_study;
     const method = methodFor(study);
     const autoFill = study.forced ? "teacher_forced" : "timeout";
@@ -390,7 +400,23 @@ export class MatchingService {
     token: string | undefined,
     role: RoomSession,
   ) {
-    const initial = await room(this.db, code);
+    let initial = await room(this.db, code);
+    if (
+      initial.controls?.startsAt !== undefined &&
+      this.now() >= initial.controls.startsAt
+    ) {
+      await this.command(
+        code,
+        token,
+        "activate",
+        undefined,
+        undefined,
+        undefined,
+        role,
+      );
+      initial = await room(this.db, code);
+    }
+    if (initial.controls?.pausedAt !== undefined) return initial;
     if (
       initial.phase !== "running" ||
       !initial.chen_study ||
@@ -411,7 +437,12 @@ export class MatchingService {
       const r = await room(tx, code, true);
       requireTeacher(r, token);
       const now = this.now();
-      if (!r.chen_study || r.phase !== "running")
+      await requireCurrentRoom(code, tx);
+      if (
+        r.controls?.pausedAt !== undefined ||
+        !r.chen_study ||
+        r.phase !== "running"
+      )
         throw new AuctionError("現在は操作できません。", 409);
       if (expired(r.chen_study, now)) return settleExpired(tx, r, now);
       const next = changeClock(r.chen_study, command, now);
@@ -579,12 +610,15 @@ export class MatchingService {
           r.capacity === 0;
         if (
           r.phase !== "waiting" ||
+          r.controls?.startsAt !== undefined ||
           r.joined >= (open ? MAX_ROOM_PARTICIPANTS : r.capacity)
         )
           throw new AuctionError(
             "このルームの受付は終了しました。",
             409,
-            r.phase === "waiting" ? "ROOM_FULL" : "ENTRY_CLOSED",
+            r.phase === "waiting" && !r.controls?.startsAt
+              ? "ROOM_FULL"
+              : "ENTRY_CLOSED",
           );
         requireNewSeatNickname(reentryOnly);
         const order = r.joined + 1;
@@ -669,6 +703,8 @@ export class MatchingService {
   ): Promise<View> {
     const r = await this.currentRoom(code, token, role);
     const base = {
+      controls: r.controls ?? undefined,
+      serverNow: this.now(),
       profile: r.profile,
       byAttendance: r.arrival_treatment !== null,
       code,
@@ -834,7 +870,7 @@ export class MatchingService {
       return {
         ...shared,
         role,
-        serverNow: Date.now(),
+        serverNow: this.now(),
         participant: {
           ...studentPresentation(participant, cfg.showPayment),
           ...(r.phase === "waiting" && {
@@ -850,7 +886,10 @@ export class MatchingService {
     const design = roomDesign(r);
     const chenBase = {
       ...base,
-      serverNow: r.chen_study ? this.now() : undefined,
+      serverNow:
+        r.chen_study || r.controls?.startsAt
+          ? (r.controls?.pausedAt ?? this.now())
+          : undefined,
       informationLevel: r.information_level,
       groupSize: design.truth.length,
       companyCount: design.companies.length,
@@ -957,13 +996,93 @@ export class MatchingService {
   async command(
     code: string,
     token: string | undefined,
-    action: "start" | "finish" | "configure",
+    action:
+      | "start"
+      | "finish"
+      | "configure"
+      | "activate"
+      | "cancelStart"
+      | "pause"
+      | "resume",
     setting?: GroupingUpdate,
     revision?: number,
+    guard?: Guard,
+    role: RoomSession = "teacher",
   ) {
     await this.db.transaction(async (tx) => {
       const r = await room(tx, code, true);
-      requireTeacher(r, token);
+      if (action === "activate" && role === "student")
+        await applicant(tx, code, token);
+      else requireTeacher(r, token);
+      if (action !== "activate") await requireCurrentRoom(code, tx);
+      const now = this.now(),
+        current = r.controls ?? { revision: 0 };
+      const save = async (data: Partial<Controls>) => {
+        await tx.query(
+          "UPDATE matching_rooms SET controls=$2::jsonb WHERE code=$1",
+          [
+            code,
+            JSON.stringify({
+              ...current,
+              ...data,
+              revision: current.revision + 1,
+            }),
+          ],
+        );
+      };
+      const conflict = () =>
+        new AuctionError(
+          "状況が変わりました。もう一度確認してください。",
+          409,
+          "SETTINGS_CHANGED",
+        );
+      if (
+        guard &&
+        (guard.joined !== r.joined ||
+          guard.expectedControl !== current.revision ||
+          (guard.settingsRevision !== undefined &&
+            guard.settingsRevision !== r.settings_revision))
+      )
+        throw conflict();
+      if (action === "activate") {
+        if (
+          !current.startsAt ||
+          now < current.startsAt ||
+          r.phase !== "waiting"
+        )
+          return;
+        await save({ startsAt: undefined });
+        action = "start";
+      } else if (action === "cancelStart") {
+        if (
+          !current.startsAt ||
+          now >= current.startsAt ||
+          r.phase !== "waiting"
+        )
+          throw conflict();
+        return save({ startsAt: undefined });
+      } else if (current.startsAt !== undefined) throw conflict();
+      if (action === "resume") {
+        if (r.phase !== "running" || current.pausedAt === undefined)
+          throw conflict();
+        const from = current.pausedAt,
+          to = Math.max(now, from);
+        if (r.chen_study)
+          await tx.query(
+            "UPDATE matching_rooms SET chen_study=$2::jsonb WHERE code=$1",
+            [code, JSON.stringify(resumeClock(r.chen_study, to - from))],
+          );
+        return save({
+          pausedAt: undefined,
+          pauses: [...(current.pauses ?? []), { from, to }],
+        });
+      }
+      if (current.pausedAt !== undefined) throw conflict();
+      if (action === "pause") {
+        if (r.chen_study) await settleExpired(tx, r, now);
+        if (r.phase !== "running") throw conflict();
+        return save({ pausedAt: now });
+      }
       // A delayed save must neither advance a live round nor replace a newer edit.
       if (action === "configure") {
         if (r.phase !== "waiting" || r.robot_config)
@@ -1064,6 +1183,18 @@ export class MatchingService {
           throw new AuctionError("参加者の入室を待ってください。", 409);
         if (r.capacity > 0 && r.joined !== r.capacity)
           throw new AuctionError("全員の入室を待ってください。", 409);
+        if (guard) {
+          if (
+            r.arrival_treatment &&
+            !planGrouping(
+              r.joined,
+              roomDesign(r).companies.length,
+              roomGrouping(r),
+            ).ready
+          )
+            throw conflict();
+          return save({ startsAt: now + launchMs });
+        }
         let capacity = r.joined;
         if (r.arrival_treatment) {
           const grouping = roomGrouping(r);
@@ -1152,7 +1283,7 @@ export class MatchingService {
                SET robot_state=robot_state || jsonb_build_object('openedAt',$2::bigint),
                    robot_view=robot_view || jsonb_build_object('openedAt',$2::bigint)
                WHERE room=$1 AND robot_state->>'stage'='decision' AND robot_state->>'version'='0'`,
-              [code, Date.now()],
+              [code, this.now()],
             );
           } else
             await tx.query(
@@ -1192,6 +1323,8 @@ export class MatchingService {
     const expiration = await this.db.transaction(async (tx) => {
       const r = await room(tx, code, "submit");
       const s = await applicant(tx, code, token, "submit");
+      if (r.controls?.pausedAt !== undefined)
+        throw new AuctionError("一時停止中です。", 409);
       if (r.robot_config)
         throw new AuctionError("操作を確認してください。", 409);
       const base = roomDesign(r);
@@ -1327,6 +1460,8 @@ export class MatchingService {
         [code, digest(token ?? "")],
       );
       if (!rows[0]) throw new AuctionError("もう一度入室してください。", 401);
+      if (r.controls?.pausedAt !== undefined)
+        throw new AuctionError("一時停止中です。", 409);
       const state = rows[0].robot_state;
       if (!isV3Run(state))
         throw new AuctionError("旧プロトコルのルームは再開できません。", 409);
@@ -1342,9 +1477,16 @@ export class MatchingService {
       )
         throw new AuctionError("現在は提出できません。", 409);
       let updated: Run;
-      const now = Date.now();
+      const now = this.now();
       try {
-        updated = transition(robotBank, state, version, event, now);
+        updated = transition(
+          robotBank,
+          state,
+          version,
+          event,
+          now,
+          r.controls?.pauses,
+        );
       } catch (error) {
         if (error instanceof ProtocolError)
           throw new AuctionError("画面を更新して操作を確認してください。", 409);
@@ -1443,7 +1585,7 @@ export class MatchingService {
   async list(key: string): Promise<RoomSummary[]> {
     assertTeacherAccess(key);
     const { rows } = await this.db.query<Room & { current_round: number }>(
-      `SELECT code,title,profile,group_size,requested_groups,robot_config,chen_study,arrival_treatment,phase,created_at,capacity,joined,CASE WHEN robot_config IS NOT NULL THEN (SELECT COALESCE(max((robot_view->>'round')::int),0) FROM matching_applicants WHERE room=code) ELSE 0 END AS current_round FROM matching_rooms`,
+      `SELECT controls,code,title,profile,group_size,requested_groups,robot_config,chen_study,arrival_treatment,phase,created_at,capacity,joined,CASE WHEN robot_config IS NOT NULL THEN (SELECT COALESCE(max((robot_view->>'round')::int),0) FROM matching_applicants WHERE room=code) ELSE 0 END AS current_round FROM matching_rooms`,
     );
     // Project elapsed rounds without grading every inactive room just to
     // display the management list. Opening or exporting settles under lock.
@@ -1452,6 +1594,7 @@ export class MatchingService {
       while (
         r.phase === "running" &&
         r.chen_study &&
+        r.controls?.pausedAt === undefined &&
         expired(r.chen_study, now)
       ) {
         const study = r.chen_study;

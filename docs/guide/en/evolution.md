@@ -2,6 +2,8 @@
 
 Teachers choose [student entry fields](classroom.md) when creating the room. Nickname and student ID are selected by default. The reentry PIN is off by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
 
+Students see notices on resumption, a changed deadline or early closure. Nash demand decisions keep the current round’s selection on resumption. At the deadline the existing rule still uses the last value saved on the server.
+
 The language selected using the globe icon at the top right carries over to other experiments in the same browser.
 
 [日本語](../ja/evolution.md) · [中文](../zh-CN/evolution.md) · [English](../en/evolution.md)
@@ -11,6 +13,8 @@ Use [Combine experiments](classroom.md) to run several games. Choose a mode on e
 If the browser blocks preference storage, language changes apply to the open page. On narrow screens, edit each payoff directly and scroll inside the input to inspect long values.
 
 Each formal room accepts up to 5,000 registrations. **Demo participants** accepts 2 to 5,000 including the seat you control, with a default of six.
+
+Check the headcount and group sizes before launch. Review pending participants and any unsettled pairs before shortening, skipping or ending. With 30 seconds or less left, shortening can close the round immediately.
 
 ## Stag Hunt v3 (new room only)
 

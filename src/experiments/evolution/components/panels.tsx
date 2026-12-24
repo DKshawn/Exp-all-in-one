@@ -1,4 +1,5 @@
 "use client";
+import { StudentNotice, StudentTask } from "@/components/student-recovery";
 import { PublicRoomCode } from "@/components/series-room";
 import { useState, type ReactNode } from "react";
 import { CopyJoinLinkButton } from "@/components/copy-join-link-button";
@@ -62,16 +63,22 @@ function Decision({
   };
   if (continuous(view.settings))
     return (
-      <DemandDecision
-        settings={view.settings}
-        lang={lang}
-        busy={busy}
-        initialChoice={draftChoice}
-        saveDraft={(choice) =>
-          act({ kind: "draft", round: view.round, choice })
-        }
-        commit={commit}
-      />
+      <StudentTask
+        bucket="evolution"
+        task={String(view.round)}
+        done={selected !== null}
+      >
+        <DemandDecision
+          settings={view.settings}
+          lang={lang}
+          busy={busy}
+          initialChoice={draftChoice}
+          saveDraft={(choice) =>
+            act({ kind: "draft", round: view.round, choice })
+          }
+          commit={commit}
+        />
+      </StudentTask>
     );
   const options = displayChoices(lang, view.settings);
   return (
@@ -371,6 +378,23 @@ export function Panels({
       className={memoStudent ? "ev ev-room ev-memo-student" : "ev ev-room"}
       lang={lang}
     >
+      <StudentNotice
+        name="evolution"
+        hidden={v.role === "teacher"}
+        state={
+          v.role === "student" || v.code === "DEMO"
+            ? {
+                waiting: v.phase === "open",
+                assigned: v.phase === "ready",
+                paused: v.pausedAt !== null,
+                task: v.round + "/" + v.phase,
+                interrupted: mine?.status === "interrupted",
+                deadline: v.deadline,
+                submitted: !!mine && mine.choice !== null,
+              }
+            : null
+        }
+      />
       <div className="ev-heading">
         <h1>{v.title}</h1>
         <span className="ev-code">

@@ -1,3 +1,4 @@
+import { approveStart } from "./helpers/safe-start";
 import { signInTeacher } from "./helpers/teacher-login";
 import { expectEndButton } from "./helpers/end-experiment";
 import { expect, test, type Page } from "@playwright/test";
@@ -54,6 +55,7 @@ for (const experiment of ["exp1", "exp2"] as const) {
     await page
       .getByRole("button", { name: "分け方を確定して受付終了", exact: true })
       .click();
+    approveStart(page);
     await page
       .getByRole("button", { name: "全市場で実験を開始", exact: true })
       .click();
@@ -194,6 +196,7 @@ test("EMH Demo shares formal settings and confirms or releases them before tradi
   await page
     .locator(".emh-session-settings")
     .screenshot({ path: info.outputPath("demo-locked-conditions.png") });
+  approveStart(page);
   await page
     .getByRole("button", { name: "全市場で実験を開始", exact: true })
     .click();
@@ -268,6 +271,7 @@ test("Exp2 demo runs the default 12-person market with practice information", as
   await expect(page.locator(".emh-settings-summary")).toContainText("3回");
   await expect(page.locator(".emh-settings-summary")).toContainText("15秒");
   await expect(page.locator(".emh-settings-summary")).toContainText("40秒");
+  approveStart(page);
   await page.getByRole("button", { name: "全市場で実験を開始" }).click();
   const conditions = page.getByRole("button", {
     name: "実験条件",
@@ -549,6 +553,7 @@ test("Exp1 student demo shows the trading board, prices and records together", a
   await page.goto("/emh/demo");
   await page.getByRole("button", { name: "デモルームを作成" }).click();
   await page.getByRole("button", { name: "分け方を確定して受付終了" }).click();
+  approveStart(page);
   await page.getByRole("button", { name: "全市場で実験を開始" }).click();
   await page.getByRole("button", { name: "学生画面を見る" }).click();
   await expect(
@@ -612,6 +617,7 @@ test("student views use three font sizes and equal state dividend and probabilit
     await page
       .getByRole("button", { name: "分け方を確定して受付終了" })
       .click();
+    approveStart(page);
     await page.getByRole("button", { name: "全市場で実験を開始" }).click();
     await page
       .getByRole("region", { name: "ひとりデモの操作" })
@@ -701,6 +707,7 @@ for (const experiment of ["exp1", "exp2"] as const) {
     await page
       .getByRole("button", { name: "分け方を確定して受付終了" })
       .click();
+    approveStart(page);
     await page.getByRole("button", { name: "全市場で実験を開始" }).click();
     await page.getByRole("button", { name: "学生画面を見る" }).click();
     // One virtual trader submits only bids, so the unit expires without a bot-to-bot trade.
@@ -761,6 +768,7 @@ test("demo countdown displays private conditions before trading and can be pause
   await page.getByRole("combobox", { name: "実験" }).selectOption("exp2");
   await page.getByRole("button", { name: "デモルームを作成" }).click();
   await page.getByRole("button", { name: "分け方を確定して受付終了" }).click();
+  approveStart(page);
   await page.getByRole("button", { name: "全市場で実験を開始" }).click();
   await expect(page.getByText("開始まで", { exact: true })).toBeVisible();
   await expect(page.locator(".emh-countdown-card")).toHaveCount(0);
@@ -847,6 +855,7 @@ test("Exp1 student countdown highlights the trading conditions and clears when t
   await page.goto("/emh/demo");
   await page.getByRole("button", { name: "デモルームを作成" }).click();
   await page.getByRole("button", { name: "分け方を確定して受付終了" }).click();
+  approveStart(page);
   await page.getByRole("button", { name: "全市場で実験を開始" }).click();
   await page
     .getByRole("region", { name: "ひとりデモの操作" })
@@ -915,6 +924,7 @@ test("EMH demo controls preserve the session while switching views, advancing an
     panel.getByRole("button", { name: "30秒進める" }),
   ).toBeDisabled();
   await page.getByRole("button", { name: "分け方を確定して受付終了" }).click();
+  approveStart(page);
   await page.getByRole("button", { name: "全市場で実験を開始" }).click();
   await expect(panel.getByRole("button", { name: "次の期へ" })).toBeDisabled();
   await panel.getByRole("button", { name: "学生画面を見る" }).click();

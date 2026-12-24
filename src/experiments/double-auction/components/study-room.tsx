@@ -1,4 +1,9 @@
 "use client";
+import {
+  StudentNotice,
+  StudentTask,
+  useStudentDraft,
+} from "@/components/student-recovery";
 import { PublicRoomCode, useSeriesCode } from "@/components/series-room";
 
 import { StudentDownloads } from "@/components/student-downloads";
@@ -22,7 +27,7 @@ import { StudyMarketOverview } from "./study-market-overview";
 import { StudyMarketHistory } from "./study-market-history";
 import { StudyOrderBook } from "./study-order-book";
 import { StudyRoster, StudyWaitingRoom } from "./study-lobby";
-import { StudySetup } from "./study-setup";
+import { confirmStudyStart, StudySetup } from "./study-setup";
 import {
   StudyPersonalHistory,
   StudyTradeFeedback,
@@ -103,7 +108,32 @@ const stages: Record<StudyStage, string> = {
 };
 const money = (n: number | null | undefined) => `${decimal(n)} 円`;
 
-export function StudyRoom({
+export function StudyRoom(props: Props) {
+  const { view, demo } = props;
+  const market = view.study!.market;
+  const teacher = !!view.study!.teacher;
+  return (
+    <>
+      <StudentNotice
+        name="study"
+        hidden={teacher}
+        state={
+          !teacher || demo
+            ? {
+                starting: !!market.preparingStart,
+                waiting: view.phase === "waiting",
+                paused: view.phase === "paused",
+                withdrawn: !!view.me.withdrawnAt,
+                task: market.round,
+              }
+            : null
+        }
+      />
+      <StudyContent {...props} />
+    </>
+  );
+}
+function StudyContent({
   view,
   now,
   command,
@@ -362,7 +392,7 @@ export function StudyRoom({
   if (
     !teacher &&
     study.lobby &&
-    (view.phase === "waiting" || view.me.withdrawnAt)
+    (view.phase === "waiting" || market.preparingStart || view.me.withdrawnAt)
   )
     return (
       <StudyWaitingRoom
@@ -911,7 +941,34 @@ function TeacherControls({
   preparing: boolean;
   children: ReactNode;
 }) {
-  const [confirm, setConfirm] = useState<"finish" | "end-round" | null>(null);
+  const [request, setConfirm] = useState<{
+    type: "finish" | "end-round";
+    checkpoint?: string;
+    summary: string;
+  } | null>(null);
+  const confirm = request?.type,
+    { markets, checkpoint } = view.study!.teacher!;
+  const summary = markets
+    .map(
+      (m) =>
+        "市場" +
+        m.id +
+        "　" +
+        m.participantCount +
+        "人　" +
+        (view.phase === "waiting"
+          ? ""
+          : "第" +
+            m.round +
+            "期　受付中 " +
+            (m.orders.length +
+              (m.posted?.bids.length ?? 0) +
+              m.offers.filter((o) => o.remaining > 0).length) +
+            "件"),
+    )
+    .join(" ／ ");
+  const reversible =
+    markets.length > 0 && markets.every((m) => m.preparingStart);
   return (
     <section className="panel study-section study-teacher-controls">
       <div className="study-section-heading">
@@ -948,16 +1005,28 @@ function TeacherControls({
                   view.study.lobby.randomizedAt === null),
               )
             }
-            onClick={() => void command({ type: "start" })}
+            onClick={() => confirmStudyStart(view, command)}
           >
             実験を開始
+          </button>
+        )}
+        {reversible && (
+          <button
+            type="button"
+            className="button secondary"
+            disabled={disabled}
+            onClick={() =>
+              void command({ type: "start", checkpoint, cancelStart: true })
+            }
+          >
+            開始を取り消す
           </button>
         )}
         {view.phase === "running" && (
           <button
             className="button secondary"
             disabled={disabled}
-            onClick={() => void command({ type: "pause" })}
+            onClick={() => void command({ type: "pause", checkpoint })}
           >
             全市場を一時停止
           </button>
@@ -966,7 +1035,7 @@ function TeacherControls({
           <button
             className="button primary"
             disabled={disabled}
-            onClick={() => void command({ type: "resume" })}
+            onClick={() => void command({ type: "resume", checkpoint })}
           >
             全市場を再開
           </button>
@@ -983,7 +1052,9 @@ function TeacherControls({
                   ),
               )
             }
-            onClick={() => setConfirm("end-round")}
+            onClick={() =>
+              setConfirm({ type: "end-round", summary, checkpoint })
+            }
           >
             各市場の今期を終了
           </button>
@@ -993,7 +1064,7 @@ function TeacherControls({
           <EndExperimentButton
             className="study-teacher-finish"
             disabled={disabled}
-            onClick={() => setConfirm("finish")}
+            onClick={() => setConfirm({ type: "finish", summary, checkpoint })}
           />
         )}
       </div>
@@ -1006,13 +1077,15 @@ function TeacherControls({
               : "各市場の進行中の期を終了しますか？"
           }
           message={
-            confirm === "finish"
+            request.summary +
+            "。" +
+            (confirm === "finish"
               ? "すべての市場を終了します。受付中の注文は取り消され、未完了の期は「途中終了」として記録されます。"
-              : "各市場の進行中の期を「途中終了」として記録し、次の期へ進みます。一時停止中は次の期も停止したままです。Callの未清算注文は約定しません。"
+              : "各市場の進行中の期を「途中終了」として記録し、次の期へ進みます。一時停止中は次の期も停止したままです。Callの未清算注文は約定しません。")
           }
           onCancel={() => setConfirm(null)}
           onConfirm={async () => {
-            await command({ type: confirm });
+            await command({ type: confirm, checkpoint: request.checkpoint });
             setConfirm(null);
           }}
         />
@@ -1179,6 +1252,20 @@ function PostedOfferCards({ view, market, command, disabled }: MarketProps) {
 }
 
 function StudentOrder(props: MarketProps) {
+  const { view, market } = props;
+  const task = [
+    market.round,
+    market.institution,
+    market.stage,
+    view.study!.unitsUsed,
+  ].join("/");
+  return (
+    <StudentTask bucket={"order." + view.me.id} task={task}>
+      <OrderContent {...props} />
+    </StudentTask>
+  );
+}
+function OrderContent(props: MarketProps) {
   if (
     props.view.config.studyPostedMechanism === "batch-bids-v1" &&
     props.market.institution === "posted" &&
@@ -1189,8 +1276,8 @@ function StudentOrder(props: MarketProps) {
 }
 
 function PostedBidForm({ view, market, command, disabled }: MarketProps) {
-  const [price, setPrice] = useState("");
-  const [quantity, setQuantity] = useState(1);
+  const [price, setPrice] = useStudentDraft("price", "");
+  const [quantity, setQuantity] = useStudentDraft("quantity", 1);
   const [error, setError] = useState("");
   const mine =
     market.posted?.bids.filter((bid) => bid.participantId === view.me.id) ?? [];
@@ -1313,9 +1400,13 @@ function ExistingStudentOrder({
   disabled,
 }: MarketProps) {
   const sequential = studySingleUnitOrders(view.config);
-  const [price, setPrice] = useState(""),
-    [additionalPrices, setAdditionalPrices] = useState<string[]>([]),
-    [quantity, setQuantity] = useState(
+  const [price, setPrice] = useStudentDraft("price", ""),
+    [additionalPrices, setAdditionalPrices] = useStudentDraft<string[]>(
+      "additional",
+      [],
+    ),
+    [quantity, setQuantity] = useStudentDraft(
+      "quantity",
       sequential
         ? 1
         : studyUnits(view.config, market.institution) - view.study!.unitsUsed,

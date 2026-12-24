@@ -152,6 +152,19 @@ export function baseView(g: Game, code: string, title: string, now: number) {
     admission: admissionClock(g),
   };
 }
+export function interruptionImpact(g: Game) {
+  const entries =
+    g.phase === "playing" && g.round ? Object.values(g.round.entries) : [];
+  return {
+    pending: entries.filter((e) => e.status === "choosing").length,
+    pairs: entries.filter(
+      (e) =>
+        e.position === "row" &&
+        !!e.opponent &&
+        (e.status === "choosing" || e.status === "submitted"),
+    ).length,
+  };
+}
 export function teacherView(
   g: Game,
   base: ReturnType<typeof baseView>,
@@ -164,6 +177,7 @@ export function teacherView(
   return {
     ...base,
     role: "teacher" as const,
+    impact: interruptionImpact(g),
     sizes,
     sides,
     revision: g.controls?.length ?? 0,

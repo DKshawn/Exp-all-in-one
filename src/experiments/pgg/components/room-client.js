@@ -34,6 +34,8 @@ export function mountPgg(
     deferDemoPayment,
     onRestart,
     demoSession,
+    studentStore,
+    report,
   },
 ) {
   const lifetime = new AbortController();
@@ -183,6 +185,7 @@ export function mountPgg(
     activeRead = null;
     last = null;
     draft = null;
+    studentStore?.discard("pgg");
     ownHistory = [];
     monitor?.hide();
     $("participation").hidden = true;
@@ -862,7 +865,11 @@ export function mountPgg(
     if (s.phase === "lobby")
       step = [
         s.ready ? "next" : "demoSkip",
-        s.stage === "tour" ? "本番へ" : "開始",
+        s.pairedRevision && !s.ready
+          ? "回答例で開始"
+          : s.stage === "tour"
+            ? "本番へ"
+            : "開始",
       ];
     else if (s.phase === "open")
       step = [s.submitted ? "next" : "demoSkip", "締め切る"];
@@ -883,6 +890,7 @@ export function mountPgg(
     finished
       ? btn("restartDemo", "やり直す")
       : `<button class="secondary" id="demoPause">${s.paused ? "再開" : "一時停止"}</button>
+   ${s.phase === "countdown" && s.cancellableStart ? btn("demoCancelStart", "開始を取り消す") : ""}
    ${step ? `<button id="${step[0]}"${s.paused ? " disabled" : ""}>${step[1]}</button>` : ""}
    <button class="end-action" id="demoEnd">実験を終了</button>`
   }</div></section>`;
@@ -929,6 +937,8 @@ export function mountPgg(
       return;
     }
     click("demoPause", () => command(s.paused ? "demoResume" : "demoPause"));
+    if ($("demoCancelStart"))
+      click("demoCancelStart", () => command("demoCancelStart"));
     if ($("next")) click("next", () => command("demoNext"));
     if ($("demoSkip"))
       click("demoSkip", async () => {
@@ -1104,22 +1114,61 @@ export function mountPgg(
       `<div class="decision-workspace">${decisionPanel(s)}${feedback(s)}</div>`
     );
   }
+  function saveDraft() {
+    const work = view.querySelector("[data-draft]");
+    if (!draft?.key || !work) return;
+    for (const el of work.querySelectorAll(
+      "form input, form select, form textarea",
+    )) {
+      if (el.id && el.type !== "password")
+        draft.fields[el.id] = el.type === "radio" ? el.checked : el.value;
+    }
+    studentStore?.save("pgg", draft.key, draft.fields);
+  }
+  if (!teacher) {
+    for (const event of ["input", "change"])
+      view.addEventListener(event, saveDraft, { signal: lifetime.signal });
+  }
   function student(s) {
+    saveDraft();
     unmountTour?.();
     unmountPreTask?.();
     unmountTour = undefined;
     unmountPreTask = undefined;
-    const stageKey = [s.phase, s.stage, s.ready, s.round, s.submitted].join(
-      "/",
+    const countdown = s.phase === "countdown",
+      lobby = s.phase === "lobby";
+    const stageKey = [
+      session.code,
+      s.phase,
+      s.stage,
+      s.practiceRound,
+      s.round,
+    ].join("/");
+    // A final questionnaire is still editable after the last allocation.
+    const submitted = lobby
+      ? !!s.ready
+      : s.phase === "forecast"
+        ? s.forecastValue != null
+        : s.phase === "open" && !!s.submitted;
+    const complete =
+      !!s.waiting || (s.phase === "done" ? !s.reflect : submitted);
+    report?.(
+      {
+        starting: countdown,
+        waiting: lobby,
+        preTask: s.stage === "pre",
+        submitted,
+        paused: !!s.paused,
+        task: stageKey,
+      },
+      demoOverview,
     );
-    const oldWork = view.querySelector("[data-draft]");
-    if (!draft || draft.key !== stageKey) draft = { key: stageKey, fields: {} };
-    else if (oldWork) {
-      for (const el of oldWork.querySelectorAll(
-        "form input, form select, form textarea",
-      ))
-        draft.fields[el.id] = el.type === "radio" ? el.checked : el.value;
-    }
+    // Countdown can be undone. Keep the last editable task until the teacher actually starts.
+    if (!countdown && (complete || !studentStore?.draft("pgg", stageKey)))
+      studentStore?.discard("pgg");
+    const key = countdown || complete ? "" : stageKey;
+    if (draft?.key !== key)
+      draft = { key, fields: studentStore?.draft("pgg", key) ?? {} };
     const focus =
       view.contains(document.activeElement) ||
       document.activeElement === document.body;
@@ -1218,7 +1267,7 @@ export function mountPgg(
     else if (s.stage === "waitingPractice")
       body =
         '<section class="panel task pgg-waiting"><h1>全員の練習終了をお待ちください</h1></section>';
-    else if (!s.ready)
+    else if (!s.ready && s.phase !== "countdown")
       body =
         '<section class="panel task" data-draft>' +
         preparation(s) +
@@ -1238,7 +1287,10 @@ export function mountPgg(
       last?.stage !== s.stage &&
       (s.stage === "quiz" || s.stage === "pre")
     )
-      view.querySelector(".task")?.scrollIntoView({ block: "start" });
+      (
+        root.querySelector(".student-change:not(:empty)") ??
+        view.querySelector(".task")
+      )?.scrollIntoView({ block: "start" });
     if (
       !demoOverview &&
       s.exchangeDisplay &&
@@ -1340,7 +1392,7 @@ export function mountPgg(
       if ($("skipQuiz")) click("skipQuiz", () => submit(null));
     }
     if ($("ready")) {
-      unmountPreTask = mountPreTask($("ready").form, draft);
+      unmountPreTask = mountPreTask($("ready").form, draft, saveDraft);
       click("ready", async () => {
         const number = (id) => Number($(id).value);
         await api("ready", {
@@ -1385,35 +1437,43 @@ export function mountPgg(
     return s.activeCount - (s.robotCount ?? 0);
   }
   function pilotAttendance(s) {
-    const humans = s.activeCount
-      ? activeHumans(s)
-      : demo
-        ? s.counts.joined
-        : s.ready;
-    if (!humans) return "事前課題を終えた参加者が1人いれば開始できます。";
+    if (s.pilotStart && !s.pilotStart.canStart) {
+      if (demo && s.pilotStart.pending)
+        return "「回答例で開始」を押すと、未完了の事前課題に回答例を使います。";
+      if (!s.pilotStart.pending) return "参加者の入室をお待ちください。";
+      if (!s.ready) return "事前課題の提出をお待ちください。";
+      return "全員が事前課題を提出するか、制限時間が過ぎると開始できます。";
+    }
+    const humans = s.activeCount ? activeHumans(s) : s.ready;
     const total = s.activeCount ?? pilotTotal(humans);
-    const incomplete = s.incompleteCount ?? (demo ? 0 : s.joined - humans);
+    const pending = s.pilotStart?.pending;
     return (
+      (pending ? `未完了の${pending}人は開始するまで提出できます。` : "") +
       `参加者${humans}人 ＋ ロボット${total - humans}体 ＝ ${total}席（${total / 5}組・${total / 10}ペア）。` +
       (total === 10 ? "第9・17回は同じペアで交代します。" : "") +
-      (incomplete ? `未完了・退出の${incomplete}人は参加できません。` : "")
+      (s.incompleteCount
+        ? `未完了の${s.incompleteCount - (s.withdrawn ?? 0)}人は参加できません。`
+        : "")
     );
   }
   function updateHostCounts(s) {
     $("joinedCount").textContent = s.joined + " / " + s.size;
     $("readyCount").textContent = s.ready;
-    $("submittedCount").textContent = s.activeCount
-      ? s.submitted + " / " + activeHumans(s)
-      : s.submitted;
+    $("submittedCount").textContent = s.pilotStart
+      ? s.pilotStart.pending
+      : s.activeCount
+        ? s.submitted + " / " + activeHumans(s)
+        : s.submitted;
     if ($("attendance"))
       $("attendance").textContent =
-        s.protocol === pilotProtocol
+        (s.withdrawn ? `退出 ${s.withdrawn}人。 ` : "") +
+        (s.protocol === pilotProtocol
           ? pilotAttendance(s)
           : s.activeCount
-            ? `本番 ${s.activeCount}人（${s.activeCount / 5}組）　抽選待機 ${s.waitingCount}人　未完了・退出 ${s.incompleteCount}人`
+            ? `本番 ${s.activeCount}人（${s.activeCount / 5}組）　抽選待機 ${s.waitingCount}人　未完了 ${s.incompleteCount - (s.withdrawn ?? 0)}人`
             : s.ready < minParticipants(s.protocol)
               ? `事前課題の完了が${minParticipants(s.protocol)}人に達すると開始できます。`
-              : `本番 ${s.ready - (s.ready % 5)}人（${Math.floor(s.ready / 5)}組）　抽選待機 ${s.ready % 5}人　未完了・退出 ${s.joined - s.ready}人`;
+              : `本番 ${s.ready - (s.ready % 5)}人（${Math.floor(s.ready / 5)}組）　抽選待機 ${s.ready % 5}人　未完了 ${s.pilotStart?.pending ?? 0}人`);
     if ($("tourProgress")) {
       $("tourProgress").hidden = !s.touring;
       $("tourProgress").textContent = "実験説明を確認中 " + s.touring + " 人";
@@ -1429,14 +1489,24 @@ export function mountPgg(
         (s.activeCount ? activeHumans(s) : s.size);
     if ($("collectiveReview"))
       $("collectiveReview").disabled = s.quizElapsed < s.quizSeconds;
-    if ($("advance"))
-      $("advance").disabled =
-        $("advance").hasAttribute("aria-busy") ||
+    const advance = $("advance");
+    if (advance && !advance.hasAttribute("aria-busy")) {
+      if (s.pilotStart) {
+        const partial = s.pilotStart.canStart && s.pilotStart.pending > 0;
+        advance.textContent = partial
+          ? "完了者のみで開始"
+          : "この人数で開始する";
+        advance.classList.toggle("end-action", partial);
+      }
+      advance.disabled =
         s.paused ||
         (s.phase === "lobby" &&
           (s.pairedRevision
-            ? s.ready < minParticipants(s.protocol)
-            : s.ready !== s.size));
+            ? !s.pilotStart?.canStart
+            : s.pairedRevision
+              ? s.ready < minParticipants(s.protocol)
+              : s.ready !== s.size));
+    }
   }
   function hostPanel(s) {
     $("mode").hidden = false;
@@ -1467,7 +1537,7 @@ export function mountPgg(
       '<div class="monitor-heading"><h1>' +
       (demo ? "教員画面" : "ルーム " + esc(series ?? session.code)) +
       "</h1>" +
-      '</div><dl class="metrics"><div><dt>入室者</dt><dd id="joinedCount"></dd></div><div><dt>準備完了</dt><dd id="readyCount"></dd></div><div><dt>回答数</dt><dd id="submittedCount"></dd></div></dl>' +
+      `</div><dl class="metrics"><div><dt>入室者</dt><dd id="joinedCount"></dd></div><div><dt>準備完了</dt><dd id="readyCount"></dd></div><div><dt>${s.pairedRevision && s.phase === "lobby" ? "未完了" : "回答数"}</dt><dd id="submittedCount"></dd></div></dl>` +
       `<section class="panel${demo ? " demo-monitor" : ""}"><h2>ラウンド管理</h2><p class="phase session-line">` +
       (s.round ? roundTitle(s) + " ｜ " : "") +
       title +
@@ -1524,6 +1594,9 @@ export function mountPgg(
                     ? "実験終了"
                     : "次のラウンドへ",
               )) +
+      (s.phase === "countdown" && s.cancellableStart
+        ? btn("cancelStart", "開始を取り消す")
+        : "") +
       (["countdown", "open", "feedback", "notice", "forecast"].includes(s.phase)
         ? btn("pause", s.paused ? "再開" : "一時停止")
         : "") +
@@ -1595,19 +1668,41 @@ export function mountPgg(
         }
       };
     }
+    if ($("cancelStart"))
+      click("cancelStart", async () => {
+        await api("cancelStart", { rev: s.rev });
+        await refresh();
+      });
     for (const id of ["advance", "missing", "pause"])
       if ($(id))
         click(id, async () => {
           const starting =
             s.pairedRevision && id === "advance" && s.phase === "lobby";
-          const ready = last.ready;
+          const { ready, joined, submitted, affected } = last;
+          const pending = starting && last.pilotStart?.pending;
+          if (pending) {
+            if (
+              !(await confirmAction(
+                "参加人数の確認",
+                `完了 ${ready}人、未完了 ${pending}人、退出 ${last.withdrawn}人。${s.protocol === pilotProtocol ? pilotAttendance(last) : `本番 ${ready - (ready % 5)}人、抽選待機 ${ready % 5}人。`}`,
+                "次へ",
+              )) ||
+              !(await confirmAction(
+                "未完了者の除外",
+                `未完了の${pending}人を除外します。開始後は再入室してもこの実験には参加できません。`,
+                `${pending}人を除外して開始`,
+              ))
+            )
+              return;
+          }
           if (
             starting &&
+            !pending &&
             !(await confirmAction(
               "この人数で開始する",
               s.protocol === pilotProtocol
                 ? pilotAttendance(last)
-                : `完了${ready}人から${Math.floor(ready / 5)}組を作ります。抽選で${ready % 5}人が定額1,500円の待機となります。未完了・退出の${last.joined - ready}人は参加できません。`,
+                : `完了${ready}人から${Math.floor(ready / 5)}組を作ります。抽選で${ready % 5}人が定額1,500円の待機となります。退出 ${last.withdrawn}人。`,
               "開始する",
             ))
           )
@@ -1615,7 +1710,7 @@ export function mountPgg(
           if (
             id === "missing" &&
             !confirm(
-              "未回答は欠測となり、該当組の得点は未確定になります。締め切りますか？",
+              `未回答 ${joined - submitted}人。${affected}組の得点が未確定になります。締め切りますか？`,
             )
           )
             return;
@@ -1624,7 +1719,9 @@ export function mountPgg(
             {
               rev: s.rev,
               missing: id === "missing",
-              ...(starting ? { ready } : {}),
+              ...(starting ? { ready, joined } : {}),
+              ...(id === "missing" ? { submitted, affected } : {}),
+              ...(pending ? { excludeIncomplete: pending } : {}),
             },
           );
           await refresh();

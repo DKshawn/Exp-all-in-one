@@ -2,6 +2,8 @@
 
 [日本語](../ja/development.md) · [中文](../zh-CN/development.md) · [English](../en/development.md)
 
+Student notices compare successive observed states. Live drafts are scoped by a random identifier per admission and by task in tab sessionStorage. When storage is unavailable only in-memory state is used. The identifier grants no access. Restoring a draft does not submit it.
+
 The selection page uses the `series` parameter to list experiments and presets in order, for example `matching.chen,matching.robot`. Existing links without preset names still work. The teacher endpoint `POST /api/rooms/series` validates 2–6 configurations and creates all rooms in a single transaction. A unique `requestId` prevents duplicate creation. The first code identifies the series. Student admission also uses one transaction. GET on `/api/rooms/[code]/series` reports the current position. A teacher POST advances one step only if the expected position matches. Scoring and exports stay separate.
 
 The teacher-only endpoint `GET /api/rooms/[code]/series?session=teacher&export=csv` verifies the shared room’s teacher session and returns the rooms in order. The browser requests each CSV with the corresponding room credentials and builds the ZIP with `fflate`. A network or authentication failure stops the download before a partial archive is saved.
@@ -14,6 +16,8 @@ For a load check, start an isolated loopback Next server on port 3265 with local
 The Nash load check uses the default step of 0.1. In the long room, demands of 0.3 and 0.7 verify exact settlement and the cumulative total in the export.
 
 The 5,000-seat limit applies to room registration and simulated seats. Measure simultaneous connections, bursts of joins, and bursts of submissions in the intended hosting environment before a large session.
+
+Run recovery tests in an isolated, disposable database. New columns store the archive timestamp, series revision and Matching controls without recalculating existing outcomes. Refresh the state if attendance or the phase changes after confirmation. Test rooms also block deletion during play. Dispose of only the temporary database after verification.
 
 ## Local setup
 

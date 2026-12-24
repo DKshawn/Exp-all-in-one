@@ -1,5 +1,6 @@
 "use client";
-import { useId, useState } from "react";
+import { useStudentDraft } from "@/components/student-recovery";
+import { useId } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { translator } from "@/lib/ui-language";
 import { REJECT_ALL, SCORE_CUTOFFS, type CutoffChoice } from "./market";
@@ -20,7 +21,10 @@ export function CutoffPanel({
   onSubmit: (cutoff: CutoffChoice) => void;
 }) {
   const t = translator(useExperimentLanguage());
-  const [cutoff, setCutoff] = useState<CutoffChoice | null>(null);
+  const [cutoff, setCutoff] = useStudentDraft<CutoffChoice | null>(
+    "cutoff",
+    null,
+  );
   const id = useId();
   const applicants = listing.m ?? listing.n;
   const bands = SCORE_CUTOFFS.map((low, i) => {

@@ -1,4 +1,5 @@
 "use client";
+import { useFormReady } from "@/components/use-form-ready";
 import { useSeriesPreset, useSeriesStep } from "@/components/series-step";
 import {
   EntryFieldSettings,
@@ -22,6 +23,7 @@ export function JudgmentCreateForm({
   const language = useTeacherLanguage();
   const t = (text: string, values: Record<string, string | number> = {}) =>
     teacherText(text, language, values);
+  const hydrated = useFormReady();
   const series = useSeriesStep();
   const router = useRouter();
   const preset = useSeriesPreset("judgment");
@@ -64,6 +66,7 @@ export function JudgmentCreateForm({
   return (
     <>
       <form
+        inert={!hydrated}
         className="judgment-create"
         onSubmit={create}
         lang={language === "zh" ? "zh-CN" : language}
@@ -128,7 +131,9 @@ export function JudgmentCreateForm({
           )}
           <button
             className="button primary"
-            disabled={busy || !status.ready || !settings.studyIds.length}
+            disabled={
+              !hydrated || busy || !status.ready || !settings.studyIds.length
+            }
           >
             {series?.label ?? t(busy ? "処理中…" : "ルームを作成")}
           </button>

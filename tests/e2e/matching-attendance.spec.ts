@@ -1,3 +1,4 @@
+import { approveStart } from "./helpers/safe-start";
 import { expect, test, type BrowserContext } from "@playwright/test";
 import { signInTeacher } from "./helpers/teacher-login";
 
@@ -130,6 +131,7 @@ test("Chen attendance follows joined students through regrouping and early closu
       right = (await roster.boundingBox())!;
     expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
     await snapshot("teacher-attendance-waiting");
+    approveStart(page);
     await page.getByRole("button", { name: "グループ分けして開始" }).click();
     await expect(
       page.getByRole("heading", { name: "進行状況", exact: true }),

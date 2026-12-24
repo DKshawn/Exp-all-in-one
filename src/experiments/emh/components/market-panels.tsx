@@ -1,4 +1,5 @@
 "use client";
+import { useStudentDraft } from "@/components/student-recovery";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowBigLeft, Download, LockKeyhole } from "lucide-react";
 import {
@@ -94,8 +95,12 @@ function StudentOrderEntry({
   act: RunAction;
   disabled: boolean;
 }) {
-  const [bidPrice, setBidPrice] = useState("");
-  const [askPrice, setAskPrice] = useState("");
+  const scope = (side: Side) => ({
+    bucket: "emh." + room.marketId + "." + side,
+    task: [room.code, room.me?.id, room.year, room.period].join("/"),
+  });
+  const [bidPrice, setBidPrice] = useStudentDraft("price", "", scope("bid"));
+  const [askPrice, setAskPrice] = useStudentDraft("price", "", scope("ask"));
   const trading = room.status === "trading" && room.pausedAt === null;
   const canTrade = trading && !disabled;
   async function submit(event: FormEvent, side: Side, price: string) {

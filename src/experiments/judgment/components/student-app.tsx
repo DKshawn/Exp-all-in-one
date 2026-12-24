@@ -1,4 +1,8 @@
 "use client";
+import {
+  useStudentSignals,
+  useStudentStore,
+} from "@/components/student-recovery";
 import { useEffect, useRef } from "react";
 import {
   getExperimentLanguage,
@@ -15,6 +19,8 @@ export type AppHandle = {
 type Mount = (
   host: HTMLElement,
   options: {
+    studentStore: ReturnType<typeof useStudentStore>;
+    report: ReturnType<typeof useStudentSignals>["report"];
     code?: string;
     isPreview?: boolean;
     initialLanguage?: Language;
@@ -37,6 +43,8 @@ export function StudentApp({
   handle?: React.RefObject<AppHandle | null>;
   onLanguageDisabled?: (disabled: boolean) => void;
 }) {
+  const studentStore = useStudentStore();
+  const { report, notice } = useStudentSignals("judgment");
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<AppHandle | null>(null);
   const language = useTeacherLanguage();
@@ -48,6 +56,8 @@ export function StudentApp({
         if (cancelled || !host.current) return;
         app = (module.mountJudgment as Mount)(host.current, {
           code,
+          studentStore,
+          report,
           isPreview: Boolean(protocols),
           protocols,
           initialLanguage: judgmentLanguage(getExperimentLanguage()),
@@ -70,15 +80,26 @@ export function StudentApp({
       instance.current = null;
       if (handle) handle.current = null;
     };
-  }, [code, protocols, onProgress, handle, onLanguageDisabled]);
+  }, [
+    studentStore,
+    report,
+    code,
+    protocols,
+    onProgress,
+    handle,
+    onLanguageDisabled,
+  ]);
   useEffect(() => {
     instance.current?.setLanguage(language);
   }, [language]);
   return (
-    <div ref={host} className="judgment-app" lang="ja">
-      <p className="loading" role="status">
-        読み込み中…
-      </p>
-    </div>
+    <>
+      {notice}
+      <div ref={host} className="judgment-app" lang="ja">
+        <p className="loading" role="status">
+          読み込み中…
+        </p>
+      </div>
+    </>
   );
 }

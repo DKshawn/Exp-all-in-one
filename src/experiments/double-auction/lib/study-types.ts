@@ -173,6 +173,7 @@ export type StudyMarketView = {
   institutionPeriod: number;
   stage: StudyStage;
   stageKey: string;
+  preparingStart?: boolean;
   deadline: number | null;
   remainingMs: number;
   call: number;
@@ -211,6 +212,7 @@ export type StudyView = {
   // Keep own fills available to notifications even after the visible institution changes.
   myTradeNotifications?: StudyView["myTrades"];
   teacher?: {
+    checkpoint?: string;
     settings: StudySettings;
     settingsByInstitution?: StudySchedules;
     otherSettings?: StudySettings;
@@ -269,7 +271,12 @@ export type StudyCommand =
       seconds?: number;
       expectedRevision: number;
     }
-  | { type: "study-withdraw"; participantId: string; expectedRevision: number }
+  | {
+      type: "study-withdraw";
+      restore?: boolean;
+      participantId: string;
+      expectedRevision: number;
+    }
   | {
       type: "study-program";
       institutions: Institution[];

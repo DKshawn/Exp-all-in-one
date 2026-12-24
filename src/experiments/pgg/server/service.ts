@@ -12,7 +12,10 @@ import {
   type Sql,
   type Database,
 } from "@/lib/server/database";
-import { claimCode } from "@/lib/server/experiment-registry";
+import {
+  claimCode,
+  requireCurrentRoom,
+} from "@/lib/server/experiment-registry";
 import {
   newToken,
   digest,
@@ -348,6 +351,7 @@ async function advance(
       }
     } else assign(all, Number(r.seed));
     await saveRoster(tx, r.code, all);
+    c.cancellableStart = true;
     c.phase = "countdown";
     now = await time(tx);
   } else if (c.phase === "open") {
@@ -443,6 +447,7 @@ async function advance(
         [r.code, c.round, r.config.size - 1],
       );
   }
+  if (c.phase !== "countdown") delete c.cancellableStart;
   c.rev++;
   const seconds = stageSeconds(c.phase, roomTiming(config, c.round));
   c.deadline = c.phase === "done" ? null : now + seconds * 1000;
@@ -503,17 +508,21 @@ async function monitor(tx: Sql, r: Room, n: number, roster?: Seat[]) {
     ...(designOf(r.config) === "fixed" && n >= 9 ? { conditions } : {}),
   };
 }
-async function counts(tx: Sql, r: Room) {
+async function counts(tx: Sql, r: Room, now: number) {
   const result = await tx.query<{
     joined: number;
+    pending: number;
     touring: number;
     practiced: number;
     reflected: number;
     surveyed: number;
     ready: number;
     submitted: number;
+    affected: number;
   }>(
     `SELECT count(*)::int joined,
+    count(DISTINCT profile->>'group') FILTER(WHERE v.id IS NULL)::int affected,
+    count(*) FILTER(WHERE profile->>'ready'='false' AND profile->>'left'='false')::int pending,
     count(*) FILTER(WHERE profile->>'tourPending'='true' AND profile->>'left'='false')::int touring,
     count(*) FILTER(WHERE profile->>'practiceReviewed'='2' AND profile->>'left'='false')::int practiced,
     count(*) FILTER(WHERE profile->'reflection' IS NOT NULL OR profile->>'left'='true')::int reflected,
@@ -524,9 +533,25 @@ async function counts(tx: Sql, r: Room) {
     WHERE s.room=$1 AND s.profile->>'robot' IS NULL`,
     [r.code, r.clock.round],
   );
-  const { practiced, reflected, surveyed, ...base } = result.rows[0];
+  const { practiced, reflected, surveyed, pending, ...base } = result.rows[0];
+  const { preStarted, paused, phase } = r.clock;
+  const pilotStart =
+    revisedRoom(r.config) && phase === "lobby"
+      ? {
+          pending,
+          canStart:
+            !paused &&
+            base.ready >= minParticipants(r.config.protocol) &&
+            (pending === 0 ||
+              (r.mode !== "demo" &&
+                preStarted !== undefined &&
+                now >= preStarted + roomTiming(r.config).preSeconds * 1000)),
+        }
+      : undefined;
   return {
     ...base,
+    withdrawn: base.joined - base.ready - pending,
+    pilotStart,
     practiced: designOf(r.config) === "fixed" ? practiced : undefined,
     reflected: revisedRoom(r.config)
       ? surveyed
@@ -557,7 +582,7 @@ async function startQuizIfReady(tx: Sql, r: Room, p: Seat, now: number) {
   if (
     designOf(r.config) === "fixed" &&
     (p.practiceReviewed < 2 ||
-      (await counts(tx, r)).practiced !== r.config.size)
+      (await counts(tx, r, now)).practiced !== r.config.size)
   )
     return;
   c.quizStarted = now;
@@ -1150,6 +1175,15 @@ export class PggService {
         : revised && c.activeCount && c.activeCount % 10
           ? seniorDebrief.replace("半数の組では", "一部の組では")
           : seniorDebrief;
+      // Protect split-second arrivals from a stale tab after a series switch.
+      if (
+        r.mode !== "demo" &&
+        !shared &&
+        c.phase === "lobby" &&
+        op !== "export" &&
+        op !== "host"
+      )
+        await requireCurrentRoom(code, tx);
       const initialRevision = c.rev;
       const now = await this.time(tx);
       if (
@@ -1182,7 +1216,7 @@ export class PggService {
             [code],
           )
         ).rows.length;
-      if (p?.waiting) {
+      if (p?.waiting && !c.cancellableStart) {
         check(op === "state" || op === "leave", "待機中です。", 409);
         if (op === "state")
           return {
@@ -1268,7 +1302,7 @@ export class PggService {
                   Math.floor((prepNow - c.quizStarted) / 1000),
                 )
               : undefined,
-          ...(await counts(tx, r)),
+          ...(await counts(tx, r, prepNow)),
           monitor: await liveMonitor(tx, r, prepNow, "teacher"),
         };
       }
@@ -1404,7 +1438,7 @@ export class PggService {
         );
         if (op === "releaseDebrief") {
           check(c.phase === "done", "実験終了後に公開できます。");
-          if (revised && (await counts(tx, r)).reflected !== humanCount(c))
+          if (revised && (await counts(tx, r, now)).reflected !== humanCount(c))
             check(
               d.closeSurvey === true,
               "未回答の参加者がいます。質問票を終了するか確認してください。",
@@ -1436,6 +1470,8 @@ export class PggService {
           "advance",
           "pause",
           "resume",
+          "cancelStart",
+          "demoCancelStart",
           "demoSetArm",
           "demoNext",
           "demoSkip",
@@ -1454,7 +1490,35 @@ export class PggService {
           "画面を更新してください。",
           409,
         );
-        if (op === "demoSetArm") {
+        if (op === "cancelStart" || op === "demoCancelStart") {
+          check(
+            c.phase === "countdown" && c.cancellableStart && c.round === 0,
+            "開始待ちの間だけ取り消せます。",
+            409,
+          );
+          // Only provisional assignment fields are removed. No answer, consent,
+          // withdrawal, login or timer from preparation is rolled back.
+          if (c.robotCount && design === "pilot") {
+            await tx.query(
+              "DELETE FROM pgg_seats WHERE room=$1 AND profile->>'robot'='true' AND NOT EXISTS (SELECT 1 FROM pgg_student_logins l WHERE l.room=$1 AND l.id=pgg_seats.id)",
+              [code],
+            );
+          }
+          await tx.query(
+            `UPDATE pgg_seats SET profile=profile - ARRAY['group','origin','label','protected','waiting','letters','pregame']::text[] WHERE room=$1`,
+            [code],
+          );
+          delete c.cancellableStart;
+          delete c.robotCount;
+          delete c.activeCount;
+          delete c.waitingCount;
+          delete c.incompleteCount;
+          c.phase = "lobby";
+          c.deadline = c.remaining = null;
+          c.paused = false;
+          c.rev++;
+          await saveClock(tx, r);
+        } else if (op === "demoSetArm") {
           check(
             !paired && p && c.round <= 8 && !r.allocation.length,
             "割付は確定しました。",
@@ -1537,16 +1601,50 @@ export class PggService {
             "サーバーの時計に従って進行します。",
           );
           if (
-            revised &&
-            c.phase === "lobby" &&
-            role === "teacher" &&
-            d.ready !== undefined
-          )
+            !paired &&
+            op === "advance" &&
+            c.phase === "open" &&
+            d.missing === true
+          ) {
+            const { submitted, affected } = await counts(tx, r, prepNow);
             check(
-              d.ready === (await counts(tx, r)).ready,
-              "完了人数が変わりました。もう一度確認してください。",
+              d.submitted === submitted && d.affected === affected,
+              "未回答の人数が変わりました。もう一度確認してください。",
               409,
             );
+          }
+          if (revised && c.phase === "lobby") {
+            // Admission, withdrawal and pre-task submission take this same room
+            // lock. Recheck the roster here even if the clock revision is unchanged.
+            const { ready, joined, pilotStart } = await counts(tx, r, prepNow);
+            if (role === "teacher" && d.ready !== undefined)
+              check(
+                d.ready === ready &&
+                  (d.joined === undefined || d.joined === joined),
+                "完了人数が変わりました。もう一度確認してください。",
+                409,
+              );
+            if (pilotStart) {
+              const minimum = minParticipants(cfg.protocol);
+              check(
+                ready >= minimum,
+                `事前課題を終えた参加者が${minimum}人以上必要です。`,
+              );
+              check(
+                pilotStart.canStart,
+                "全員が事前課題を提出するか、制限時間が過ぎるまでお待ちください。",
+                409,
+              );
+              if (pilotStart.pending > 0 || d.excludeIncomplete !== undefined)
+                check(
+                  role === "teacher" &&
+                    d.ready === ready &&
+                    d.excludeIncomplete === pilotStart.pending,
+                  "事前課題の未完了人数をもう一度確認してください。",
+                  409,
+                );
+            }
+          }
           await advance(
             tx,
             r,
@@ -1691,7 +1789,7 @@ export class PggService {
             ? {
                 demoArm: assignment?.arm ?? p.demoArmPreference ?? "auto",
                 demoGroupChanged: !!assignment?.movers.length,
-                counts: await counts(tx, r),
+                counts: await counts(tx, r, prepNow),
                 monitor:
                   d.monitor === true
                     ? await liveMonitor(tx, r, prepNow, "demo")

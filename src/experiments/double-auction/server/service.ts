@@ -1,6 +1,9 @@
 import { requireNewSeatNickname } from "@/lib/server/errors";
 import { idHeader, type EntryFields } from "@/lib/entry-fields";
-import { claimCode } from "../../../lib/server/experiment-registry";
+import {
+  claimCode,
+  requireCurrentRoom,
+} from "../../../lib/server/experiment-registry";
 import { inMarketQueue } from "./market-queue";
 import {
   annotateOperation,
@@ -390,6 +393,7 @@ export class AuctionService {
     ) => T | Promise<T>,
     scope?: number,
     receipt?: Room["receipts"][number],
+    teacherCommand = false,
   ): Promise<T> {
     const outcome = await inMarketQueue(this.db, code, scope, () =>
       this.db.transaction(async (tx): Promise<Outcome<T>> => {
@@ -403,6 +407,7 @@ export class AuctionService {
             receipt,
           ),
         );
+        if (teacherCommand) await requireCurrentRoom(code, tx);
         const room = timedSync("state.assemble", () => assemble(bundle, scope));
         // Scoped commands/deadlines emit audit events for every mutation. The
         // room-wide path also includes unaudited login/administrative changes.
@@ -836,6 +841,7 @@ export class AuctionService {
         },
         scope,
         scope ? { actor: actorId, requestId: request.requestId } : undefined,
+        actorId === "teacher",
       );
     } catch (error) {
       // The market queue/transaction has already released its lock. Rejection

@@ -1,4 +1,5 @@
 "use client";
+import { useFormReady } from "@/components/use-form-ready";
 import { useDemoStep } from "@/components/series-step";
 import { useSeriesPreset, useSeriesStep } from "@/components/series-step";
 import {
@@ -202,6 +203,7 @@ export function SetupForm({
   onDemo?: (title: string, s: Settings, n: number) => void;
 }) {
   const sequence = useDemoStep();
+  const hydrated = useFormReady();
   const series = useSeriesStep();
   const lang = useLanguage(),
     t = (k: Key) => label(lang, k),
@@ -273,7 +275,12 @@ export function SetupForm({
     }
   }
   return (
-    <form lang={lang} className="emh-create ev ev-setup" onSubmit={create}>
+    <form
+      inert={!hydrated}
+      lang={lang}
+      className="emh-create ev ev-setup"
+      onSubmit={create}
+    >
       <div className="ev-heading">
         <h1>{t("title")}</h1>
       </div>
@@ -520,7 +527,7 @@ export function SetupForm({
         </p>
       )}
       <button
-        disabled={busy || !ready || !!problem}
+        disabled={!hydrated || busy || !ready || !!problem}
         className="button primary full"
       >
         {sequence && !sequence.playing

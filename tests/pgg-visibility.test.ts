@@ -389,7 +389,14 @@ test("partial attendance, a withdrawal, a late seat and the hidden survey surviv
       tc("advance", { ready: 79, rev: (await host()).rev }),
       /変わりました/,
     );
-    await tc("advance", { ready: 78, rev: (await host()).rev });
+    const start = { ready: 78, rev: (await host()).rev, excludeIncomplete: 1 };
+    await assert.rejects(tc("advance", start), /制限時間/);
+    now += 300000;
+    await assert.rejects(
+      tc("advance", { ready: 78, rev: start.rev }),
+      /未完了人数/,
+    );
+    await tc("advance", start);
     now += 10000;
     const h = await host();
     assert.deepEqual(

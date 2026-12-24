@@ -218,7 +218,8 @@ test("two live participants resume with separate draws, no resampling and comple
   const db = localDatabase(pg);
   try {
     await migrate(db);
-    const svc = new MatchingService(db);
+    let now = Date.now();
+    const svc = new MatchingService(db, () => now);
     const { code, token } = await svc.create(
       {
         variant: "robot",
@@ -255,6 +256,16 @@ test("two live participants resume with separate draws, no resampling and comple
         )
           assert.deepEqual(await view(), s);
         const event = action(s.stage, s.quizIndex);
+        if (s.stage === "decision" && s.round === 36 && person === people[0]) {
+          await svc.command(code, token, "pause");
+          now += 120000;
+          await assert.rejects(
+            svc.robotAction(code, person.token, s.version, event),
+            /一時停止/,
+          );
+          await svc.command(code, token, "resume");
+          assert.deepEqual(await view(), s);
+        }
         await svc.robotAction(code, person.token, s.version, event);
         if ([36, 52].includes(s.round) && s.stage === "decision")
           await svc.robotAction(code, person.token, s.version, event);
