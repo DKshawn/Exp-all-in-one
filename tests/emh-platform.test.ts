@@ -145,6 +145,26 @@ test("room finish is teacher-only, atomic across markets and idempotent across r
     command: { kind: "finish-all", expectedRevision: paused.state.revision },
   };
   assert.ok(commandSchema.safeParse(finish).success);
+  const stale = await emh.request(
+    c.teacher.code,
+    c.teacher.token,
+    "teacher",
+    undefined,
+    {
+      ...finish,
+      requestId: randomUUID(),
+      command: { ...finish.command, expectedMarkets: ["stale"] },
+    },
+  );
+  assert.equal(stale.error?.status, 409);
+  assert.ok(
+    paused.state.markets.every(
+      (m) =>
+        (m.status === "completed" || m.paused) &&
+        m.phaseKey &&
+        m.openOrders !== undefined,
+    ),
+  );
   const denied = await emh.request(
     c.teacher.code,
     c.students[0].token,

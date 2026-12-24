@@ -61,7 +61,9 @@ test("demo starts at the shared teacher settings form and restores the last expe
   assert.doesNotMatch(markup, /study-program-columns|study-preset-picker/);
   assert.doesNotMatch(markup, /name="password"|name="accessKey"/);
   assert.doesNotMatch(markup, /接続設定が完了していません/);
-  assert.doesNotMatch(markup, /<button[^>]*disabled=""/);
+  // React attaches the submit handler after this initial server render.
+  assert.match(markup, /<form\b[^>]*\sinert=""/);
+  assert.match(markup, /<button\b[^>]*\sdisabled=""[^>]*>ルーム作成<\/button>/);
   const formal = renderToStaticMarkup(
     createElement(TeacherForm, {
       status: { mode: "local", ready: true, keyRequired: false },

@@ -198,6 +198,33 @@ export function StudyRoster({
         className="study-roster-content"
         hidden={!rosterVisible}
       >
+        {waiting &&
+          teacher.participants
+            .filter((p) => p.withdrawnAt)
+            .map((p) => (
+              <button
+                type="button"
+                key={p.id}
+                className="button secondary small-button"
+                disabled={disabled}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      p.nickname +
+                        " さんを復帰させますか？ 割り当て済みの場合は再度割り当てます。",
+                    )
+                  )
+                    void command({
+                      type: "study-withdraw",
+                      restore: true,
+                      participantId: p.id,
+                      expectedRevision: lobby.revision,
+                    });
+                }}
+              >
+                {p.nickname} さんを復帰
+              </button>
+            ))}
         {waiting && !hideControls && (
           <StudyAdmission
             view={view}
@@ -213,7 +240,7 @@ export function StudyRoster({
             {(!waiting || assigned) && (
               <p>
                 {waiting
-                  ? "市場と買い手・売り手の割り当てが完了しました。「実験を開始」で全市場の5秒カウントダウンが始まります。"
+                  ? "市場と買い手・売り手の割り当てが完了しました。開始後5秒間は取り消せます。その後、全市場で取引開始まで5秒間のカウントダウンが始まります。"
                   : "実験開始時の割り当てです。各市場の買い手・売り手は実験終了まで固定されます。"}
               </p>
             )}
@@ -446,7 +473,7 @@ export function StudyWaitingRoom({
             {view.me.withdrawnAt
               ? "他の参加者は実験を続けます。"
               : assigned
-                ? "教員が開始すると実験画面に切り替わり、5秒後に取引が始まります。"
+                ? "実験画面に切り替わってから5秒後に取引が始まります。"
                 : "入室締切後、教員が市場と買い手・売り手を割り当てます。"}
           </p>
           <div

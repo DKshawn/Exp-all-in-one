@@ -77,6 +77,7 @@ import {
 import type { CommandRequest } from "./types";
 
 export type StudyMarket = {
+  preparingStart?: boolean;
   id: number;
   // Older saved rooms derive their period from the existing period records.
   round?: number;
@@ -404,6 +405,16 @@ export const unitsUsed = (room: Room, p: Participant) =>
       t.round === marketRound(room, marketFor(room, p)) &&
       (t.buyerId === p.id || t.sellerId === p.id),
   ).length;
+export function teacherCheckpoint(room: Room) {
+  const s = room.study!;
+  return JSON.stringify([
+    room.phase,
+    s.revision,
+    s.lobby?.revision,
+    room.participants.length,
+    ...s.markets.map((m) => [m.id, m.epoch, m.stage, marketRound(room, m)]),
+  ]);
+}
 export const stageKey = (room: Room, m: StudyMarket) =>
   `${marketRound(room, m)}:${m.epoch}`;
 export const studyProfit = (room: Room, p: Participant, round?: number) =>
@@ -1015,7 +1026,11 @@ export function settleStudy(room: Room, now: number, events: AuditEvent[]) {
     while (m.deadline !== null && now >= m.deadline) {
       changed = true;
       const at = m.deadline;
-      if (m.stage === "countdown") startMarket(room, m, events, at);
+      if (m.stage === "countdown" && m.preparingStart) {
+        delete m.preparingStart;
+        schedule(m, "countdown", at, STUDY_START_SECONDS);
+        log(room, m, events, at, "conditions-released", "teacher", {});
+      } else if (m.stage === "countdown") startMarket(room, m, events, at);
       else if (m.stage === "feedback") {
         log(room, m, events, at, "feedback-ended", "system");
         if (marketRound(room, m) < room.config.rounds)
@@ -1372,7 +1387,16 @@ export function executeStudy(
       throw new AuctionError("参加状況が更新されています。", 409);
     const p = room.participants.find((p) => p.id === cmd.participantId);
     if (!p) throw new AuctionError("参加者が見つかりません。", 404);
-    if (!p.withdrawnAt) {
+    if (cmd.restore) {
+      if (!p.withdrawnAt || room.phase !== "waiting" || room.round !== 0)
+        throw new AuctionError("開始前のみ復帰できます。", 409);
+      if (study.lobby.admission?.status !== "open") reopenAdmission(room);
+      delete p.withdrawnAt;
+      study.lobby.revision++;
+      emit(room, events, now, "participant-restored", actorId, {
+        participantId: p.id,
+      });
+    } else if (!p.withdrawnAt) {
       p.withdrawnAt = now;
       const m = marketFor(room, p);
       const orders = m.orders.filter((o) => o.participantId === p.id);
@@ -1794,7 +1818,40 @@ export function executeStudy(
   ) {
     if (actor !== "teacher")
       throw new AuctionError("この操作は教員のみ利用できます。", 403);
-    if (cmd.type === "start") {
+    if (
+      "checkpoint" in cmd &&
+      cmd.checkpoint !== undefined &&
+      cmd.checkpoint !== teacherCheckpoint(room)
+    )
+      throw new AuctionError(
+        "市場が更新されました。もう一度確認してください。",
+        409,
+        "ROUND_CHANGED",
+      );
+    if (cmd.type === "start" && cmd.cancelStart) {
+      if (
+        !cmd.checkpoint ||
+        !study.lobby ||
+        !["running", "paused"].includes(room.phase) ||
+        !study.markets.every(
+          (m) =>
+            m.preparingStart &&
+            m.stage === "countdown" &&
+            (m.deadline === null ? m.remainingMs > 0 : m.deadline > now),
+        )
+      )
+        throw new AuctionError("条件公開後は取り消せません。", 409);
+      for (const m of study.markets) {
+        delete m.preparingStart;
+        m.stage = "waiting";
+        m.epoch++;
+        m.deadline = null;
+        m.remainingMs = 0;
+      }
+      room.phase = "waiting";
+      study.lobby.revision++;
+      emit(room, events, now, "start-cancelled", actorId);
+    } else if (cmd.type === "start") {
       if (!["waiting", "review"].includes(room.phase))
         throw new AuctionError("今は実験を開始できません。", 409);
       if (room.round === 0) {
@@ -1833,13 +1890,22 @@ export function executeStudy(
             "先に学生をランダムに割り当ててください。",
             409,
           );
-        for (const m of study.markets)
+        for (const m of study.markets) {
+          if (cmd.checkpoint) m.preparingStart = true;
           schedule(m, "countdown", now, STUDY_START_SECONDS);
-        emit(room, events, now, "start-countdown", actorId, {
-          seconds: STUDY_START_SECONDS,
-          startsAt: now + STUDY_START_SECONDS * 1000,
-          assignmentRevision: study.lobby.revision,
-        });
+        }
+        emit(
+          room,
+          events,
+          now,
+          cmd.checkpoint ? "start-pending" : "start-countdown",
+          actorId,
+          {
+            seconds: STUDY_START_SECONDS,
+            startsAt: now + STUDY_START_SECONDS * 1000,
+            assignmentRevision: study.lobby.revision,
+          },
+        );
       }
       if (study.generation) {
         study.generation.assignmentConfirmedAt ??= now;

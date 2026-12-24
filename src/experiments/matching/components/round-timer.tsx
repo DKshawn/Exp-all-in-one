@@ -98,6 +98,7 @@ export function TeacherTimer(
   const t = translator(useExperimentLanguage());
   const seconds = useSeconds(props);
   const [confirm, setConfirm] = useState(false);
+  const [again, setAgain] = useState(false);
   const final = clock.round === 3;
   const advance = final
     ? t("最終回を締め切る", "结束最后一轮", "Close final round")
@@ -113,6 +114,20 @@ export function TeacherTimer(
   return (
     <>
       <TimeLeft seconds={seconds} forced={clock.forced} />
+      {clock.forced && clock.previousDeadline !== undefined && (
+        <div className="matching-actions">
+          <strong>
+            {t("未提出", "未提交", "Pending")} {missing}
+          </strong>
+          <button
+            className="button secondary"
+            disabled={busy || seconds === 0}
+            onClick={() => void send("cancelClose")}
+          >
+            {t("締切を取り消す", "撤销提前收卷", "Cancel early close")}
+          </button>
+        </div>
+      )}
       {!clock.forced && (
         <div className="matching-actions">
           {seconds !== null && (
@@ -133,7 +148,10 @@ export function TeacherTimer(
             type="button"
             className="button primary"
             disabled={busy || !canAdvance}
-            onClick={() => setConfirm(true)}
+            onClick={() => {
+              setAgain(false);
+              setConfirm(true);
+            }}
           >
             {advance}
           </button>
@@ -141,7 +159,15 @@ export function TeacherTimer(
       )}
       {confirm && canAdvance && (
         <ConfirmDialog
-          title={advance}
+          title={
+            again
+              ? t(
+                  "未提出者を自動補完しますか？",
+                  "确认自动补齐未提交者？",
+                  "Auto-fill missing responses?",
+                )
+              : advance
+          }
           message={
             t(
               `未提出は${missing}人です。${GRACE_SECONDS}秒後に締め切ります。`,
@@ -156,6 +182,10 @@ export function TeacherTimer(
           pendingLabel={t("処理中…", "处理中…", "Saving…")}
           onCancel={() => setConfirm(false)}
           onConfirm={async () => {
+            if (!again && missing >= 10) {
+              setAgain(true);
+              return;
+            }
             await send("advance");
             setConfirm(false);
           }}

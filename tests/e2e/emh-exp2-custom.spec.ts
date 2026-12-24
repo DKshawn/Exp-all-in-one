@@ -1,3 +1,5 @@
+import { removeFixture } from "./helpers/fixture-room";
+import { approveStart } from "./helpers/safe-start";
 import { expect, test, type BrowserContext } from "@playwright/test";
 import { verificationTarget } from "../../scripts/verification-target";
 import { enterTeacherPage } from "./helpers/teacher-login";
@@ -82,6 +84,22 @@ test("teacher configures Exp2 and allocates 11 students across two markets", asy
       "1人 4単位",
     );
     await expect(page.locator(".emh-settings-summary")).toContainText("3回");
+    const learner = await contexts[0].newPage();
+    await learner.goto("/room/" + code);
+    await expect(
+      learner.getByText(/市場 .* に参加します/).first(),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "割り当てを解除", exact: true })
+      .click();
+    await page.getByRole("button", { name: "解除して受付再開" }).click();
+    await expect(learner.locator(".student-change")).toContainText(
+      "割り当てが取り消されました",
+    );
+    await page
+      .getByRole("button", { name: "分け方を確定して受付終了" })
+      .click();
+    approveStart(page);
     await page.getByRole("button", { name: "全市場で実験を開始" }).click();
     const exported = await (
       await page.request.get(
@@ -115,13 +133,12 @@ test("teacher configures Exp2 and allocates 11 students across two markets", asy
     expect(errors).toEqual([]);
   } finally {
     if (code) {
-      const cleanup = await page.request.delete(`/api/rooms/${code}`, {
-        data: {
-          accessKey: verificationTarget("E2E_BASE_URL").accessKey,
-          confirmed: true,
-        },
-      });
-      expect.soft(cleanup.ok()).toBe(true);
+      await removeFixture(
+        page.request,
+        code,
+        "emh",
+        verificationTarget("E2E_BASE_URL").accessKey,
+      );
     }
     for (const ctx of contexts) await ctx.close();
   }
@@ -153,12 +170,23 @@ test("Exp2 demo uses custom information and dividends", async ({ page }) => {
     "内部情報の人数 1 / 1 / 1",
   );
   await page.getByRole("button", { name: "分け方を確定して受付終了" }).click();
+  approveStart(page);
   await page.getByRole("button", { name: "全市場で実験を開始" }).click();
   await page.getByRole("button", { name: "学生画面を見る" }).click();
   await expect(page.locator(".exp2-clue")).toContainText("状態 3");
   await expect(page.locator(".exp2-state-info")).toContainText("100%");
   await expect(page.locator(".exp2-state-info")).toContainText("30円");
-  await expect(page.locator(".stat-grid")).toContainText("5");
+  const holdings = page.getByText("5単位", { exact: true });
+  await expect(holdings).toBeVisible();
+  const bid = page.getByLabel("買値（円）", { exact: true });
+  await expect(bid).toBeEnabled();
+  await bid.fill("21");
+  await page.getByRole("button", { name: "一時停止", exact: true }).click();
+  await expect(bid).toBeDisabled();
+  await page.getByRole("button", { name: "再開", exact: true }).click();
+  await expect(page.locator(".student-change")).toContainText("再開");
+  await expect(bid).toHaveValue("21");
+  await expect(holdings).toBeVisible();
   await page.getByRole("button", { name: "設定を見直す" }).click();
   await expect(page.locator('[name="initialUnits"]')).toHaveValue("5");
   await expect(page.getByLabel("連続不成立で終了する回数")).toHaveValue("4");

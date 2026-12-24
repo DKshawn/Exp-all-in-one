@@ -2,6 +2,8 @@
 
 [日本語](../ja/pgg.md) · [中文](../zh-CN/pgg.md) · [English](../en/pgg.md)
 
+After a cancelled start, students still working on preliminary tasks see their partial answers and a prompt to continue. Students who submitted see confirmation and wait without submitting again.
+
 In [a series](classroom.md), every experiment needs an available seat, including Public Goods Games. Each protocol keeps its participant and start requirements. In the ZIP, `results.csv` contains individual results for settled rounds.
 
 Teachers choose [student entry fields](classroom.md) when creating the room. Nickname and student ID are selected by default. The reentry PIN is off by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
@@ -13,6 +15,8 @@ Teachers can download **Attendance CSV** and **Individual results CSV**. By defa
 Daily cleanup removes PGG demos and their related data more than seven days after creation. It preserves formal and practice rooms and demos using the Pilot preset. Opening a removed demo returns you to setup. A demo must be older than 168 hours. Activity does not extend the deadline. Locked rooms wait until the next run.
 
 Set a dedicated `CRON_SECRET` in Vercel Production. Vercel schedules `/api/cron/pgg-demos` daily at 18:00 UTC (`0 18 * * *`), during the 03:00 hour the next day in Japan. If the secret is missing, the job deletes nothing.
+
+Before launch, check completions, unfinished tasks, withdrawals and the applicable capacity, standby or robot counts. Select **開始を取り消す** during the start countdown to return to waiting and keep pre-task answers. Group assignments lock when round one starts.
 
 ## Instructions
 
@@ -69,7 +73,8 @@ Configure every demo before starting the series. PGG Pilot and Matching OSF shar
 In live and demo PGG Pilot → Matching OSF series, keep the page open when the red reminder appears after the PGG survey. If you accidentally close a live room, rejoin with the original room code and student ID under the default settings. Enter your original PIN if enabled. Confirming withdrawal in PGG prevents reentry. The series omits the PGG debriefing. With **Show payment at the end** enabled, once everyone finishes Matching each student sees one table with their two bonuses, one participation fee and the total. The selected Matching round and conversion details are omitted. Estimates update to confirmed amounts when the instructor saves the sheet.
 
 1. The pre-task starts once at least one person is present and everyone present passes the quiz. If time runs out, the teacher can complete the class review.
-2. When the intended participants have finished the pre-task, choose **この人数で開始する**. Everyone who finished and is still present plays. Incomplete seats sit out. Robots bring the total to the next multiple of ten. With 13 participants the room adds seven robots. With 20 it adds none. There is no standby lottery.
+2. Once everyone still participating submits the pre-task, select **この人数で開始する**. Withdrawn participants do not count. The timer defaults to 300 seconds. When it expires, the room stays open for late submissions. If at least one person has submitted, you may select **完了者のみで開始**, check how many people will be excluded, select **次へ**, then confirm the exclusion count again to start. If the counts change, review them again. Excluded students cannot join the main rounds by signing back in.
+   Robots bring the total to a multiple of ten. With 13 participants the room adds seven robots. With 20 it adds none. There is no standby lottery. In the demo, **回答例で開始** fills the unfinished pre-task with sample answers.
 3. The initial assignment distributes robots as evenly as possible across groups of five. Groups play in pairs. The pilot retains Senior’s 24 rounds, six forecasts and visible departing labels. Exchanges happen at rounds 9 and 17. Two groups exchange with each other twice. With four or more groups, the second exchange uses new partners.
 
 The tour explains that robots may participate. Each robot uses the room seed to draw independent uniform integers from 0 to 20 for the pre-task, forecasts and contributions. Robots participate in scoring and exchanges. Teachers can see how many seats were added and identify robot seats. Attendance and individual results CSVs, survey progress and payments cover people only. The JSON export records launch counts in `config.humanCount` and `config.robotCount`. Robot seats and their round records carry `robot: true`.
@@ -87,7 +92,7 @@ Both use groups of five and 24 rounds. New rooms have no fixed groups or practic
 
 1. The five-question quiz defaults to six minutes. In question 3, students enter their payoff when nobody contributes to the group account (20 points). Question 5 asks how much goes into the group account after a timeout. The other four questions shuffle choices for each participant and keep that order through reloads and retries. Students can read explanations and try again. Those who pass wait for the others. The pre-task starts automatically for the whole class when at least 70 participants are present and everyone present has passed. If time runs out, the teacher reads the explanations aloud and selects **全体解説を完了**. Everyone then proceeds together, including students who have yet to pass.
 2. The one-round task defaults to five minutes. The system flags late submissions. Question 2 covers eleven separate scenarios. One randomly drawn person per initial group uses the conditional table with linear interpolation. The other four use question 1. Results appear at the end. Students joining for the first time during the pre-task finish the tour and pass the quiz before taking the pre-task. The shared deadline stays the same.
-3. Capacity ranges from 70 to 100 and defaults to 100. Once at least 70 participants have completed the task and remain in the room, select この人数で開始する and confirm. Divide the eligible count by five and round down for up to 20 groups. The computer randomly draws the remaining zero to four people from everyone eligible. Each waits and receives a fixed ¥1,500. Incomplete participants also wait without an automatic fixed payment. Confirm again if the eligible count changes.
+3. Capacity is 70–100, default 100. At least 70 participants must complete the pre-task and remain. Wait for everyone or the time limit. Excluding unfinished participants after timeout requires two confirmations. Form up to 20 groups of five. Draw the remaining zero to four people at random from all eligible participants. Each waits and receives ¥1,500. Incomplete participants have no automatic fixed payment. Confirm again if counts change.
 
 ### Exchanges and forecasts
 

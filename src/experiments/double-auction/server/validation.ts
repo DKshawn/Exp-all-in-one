@@ -109,6 +109,7 @@ export const commandSchema = z
       z
         .object({
           type: z.literal("study-withdraw"),
+          restore: z.boolean().optional(),
           participantId: z.string().min(1).max(100),
           expectedRevision: z.number().int().min(0),
         })
@@ -222,7 +223,14 @@ export const commandSchema = z
       z.object({ type: z.literal("cancel"), good }).strict(),
       z.object({ type: z.literal("accept"), quoteId: z.uuid() }).strict(),
       ...(["start", "pause", "resume", "end-round", "finish"] as const).map(
-        (type) => z.object({ type: z.literal(type) }).strict(),
+        (type) =>
+          z
+            .object({
+              type: z.literal(type),
+              checkpoint: z.string().max(10000).optional(),
+              cancelStart: z.boolean().optional(),
+            })
+            .strict(),
       ),
     ]),
   })

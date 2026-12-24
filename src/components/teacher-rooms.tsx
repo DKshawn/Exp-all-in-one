@@ -105,6 +105,23 @@ export function TeacherRooms({ status }: { status: ServerStatus }) {
   const [month, setMonth] = useState("");
   const [phase, setPhase] = useState("");
   const [limit, setLimit] = useState(20);
+  const [archived, setArchived] = useState(false);
+  async function archive(room: RoomSummary) {
+    setPending(true);
+    setMessage("");
+    setError("");
+    try {
+      await api("/api/rooms/manage", {
+        action: archived ? "restore" : "archive",
+        code: room.code,
+      });
+      await load();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setPending(false);
+    }
+  }
   const [deleting, setDeleting] = useState<RoomSummary | null>(null);
 
   useEffect(() => {
@@ -139,12 +156,13 @@ export function TeacherRooms({ status }: { status: ServerStatus }) {
       setPending(false);
     }
   }
-  async function remove(room: RoomSummary) {
+  async function remove(room: RoomSummary, confirmation: string) {
     const response = await fetch(`/api/rooms/${room.code}`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         confirmed: true,
+        confirmation,
         ...(room.series && { series: true }),
       }),
       cache: "no-store",
@@ -184,6 +202,7 @@ export function TeacherRooms({ status }: { status: ServerStatus }) {
   const normalizedQuery = query.trim().toLocaleLowerCase(language);
   const filtered = entries.filter(
     ({ room, createdMonth, experimentName, experimentLabel }) =>
+      Boolean(room.archived) === archived &&
       (!normalizedQuery ||
         `${room.title} ${room.code} ${experimentName} ${experimentLabel} ${room.series?.steps.map((step) => step.title + " " + EXPERIMENT_CATALOG[step.experiment].title).join(" ") ?? ""}`
           .toLocaleLowerCase(language)
@@ -206,6 +225,21 @@ export function TeacherRooms({ status }: { status: ServerStatus }) {
         <h2 id="teacher-rooms-title">
           {t("ルーム管理", "房间管理", "Room management")}
         </h2>
+        <button
+          type="button"
+          className="button secondary small-button"
+          disabled={pending}
+          onClick={() => {
+            setArchived(!archived);
+            setLimit(20);
+            setMessage("");
+            setError("");
+          }}
+        >
+          {archived
+            ? t("ルーム一覧", "房间列表", "Rooms")
+            : t("アーカイブ一覧", "已归档", "Archives")}
+        </button>
         <button
           className="button secondary small-button"
           disabled={pending || !status.ready}
@@ -477,19 +511,36 @@ export function TeacherRooms({ status }: { status: ServerStatus }) {
                       {reenter}
                     </Link>
                     <button
-                      className="button secondary small-button danger-text"
-                      onClick={() => {
-                        setMessage("");
-                        setDeleting(room);
-                      }}
-                      aria-label={t(
-                        `${room.code} を削除`,
-                        `删除 ${room.code}`,
-                        `Delete ${room.code}`,
-                      )}
+                      type="button"
+                      className="button secondary small-button"
+                      disabled={
+                        pending ||
+                        (!archived &&
+                          room.phase !== "waiting" &&
+                          room.phase !== "finished")
+                      }
+                      onClick={() => void archive(room)}
                     >
-                      <Trash2 size={14} /> {t("削除", "删除", "Delete")}
+                      {archived
+                        ? t("復元", "恢复", "Restore")
+                        : t("アーカイブ", "归档", "Archive")}
                     </button>
+                    {archived && (
+                      <button
+                        className="button secondary small-button danger-text"
+                        onClick={() => {
+                          setMessage("");
+                          setDeleting(room);
+                        }}
+                        aria-label={t(
+                          `${room.code} を削除`,
+                          `删除 ${room.code}`,
+                          `Delete ${room.code}`,
+                        )}
+                      >
+                        <Trash2 size={14} /> {t("削除", "删除", "Delete")}
+                      </button>
+                    )}
                   </div>
                 </li>
               ))}
@@ -526,7 +577,7 @@ export function TeacherRooms({ status }: { status: ServerStatus }) {
           room={deleting}
           language={language}
           onCancel={() => setDeleting(null)}
-          onDelete={() => remove(deleting)}
+          onDelete={(value) => remove(deleting, value)}
         />
       )}
     </section>
@@ -542,12 +593,28 @@ function DeleteRoomDialog({
   room: RoomSummary;
   language: UiLanguage;
   onCancel: () => void;
-  onDelete: () => Promise<void>;
+  onDelete: (value: string) => Promise<void>;
 }) {
   const t = translator(language);
   const ref = useRef<HTMLDialogElement>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [totals, setTotals] =
+    useState<{ experiment: RoomSummary["experiment"]; count: number }[]>();
+  useEffect(() => {
+    const controller = new AbortController();
+    api<{ totals: typeof totals }>(
+      "/api/rooms/manage",
+      { action: "inspect", code: room.code },
+      controller.signal,
+    )
+      .then((v) => setTotals(v.totals))
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(errorMessage(e));
+      });
+    return () => controller.abort();
+  }, [room.code]);
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
@@ -587,26 +654,36 @@ function DeleteRoomDialog({
             )}
           </strong>
         )}
-        {room.phase !== "waiting" &&
-          room.phase !== "finished" &&
-          t(
-            "実験中の参加者は、このルームを利用できなくなります。",
-            "正在实验的参与者将无法继续使用该房间。",
-            "Participants in the experiment will lose access to the room. ",
-          )}
+
         {t(
           "参加者情報・取引履歴・実験結果もすべて削除されます。この操作は取り消せません。必要な結果は再入室してダウンロードしてください。",
           "参与者信息、交易记录和实验结果都会永久删除。请先重新入室下载所需结果。",
           "Participant information, trade history, and results will be permanently deleted. Re-enter the room to download any results you need.",
         )}
       </p>
+      <p>
+        {t("入室者", "入室人数", "Participants")} {room.participantCount} ·{" "}
+        {t("実験数", "实验数", "Experiments")} {room.series?.steps.length ?? 1}
+      </p>
+      {totals?.map(({ experiment, count }, i) => (
+        <p key={i}>
+          {i + 1}. {EXPERIMENT_CATALOG[experiment].title} ·{" "}
+          {experiment === "emh"
+            ? t("市場結果", "市场结果", "Market results")
+            : experiment === "institutions"
+              ? t("操作記録", "操作记录", "Actions")
+              : t("回答記録", "答题记录", "Responses")}{" "}
+          {count}
+        </p>
+      ))}
       <form
         onSubmit={async (event) => {
           event.preventDefault();
+          if (!totals || confirmation !== room.code || pending) return;
           setPending(true);
           setError("");
           try {
-            await onDelete();
+            await onDelete(confirmation);
           } catch (e) {
             setError(errorMessage(e));
           } finally {
@@ -619,6 +696,17 @@ function DeleteRoomDialog({
             {error}
           </p>
         )}
+        <label className="field">
+          {t("ルームコードを入力", "输入房间号确认", "Enter room code")}
+          <input
+            autoComplete="off"
+            required
+            value={confirmation}
+            onChange={(e) =>
+              setConfirmation(e.target.value.trim().toUpperCase())
+            }
+          />
+        </label>
         <div className="dialog-actions">
           <button
             type="button"
@@ -630,7 +718,7 @@ function DeleteRoomDialog({
           </button>
           <button
             className="button teacher-room-delete-button"
-            disabled={pending}
+            disabled={pending || !totals || confirmation !== room.code}
           >
             {pending
               ? t("削除中…", "正在删除…", "Deleting…")

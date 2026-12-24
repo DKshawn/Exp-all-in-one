@@ -1,4 +1,5 @@
 "use client";
+import { useFormReady } from "@/components/use-form-ready";
 import { useDemoStep } from "@/components/series-step";
 import { useSeriesPreset, useSeriesStep } from "@/components/series-step";
 import {
@@ -52,6 +53,7 @@ export function EmhCreateForm({
 }) {
   const sequence = useDemoStep();
   const series = useSeriesStep();
+  const hydrated = useFormReady();
   const router = useRouter();
   const language = useExperimentLanguage();
   const t = translator(language);
@@ -140,6 +142,7 @@ export function EmhCreateForm({
     <SetupLanguage.Provider value={language}>
       <form
         className="emh-create localized-room-setup"
+        inert={!hydrated}
         lang={language}
         onSubmit={submit}
       >
@@ -163,6 +166,7 @@ export function EmhCreateForm({
           {t("実験", "实验", "Experiment")}
           <select
             value={experiment}
+            disabled={!hydrated}
             onChange={(event) => {
               const next = event.target.value as "exp1" | "exp2";
               setExperiment(next);
@@ -250,7 +254,7 @@ export function EmhCreateForm({
         )}
         <button
           className="button primary full"
-          disabled={busy || (!onCreateDemo && !status.ready)}
+          disabled={!hydrated || busy || (!onCreateDemo && !status.ready)}
         >
           {busy
             ? t("作成中…", "正在创建…", "Creating…")

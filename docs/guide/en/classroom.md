@@ -2,6 +2,8 @@
 
 [日本語](../ja/classroom.md) · [中文](../zh-CN/classroom.md) · [English](../en/classroom.md)
 
+When the student screen detects a resumption, deadline change, cancelled start or a move forward or back in a combined session, a notice appears at the top for eight seconds. No acknowledgement is needed. After joining, reopening the same task in the same tab restores the local draft. Local drafts do not follow a student to another device or survive closing the tab. The server determines submission status.
+
 On phones, Double Auction students can scroll through their order controls, market and records. Ranking tasks also support selecting an item and then its rank. Stochastic game participants can switch the current page's language even when the browser blocks preference storage.
 
 Teachers can end the current experiment by confirming the red **実験を終了** button. In EMH and Double Auction this ends all markets in the room.
@@ -35,7 +37,7 @@ In Stag Hunt v3, a green prompt above the student’s buttons and three brief bo
 
 2. Choose **Configure series**, set up each experiment, then choose the shared room password and student entry fields. Nickname and student ID are selected by default. When a series includes Judgement and collects student IDs, each ID must have seven digits. Select **Create series**.
 3. Share one room code or join link. Students join once. New students need an open seat in every experiment. Check each capacity and have everyone join before starting.
-4. End the current experiment and confirm **Next experiment**. Student screens follow automatically. You may skip an experiment that has yet to start. End any running or paused experiment first. The class cannot move backwards.
+4. Confirm **Next experiment** after completion. Skipping an unstarted step requires a separate confirmation. Undo the switch only before assignment or activity in the new step. Running and paused sessions, PGG quizzes, pre-tasks and surveys awaiting release block the switch.
 5. Use the same code to re-enter. Teachers can open previous experiments by number and download results separately. Room management shows one entry for the series. Deleting it removes data for every experiment in the series.
 6. Choose **Download all CSVs** from the current experiment or any earlier experiment. The ZIP file `series-<shared code>-csv.zip` contains one folder per experiment, such as `01_Kojima–Pathak` and `02_PGG · 先輩案`. The number and title from setup keep repeated names separate. Each folder contains `attendance.csv` and the CSVs available at download time. Experiments that have not run may have header-only files. Download research JSON separately from each experiment.
 
@@ -126,7 +128,7 @@ Rooms appear newest first, each with an experiment label. Under **実験**, choo
 
 Enter the teacher key once at the teacher entry. The same browser stays signed in for eight hours across reloads, experiment changes, room creation and management. Sign in again after logout, expiry or a key change; each room keeps its separate teacher password. The teacher key is submitted by POST even before JavaScript loads, so it stays out of the URL.
 
-To delete a room, click **このルームを削除** in its confirmation dialog. The room teacher password is not requested again, but the server still checks the teacher login session, except in local environments without a configured key. Deletion also removes participants, markets, trading history, audit logs, and results; active students can no longer use that room. Deletion cannot be undone.
+Archiving hides an unstarted or completed room from the main list and preserves its code and data. Restore it from the archive. For permanent deletion, archive first, check each experiment’s record count and enter the room code. A series includes all steps, participants, responses, trades and history. Active experiments block deletion. Permanent deletion is irreversible.
 
 ## Try it before class
 

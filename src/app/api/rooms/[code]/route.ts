@@ -1,9 +1,5 @@
 import { database } from "@/lib/server/database";
-import { SeriesService } from "@/lib/server/series";
-import { removeRoom } from "@/lib/server/room-operations";
-import { AuctionError } from "@/lib/server/errors";
-import { entryFor } from "@/lib/server/experiment-registry";
-
+import { manageRoom } from "@/lib/server/room-safety";
 import type { NextRequest } from "next/server";
 import {
   body,
@@ -45,16 +41,16 @@ export async function DELETE(
     const code = codeFor((await ctx.params).code);
     const data = await body(request, deleteRoomSchema);
     const accessKey = teacherAccessKey(request, data.accessKey);
-    const room = await entryFor(code);
-    if (!room) throw new AuctionError("ルームが見つかりません。", 404);
-    const db = await database();
-    if (room.seriesCode) {
-      if (room.seriesCode !== code || !data.series)
-        throw new AuctionError("組み合わせ全体の削除を確認してください。", 409);
-      await new SeriesService(db).remove(code, accessKey);
-    } else
-      await removeRoom(db, { code, experiment: room.experiment }, accessKey);
-    return json({ deleted: code });
+    return json(
+      await manageRoom(
+        await database(),
+        code,
+        accessKey,
+        "delete",
+        data.confirmation,
+        data.series,
+      ),
+    );
   } catch (error) {
     return failure(error);
   }

@@ -1,3 +1,4 @@
+import { approveStart } from "./helpers/safe-start";
 import { test, expect, type BrowserContext } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { enterTeacherPage } from "./helpers/teacher-login";
@@ -145,6 +146,7 @@ test("12 independent students trade, recover, finish rounds and export with serv
     await expect(
       teacherPage.getByRole("button", { name: "実験を開始", exact: true }),
     ).toBeEnabled();
+    approveStart(teacherPage);
     await teacherPage
       .getByRole("button", { name: "実験を開始", exact: true })
       .click();

@@ -27,6 +27,7 @@ export type Clock = {
     | "done";
   round: number;
   rev: number;
+  cancellableStart?: boolean;
   activeCount?: number;
   robotCount?: number;
   waitingCount?: number;

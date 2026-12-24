@@ -186,6 +186,7 @@ export function state(run: Run, now: number): RunView {
     id: run.id,
     studentId: run.studentId,
     status: run.status,
+    ...(run.endReason && { endReason: run.endReason }),
     currentIndex: run.steps.reduce((n, s) => n + s.currentIndex, 0),
     totalTrials: run.steps.reduce((n, s) => n + s.protocol.trials.length, 0),
     trial: next
@@ -286,9 +287,14 @@ export function submit(run: Run, payload: Submission, now: number) {
   }
   return state(run, now);
 }
-export function withdraw(run: Run, now: number) {
+export function withdraw(
+  run: Run,
+  now: number,
+  reason: NonNullable<Run["endReason"]> = "student_withdrawal",
+) {
   if (run.status === "active") {
     run.status = "withdrawn";
+    run.endReason = reason;
     run.endedAt = now;
     run.updatedAt = now;
     run.steps.forEach((step) => {
@@ -303,6 +309,7 @@ export function records(run: Run) {
     studentId: run.studentId,
     lessonId: run.lessonId,
     status: run.status,
+    ...(run.endReason && { endReason: run.endReason }),
     createdAt: run.createdAt,
     endedAt: run.endedAt,
     orderSeed: run.orderSeed,

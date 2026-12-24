@@ -1,3 +1,4 @@
+import { pauseTime, type BreakTime } from "../control";
 import { MAX_ACTION_LOG, type ActionEvent } from "./telemetry";
 import { randomInt } from "@/experiments/double-auction/lib/random";
 import {
@@ -529,6 +530,7 @@ export function transition(
   version: number,
   event: RobotEvent,
   now: number,
+  pauses?: BreakTime[],
 ): Run {
   if (
     version === run.version - 1 &&
@@ -579,7 +581,10 @@ export function transition(
           return {
             ...r,
             stage: "block_intro",
-            extensionNoticeMs: Math.max(0, now - run.openedAt),
+            extensionNoticeMs: Math.max(
+              0,
+              now - run.openedAt - pauseTime(run.openedAt, pauses),
+            ),
             openedAt: now,
           };
         case "intro_quiz_p1":
@@ -629,7 +634,9 @@ export function transition(
             question: idx + 1,
             attempt: r.quizErrors[idx] + 1,
             answer: event.answer,
-            seconds: Math.max(0, now - r.openedAt) / 1000,
+            seconds:
+              Math.max(0, now - r.openedAt - pauseTime(r.openedAt, pauses)) /
+              1000,
           },
         ];
         r.openedAt = now;
@@ -678,7 +685,9 @@ export function transition(
           ...outcome,
           cfPayoffs: market.cfPayoffs,
           moveCount: event.moveCount ?? 0,
-          rtMs: event.rtMs ?? Math.max(0, now - r.openedAt),
+          rtMs:
+            event.rtMs ??
+            Math.max(0, now - r.openedAt - pauseTime(r.openedAt, pauses)),
         };
         return {
           ...r,
@@ -700,7 +709,7 @@ export function transition(
         event.rtMs >= 0
           ? Math.round(event.rtMs)
           : r.openedAt > 0
-            ? Math.max(0, now - r.openedAt)
+            ? Math.max(0, now - r.openedAt - pauseTime(r.openedAt, pauses))
             : 0;
       const rec: PracticeRecord = {
         period,
@@ -750,7 +759,11 @@ export function transition(
     case "start_block": {
       if (run.stage !== "block_intro") break;
       if (r.round >= totalRounds) break;
-      if (r.kp) r.introMs = Math.max(0, now - r.openedAt);
+      if (r.kp)
+        r.introMs = Math.max(
+          0,
+          now - r.openedAt - pauseTime(r.openedAt, pauses),
+        );
       return openNextRound(r, now);
     }
 
@@ -777,7 +790,10 @@ export function transition(
         .filter((c) => !acceptedSet.has(c.id))
         .map((c) => c.id);
       const log = sanitizeActionLog(event.actionLog);
-      const serverRtMs = Math.max(0, now - r.openedAt);
+      const serverRtMs = Math.max(
+        0,
+        now - r.openedAt - pauseTime(r.openedAt, pauses),
+      );
       const rtMs =
         typeof event.rtMs === "number" &&
         Number.isFinite(event.rtMs) &&
@@ -852,7 +868,10 @@ export function transition(
       if (last && last.resultViewedMs === undefined) {
         records[records.length - 1] = {
           ...last,
-          resultViewedMs: Math.max(0, now - last.submittedAt),
+          resultViewedMs: Math.max(
+            0,
+            now - last.submittedAt - pauseTime(last.submittedAt, pauses),
+          ),
         };
       }
       const updated = { ...r, records };
@@ -1319,6 +1338,8 @@ export type Progress = {
 };
 
 export type RobotBase = {
+  controls?: import("../control").Controls;
+  serverNow?: number;
   variant: "robot";
   code: string;
   title: string;

@@ -2,11 +2,15 @@
 
 [日本語](../ja/matching.md) · [中文](../zh-CN/matching.md) · [English](../en/matching.md)
 
+Students see a notice when play resumes. Cancelling an early close in Chen keeps the current ranking and restores the original deadline or untimed setting. Kojima keeps choices separate by participant and task.
+
 In [Combine experiments](classroom.md), select Matching and **Add another**. Choose Chen–Sönmez on one setup page and Kojima–Pathak on the other to run both with the same code. The ZIP contains a separate `matching.csv` with results for each experiment.
 
 Teachers choose [student entry fields](classroom.md) when creating the room. Nickname and student ID are selected by default. The reentry PIN is off by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
 
 In live Chen and Kojima rooms, progress syncs on reconnection or return to the tab. If a student receives no confirmation, the page checks the saved state and retries once only if the same step is still unanswered. Each read or submission times out after 8 seconds. Failed reads retry at increasing intervals. Keep the page open during verification. If the retry also fails to save your answer, the page prompts you to submit again. Teacher start and finish commands are never resent automatically.
+
+Confirm the headcount and settings in Chen and Kojima. Cancel within the first five seconds or pause and resume after launch. Pauses block submissions and do not count toward response time. In Chen, early closure requires an extra confirmation with ten or more pending students. Cancel the ten-second countdown before expiry to restore the original time limit and keep submissions.
 
 ## Experiment 1 settings and flow
 
@@ -69,7 +73,7 @@ Select the option during setup. Custom plans and experiment series exclude it. T
 
 When enabled, the extension completion screen shows both drawn rounds and scores, plus the core bonus. Turning it off hides the payment section. The teacher payment sheet remains disabled for extensions. Teacher amounts cover the original 36 rounds only. In the results CSV, `phase` is `core` or `extension`, `extension_order` is 0–5 / 0–23, `extension_block` is 1–3 / 1–4 and `ext_notice_ms` measures time on the notice in milliseconds. The draws are `paid_round_core` (1–36) and `paid_round_ext` (37–48 / 37–52). Calculate the extra payment separately from the latter row’s `payoff`. Yen fields stay blank for extension rows. `M` counts applicants. Use JPY 4 per additional point.
 
-In new rooms and demos, the first unpaid practice shows how a high cutoff can leave a position vacant. The second shows how raising the cutoff can improve the score. Existing rooms keep their original practice. Change Participant number (default 1) during setup, while waiting or while answering in the demo. Higher numbers add participants and simulate earlier rounds for them. Switching shows the selected participant’s progress and clears unsubmitted choices. Submitted answers stay with their original participant.
+In new rooms and demos, the first unpaid practice shows how a high cutoff can leave a position vacant. The second shows how raising the cutoff can improve the score. Existing rooms keep their original practice. Change Participant number (default 1) during setup, while waiting or while answering in the demo. Higher numbers add participants and simulate earlier rounds for them. Switching shows the selected participant’s progress. Submitted answers and current drafts stay with their original participant.
 
 New rooms and demos balance question positions within each market while preserving the bank, groups and market order. Across the first 40 arrivals in Standard or 30 in Short, each selected question appears once in each position. No two of the first 90 arrivals receive the same question at the same round number. The schedule repeats every 90 arrivals. Existing rooms retain their original order.
 

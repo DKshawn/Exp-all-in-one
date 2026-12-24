@@ -1,3 +1,4 @@
+import { startMatching } from "./helpers/safe-start";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
@@ -58,15 +59,12 @@ test("series CSV archive keeps repeated experiments separate and never saves a p
     ).json();
     const submit = async (path: string, data: object) =>
       expect(await page.request.post(path, { data })).toBeOK();
-    await submit(api + "/matching?session=teacher", {
-      action: "start",
-      grouping: {
-        by: "size",
-        value: 3,
-        companyCount: 3,
-        condition: "firms",
-        order: 0,
-      },
+    await startMatching(page.request, api + "/matching?session=teacher", {
+      by: "size",
+      value: 3,
+      companyCount: 3,
+      condition: "firms",
+      order: 0,
     });
     for (let round = 1; round <= 3; ++round)
       await expect(
@@ -74,7 +72,15 @@ test("series CSV archive keeps repeated experiments separate and never saves a p
           data: { action: "submit", round, report: ["A"] },
         }),
       ).toBeOK();
-    await submit(series, { position: 0 });
+    const { revision, participants } = await (
+      await page.request.get(series + "&transition=1")
+    ).json();
+    await submit(series, {
+      position: 0,
+      revision,
+      participants,
+      intent: "next",
+    });
     await page.goto("/room/" + code + "?entry=teacher&part=0");
     const save = page.getByRole("button", { name: "全実験のデータを一括保存" });
     const downloads: string[] = [];
@@ -129,8 +135,13 @@ test("series CSV archive keeps repeated experiments separate and never saves a p
     expect((await (await page.request.get(series)).json()).position).toBe(1);
   } finally {
     await expect(
+      await page.request.post("/api/rooms/manage", {
+        data: { code, action: "archive" },
+      }),
+    ).toBeOK();
+    await expect(
       await page.request.delete(api, {
-        data: { series: true, confirmed: true },
+        data: { series: true, confirmed: true, confirmation: code },
       }),
     ).toBeOK();
   }

@@ -1,3 +1,4 @@
+import { approveStart } from "./helpers/safe-start";
 import { test, expect, type Page } from "@playwright/test";
 import { enterTeacherPage, signInTeacher } from "./helpers/teacher-login";
 import { expectEndButton } from "./helpers/end-experiment";
@@ -278,6 +279,7 @@ test("Nash demo automatically submits the latest slider value at the cutoff", as
   await page.getByLabel("Decision time (s)").fill("5");
   await page.getByRole("button", { name: "Create demo" }).click();
   await page.getByRole("button", { name: "Close admission" }).click();
+  approveStart(page);
   await page.getByRole("button", { name: "Confirm and start" }).click();
   await page.getByRole("button", { name: "View student screen" }).click();
   const slider = page.getByRole("slider", { name: "Demand" });
@@ -285,6 +287,17 @@ test("Nash demo automatically submits the latest slider value at the cutoff", as
   await slider.press("ArrowRight");
   await slider.press("ArrowRight");
   await slider.press("ArrowRight");
+  await expect(slider).toHaveValue("0.3");
+  await page
+    .getByRole("button", { name: "Pause", exact: true })
+    .first()
+    .click();
+  await expect(page.locator(".student-change")).toContainText("paused");
+  await page
+    .getByRole("button", { name: "Resume", exact: true })
+    .first()
+    .click();
+  await expect(page.locator(".student-change")).toContainText("resumed");
   await expect(slider).toHaveValue("0.3");
   await expect(
     page.getByRole("heading", { name: "Submitted · waiting" }),
@@ -354,7 +367,27 @@ test("formal Nash saves each slider draft and submits it at the server cutoff", 
         ).toHaveCount(0);
       }),
     );
+    const control = async (kind: string) => {
+      const teacherUrl = route + "?session=teacher";
+      const { revision } = await (await page.request.get(teacherUrl)).json();
+      await expect(
+        await page.request.post(teacherUrl, {
+          data: { kind, phase: "playing", round: 1, revision },
+        }),
+      ).toBeOK();
+    };
+    await control("pause");
+    await expect(students[0].locator(".student-change")).toContainText(
+      "paused",
+    );
     await students[0].reload();
+    await expect(
+      students[0].getByRole("slider", { name: "Demand" }),
+    ).toHaveValue("0.4");
+    await control("resume");
+    await expect(students[0].locator(".student-change")).toContainText(
+      "resumed",
+    );
     await expect(
       students[0].getByRole("slider", { name: "Demand" }),
     ).toHaveValue("0.4");
@@ -399,6 +432,7 @@ test("1000-round Nash demo starts blank and confirms a touch selection", async (
     await page.getByLabel("Rounds", { exact: true }).fill("1000");
     await page.getByRole("button", { name: "Create demo" }).click();
     await page.getByRole("button", { name: "Close admission" }).click();
+    approveStart(page);
     await page.getByRole("button", { name: "Confirm and start" }).click();
     await page.getByRole("button", { name: "View student screen" }).click();
     await expect(page.locator(".ev-round-progress")).toHaveAttribute(
@@ -619,6 +653,7 @@ for (const mode of ["coordination", "demand"] as const)
         await expect(
           page.getByRole("heading", { name: "Ready to start" }),
         ).toBeVisible();
+        approveStart(page);
         await page.getByRole("button", { name: "Confirm and start" }).click();
         await expectEndButton(page, "End experiment");
         await expect(

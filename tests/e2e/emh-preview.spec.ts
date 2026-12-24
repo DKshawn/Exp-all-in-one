@@ -1,3 +1,4 @@
+import { approveStart } from "./helpers/safe-start";
 import { signInTeacher } from "./helpers/teacher-login";
 import { expect, test } from "@playwright/test";
 
@@ -58,6 +59,7 @@ test("EMH screen-size preview keeps the same interactive Exp2 session", async ({
   await experiment.selectOption({ label: "実験2（抽選配当）" });
   await demo.getByRole("button", { name: "デモルームを作成" }).click();
   await demo.getByRole("button", { name: "分け方を確定して受付終了" }).click();
+  approveStart(page);
   await demo.getByRole("button", { name: "全市場で実験を開始" }).click();
   await page.getByRole("button", { name: "一時停止", exact: true }).click();
   await page.getByRole("button", { name: "学生画面を見る" }).click();

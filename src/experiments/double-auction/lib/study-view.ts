@@ -15,6 +15,7 @@ import {
   marketFor,
   marketRound,
   stageKey,
+  teacherCheckpoint,
   studyProfit,
   unitLimits,
   settingsForInstitution,
@@ -153,6 +154,7 @@ function publicMarket(
     institutionPeriod: period.period,
     stage: m.stage,
     stageKey: stageKey(room, m),
+    preparingStart: m.preparingStart,
     deadline,
     remainingMs:
       room.phase === "running" && deadline !== null
@@ -428,7 +430,9 @@ export function studyView(
       settingsRevision: study.revision,
       market: publicState,
       unitLimits:
-        teacher || (study.lobby && room.phase === "waiting")
+        teacher ||
+        market.preparingStart ||
+        (study.lobby && room.phase === "waiting")
           ? null
           : unitLimits(room, actor),
       ...(!teacher &&
@@ -466,6 +470,7 @@ export function studyView(
       view.study!.lobby.admission.targetMarkets = allocation.requestedMarkets;
     const metrics = studyMetrics(room, now);
     view.study!.teacher = {
+      checkpoint: teacherCheckpoint(room),
       ...(allocation ? { allocation } : {}),
       settings: study.settings,
       ...(study.otherSettings ? { otherSettings: study.otherSettings } : {}),

@@ -1,3 +1,5 @@
+import { removeFixture } from "./helpers/fixture-room";
+import { approveStart } from "./helpers/safe-start";
 import {
   expect,
   test,
@@ -220,6 +222,7 @@ test("EMH conditions persist, lock with allocation, and govern six rounds and ex
       page.getByRole("heading", { name: "確定した実験条件" }),
     ).toBeVisible();
     const confirmed = await exported();
+    approveStart(page);
     await page
       .getByRole("button", { name: "全市場で実験を開始", exact: true })
       .click();
@@ -417,12 +420,7 @@ test("EMH conditions persist, lock with allocation, and govern six rounds and ex
     expect(errors).toEqual([]);
   } finally {
     if (code) {
-      const cleanup = await page.request.delete(`/api/rooms/${code}`, {
-        data: { accessKey, confirmed: true },
-      });
-      expect
-        .soft(cleanup.ok(), "Remove only the room created by this test")
-        .toBe(true);
+      await removeFixture(page.request, code, "emh", accessKey);
     }
     for (const context of contexts) await context.close();
   }

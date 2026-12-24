@@ -37,6 +37,7 @@ export type Market = {
   | { mechanism: "all"; result: ParallelResult | null }
 );
 type BaseView = {
+  controls?: import("./control").Controls;
   serverNow?: number;
   informationLevel: InformationLevel;
   groupSize: number;

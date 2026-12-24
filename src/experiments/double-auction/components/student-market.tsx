@@ -1,4 +1,8 @@
 "use client";
+import {
+  useStudentDraft,
+  useStudentStore,
+} from "@/components/student-recovery";
 import { blockInteraction } from "@/experiments/double-auction/lib/action-tracker";
 
 import Image from "next/image";
@@ -307,7 +311,14 @@ function OrderForm({
   const current = view.quotes.find(
     (q) => q.good === good && q.participantId === me.id,
   );
-  const [price, setPrice] = useState(current ? String(current.price) : "");
+  const store = useStudentStore();
+  const bucket = "quote." + me.id + "." + good,
+    task = String(view.round);
+  const [price, setPrice] = useStudentDraft(
+    "price",
+    current ? String(current.price) : "",
+    { bucket, task },
+  );
   const [sending, setSending] = useState(false);
   const limit = me.limits![good];
   const done = me.used.includes(good);
@@ -330,7 +341,8 @@ function OrderForm({
       return;
     }
     setSending(true);
-    await command({ type: "quote", good, price: Number(price) });
+    if (await command({ type: "quote", good, price: Number(price) }))
+      store.discard(bucket, task);
     setSending(false);
   }
   return (

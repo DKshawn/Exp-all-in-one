@@ -1,4 +1,10 @@
 "use client";
+import { StudentNotice, StudentWorkspace } from "@/components/student-recovery";
+import {
+  confirmAllocation,
+  pendingMarkets,
+  openOrders,
+} from "../operation-summary";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -104,13 +110,15 @@ export function Demo() {
   const [running, setRunning] = useState(false);
   if (running && setup)
     return (
-      <DemoRoom
-        initial={setup}
-        onConfigure={(next) => {
-          setSetup(next);
-          setRunning(false);
-        }}
-      />
+      <StudentWorkspace>
+        <DemoRoom
+          initial={setup}
+          onConfigure={(next) => {
+            setSetup(next);
+            setRunning(false);
+          }}
+        />
+      </StudentWorkspace>
     );
   return (
     <>
@@ -256,6 +264,14 @@ function DemoRoom({
   async function run(action: Action, as?: Actor) {
     const at = Date.now() + offset.current;
     try {
+      if (
+        action.kind === "finish" &&
+        rooms.some(
+          (r, i) =>
+            !current.current[i] || phaseKey(current.current[i]) !== phaseKey(r),
+        )
+      )
+        throw new Error("市場が更新されました。再確認してください。");
       if (action.kind === "start" && !assigned)
         throw new Error("分け方を確定してください。");
       const actor: Actor =
@@ -439,6 +455,17 @@ function DemoRoom({
   );
   return (
     <Shell wide room demo leading={<DemoSelectionLink />}>
+      <StudentNotice
+        name={"emh." + market}
+        hidden={teacher}
+        state={{
+          assigned: assigned && room.status === "lobby",
+          waiting: !assigned && room.status === "lobby",
+          paused: room.pausedAt != null,
+          pauseShown: room.status === "countdown",
+          task: [room.status, room.year, room.period, room.unit].join("-"),
+        }}
+      />
       <div
         className={
           initial.experiment === "exp2" && room.status !== "lobby"
@@ -544,6 +571,9 @@ function DemoRoom({
                         <button
                           className="button primary"
                           onClick={() =>
+                            confirmAllocation(
+                              rooms.map((r) => r.participants.length),
+                            ) &&
                             run({
                               kind: "start",
                               expectedPhase: phaseKey(room),
@@ -611,6 +641,12 @@ function DemoRoom({
           )
         ) : (
           <RoomDashboard
+            finishSummary={pendingMarkets(
+              rooms.map((r) => ({
+                status: r.status,
+                openOrders: openOrders(r),
+              })),
+            )}
             key={market}
             room={{
               ...view(

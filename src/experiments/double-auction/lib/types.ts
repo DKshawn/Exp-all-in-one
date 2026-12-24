@@ -126,7 +126,11 @@ export type LegacyCommand =
   | { type: "quote"; good: GoodId; price: number }
   | { type: "cancel"; good: GoodId }
   | { type: "accept"; quoteId: string }
-  | { type: "start" | "pause" | "resume" | "end-round" | "finish" };
+  | {
+      type: "start" | "pause" | "resume" | "end-round" | "finish";
+      checkpoint?: string;
+      cancelStart?: boolean;
+    };
 export type Command = LegacyCommand | StudyCommand;
 export type CommandRequest = {
   requestId: string;

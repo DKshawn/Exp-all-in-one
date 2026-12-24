@@ -1,4 +1,5 @@
 "use client";
+import { StudentWorkspace } from "@/components/student-recovery";
 import { useDemoStep } from "@/components/series-step";
 import { useSearchParams } from "next/navigation";
 import { parseSeries } from "@/lib/experiment-series";
@@ -332,41 +333,44 @@ function DemoRoom({
           {err}
         </p>
       )}
-      <Panels
-        key={teacher ? "teacher" : "student"}
-        view={view}
-        lang={lang}
-        busy={false}
-        now={now}
-        act={act}
-        loadHistory={async (before) =>
-          teacher
-            ? teacherView(
-                demo.game,
-                base,
-                demo.history.filter(
-                  (x) => x.round >= before - HISTORY_ROUNDS && x.round < before,
-                ),
-              )
-            : studentView(
-                demo.game,
-                base,
-                demo.human,
-                demo.archive
-                  .slice(Math.max(0, before - HISTORY_ROUNDS - 1), before - 1)
-                  .map((r) => personal(r, demo.human)),
-              )
-        }
-        downloads={(["json", "csv"] as const).map((f) => (
-          <button
-            key={f}
-            className="button secondary"
-            onClick={() => download(f)}
-          >
-            {label(lang, f === "json" ? "exportJson" : "exportCsv")}
-          </button>
-        ))}
-      />
+      <StudentWorkspace>
+        <Panels
+          key={teacher ? "teacher" : "student"}
+          view={view}
+          lang={lang}
+          busy={false}
+          now={now}
+          act={act}
+          loadHistory={async (before) =>
+            teacher
+              ? teacherView(
+                  demo.game,
+                  base,
+                  demo.history.filter(
+                    (x) =>
+                      x.round >= before - HISTORY_ROUNDS && x.round < before,
+                  ),
+                )
+              : studentView(
+                  demo.game,
+                  base,
+                  demo.human,
+                  demo.archive
+                    .slice(Math.max(0, before - HISTORY_ROUNDS - 1), before - 1)
+                    .map((r) => personal(r, demo.human)),
+                )
+          }
+          downloads={(["json", "csv"] as const).map((f) => (
+            <button
+              key={f}
+              className="button secondary"
+              onClick={() => download(f)}
+            >
+              {label(lang, f === "json" ? "exportJson" : "exportCsv")}
+            </button>
+          ))}
+        />
+      </StudentWorkspace>
     </>
   );
 }

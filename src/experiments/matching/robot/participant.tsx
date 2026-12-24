@@ -1,11 +1,12 @@
 "use client";
 
+import { StudentTask, useStudentDraft } from "@/components/student-recovery";
+import { pauseTime } from "../control";
 import { CORE_ROUNDS } from "./bank";
 import {
   useEffect,
   useLayoutEffect,
   useId,
-  useRef,
   useState,
   type DragEvent,
 } from "react";
@@ -134,6 +135,7 @@ function DecisionInput({
   busy,
   format,
   openedAt,
+  controls,
   serverNow,
   softPromptSec,
   onSubmit,
@@ -145,6 +147,7 @@ function DecisionInput({
   context: WordingContext;
   format: ReportFormat;
   openedAt: number;
+  controls?: import("../control").Controls;
   serverNow?: number;
   softPromptSec?: number | null;
   onSubmit: (
@@ -153,28 +156,35 @@ function DecisionInput({
     cutoff?: CutoffChoice,
   ) => void;
 }) {
-  const [startedAt] = useState(() => {
+  const [baseStart] = useState(() => {
     const elapsed = openedAt
       ? Math.max(0, (serverNow ?? Date.now()) - openedAt)
       : 0;
     return performance.now() - elapsed;
   });
-  const telemetry = useRef({ actionLog: [] as ActionEvent[], moveCount: 0 });
+  const startedAt = baseStart + pauseTime(openedAt, controls?.pauses);
+  const [telemetry, setTelemetry] = useStudentDraft("telemetry", {
+    actionLog: [] as ActionEvent[],
+    moveCount: 0,
+  });
   const elapsedMs = () =>
     Math.max(0, Math.round(performance.now() - startedAt));
   const recordOp: PanelProps["recordOp"] = (op, cardId, pos) => {
-    const data = telemetry.current;
-    data.moveCount++;
-    if (data.actionLog.length < MAX_ACTION_LOG) {
-      data.actionLog.push({ t: elapsedMs(), op, cardId, pos });
-    }
+    const t = elapsedMs();
+    setTelemetry((data) => ({
+      moveCount: data.moveCount + 1,
+      actionLog:
+        data.actionLog.length < MAX_ACTION_LOG
+          ? [...data.actionLog, { t, op, cardId, pos }]
+          : data.actionLog,
+    }));
   };
   const submit = (ids: string[], cutoff?: CutoffChoice) =>
     onSubmit(
       ids,
       {
-        ...telemetry.current,
-        actionLog: [...telemetry.current.actionLog],
+        ...telemetry,
+        actionLog: [...telemetry.actionLog],
         rtMs: elapsedMs(),
       },
       cutoff,
@@ -189,7 +199,7 @@ function DecisionInput({
   const props = { candidates, listing, busy, recordOp, onSubmit: submit };
   return (
     <>
-      {softPromptSec != null && (
+      {softPromptSec != null && controls?.pausedAt === undefined && (
         <SoftPromptWatcher
           format={format}
           softPromptSec={softPromptSec}
@@ -225,7 +235,10 @@ function LineFormatPanel({
 }: PanelProps) {
   const language = useExperimentLanguage();
   const t = translator(language);
-  const [cutIndex, setCutIndex] = useState<number | null>(null);
+  const [cutIndex, setCutIndex] = useStudentDraft<number | null>(
+    "cutIndex",
+    null,
+  );
   const L = candidates.length;
 
   const chooseCut = (acceptCount: number) => {
@@ -346,8 +359,14 @@ function ListFormatPanel({
 }: PanelProps) {
   const language = useExperimentLanguage();
   const t = translator(language);
-  const [acceptedIds, setAcceptedIds] = useState<string[]>([]);
-  const [declinedIds, setDeclinedIds] = useState<string[]>([]);
+  const [acceptedIds, setAcceptedIds] = useStudentDraft<string[]>(
+    "acceptedIds",
+    [],
+  );
+  const [declinedIds, setDeclinedIds] = useStudentDraft<string[]>(
+    "declinedIds",
+    [],
+  );
   const [dragOver, setDragOver] = useState<"accept" | "decline" | null>(null);
 
   const byId = new Map(candidates.map((c) => [c.id, c]));
@@ -700,8 +719,12 @@ function QuizPanel({
   const language = useExperimentLanguage();
   const t = translator(language);
   const promptId = useId();
-  const [choice, setChoice] = useState<0 | 1 | 2 | null>(null);
-  const [nums, setNums] = useState<[string, string, string]>(["", "", ""]);
+  const [choice, setChoice] = useStudentDraft<0 | 1 | 2 | null>("choice", null);
+  const [nums, setNums] = useStudentDraft<[string, string, string]>("nums", [
+    "",
+    "",
+    "",
+  ]);
 
   const canSubmit =
     question.kind === "choice"
@@ -1117,6 +1140,18 @@ export function RobotWaiting() {
 }
 
 export function RobotParticipant({
+  draftSeat = 0,
+  ...props
+}: Parameters<typeof ParticipantContent>[0] & { draftSeat?: number }) {
+  const s = props.view.participant;
+  const task = [s.version, s.stage, s.round, s.openedAt].join("/");
+  return (
+    <StudentTask bucket={"kojima." + draftSeat} task={task}>
+      <ParticipantContent {...props} />
+    </StudentTask>
+  );
+}
+function ParticipantContent({
   demoReceipt,
   demo = false,
   view,
@@ -1398,6 +1433,7 @@ export function RobotParticipant({
               candidates={s.practice.candidates}
               busy={busy}
               openedAt={s.openedAt}
+              controls={view.controls}
               serverNow={view.serverNow}
               onSubmit={(acceptedIds, telemetry, cutoff) =>
                 send({
@@ -1463,6 +1499,7 @@ export function RobotParticipant({
             candidates={s.decision.candidates}
             busy={busy}
             openedAt={s.openedAt}
+            controls={view.controls}
             serverNow={view.serverNow}
             softPromptSec={s.softPromptSec}
             onSubmit={(acceptedIds, telemetry, cutoff) =>

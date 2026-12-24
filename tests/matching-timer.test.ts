@@ -290,3 +290,74 @@ test("a disconnected room catches up on export without inventing a human decisio
   assert.equal((await dashboard()).phase, "finished");
   assert.equal(await service.export(code, token), csv);
 });
+
+test("guarded Chen launch, undo, reconnect, pause across expiration and retract force without losing a report", async (t) => {
+  const pg = new PGlite();
+  t.after(() => pg.close());
+  const db = localDatabase(pg);
+  await migrate(db);
+  let now = 1800000000000;
+  const service = new MatchingService(db, () => now);
+  const { code, token } = await service.create(
+    {
+      title: "simulation",
+      password: "teacher-pass",
+      protocol: "three-round",
+      grouping: "attendance",
+      companyCount: 3,
+      groupSize: 3,
+    },
+    process.env.TEACHER_ACCESS_KEY ?? "",
+  );
+  const a = await service.join(code, "a", "1234");
+  const b = await service.join(code, "b", "1234");
+  const change = (
+    action: "start" | "cancelStart" | "pause" | "resume",
+    expectedControl: number,
+    joined = 2,
+  ) =>
+    service.command(code, token, action, undefined, undefined, {
+      expectedControl,
+      joined,
+    });
+  await assert.rejects(change("start", 0, 1));
+  await change("start", 0);
+  await assert.rejects(service.join(code, "c", "1234"));
+  await change("cancelStart", 1);
+  now += 5100;
+  const get = () =>
+    new MatchingService(db, () => now).view(code, a.token, "student");
+  assert.equal((await get()).phase, "waiting");
+  await assert.rejects(change("start", 0));
+  await change("start", 2);
+  now += 5100;
+  const live = await get();
+  assert.ok("applicant" in live && live.study?.deadlineAt);
+  const deadline = live.study.deadlineAt;
+  await service.submit(code, a.token, ["A"], 1);
+  await service.clock(code, token, {
+    action: "advance",
+    round: 1,
+    deadlineAt: deadline,
+  });
+  await change("pause", 4);
+  now += 300000;
+  await assert.rejects(change("pause", 4));
+  await assert.rejects(service.submit(code, b.token, ["A"], 1));
+  const frozen = await get();
+  assert.ok("applicant" in frozen && frozen.study?.round === 1);
+  await change("resume", 5);
+  await service.clock(code, token, {
+    action: "cancelClose",
+    round: 1,
+    deadlineAt: now + 10000,
+  });
+  const restored = await get();
+  assert.ok(
+    "applicant" in restored && restored.study?.deadlineAt === deadline + 300000,
+  );
+  assert.deepEqual(restored.report, ["A"]);
+  await service.submit(code, b.token, ["B"], 1);
+  const next = await get();
+  assert.ok("applicant" in next && next.study?.round === 2);
+});

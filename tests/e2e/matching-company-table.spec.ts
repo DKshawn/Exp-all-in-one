@@ -1,3 +1,5 @@
+import { startMatching } from "./helpers/safe-start";
+import { approveStart } from "./helpers/safe-start";
 import { expect, test, type Page } from "@playwright/test";
 import { signInTeacher } from "./helpers/teacher-login";
 
@@ -139,6 +141,7 @@ test("the demo shows companies A through J without scrolling the table", async (
     .fill("10");
   const capacities = [1, 1, 1, 2, 1, 2, 2, 1, 2, 2];
   await expectHiringLimits(page, capacities);
+  approveStart(page);
   await page.getByRole("button", { name: "グループ分けして開始" }).click();
   await checkCompanyTable(page, 10);
   await page.getByRole("button", { name: "企業 J", exact: true }).click();
@@ -158,6 +161,7 @@ test("group progress and early completion distinguish finished group-rounds", as
   await page.goto("/matching/demo");
   await page.getByRole("button", { name: "デモを作成" }).click();
   await page.getByLabel("デモ入室人数").fill("5");
+  approveStart(page);
   await page.getByRole("button", { name: "グループ分けして開始" }).click();
   await page.getByRole("button", { name: "教員画面を見る" }).click();
   const groups = page.getByRole("table", { name: "グループ別の進行状況" });
@@ -213,6 +217,7 @@ test("demo group and applicant selectors show each seat's own data for 100 arriv
     .getByRole("spinbutton", { name: "グループ数", exact: true })
     .fill("3");
   await page.getByRole("radio", { name: "他の応募者の得点を追加" }).check();
+  approveStart(page);
   await page.getByRole("button", { name: "グループ分けして開始" }).click();
   await expect(group.getByRole("option")).toHaveText(["1", "2", "3"]);
   await expect(controls.getByRole("combobox").first()).toHaveAccessibleName(
@@ -302,14 +307,11 @@ test("a live applicant can see ten companies and scroll to later rows", async ({
     page.getByRole("table", { name: "グループ分けの予定" }).getByRole("cell"),
   ).toHaveText(["1", "150", "149"]);
   await expectHiringLimits(page, [12, 13, 25, 25, 25, 25, 25]);
-  await expect(
-    await page.request.post(api + "/matching?session=teacher", {
-      data: {
-        action: "start",
-        grouping: { by: "size", value: 15, companyCount: 15 },
-      },
-    }),
-  ).toBeOK();
+  await startMatching(page.request, api + "/matching?session=teacher", {
+    by: "size",
+    value: 15,
+    companyCount: 15,
+  });
   await expectHiringLimits(page, Array(15).fill(1));
   await page.goto("/room/" + code);
   await checkCompanyTable(page, 15);

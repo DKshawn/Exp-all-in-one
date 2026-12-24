@@ -3,6 +3,15 @@ import { useExperimentLanguage } from "@/components/experiment-language";
 import type { UiLanguage } from "@/lib/ui-language";
 import type { Language } from "../types";
 const labels = {
+  本人が辞退: ["本人退出", "Student withdrew"],
+  教員が終了: ["教师结束", "Ended by teacher"],
+  未完了: ["未完成", "Incomplete"],
+  待機中の学生: ["等待中", "Waiting"],
+  "{count}課題を開始しますか？": [
+    "确认开始 {count} 个任务？",
+    "Start {count} tasks?",
+  ],
+
   "読み込み中…": ["正在加载…", "Loading…"],
   参加番号: ["参与编号", "Participant no."],
   学生証番号: ["学生证号", "Student ID"],

@@ -1,5 +1,9 @@
 "use client";
-import { useState } from "react";
+import {
+  useStudentDraft,
+  useStudentStore,
+} from "@/components/student-recovery";
+import { useEffect, useState } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
 import { StudentWaitingCard } from "@/components/student-waiting-card";
 import { EndExperimentButton } from "@/components/end-experiment-button";
@@ -148,7 +152,16 @@ export function ApplicantPanel({
   const lang = useExperimentLanguage(),
     t = translator(lang);
   const practice = v.profile === "practice";
-  const [localDraft, setLocalDraft] = useState<Ranking>([]);
+  const store = useStudentStore();
+  const task = ["applicant" in v ? v.applicant : "", v.study?.round].join("/");
+  const [localDraft, setLocalDraft] = useStudentDraft<Ranking>("ranking", [], {
+    bucket: "chen",
+    task,
+  });
+  const submitted = "report" in v && !!v.report;
+  useEffect(() => {
+    if (submitted || v.phase === "finished") store.discard("chen", task);
+  }, [store, submitted, v.phase, task]);
   const [closedAt, setClosedAt] = useState<number>();
   const locked =
     busy || (closedAt !== undefined && closedAt === v.study?.deadlineAt);

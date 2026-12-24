@@ -1,4 +1,5 @@
 "use client";
+import { StudentWorkspace } from "@/components/student-recovery";
 import { useDemoStep } from "@/components/series-step";
 import { useState, type ReactNode } from "react";
 import { useExperimentLanguage } from "@/components/experiment-language";
@@ -12,6 +13,7 @@ import {
 import { SELECTION_TITLE } from "../components/labels";
 import styles from "../components/room.module.css";
 import { type BankDataset, extraRounds, getScheduleCounts } from "./bank";
+import { RunControl, useDemoControl } from "../components/run-control";
 import { advanceDemoRuns, createDemoRuns, extendKpDemo } from "./demo-markets";
 import { robotCsv } from "./export";
 import { RobotFields } from "./fields";
@@ -58,6 +60,7 @@ export function RobotDemo({
     chosenSeat ??
     (sequence?.pilotPayments ? Math.max(1, sequence.attendance) : 1);
   const [draft, setDraft] = useState<string | null>(null);
+  const control = useDemoControl();
   const [teacher, setTeacher] = useState(false);
   const [ended, setEnded] = useState(false);
 
@@ -193,152 +196,168 @@ export function RobotDemo({
       <h1 className={teacher ? styles.studyHeading : undefined}>
         {teacher ? MATCHING_VARIANT_LABELS[lang].robot : "Matching"}
       </h1>
-      <MatchingDemoControls
-        teacher={teacher}
-        onSwitchView={() => setTeacher(!teacher)}
-        onBack={() => {
-          logs.clear();
-          setRuns([]);
-          setCreated(false);
-        }}
-      >
-        {!run && !sequence && (
-          <DemoAttendanceField
-            value={arrivals}
-            onChange={setArrivals}
-            onBlur={() => {
-              if (kp && Number(arrivals) < seat) setArrivals(String(seat));
+      <StudentWorkspace>
+        <RunControl
+          student={{}}
+          controls={control.state}
+          teacher={teacher}
+          running={phase === "running"}
+          onChange={control.change}
+        >
+          <MatchingDemoControls
+            teacher={teacher}
+            onSwitchView={() => setTeacher(!teacher)}
+            onBack={() => {
+              logs.clear();
+              control.reset();
+              setRuns([]);
+              setCreated(false);
             }}
-          />
-        )}
-        {participantField}
-      </MatchingDemoControls>
-      {!teacher && run && kp && (
-        <Observer
-          target={{ logs, participant: studentIndex + 1 }}
-          stage={run.stage}
-          round={run.round}
-          version={run.version}
-        />
-      )}
-      {teacher ? (
-        <RobotTeacher
-          busy={false}
-          v={{
-            variant: "robot",
-            role: "teacher",
-            studyLabel: MATCHING_VARIANT_LABELS[lang].robot,
-            config: normalizeRobotConfig(config),
-            code: "DEMO",
-            title: "Matching",
-            phase,
-            joined: run ? runs.length : validJoined ? joined : 0,
-            capacity: runs.length,
-            finished,
-            progress: runs.map((r, i) => {
-              const p = participantState(dataset, r);
-              const quiz = quizProgress(r, p.period);
-              return {
-                nickname: seatName(i),
-                sequenceId: r.sequenceId,
-                bankId: r.bankId,
-                formatOrder: r.formatOrder,
-                period: p.period,
-                stage: r.stage,
-                round: r.round,
-                completed: r.records.length,
-                totalRounds,
-                ...quiz,
-                rankErrors: r.rankErrorCount ?? 0,
-                demoSummary: p.summary,
-                paidRound: p.summary?.paidRound,
-                paidPoints: p.summary?.paidPoints,
-                paidYen: p.summary?.paidYen ?? null,
-              };
-            }),
-          }}
-          command={async (action) => {
-            if (action === "finish") return setEnded(true);
-            if (!validJoined) return;
-            logs.clear();
-            setRuns(createDemoRuns(config, joined));
-            setTeacher(false);
-          }}
-          download={
-            run && (
-              <>
-                <a
-                  className="button secondary small-button"
-                  download="matching-kojima-demo.csv"
-                  href={
-                    "data:text/csv;charset=utf-8," +
-                    encodeURIComponent(
-                      robotCsv(
-                        dataset,
-                        "DEMO",
-                        runs.map((r, i) => ({
-                          nickname: seatName(i),
-                          market: i + 1,
-                          robot_state: r,
-                        })),
-                      ),
-                    )
-                  }
-                >
-                  {t("CSVを保存", "下载 CSV", "Download CSV")}
-                </a>
-                {kp && (
-                  <Downloads
-                    generate={(kind) =>
-                      reportCsv(
-                        kind,
-                        "DEMO",
-                        normalizeRobotConfig(config),
-                        runs.map((run, i) => ({ participant: i + 1, run })),
-                        Array.from(logs.values()),
-                      )
-                    }
-                  />
-                )}
-              </>
-            )
-          }
-        />
-      ) : !run ? (
-        <RobotWaiting />
-      ) : (
-        <RobotParticipant
-          key={studentIndex}
-          demoReceipt={studentReceipt()}
-          demo
-          view={{
-            variant: "robot",
-            role: "student",
-            code: "DEMO",
-            title: "Matching",
-            phase,
-            joined: runs.length,
-            capacity: runs.length,
-            config: normalizeRobotConfig(config),
-            participant: studentPresentation(
-              participantState(dataset, run),
-              config.showPayment,
-            ),
-          }}
-          busy={false}
-          onEvent={(version, event) => {
-            if (version !== run.version) return;
-            const next = advanceDemoRuns(
-              dataset,
-              runs,
-              event,
-              phase === "running",
-              studentIndex,
-            );
-            setRuns((current) => (current === runs ? next : current));
-          }}
-        />
-      )}
+          >
+            {!run && !sequence && (
+              <DemoAttendanceField
+                value={arrivals}
+                onChange={setArrivals}
+                onBlur={() => {
+                  if (kp && Number(arrivals) < seat) setArrivals(String(seat));
+                }}
+              />
+            )}
+            {participantField}
+          </MatchingDemoControls>
+          {!teacher && run && kp && (
+            <Observer
+              target={{ logs, participant: studentIndex + 1 }}
+              stage={run.stage}
+              round={run.round}
+              version={run.version}
+            />
+          )}
+          {teacher ? (
+            <RobotTeacher
+              busy={false}
+              v={{
+                variant: "robot",
+                role: "teacher",
+                studyLabel: MATCHING_VARIANT_LABELS[lang].robot,
+                config: normalizeRobotConfig(config),
+                code: "DEMO",
+                title: "Matching",
+                phase,
+                joined: run ? runs.length : validJoined ? joined : 0,
+                capacity: runs.length,
+                finished,
+                progress: runs.map((r, i) => {
+                  const p = participantState(dataset, r);
+                  const quiz = quizProgress(r, p.period);
+                  return {
+                    nickname: seatName(i),
+                    sequenceId: r.sequenceId,
+                    bankId: r.bankId,
+                    formatOrder: r.formatOrder,
+                    period: p.period,
+                    stage: r.stage,
+                    round: r.round,
+                    completed: r.records.length,
+                    totalRounds,
+                    ...quiz,
+                    rankErrors: r.rankErrorCount ?? 0,
+                    demoSummary: p.summary,
+                    paidRound: p.summary?.paidRound,
+                    paidPoints: p.summary?.paidPoints,
+                    paidYen: p.summary?.paidYen ?? null,
+                  };
+                }),
+              }}
+              command={async (action) => {
+                if (action === "finish") return setEnded(true);
+                if (!validJoined) return;
+                logs.clear();
+                control.launch(() => {
+                  setRuns(createDemoRuns(config, joined));
+                  setTeacher(false);
+                });
+              }}
+              download={
+                run && (
+                  <>
+                    <a
+                      className="button secondary small-button"
+                      download="matching-kojima-demo.csv"
+                      href={
+                        "data:text/csv;charset=utf-8," +
+                        encodeURIComponent(
+                          robotCsv(
+                            dataset,
+                            "DEMO",
+                            runs.map((r, i) => ({
+                              nickname: seatName(i),
+                              market: i + 1,
+                              robot_state: r,
+                            })),
+                          ),
+                        )
+                      }
+                    >
+                      {t("CSVを保存", "下载 CSV", "Download CSV")}
+                    </a>
+                    {kp && (
+                      <Downloads
+                        generate={(kind) =>
+                          reportCsv(
+                            kind,
+                            "DEMO",
+                            normalizeRobotConfig(config),
+                            runs.map((run, i) => ({ participant: i + 1, run })),
+                            Array.from(logs.values()),
+                          )
+                        }
+                      />
+                    )}
+                  </>
+                )
+              }
+            />
+          ) : !run ? (
+            <RobotWaiting />
+          ) : (
+            <RobotParticipant
+              key={studentIndex}
+              draftSeat={studentIndex}
+              demoReceipt={studentReceipt()}
+              demo
+              view={{
+                variant: "robot",
+                role: "student",
+                controls: control.state,
+                code: "DEMO",
+                title: "Matching",
+                phase,
+                joined: runs.length,
+                capacity: runs.length,
+                config: normalizeRobotConfig(config),
+                participant: studentPresentation(
+                  participantState(dataset, run),
+                  config.showPayment,
+                ),
+              }}
+              busy={false}
+              onEvent={(version, event) => {
+                if (version !== run.version) return;
+                const next = advanceDemoRuns(
+                  dataset,
+                  runs,
+                  event,
+                  phase === "running",
+                  studentIndex,
+                  control.state.pauses,
+                );
+                setRuns((current) => (current === runs ? next : current));
+              }}
+            />
+          )}{" "}
+        </RunControl>
+      </StudentWorkspace>
     </>
   );
 }

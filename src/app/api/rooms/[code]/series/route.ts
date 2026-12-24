@@ -48,6 +48,13 @@ export async function GET(request: NextRequest, ctx: Context) {
     if (role === "teacher") teacherAccessKey(request);
     const known = Number(request.nextUrl.searchParams.get("position") ?? -1);
     const service = new SeriesService(await database());
+    if (
+      role === "teacher" &&
+      request.nextUrl.searchParams.get("transition") === "1"
+    )
+      return json(
+        await service.transition(code, tokenFor(request, code, role)),
+      );
     const result = await service.progress(
       code,
       role,
@@ -97,14 +104,24 @@ export async function POST(request: NextRequest, ctx: Context) {
         ),
       });
     }
-    const { position } = await body(
+    const { position, intent, revision, participants } = await body(
       request,
-      z.object({ position: z.number().int().nonnegative() }).strict(),
+      z
+        .object({
+          position: z.number().int().nonnegative(),
+          intent: z.enum(["next", "skip", "back"]),
+          revision: z.number().int().nonnegative(),
+          participants: z.number().int().nonnegative(),
+        })
+        .strict(),
     );
     const next = await new SeriesService(await database()).advance(
       code,
       position,
       tokenFor(request, code, "teacher"),
+      intent,
+      revision,
+      participants,
     );
     return json({ position: next });
   } catch (e) {

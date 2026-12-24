@@ -1,3 +1,4 @@
+import { removeFixture } from "./helpers/fixture-room";
 import { testStudent } from "../helpers/student";
 import {
   checkCountdownColor,
@@ -165,6 +166,14 @@ test.beforeEach(({ baseURL }) => {
   );
 });
 
+// These tests stop during play. The disposable database owns their teardown.
+async function expectActiveFixtureProtected(page: Page, code: string) {
+  const response = await page.request.post("/api/rooms/manage", {
+    data: { code, action: "archive" },
+  });
+  expect(response.status()).toBe(409);
+}
+
 async function createProgressRoom(page: Page, studentId: boolean) {
   await page.goto("/teacher?experiment=pgg");
   await enterTeacherPage(page);
@@ -177,7 +186,7 @@ async function createProgressRoom(page: Page, studentId: boolean) {
       config: {
         protocol: pilotProtocol,
         size: 4,
-        timing: { countdownSeconds: 1, answerSeconds: 60 },
+        timing: { preSeconds: 12, countdownSeconds: 7, answerSeconds: 60 },
       },
     },
   });
@@ -192,7 +201,7 @@ test("PGG teacher sees a dash when entry does not collect a student ID", async (
   browser,
   baseURL,
 }) => {
-  const { endpoint } = await createProgressRoom(page, false);
+  const { code, endpoint } = await createProgressRoom(page, false);
   const student = await browser.newContext({ baseURL });
   try {
     const { nickname, pin } = testStudent(0);
@@ -212,7 +221,7 @@ test("PGG teacher sees a dash when entry does not collect a student ID", async (
     expect([401, 403]).toContain(denied.status());
   } finally {
     await student.close();
-    await page.request.delete(endpoint, { data: { confirmed: true } });
+    await removeFixture(page.request, code);
   }
 });
 
@@ -294,7 +303,62 @@ test("PGG teacher sees entry IDs, individual progress and latest quiz inline", a
       await request(id, "ready", { pre: 10, curve: Array(11).fill(10) });
     await expect(row(0)).toContainText("開始待ち");
     await expect(row(3)).toContainText("1回だけの課題");
+    const unfinished = await contexts[3].newPage(),
+      readyPage = await contexts[0].newPage();
+    await expect(page.locator("#advance")).toBeDisabled();
+    await expect(page.locator("#submittedCount")).toHaveText("1");
+    await Promise.all(
+      [unfinished, readyPage].map((p) =>
+        p.goto("/room/" + code + "?entry=student"),
+      ),
+    );
+    await unfinished.locator("#pre").click();
+    await unfinished.locator('#prePicker button[value="7"]').click();
+    await unfinished.locator('#prePicker button[value="0"]').click();
+    await expect(readyPage.locator(".ready-waiting")).toBeVisible();
+    await expect(page.locator("#advance")).toHaveText("完了者のみで開始", {
+      timeout: 25_000,
+    });
     await page.locator("#advance").click();
+    await expect(page.locator("#confirmDetail")).toContainText("未完了の1人");
+    await page.locator("#confirmAction").click();
+    await expect(page.locator("#confirmAction")).toHaveText(
+      "1人を除外して開始",
+    );
+    await page.getByRole("button", { name: "戻る", exact: true }).click();
+    await expect(row(3)).toContainText("1回だけの課題");
+    await page.locator("#advance").click();
+    await page.locator("#confirmAction").click();
+    await expect(page.locator("#confirmAction")).toHaveText(
+      "1人を除外して開始",
+    );
+    await page.locator("#confirmAction").click();
+    for (const p of [unfinished, readyPage])
+      await expect(p.locator(".pgg-opening-countdown")).toBeVisible();
+    await page.locator("#cancelStart").click();
+    await expect(unfinished.locator(".student-change")).toContainText(
+      "事前課題",
+    );
+    await expect(readyPage.locator(".student-change")).toContainText(
+      "提出済み",
+    );
+    for (const p of [unfinished, readyPage])
+      await expect(p.locator(".student-change")).toBeInViewport({ ratio: 1 });
+    await expect(unfinished.locator("#pre strong")).toContainText("7");
+    await expect(unfinished.locator("#c0 strong")).toContainText("0");
+    await unfinished.screenshot({ path: info.outputPath("restored-pre.png") });
+    await unfinished.reload();
+    await expect(unfinished.locator("#pre strong")).toContainText("7");
+    await expect(unfinished.locator("#ready")).toBeDisabled();
+    await expect(unfinished.locator(".student-change")).toBeEmpty();
+    await expect(row(3)).toContainText("1回だけの課題");
+    await expect(row(0)).toContainText("開始待ち");
+    await expect(page.locator("#submittedCount")).toHaveText("1");
+    await page.locator("#advance").click();
+    await page.locator("#confirmAction").click();
+    await expect(page.locator("#confirmAction")).toHaveText(
+      "1人を除外して開始",
+    );
     await page.locator("#confirmAction").click();
     await expect(row(1)).toContainText("第1回　配分（未提出）");
     await expect(roster).not.toContainText("匿名ID");
@@ -350,9 +414,9 @@ test("PGG teacher sees entry IDs, individual progress and latest quiz inline", a
     await expect(page.locator("#dashboardResults tbody tr")).toHaveCount(5);
     await expect(page.locator("#dashboardResults")).toContainText("学籍番号");
     await expect(page.locator("#dashboardResults")).not.toContainText("匿名ID");
+    await expectActiveFixtureProtected(page, code);
   } finally {
     await Promise.all(contexts.map((c) => c.close()));
-    await page.request.delete(endpoint, { data: { confirmed: true } });
   }
 });
 
@@ -398,6 +462,13 @@ for (const preset of [
         });
     }
     await page.locator("#demoSkip").click();
+    await expect(page.locator("#demoCancelStart")).toBeVisible();
+    await page.locator("#demoCancelStart").click();
+    await expect(page.locator("#demoCancelStart")).toHaveCount(0);
+    await expect(page.locator("#joinedCount")).toHaveText(
+      ids.length + " / " + ids.length,
+    );
+    await page.locator("#next:visible, #demoSkip:visible").click();
     await expect(page.locator("#dashboard")).toBeVisible();
     await page.locator("#demoPause").click();
     await expect(page.locator("#demoPause")).toHaveText("再開");
@@ -629,11 +700,9 @@ test("paired teacher room reaches a real round with every mobile allocation on t
     await checkFirstScreen(student, info, "formal-320");
     await student.locator('#picker button[value="20"]').tap();
     await expect(student.getByText("20 点を送信しました。")).toBeVisible();
+    await expectActiveFixtureProtected(page, code);
   } finally {
     await context.close();
-    await page.request.delete("/api/rooms/" + code, {
-      data: { confirmed: true },
-    });
   }
 });
 test("paired demo reaches both swaps, forecasts, settlement and payoff release", async ({
@@ -705,6 +774,10 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
   await page.locator("#next").click();
   await expect(page.locator(".pgg-opening-countdown")).toBeVisible();
   await checkCountdownColor(page);
+  await page.locator("#demoCancelStart").click();
+  await expect(page.locator(".student-change")).toContainText("提出済み");
+  await expect(page.locator(".student-change")).toBeInViewport({ ratio: 1 });
+  await page.locator("#next").click();
   for (let round = 1; round <= 24; round++) {
     if ([9, 17].includes(round)) {
       await expect(page.locator(".group-notice")).toHaveText(
@@ -821,6 +894,12 @@ test("paired demo reaches both swaps, forecasts, settlement and payoff release",
   await page.getByRole("radio", { name: "分からない" }).check();
   await page.locator("#explanation").fill("無作為");
   await page.locator("#change").fill("変えませんでした。");
+  await page.locator("#switchDemo").click();
+  await expect(page.locator(".survey")).toBeHidden();
+  await page.locator("#switchDemo").click();
+  await expect(page.locator("#change")).toHaveValue("変えませんでした。");
+  await expect(page.locator("#explanation")).toHaveValue("無作為");
+  await expect(page.getByRole("radio", { name: "分からない" })).toBeChecked();
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 740 });
     expect(

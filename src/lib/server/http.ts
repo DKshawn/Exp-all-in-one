@@ -193,6 +193,7 @@ export const entryFieldsSchema = z
 export const deleteRoomSchema = z
   .object({
     confirmed: z.literal(true),
+    confirmation: z.string().optional(),
     series: z.literal(true).optional(),
     accessKey: z.string().max(256).default(""),
   })

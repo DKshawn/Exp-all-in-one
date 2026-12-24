@@ -65,6 +65,7 @@ export const commandSchema = z.discriminatedUnion("scope", [
               "finish-all",
               "reveal-all",
             ]),
+            expectedMarkets: z.array(z.string().max(100)).optional(),
             expectedRevision: z.number().int().min(0),
           })
           .strict(),

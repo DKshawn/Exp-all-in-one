@@ -2,6 +2,8 @@
 
 Teachers choose [student entry fields](classroom.md) when creating the room. Nickname and student ID are selected by default. The reentry PIN is off by default. If student IDs are disabled, CSVs use participant numbers. Disabled nicknames are blank.
 
+Students see notices when assignments are cancelled or trading resumes. Bid and ask drafts remain separate within the trading period and reset for the next period.
+
 Use the globe icon at the top right of room creation and demo setup to choose Japanese, Chinese, or English. The settings for Experiments 1 and 2 use the same language.
 
 [日本語](../ja/emh.md) · [中文](../zh-CN/emh.md) · [English](../en/emh.md)
@@ -37,6 +39,8 @@ The conditions panel groups each student’s private dividends with their tradin
 Completed rounds and periods are bright green. The current round and period are gold in demos and purple in formal rooms. For long schedules, the round strip scrolls the active round into view on a round change.
 
 On the teacher home page, **ルーム管理** labels EMH rooms as **実験1（固定配当）** or **実験2（抽選配当）**. Select either variant under **実験** to filter the list.
+
+Check each market’s headcount before starting either experiment. Revert allocations only before launch. Review unfinished markets and orders before ending early. If a market changes phase, review its current state again.
 
 ## Experiment 1 (Fixed dividends)
 

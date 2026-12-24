@@ -1,4 +1,5 @@
 "use client";
+import { useFormReady } from "@/components/use-form-ready";
 import { useSeriesPreset, useSeriesStep } from "@/components/series-step";
 import {
   EntryFieldSettings,
@@ -15,7 +16,7 @@ import {
   professorSizes,
   type Protocol,
 } from "../protocol";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { PggTimingFields } from "./timing-fields";
 import { PggAlphaField } from "./alpha-field";
 import { defaultAlpha, validAlpha } from "../allocation";
@@ -24,15 +25,9 @@ import { api, errorMessage } from "@/lib/client";
 import { teacherRoomHref } from "@/lib/room-navigation";
 import styles from "./setup.module.css";
 import { TeacherPasswordHelp } from "@/components/teacher-password-help";
-// Keep the native form inert until the client-side submission handler is ready.
-const subscribe = () => () => {};
 export function PggSetup({ ready }: { ready: boolean }) {
   const series = useSeriesStep();
-  const hydrated = useSyncExternalStore(
-    subscribe,
-    () => true,
-    () => false,
-  );
+  const hydrated = useFormReady();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [mode, setMode] = useState("practice");
@@ -165,8 +160,8 @@ export function PggSetup({ ready }: { ready: boolean }) {
               </label>
               <p className={styles.presetSummary}>
                 {pilot
-                  ? "事前課題を終えた1人から開始できます。ロボットで10人単位に補い、5人組を2組ずつペアにします。全24回のうち第9・17回に1人ずつ交代します。2組だけなら同じペアを使います。事前課題は1点1円、本番は1点0.25円、予想は的中1回10円です。PGGの合計を約107円単位で切り上げます（上限427円）。"
-                  : "事前課題を終えた70〜100人で開始できます。5人組・24回。第9・17回に各グループで1人ずつ交代します。"}
+                  ? "在室者全員が事前課題を終えると開始できます。時間切れ後は未完了の人数を確認し、完了者のみで開始できます。ロボットで10人単位に補い、5人組を2組ずつペアにします。全24回のうち第9・17回に1人ずつ交代します。2組だけなら同じペアを使います。事前課題は1点1円、本番は1点0.25円、予想は的中1回10円です。PGGの合計を約107円単位で切り上げます（上限427円）。"
+                  : "事前課題を終えた70〜100人で開始できます。未完了の在室者がいる場合は時間切れ後に人数を再確認します。5人組・24回。第9・17回に各グループで1人ずつ交代します。"}
               </p>
             </>
           ) : (

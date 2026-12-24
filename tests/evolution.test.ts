@@ -1,3 +1,4 @@
+import { interruptionImpact } from "../src/experiments/evolution/views";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
@@ -797,8 +798,11 @@ test("the formal 30-second advance only shortens the current phase and records a
     2000,
   );
   assert.equal(game.round!.deadline, 16000);
+  assert.deepEqual(interruptionImpact(game), { pending: 2, pairs: 1 });
   choose(game, "a", 1, 0, 3000);
+  assert.deepEqual(interruptionImpact(game), { pending: 1, pairs: 1 });
   tick(game, 16000);
+  assert.deepEqual(interruptionImpact(game), { pending: 0, pairs: 0 });
   assert.equal(game.phase, "feedback");
   assert.equal(game.round!.entries.a.choice, 0);
   assert.equal(game.round!.entries.a.status, "interrupted");

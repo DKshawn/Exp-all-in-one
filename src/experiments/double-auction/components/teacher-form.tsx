@@ -1,4 +1,5 @@
 "use client";
+import { useFormReady } from "@/components/use-form-ready";
 import { useDemoStep } from "@/components/series-step";
 import { useSeriesPreset, useSeriesStep } from "@/components/series-step";
 import {
@@ -88,6 +89,7 @@ export function TeacherForm({
   const language = useExperimentLanguage();
   const t = translator(language);
   const sequence = useDemoStep();
+  const hydrated = useFormReady();
   const series = useSeriesStep();
   const chosenInstitution = useSeriesPreset("institutions");
   const [institutions, setInstitutions] = useState<Institution[]>(() =>
@@ -556,6 +558,7 @@ export function TeacherForm({
         lang={language}
       >
         <form
+          inert={!hydrated}
           method="post"
           onSubmit={submit}
           className={
@@ -579,7 +582,7 @@ export function TeacherForm({
                   name="title"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  disabled={pending}
+                  disabled={!hydrated || pending}
                   maxLength={60}
                   required
                 />
@@ -653,6 +656,7 @@ export function TeacherForm({
                   <input
                     type="password"
                     name="password"
+                    disabled={!hydrated}
                     placeholder={t(
                       "8文字以上で設定",
                       "至少 8 个字符",
@@ -687,6 +691,7 @@ export function TeacherForm({
             <button
               className="button primary full"
               disabled={
+                !hydrated ||
                 pending ||
                 (!onCreateDemo && !status.ready) ||
                 (studyCreation &&

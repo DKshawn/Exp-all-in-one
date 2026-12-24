@@ -1,3 +1,5 @@
+import { removeFixture } from "./helpers/fixture-room";
+import { approveStart } from "./helpers/safe-start";
 import { expect, test, type Page } from "@playwright/test";
 import { enterTeacherPage } from "./helpers/teacher-login";
 import { expectEndButton } from "./helpers/end-experiment";
@@ -88,6 +90,7 @@ test("Judgment task cards, translated details and demo controls stay usable acro
     });
   }
   await language.selectOption("en");
+  approveStart(page);
   await page.getByRole("button", { name: "Start demo", exact: true }).click();
   const preview = page.locator(".judgment-preview[open]");
   await expect(preview).toHaveAccessibleName("Demo mode");
@@ -190,6 +193,7 @@ test("Judgment teacher workspace runs a lesson, locks settings, recovers and exp
           .screenshot({ path: info.outputPath("judgment-waiting.png") });
     }
 
+    approveStart(page);
     await page.getByRole("button", { name: "実施を開始", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "実験を終了", exact: true }),
@@ -324,6 +328,7 @@ test("Judgment teacher workspace runs a lesson, locks settings, recovers and exp
       ).text();
       expect(body).toContain("0098701");
     }
+    approveStart(page);
     await page
       .getByRole("button", { name: "次の実施を開始", exact: true })
       .click();
@@ -334,12 +339,19 @@ test("Judgment teacher workspace runs a lesson, locks settings, recovers and exp
       await page.request.get(`${base}/judgment?session=teacher`)
     ).json()) as TeacherView;
     expect(next.history).toHaveLength(2);
+    await student.reload();
+    await expect(student.locator("#answer-form")).toBeVisible();
+    await page.getByRole("button", { name: "実験を終了", exact: true }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "終了する", exact: true })
+      .click();
+    await expect(student.locator(".student-change")).toContainText(
+      "教員が実験を終了しました",
+    );
     expect(errors).toEqual([]);
   } finally {
     await studentContext.close();
-    const deleted = await page.request.delete(base, {
-      data: { confirmed: true },
-    });
-    expect(deleted.status()).toBe(200);
+    await removeFixture(page.request, code, "judgment");
   }
 });

@@ -166,6 +166,105 @@ test("pilot never replaces a ready student or fills a withdrawn or unfinished se
   assert.equal(robots.filter((p) => p.group !== undefined).length, 7);
 });
 
+test("pilot protects pending students, rechecks exclusions and allows late submissions", async (t) => {
+  const pg = new PGlite();
+  t.after(() => pg.close());
+  const db = localDatabase(pg);
+  await migrate(db);
+  let now = 1_000_000;
+  const service = new PggService(db, async () => now);
+  const room = await service.create("Pilot", "test-only", "practice", {
+    ...pilotConfig(100),
+    timing: { preSeconds: 120 },
+  });
+  const teacher = (op: string, d = {}) =>
+    service.command(room.code, "teacher", room.token, op, d);
+  const host = async () =>
+    (await teacher("host")) as Clock & {
+      pilotStart: { pending: number; canStart: boolean };
+    };
+  const students = [];
+  for (let i = 0; i < 32; i++) {
+    const { token } = await service.join(room.code, testStudent(i));
+    students.push((op: string, d = {}) =>
+      service.command(room.code, "student", token, op, d),
+    );
+  }
+  const { participants } = (await teacher("export")) as {
+    participants: Seat[];
+  };
+  for (const [id, student] of students.entries()) {
+    await student("finishTour");
+    const order = participants[id].quizOrder!;
+    await student("quiz", {
+      quiz: seniorQuiz.map((q, i) => order[i]?.indexOf(q.correct) ?? q.correct),
+    });
+  }
+  const pre = { pre: 10, curve: Array(11).fill(10) };
+  for (const student of students.slice(0, 11)) await student("ready", pre);
+  now += 103_409;
+  const before = await host();
+  const start = { rev: before.rev, ready: 11, excludeIncomplete: 21 };
+  assert.deepEqual(before.pilotStart, { pending: 21, canStart: false });
+  await assert.rejects(teacher("advance", start), /制限時間/);
+  now += 16_591;
+  const expired = await host();
+  assert.equal(expired.phase, "lobby");
+  assert.deepEqual(expired.pilotStart, { pending: 21, canStart: true });
+  // A teacher actually confirms too early. An excluded student must be able to
+  // finish preparation in the same room after the teacher cancels the start.
+  await teacher("advance", start);
+  const partial = await host();
+  assert.equal(partial.phase, "countdown");
+  assert.equal(partial.incompleteCount, 21);
+  assert.equal(partial.activeCount, 20);
+  assert.equal(partial.robotCount, 9);
+  const pending = (await students[11]("state")) as {
+    phase: string;
+    waiting?: string;
+    openingGroup?: unknown;
+  };
+  assert.equal(pending.phase, "countdown");
+  assert.equal(pending.waiting, undefined);
+  assert.equal(pending.openingGroup, undefined);
+  await teacher("cancelStart", { rev: partial.rev });
+  const reopened = await host();
+  assert.deepEqual(reopened.pilotStart, { pending: 21, canStart: true });
+  await assert.rejects(teacher("advance", start), /更新/);
+  start.rev = reopened.rev;
+  await students[31]("leave");
+  await assert.rejects(teacher("advance", start), /未完了人数/);
+  await students[11]("ready", pre);
+  await assert.rejects(
+    teacher("advance", { ...start, excludeIncomplete: 20 }),
+    /完了人数が変わりました/,
+  );
+  for (const student of students.slice(12, 31)) await student("ready", pre);
+  assert.deepEqual((await host()).pilotStart, { pending: 0, canStart: true });
+  await teacher("advance", { rev: reopened.rev, ready: 31 });
+  const started = await host();
+  assert.equal(started.activeCount, 40);
+  assert.equal(started.robotCount, 9);
+  await teacher("pause", { rev: started.rev });
+  await assert.rejects(teacher("cancelStart", { rev: started.rev }));
+  await teacher("cancelStart", { rev: (await host()).rev });
+  const restored = await host();
+  assert.equal(restored.phase, "lobby");
+  const data = (await teacher("export")) as { participants: Seat[] };
+  assert.equal(data.participants.length, 32);
+  assert.equal(
+    data.participants.filter(
+      (p) => p.ready && !p.left && p.pre === 10 && p.group === undefined,
+    ).length,
+    31,
+  );
+  await teacher("advance", { rev: restored.rev, ready: 31 });
+  const countdown = await host();
+  now += 10000;
+  await assert.rejects(teacher("cancelStart", { rev: countdown.rev }));
+  assert.equal((await host()).phase, "open");
+});
+
 test("one real student can finish the entire pilot including survey and payout, with nine robots", async () => {
   const pg = new PGlite();
   const db = localDatabase(pg);
@@ -291,7 +390,14 @@ test("one real student can finish the entire pilot including survey and payout, 
     );
     const dc = (op: string, d = {}) =>
       service.command(demo.code, "student", demo.token, op, d);
+    await assert.rejects(dc("demoNext", { rev: 0 }), /制限時間/);
     await dc("demoSkip", { rev: 0 });
+    const provisional = (await dc("state")) as Clock;
+    assert.equal(provisional.phase, "countdown");
+    await dc("demoCancelStart", { rev: provisional.rev });
+    const waiting = (await dc("state")) as Clock;
+    assert.equal(waiting.phase, "lobby");
+    await dc("demoNext", { rev: waiting.rev });
     now += 10000;
     const preview = (await dc("state", { monitor: true })) as Clock & {
       counts: { submitted: number };

@@ -2,12 +2,14 @@ export const REGISTRY_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS lab_room_registry (
     code text PRIMARY KEY, experiment text NOT NULL CHECK (experiment IN ('institutions', 'emh', 'judgment', 'evolution', 'pgg', 'matching'))
   )`,
+  `ALTER TABLE lab_room_registry ADD COLUMN IF NOT EXISTS archived_at timestamptz`,
   `ALTER TABLE lab_room_registry ADD COLUMN IF NOT EXISTS entry_fields jsonb NOT NULL DEFAULT '{"nickname":true,"studentId":true,"pin":true}'::jsonb`,
   `CREATE TABLE IF NOT EXISTS lab_room_series (
       code text PRIMARY KEY REFERENCES lab_room_registry(code) ON DELETE CASCADE,
       request_id text UNIQUE NOT NULL, position integer NOT NULL DEFAULT 0,
       teacher_hash text NOT NULL, steps jsonb NOT NULL
   )`,
+  `ALTER TABLE lab_room_series ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0`,
   `CREATE TABLE IF NOT EXISTS lab_series_payments (
     series text PRIMARY KEY REFERENCES lab_room_series(code) ON DELETE CASCADE,
     minutes integer NOT NULL, snapshot jsonb NOT NULL, saved_at timestamptz NOT NULL DEFAULT now()

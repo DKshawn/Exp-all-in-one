@@ -1,4 +1,6 @@
 "use client";
+import { RunControl, useDemoControl } from "./run-control";
+import { resumeClock } from "../control";
 import { useDemoStep } from "@/components/series-step";
 import { useSeriesPreset } from "@/components/series-step";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
@@ -189,6 +191,7 @@ export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
       market && studyMatrix(design, study.condition, market.publishedLottery),
     [design, study.condition, market],
   );
+  const control = useDemoControl((ms) => setStudy((s) => resumeClock(s, ms)));
   const [phase, setPhase] = useState<Phase | null>(null),
     [teacher, setTeacher] = useState(true);
   const variantField = <VariantField value={variant} change={setVariant} />;
@@ -320,7 +323,12 @@ export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
   const timeout = useEffectEvent(() => closeRound());
   useEffect(() => {
     const deadline = study.deadlineAt;
-    if (phase !== "running" || deadline === undefined) return;
+    if (
+      control.state.pausedAt !== undefined ||
+      phase !== "running" ||
+      deadline === undefined
+    )
+      return;
     // Browser timers can wake just before the wall-clock deadline.
     // Re-arm in that case instead of dropping the only expiry notification.
     let timer: ReturnType<typeof setTimeout>;
@@ -331,9 +339,10 @@ export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
     };
     timer = setTimeout(check, Math.max(0, deadline - Date.now()));
     return () => clearTimeout(timer);
-  }, [phase, study.deadlineAt]);
+  }, [phase, study.deadlineAt, control.state.pausedAt]);
 
   function reset() {
+    control.reset();
     setMarkets([]);
     setGroup(1);
     setApplicants({});
@@ -423,205 +432,236 @@ export function MatchingDemo({ dataset }: { dataset: BankDataset }) {
           </section>
         ) : (
           <>
-            <MatchingDemoControls
+            <RunControl
+              student={{
+                task: study.round,
+                forced: study.forced,
+                deadline: study.deadlineAt ?? null,
+              }}
+              controls={control.state}
               teacher={teacher}
-              onSwitchView={() => setTeacher(!teacher)}
-              onBack={reset}
+              running={phase === "running"}
+              onChange={control.change}
             >
-              {phase === "waiting" ? (
-                !sequence && (
-                  <DemoAttendanceField
-                    value={arrivals}
-                    onChange={setArrivals}
-                  />
-                )
-              ) : (
-                <>
-                  <label className="field">
-                    {t("グループ", "组别", "Group")}
-                    <select
-                      value={group}
-                      onChange={(e) => {
-                        setGroup(Number(e.target.value));
-                        setTeacher(false);
+              <MatchingDemoControls
+                teacher={teacher}
+                onSwitchView={() => setTeacher(!teacher)}
+                onBack={reset}
+              >
+                {phase === "waiting" ? (
+                  !sequence && (
+                    <DemoAttendanceField
+                      value={arrivals}
+                      onChange={setArrivals}
+                    />
+                  )
+                ) : (
+                  <>
+                    <label className="field">
+                      {t("グループ", "组别", "Group")}
+                      <select
+                        value={group}
+                        onChange={(e) => {
+                          setGroup(Number(e.target.value));
+                          setTeacher(false);
+                        }}
+                      >
+                        {markets.map((g) => (
+                          <option key={g.market} value={g.market}>
+                            {g.market}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="field">
+                      {t("応募者", "应聘者", "Applicant")}
+                      <select
+                        value={selectedApplicant}
+                        onChange={(e) =>
+                          chooseApplicant(Number(e.target.value))
+                        }
+                      >
+                        {design.truth.map((_, i) => (
+                          <option key={i} value={i + 1}>
+                            {i + 1}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </>
+                )}
+              </MatchingDemoControls>
+              {teacher ? (
+                <TeacherPanel
+                  v={{
+                    ...base,
+                    role: "teacher",
+                    grouping: setting,
+                    markets,
+                  }}
+                  busy={false}
+                  onSave={async (next) => {
+                    if (!validDemoSettings(next))
+                      throw new Error("Invalid demo settings");
+                    applySettings(next);
+                    localStorage.setItem(
+                      demoSettingsKey(),
+                      JSON.stringify(next),
+                    );
+                  }}
+                  onClock={async (command) => {
+                    const now = Date.now();
+                    if (expired(study, now)) closeRound();
+                    else setStudy(changeClock(study, command, now));
+                  }}
+                  command={async (action, grouping) => {
+                    if (action === "finish") {
+                      if (expired(study, Date.now())) return closeRound();
+                      setPhase("finished");
+                      return;
+                    }
+                    control.launch(() => {
+                      const next = grouping ?? setting;
+                      const nextCompanyCount =
+                        grouping?.companyCount ?? companyCount;
+                      const nextStudy = openRound(
+                        {
+                          ...study,
+                          roundSeconds:
+                            grouping?.roundSeconds ?? study.roundSeconds,
+                          condition: grouping?.condition ?? study.condition,
+                          order: grouping?.order ?? study.order,
+                        },
+                        Date.now(),
+                      );
+                      const preview = planGrouping(
+                        joined,
+                        nextCompanyCount,
+                        next,
+                      );
+                      if (!validJoined || !preview.ready) return;
+                      setCompanyCount(nextCompanyCount);
+                      setStudy(nextStudy);
+                      setSetting(next);
+                      const d = designFor(
+                        "formal",
+                        nextCompanyCount,
+                        preview.size,
+                      );
+                      setMarkets(
+                        Array.from({ length: preview.groups }, (_, i) => {
+                          const humans = studentsInGroup(
+                            joined,
+                            next,
+                            preview.groups,
+                            i,
+                          );
+                          const order = drawPermutation(
+                            preview.size,
+                            randomInt,
+                          );
+                          return prepareDemoRound(
+                            {
+                              market: i + 1,
+                              fitSeed: randomInt(2 ** 31),
+                              roleOrder: order,
+                              mechanism: "all",
+                              result: null,
+                              submitted: 0,
+                              history: [],
+                              bots: botSeats(preview.size, humans, 1),
+                              publishedLottery: drawLottery(d, randomInt),
+                            },
+                            d,
+                            nextStudy,
+                            i === 0 ? 1 : undefined,
+                          );
+                        }),
+                      );
+                      setPhase("running");
+                      setTeacher(false);
+                    });
+                  }}
+                  download={
+                    <button
+                      className="button secondary small-button"
+                      onClick={() => {
+                        const data = studyCsv(
+                          "DEMO",
+                          study,
+                          baseDesign,
+                          markets.map((g) => ({
+                            market: g.market,
+                            fit_seed: g.fitSeed,
+                            role_order: g.roleOrder!,
+                            published_lottery: g.publishedLottery,
+                            grades:
+                              phase === "finished" ? (g.grades ?? {}) : {},
+                            seats: g.history.map((history, i) => ({
+                              applicant: i + 1,
+                              nickname: null,
+                              is_bot: g.bots?.includes(i + 1) ?? false,
+                              history,
+                            })),
+                          })),
+                        );
+                        const url = URL.createObjectURL(
+                          new Blob([data], { type: "text/csv;charset=utf-8" }),
+                        );
+                        const link = document.createElement("a");
+                        link.href = url;
+                        link.download = "matching-demo.csv";
+                        link.click();
+                        setTimeout(() => URL.revokeObjectURL(url), 1000);
                       }}
                     >
-                      {markets.map((g) => (
-                        <option key={g.market} value={g.market}>
-                          {g.market}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="field">
-                    {t("応募者", "应聘者", "Applicant")}
-                    <select
-                      value={selectedApplicant}
-                      onChange={(e) => chooseApplicant(Number(e.target.value))}
-                    >
-                      {design.truth.map((_, i) => (
-                        <option key={i} value={i + 1}>
-                          {i + 1}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </>
-              )}
-            </MatchingDemoControls>
-            {teacher ? (
-              <TeacherPanel
-                v={{
-                  ...base,
-                  role: "teacher",
-                  grouping: setting,
-                  markets,
-                }}
-                busy={false}
-                onSave={async (next) => {
-                  if (!validDemoSettings(next))
-                    throw new Error("Invalid demo settings");
-                  applySettings(next);
-                  localStorage.setItem(demoSettingsKey(), JSON.stringify(next));
-                }}
-                onClock={async (command) => {
-                  const now = Date.now();
-                  if (expired(study, now)) closeRound();
-                  else setStudy(changeClock(study, command, now));
-                }}
-                command={async (action, grouping) => {
-                  if (action === "finish") {
-                    if (expired(study, Date.now())) return closeRound();
-                    setPhase("finished");
-                    return;
+                      {t("CSVを保存", "下载 CSV", "Download CSV")}
+                    </button>
                   }
-                  const next = grouping ?? setting;
-                  const nextCompanyCount =
-                    grouping?.companyCount ?? companyCount;
-                  const nextStudy = openRound(
-                    {
-                      ...study,
-                      roundSeconds:
-                        grouping?.roundSeconds ?? study.roundSeconds,
-                      condition: grouping?.condition ?? study.condition,
-                      order: grouping?.order ?? study.order,
-                    },
-                    Date.now(),
-                  );
-                  const preview = planGrouping(joined, nextCompanyCount, next);
-                  if (!validJoined || !preview.ready) return;
-                  setCompanyCount(nextCompanyCount);
-                  setStudy(nextStudy);
-                  setSetting(next);
-                  const d = designFor("formal", nextCompanyCount, preview.size);
-                  setMarkets(
-                    Array.from({ length: preview.groups }, (_, i) => {
-                      const humans = studentsInGroup(
-                        joined,
-                        next,
-                        preview.groups,
-                        i,
-                      );
-                      const order = drawPermutation(preview.size, randomInt);
-                      return prepareDemoRound(
-                        {
-                          market: i + 1,
-                          fitSeed: randomInt(2 ** 31),
-                          roleOrder: order,
-                          mechanism: "all",
-                          result: null,
-                          submitted: 0,
-                          history: [],
-                          bots: botSeats(preview.size, humans, 1),
-                          publishedLottery: drawLottery(d, randomInt),
-                        },
-                        d,
-                        nextStudy,
-                        i === 0 ? 1 : undefined,
-                      );
-                    }),
-                  );
-                  setPhase("running");
-                  setTeacher(false);
-                }}
-                download={
-                  <button
-                    className="button secondary small-button"
-                    onClick={() => {
-                      const data = studyCsv(
-                        "DEMO",
-                        study,
-                        baseDesign,
-                        markets.map((g) => ({
-                          market: g.market,
-                          fit_seed: g.fitSeed,
-                          role_order: g.roleOrder!,
-                          published_lottery: g.publishedLottery,
-                          grades: phase === "finished" ? (g.grades ?? {}) : {},
-                          seats: g.history.map((history, i) => ({
-                            applicant: i + 1,
-                            nickname: null,
-                            is_bot: g.bots?.includes(i + 1) ?? false,
-                            history,
-                          })),
-                        })),
-                      );
-                      const url = URL.createObjectURL(
-                        new Blob([data], { type: "text/csv;charset=utf-8" }),
-                      );
-                      const link = document.createElement("a");
-                      link.href = url;
-                      link.download = "matching-demo.csv";
-                      link.click();
-                      setTimeout(() => URL.revokeObjectURL(url), 1000);
-                    }}
-                  >
-                    {t("CSVを保存", "下载 CSV", "Download CSV")}
-                  </button>
-                }
-              />
-            ) : (
-              <ApplicantPanel
-                v={{
-                  ...base,
-                  role: "student",
-                  study: applicantStudy(study, base.companyCount),
-                  market: group,
-                  applicant: selectedApplicant,
-                  bots: market?.bots,
-                  truth: design.truth[selectedApplicant - 1],
-                  companies,
-                  matrix,
-                  report:
-                    market?.history[selectedApplicant - 1]?.[method]?.report ??
-                    null,
-                  roundOutcomes:
-                    phase === "finished" && market?.grades
-                      ? Object.fromEntries(
-                          ORDERS[study.order].flatMap((m) =>
-                            market.grades?.[m]
-                              ? [
-                                  [
-                                    m,
-                                    market.grades[m].rows[
-                                      selectedApplicant - 1
+                />
+              ) : (
+                <ApplicantPanel
+                  v={{
+                    ...base,
+                    role: "student",
+                    study: applicantStudy(study, base.companyCount),
+                    market: group,
+                    applicant: selectedApplicant,
+                    bots: market?.bots,
+                    truth: design.truth[selectedApplicant - 1],
+                    companies,
+                    matrix,
+                    report:
+                      market?.history[selectedApplicant - 1]?.[method]
+                        ?.report ?? null,
+                    roundOutcomes:
+                      phase === "finished" && market?.grades
+                        ? Object.fromEntries(
+                            ORDERS[study.order].flatMap((m) =>
+                              market.grades?.[m]
+                                ? [
+                                    [
+                                      m,
+                                      market.grades[m].rows[
+                                        selectedApplicant - 1
+                                      ],
                                     ],
-                                  ],
-                                ]
-                              : [],
-                          ),
-                        )
-                      : undefined,
-                  result: null,
-                }}
-                busy={false}
-                draftRanking={drafts[seatKey] ?? []}
-                onDraftChange={(r) =>
-                  setDrafts((prev) => ({ ...prev, [seatKey]: r }))
-                }
-                submit={closeRound}
-              />
-            )}
+                                  ]
+                                : [],
+                            ),
+                          )
+                        : undefined,
+                    result: null,
+                  }}
+                  busy={false}
+                  draftRanking={drafts[seatKey] ?? []}
+                  onDraftChange={(r) =>
+                    setDrafts((prev) => ({ ...prev, [seatKey]: r }))
+                  }
+                  submit={closeRound}
+                />
+              )}
+            </RunControl>
           </>
         )}
       </main>

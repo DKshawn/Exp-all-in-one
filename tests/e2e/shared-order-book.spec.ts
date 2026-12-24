@@ -1,3 +1,4 @@
+import { removeFixture } from "./helpers/fixture-room";
 import { test, expect, type BrowserContext } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { verificationTarget } from "../../scripts/verification-target";
@@ -110,7 +111,17 @@ test("CDA shared book retains anonymous prices, own markers and immediate execut
         ),
       ).toBe(true);
     }
-    await seller.page.getByLabel(/1単位目の売りたい価格/).fill("100");
+    const price = seller.page.getByLabel(/1単位目の売りたい価格/);
+    await price.fill("100");
+    await send(page.context(), { type: "pause" });
+    await expect(seller.page.locator(".student-change")).toContainText(
+      "一時停止",
+    );
+    await seller.page.reload();
+    await expect(price).toHaveValue("100");
+    await send(page.context(), { type: "resume" });
+    await expect(seller.page.locator(".student-change")).toContainText("再開");
+    await expect(price).toHaveValue("100");
     await submit.click();
     await expect(
       seller.page
@@ -148,13 +159,6 @@ test("CDA shared book retains anonymous prices, own markers and immediate execut
     });
   } finally {
     for (const context of contexts) await context.close();
-    if (code)
-      expect(
-        (
-          await page.request.delete(`/api/rooms/${code}`, {
-            data: { confirmed: true },
-          })
-        ).ok(),
-      ).toBe(true);
+    if (code) await removeFixture(page.request, code, "institutions");
   }
 });

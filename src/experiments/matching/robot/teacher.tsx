@@ -6,7 +6,7 @@ import { EndExperimentButton } from "@/components/end-experiment-button";
 import { translator } from "@/lib/ui-language";
 import { robotStageLabel, scheduleName } from "../components/labels";
 import styles from "../components/room.module.css";
-import { getScheduleCounts } from "./bank";
+import { getScheduleCounts, extraRounds } from "./bank";
 import { PaymentSheet } from "./payment-sheet";
 import type { RobotView } from "./protocol";
 
@@ -180,7 +180,32 @@ export function RobotTeacher({
               v.joined === 0 ||
               (!openAdmission && v.joined !== v.capacity)
             }
-            onClick={() => void command("start")}
+            onClick={() => {
+              const rounds =
+                counts.totalRounds + extraRounds(v.config.regularityExtension);
+              if (
+                window.confirm(
+                  t(
+                    "入室 " +
+                      v.joined +
+                      "人・全" +
+                      rounds +
+                      "ラウンドで開始しますか？",
+                    "已入室 " +
+                      v.joined +
+                      " 人，共 " +
+                      rounds +
+                      " 轮，确认开始？",
+                    "Start " +
+                      rounds +
+                      " rounds with " +
+                      v.joined +
+                      " participants?",
+                  ),
+                )
+              )
+                void command("start");
+            }}
           >
             {t("実験を開始", "开始实验", "Start experiment")}
           </button>

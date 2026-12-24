@@ -1,3 +1,4 @@
+import { approveStart } from "./helpers/safe-start";
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { CONDITIONS } from "../../src/experiments/matching/study";
@@ -39,6 +40,7 @@ test("only the room teacher sees Chen nicknames when a round is graded", async (
       .getByRole("spinbutton", { name: "企業数", exact: true })
       .fill("3");
     await page.getByLabel("1グループの応募者数").fill("3");
+    approveStart(page);
     await page.getByRole("button", { name: "グループ分けして開始" }).click();
     await expect(
       page.getByRole("heading", { name: "進行状況", exact: true }),
@@ -227,6 +229,7 @@ for (const source of ["classroom", "demo"] as const)
           "2TTC",
           "3Boston",
         ]);
+        approveStart(page);
         await page
           .getByRole("button", { name: "グループ分けして開始" })
           .click();

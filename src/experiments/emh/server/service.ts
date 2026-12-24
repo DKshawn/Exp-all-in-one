@@ -1,3 +1,4 @@
+import { openOrders } from "../operation-summary";
 import type { EntryFields } from "@/lib/entry-fields";
 import { randomInt, randomUUID } from "node:crypto";
 import {
@@ -15,7 +16,10 @@ import {
   passwordMatches,
 } from "@/lib/server/auth";
 import { AuctionError, requireNewSeatNickname } from "@/lib/server/errors";
-import { claimCode } from "@/lib/server/experiment-registry";
+import {
+  claimCode,
+  requireCurrentRoom,
+} from "@/lib/server/experiment-registry";
 import type { RoomSummary } from "@/lib/room-management";
 import {
   act,
@@ -165,6 +169,8 @@ function projection(
           period: state.period,
           paused: state.pausedAt !== null,
           revealed: state.reveal,
+          phaseKey: phaseKey(state),
+          openOrders: openOrders(state),
           trades: state.trades.length,
           meanPrice: state.trades.length
             ? state.trades.reduce((s, t) => s + t.price, 0) /
@@ -390,6 +396,7 @@ export class EmhService {
                 input.command.expectedRevision === session.revision,
                 "名簿または進行が更新されました。確認してもう一度操作してください。",
               );
+              await requireCurrentRoom(code, tx);
               const command = input.command;
               const { kind } = command;
               if (kind === "update-settings") {
@@ -524,6 +531,12 @@ export class EmhService {
                   check(
                     markets.every((m) => m.state.status === "completed"),
                     "全市場の終了後に公開できます。",
+                  );
+                if (kind === "finish-all" && command.expectedMarkets)
+                  check(
+                    JSON.stringify(command.expectedMarkets) ===
+                      JSON.stringify(markets.map((m) => phaseKey(m.state))),
+                    "市場が更新されました。もう一度確認してください。",
                   );
                 if (kind === "finish-all")
                   check(

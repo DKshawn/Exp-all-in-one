@@ -1,4 +1,5 @@
 "use client";
+import { StudentNotice } from "./student-recovery";
 import { FileArchive } from "lucide-react";
 import {
   createContext,
@@ -126,7 +127,19 @@ export function SeriesRoom({
   const [connected, setConnected] = useState(false);
   const [expired, setExpired] = useState(false);
   const [retrying, setRetrying] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  type Transition = {
+    revision: number;
+    position: number;
+    stage: "finished" | "active" | "survey" | "empty" | "ready";
+    participants: number;
+  };
+  const [gate, setGate] = useState<Transition>();
+  const [confirming, setConfirming] = useState<
+    (Transition & { intent: "next" | "skip" | "back" }) | null
+  >(null);
+  const back = t("移動を取り消す", "撤销切换", "Undo switch");
+  const skip = t("この実験をスキップ", "跳过此实验", "Skip experiment");
+  const unstarted = gate?.stage === "empty" || gate?.stage === "ready";
   const [error, setError] = useState("");
   const role = teacher ? "teacher" : "student";
   const path = "/api/rooms/" + code + "/series?session=" + role;
@@ -144,8 +157,8 @@ export function SeriesRoom({
       active?.abort();
       const controller = (active = new AbortController());
       try {
-        const state = await timedRequest<{ position: number }>(
-          path + "&position=" + known,
+        const state = await timedRequest<Transition>(
+          path + "&position=" + known + (teacher ? "&transition=1" : ""),
           undefined,
           controller.signal,
         );
@@ -154,13 +167,13 @@ export function SeriesRoom({
           window.location.reload();
           return;
         }
+        if (teacher) setGate(state);
         known = position;
         failures = 0;
         setRetrying(false);
         setExpired(false);
         setConnected(true);
-        if (position < count - 1)
-          timer = setTimeout(refresh, 3000 + Math.random() * 500);
+        timer = setTimeout(refresh, 3000 + Math.random() * 500);
       } catch (e) {
         if (controller.signal.aborted) return;
         if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
@@ -178,7 +191,7 @@ export function SeriesRoom({
       clearTimeout(timer);
       active?.abort();
     };
-  }, [path, position, count]);
+  }, [path, position, count, teacher]);
   if (expired)
     return (
       <main className="narrow-main">
@@ -229,16 +242,34 @@ export function SeriesRoom({
                 </a>
               ),
             )}
-          {current && position < count - 1 && (
+          {current && position > 0 && gate?.stage === "empty" && (
             <button
               type="button"
-              className="button primary small-button"
+              className="button secondary small-button"
+              onClick={() => setConfirming({ ...gate, intent: "back" })}
+            >
+              {back}
+            </button>
+          )}
+          {current && gate && position < count - 1 && (
+            <button
+              type="button"
+              className={
+                unstarted
+                  ? "button secondary small-button"
+                  : "button primary small-button"
+              }
+              disabled={retrying || (!unstarted && gate.stage !== "finished")}
               onClick={() => {
                 setError("");
-                setConfirming(true);
+                setConfirming({ ...gate, intent: unstarted ? "skip" : "next" });
               }}
             >
-              {next}
+              {gate.stage === "survey"
+                ? t("質問票の終了待ち", "等待结束问卷", "Awaiting survey close")
+                : unstarted
+                  ? skip
+                  : next}
             </button>
           )}
         </div>
@@ -250,25 +281,46 @@ export function SeriesRoom({
       )}
       {confirming && teacher && (
         <ConfirmDialog
-          title={next}
-          message={t(
-            "次は「" +
-              teacher.titles[position + 1] +
-              "」です。全員が移動します。未開始の実験はスキップされ、前の実験には戻せません。",
-            "下一项是“" +
-              teacher.titles[position + 1] +
-              "”。全班将一起切换。尚未开始的实验会跳过，切换后无法让全班退回。",
-            "Next is “" +
-              teacher.titles[position + 1] +
-              "”. Everyone moves together. An unstarted experiment will be skipped. You cannot move the class back.",
-          )}
-          confirmLabel={next}
+          danger={confirming.intent === "skip"}
+          title={
+            confirming.intent === "skip"
+              ? skip
+              : confirming.intent === "back"
+                ? back
+                : next
+          }
+          message={
+            t(
+              `${confirming.participants}人が「${teacher.titles[position + (confirming.intent === "back" ? -1 : 1)]}」に移動します。`,
+              `全班 ${confirming.participants} 人将切换到“${teacher.titles[position + (confirming.intent === "back" ? -1 : 1)]}”。`,
+              `All ${confirming.participants} participants will move to “${teacher.titles[position + (confirming.intent === "back" ? -1 : 1)]}”.`,
+            ) +
+            (confirming.intent === "skip"
+              ? t(
+                  "現在の実験は実施されません。",
+                  "当前实验将被跳过。",
+                  " The current experiment will be skipped.",
+                )
+              : "")
+          }
+          confirmLabel={
+            confirming.intent === "skip"
+              ? skip
+              : confirming.intent === "back"
+                ? back
+                : next
+          }
           cancelLabel={t("戻る", "取消", "Cancel")}
           pendingLabel={t("移動中…", "切换中…", "Switching…")}
-          onCancel={() => setConfirming(false)}
+          onCancel={() => setConfirming(null)}
           onConfirm={async () => {
             try {
-              await api(path, { position });
+              await api(path, {
+                position,
+                revision: confirming.revision,
+                participants: confirming.participants,
+                intent: confirming.intent,
+              });
               window.location.reload();
             } catch (e) {
               setError(
@@ -280,7 +332,7 @@ export function SeriesRoom({
                     )
                   : errorMessage(e),
               );
-              setConfirming(false);
+              setConfirming(null);
             }
           }}
         />
@@ -289,6 +341,7 @@ export function SeriesRoom({
   );
   return (
     <SeriesContext.Provider value={{ code, bar }}>
+      {!teacher && <StudentNotice name="series" state={{ position }} />}
       {children}
     </SeriesContext.Provider>
   );

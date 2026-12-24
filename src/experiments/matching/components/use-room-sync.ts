@@ -15,7 +15,11 @@ import { useSubmissionReceipt } from "./use-submission-receipt";
 
 type Command =
   | ClockCommand
-  | { action: "start" | "finish"; grouping?: GroupingUpdate }
+  | { action: "finish" }
+  | ({
+      action: "start" | "cancelStart" | "pause" | "resume";
+      grouping?: GroupingUpdate;
+    } & import("../control").Guard)
   | { action: "submit"; report: Ranking; round?: number }
   | { action: "robot"; version: number; event: RobotEvent };
 
@@ -29,6 +33,7 @@ const pollMs = 2500;
 // A lost acknowledgement must never carry a choice into a later step.
 function stillOpen(view: View, command: Command) {
   switch (command.action) {
+    case "cancelClose":
     case "extend":
     case "advance":
       return (
@@ -54,8 +59,11 @@ function stillOpen(view: View, command: Command) {
           (view.phase === "finished" &&
             view.participant.completed === view.participant.totalRounds))
       );
+    case "pause":
+    case "resume":
+    case "cancelStart":
     case "start":
-      return view.phase === "waiting";
+      return (view.controls?.revision ?? 0) === command.expectedControl;
     case "finish":
       return view.phase !== "finished";
   }
@@ -188,7 +196,11 @@ export function useRoomSync(url: string) {
       if (manual && !stillOpen(next, manual)) manual = undefined;
       setNotice(manual ? "retry" : null);
       if (next.phase !== "finished") {
-        const deadline = next.variant !== "robot" && next.study?.deadlineAt;
+        const deadline =
+          next.controls?.pausedAt !== undefined
+            ? undefined
+            : (next.controls?.startsAt ??
+              (next.variant !== "robot" && next.study?.deadlineAt));
         const remaining =
           deadline && "serverNow" in next && next.serverNow !== undefined
             ? deadline - next.serverNow

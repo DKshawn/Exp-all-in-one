@@ -1,3 +1,4 @@
+import { approveStart } from "./helpers/safe-start";
 import { expect, test } from "@playwright/test";
 import { signInTeacher } from "./helpers/teacher-login";
 
@@ -38,6 +39,7 @@ for (const institution of ["CDA", "Call Market", "Posted Offer"]) {
         .fill("5");
       await page.getByRole("button", { name: "締切タイマーを開始" }).click();
       await page.clock.fastForward(6000);
+      approveStart(page);
       await page
         .getByRole("button", { name: "実験を開始", exact: true })
         .click();
@@ -84,6 +86,7 @@ test("Judgment ranking supports pointer, keyboard and interruption", async ({
   await signInTeacher(page.request);
   await page.goto("/judgment/demo");
   await page.locator('input[aria-describedby$="06-01-description"]').check();
+  approveStart(page);
   await page.getByRole("button", { name: "デモを開始", exact: true }).click();
   const token = page.locator('[data-rank-item="school"]');
   await token.scrollIntoViewIfNeeded();

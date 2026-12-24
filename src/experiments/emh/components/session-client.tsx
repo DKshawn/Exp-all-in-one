@@ -1,4 +1,5 @@
 "use client";
+import { StudentNotice } from "@/components/student-recovery";
 import { useSeriesCode } from "@/components/series-room";
 import { StudentDownloads } from "@/components/student-downloads";
 import Link from "next/link";
@@ -14,6 +15,7 @@ import type {
 } from "../session-types";
 import type { Action } from "../types";
 import { RoomDashboard } from "./room-dashboard";
+import { confirmAllocation, pendingMarkets } from "../operation-summary";
 import { EmhEndExperiment } from "./end-experiment";
 import { SettingsFields } from "./settings-fields";
 import { SettingsSummary } from "./settings-summary";
@@ -190,6 +192,20 @@ export function SessionClient({
       </Header>
       <div className="emh-app">
         <main className="container wide emh-session">
+          <StudentNotice
+            name="emh"
+            state={
+              state && !teacher
+                ? {
+                    waiting: state.status === "open",
+                    assigned: state.status === "assigned",
+                    paused: state.market?.pausedAt != null,
+                    pauseShown: state.market?.status === "countdown",
+                    task: state.market?.status + "-" + state.market?.unitKey,
+                  }
+                : null
+            }
+          />
           {error && (
             <div className="notice warning" role="alert">
               {error}{" "}
@@ -354,6 +370,7 @@ export function SessionClient({
                           </button>
                           {state.status === "running" && (
                             <EmhEndExperiment
+                              summary={pendingMarkets(state.markets)}
                               disabled={disabled}
                               onFinish={async () => {
                                 await send({
@@ -361,6 +378,9 @@ export function SessionClient({
                                   requestId: crypto.randomUUID(),
                                   command: {
                                     kind: "finish-all",
+                                    expectedMarkets: state.markets.map(
+                                      (m) => m.phaseKey ?? "",
+                                    ),
                                     expectedRevision: state.revision,
                                   },
                                 });
@@ -501,7 +521,11 @@ export function SessionClient({
                               <button
                                 className="button primary"
                                 disabled={disabled}
-                                onClick={() => command("start")}
+                                onClick={() =>
+                                  confirmAllocation(
+                                    state.allocation.map((m) => m.size),
+                                  ) && command("start")
+                                }
                               >
                                 全市場で実験を開始
                               </button>

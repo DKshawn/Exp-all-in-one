@@ -62,6 +62,7 @@ export type ResponseRecord = {
   presentedAt: number;
   receivedAt: number;
 };
+export type EndReason = "student_withdrawal" | "teacher_end";
 export type RunStatus = "active" | "completed" | "withdrawn";
 export type Step = {
   id: string;
@@ -76,6 +77,7 @@ export type Step = {
   responses: ResponseRecord[];
 };
 export type Run = {
+  endReason?: EndReason;
   id: string;
   lessonId: string;
   studentId: string;
@@ -88,6 +90,7 @@ export type Run = {
   steps: Step[];
 };
 export type RunView = {
+  endReason?: EndReason;
   id: string;
   studentId: string;
   status: RunStatus;
@@ -145,6 +148,7 @@ export type TeacherView = {
     lastSeen: number;
     runId: string | null;
     status: RunStatus | null;
+    endReason?: EndReason | null;
     answered: number;
     totalTrials: number;
   }[];

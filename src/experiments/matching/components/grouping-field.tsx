@@ -436,7 +436,35 @@ export function GroupingField({
           className="button primary"
           disabled={busy || !ready}
           onClick={() => {
-            if (!setting || !ready || busy) return;
+            if (!setting || !ready || busy || !plan) return;
+            if (
+              !window.confirm(
+                t(
+                  "入室 " +
+                    joined +
+                    "人・" +
+                    plan.groups +
+                    "グループ・ロボット " +
+                    plan.robots +
+                    "体で開始しますか？",
+                  "已入室 " +
+                    joined +
+                    " 人，分 " +
+                    plan.groups +
+                    " 组，补 " +
+                    plan.robots +
+                    " 个机器人，确认开始？",
+                  "Start with " +
+                    joined +
+                    " participants, " +
+                    plan.groups +
+                    " groups and " +
+                    plan.robots +
+                    " bots?",
+                ),
+              )
+            )
+              return;
             // Start writes these settings atomically. Only the demo needs a
             // separate local write before leaving the setup screen.
             if (roomRevision === undefined) saving.flush();

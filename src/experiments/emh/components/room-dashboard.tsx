@@ -67,6 +67,7 @@ export function RoomDashboard({
   online = true,
   demo = false,
   showReveal = true,
+  finishSummary,
 }: {
   room: RoomView;
   act: RunAction;
@@ -74,6 +75,7 @@ export function RoomDashboard({
   online?: boolean;
   demo?: boolean;
   showReveal?: boolean;
+  finishSummary?: string;
 }) {
   const phaseEnd =
     room.status === "countdown"
@@ -279,7 +281,14 @@ export function RoomDashboard({
                 <button
                   className="button primary"
                   disabled={disabled || room.participantCount < 3}
-                  onClick={() => control("start")}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        room.participantCount + "人で開始しますか？",
+                      )
+                    )
+                      control("start");
+                  }}
                 >
                   <Play size={17} />
                   実験を開始
@@ -450,6 +459,7 @@ export function RoomDashboard({
                     )}
                     {demo && (
                       <EmhEndExperiment
+                        summary={finishSummary}
                         disabled={disabled}
                         onFinish={async () => {
                           await act({

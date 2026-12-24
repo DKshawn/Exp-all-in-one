@@ -908,3 +908,70 @@ test("local database: an overdue persisted cutoff is enforced on reads and late 
     await pg.close();
   }
 });
+
+for (const institution of ["cda", "call", "posted"] as const) {
+  test(
+    institution +
+      " permits teacher restoration and cancellation only before conditions, rejects stale market actions",
+    () => {
+      const f = fixture(16, 2, institution),
+        p = f.room.participants[0];
+      const token = () =>
+        toView(f.room, "teacher", 1100, "local").study!.teacher!.checkpoint!;
+      f.withdraw(p, 1000);
+      f.send(
+        "teacher",
+        {
+          type: "study-withdraw",
+          restore: true,
+          participantId: p.id,
+          expectedRevision: f.study.lobby!.revision,
+        },
+        1100,
+      );
+      assert.equal(p.withdrawnAt, undefined);
+      f.admission("close", {}, 1200);
+      const start = { type: "start" as const, checkpoint: token() };
+      f.send("teacher", start, 1400);
+      assert.equal(toView(f.room, p, 1500, "local").study!.unitLimits, null);
+      f.send(
+        "teacher",
+        { type: "start", cancelStart: true, checkpoint: token() },
+        2000,
+      );
+      assert.equal(f.room.phase, "waiting");
+      assert.throws(() => f.send("teacher", start, 2100), /更新/);
+      f.send("teacher", { ...start, checkpoint: token() }, 2200);
+      const previous = token();
+      settleDeadline(f.room, 7300, f.events);
+      assert.ok(toView(f.room, p, 7300, "local").study!.unitLimits);
+      assert.throws(
+        () =>
+          f.send(
+            "teacher",
+            { type: "start", cancelStart: true, checkpoint: token() },
+            7350,
+          ),
+        /公開後/,
+      );
+      assert.throws(
+        () => f.send("teacher", { type: "finish", checkpoint: previous }, 7400),
+        /更新/,
+      );
+      assert.throws(
+        () =>
+          f.send(
+            "teacher",
+            {
+              type: "study-withdraw",
+              restore: true,
+              participantId: p.id,
+              expectedRevision: f.study.lobby!.revision,
+            },
+            7500,
+          ),
+        /開始前/,
+      );
+    },
+  );
+}

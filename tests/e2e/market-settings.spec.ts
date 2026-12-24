@@ -1,3 +1,4 @@
+import { approveStart } from "./helpers/safe-start";
 import { signInTeacher } from "./helpers/teacher-login";
 import { expectCopiedJoinLink } from "./helpers/copy-join-link";
 import { expect, test, type BrowserContext } from "@playwright/test";
@@ -189,6 +190,7 @@ test("teacher edits private market conditions, students receive them, and starti
     await page.getByRole("button", { name: "設定を変更", exact: true }).click();
     await expect(start).toBeDisabled();
     await page.getByRole("button", { name: "キャンセル", exact: true }).click();
+    approveStart(page);
     await start.click();
     await expect(settingsPanel).toContainText("実験開始後は変更できません");
     await expect(

@@ -1,3 +1,4 @@
+import { approveStart } from "./helpers/safe-start";
 import { expect, test } from "@playwright/test";
 import { enterTeacherPage } from "./helpers/teacher-login";
 
@@ -404,9 +405,15 @@ test("Double Auction setup only offers room creation", async ({ page }) => {
     "/demo",
   ]) {
     await page.goto(path);
-    await expect(
-      page.getByRole("button", { name: "ルーム作成" }),
-    ).toBeVisible();
+    const create = page.getByRole("button", {
+      name: "ルーム作成",
+      exact: true,
+    });
+    await expect(create).toBeVisible();
+    await expect(create).toBeEnabled();
+    await expect(page.locator('input[name="title"]')).toBeEditable();
+    if (path !== "/demo")
+      await expect(page.locator('input[name="password"]')).toBeEditable();
     await expect(
       page.getByText("教員として再入室", { exact: true }),
     ).toHaveCount(0);
@@ -527,7 +534,18 @@ test("shared preparation flow validates, advances, closes admission and preserve
   await page
     .getByRole("button", { name: "割り当て確認へ", exact: true })
     .click();
-  await page.getByRole("button", { name: "実験を開始", exact: true }).click();
+  approveStart(page);
+  const act = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await act("実験を開始");
+  await act("開始を取り消す");
+  await act("学生画面を見る");
+  await expect(page.locator(".student-change")).toContainText(
+    "開始が取り消されました",
+  );
+  await act("教員画面を見る");
+  approveStart(page);
+  await act("実験を開始");
   await expect(
     page.getByRole("button", { name: "全市場を一時停止", exact: true }),
   ).toBeVisible();

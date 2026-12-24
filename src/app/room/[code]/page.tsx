@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { StudentWorkspace } from "@/components/student-recovery";
 import { entryFor, type Experiment } from "@/lib/server/experiment-registry";
 import { database } from "@/lib/server/database";
 import { SeriesService } from "@/lib/server/series";
@@ -32,8 +34,22 @@ export default async function RoomPage({
   const root = code.toUpperCase();
   const room = await entryFor(root);
   if (!room) notFound();
-  if (!room.seriesCode) return nativeRoom(root, room.experiment, entry);
   const teacher = entry === "teacher";
+  const session = teacher
+    ? undefined
+    : (await cookies()).get("student_tab_" + root)?.value;
+  const render = (code: string, experiment: Experiment) =>
+    teacher ? (
+      nativeRoom(code, experiment, entry)
+    ) : (
+      <StudentWorkspace
+        key={code + session}
+        session={session && session + "." + code}
+      >
+        {nativeRoom(code, experiment, entry)}
+      </StudentWorkspace>
+    );
+  if (!room.seriesCode) return render(root, room.experiment);
   if (room.seriesCode !== root)
     redirect(
       teacher ? teacherRoomHref(room.seriesCode) : "/room/" + room.seriesCode,
@@ -47,20 +63,22 @@ export default async function RoomPage({
       : position;
   const active = steps[index];
   return (
-    <SeriesRoom
-      key={root + "-" + entry + "-" + index}
-      code={root}
-      position={position}
-      count={steps.length}
-      teacher={
-        teacher
-          ? { titles: steps.map((step) => step.title), viewing: index }
-          : undefined
-      }
-    >
-      {!teacher && active.experiment === "judgment" && <SeriesHeader />}
-      {nativeRoom(active.code, active.experiment, entry)}
-    </SeriesRoom>
+    <StudentWorkspace key={session} session={session}>
+      <SeriesRoom
+        key={root + "-" + entry + "-" + index}
+        code={root}
+        position={position}
+        count={steps.length}
+        teacher={
+          teacher
+            ? { titles: steps.map((step) => step.title), viewing: index }
+            : undefined
+        }
+      >
+        {!teacher && active.experiment === "judgment" && <SeriesHeader />}
+        {render(active.code, active.experiment)}
+      </SeriesRoom>
+    </StudentWorkspace>
   );
 }
 function nativeRoom(code: string, experiment: Experiment, entry?: string) {

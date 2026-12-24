@@ -1,4 +1,5 @@
 "use client";
+import { useFormReady } from "@/components/use-form-ready";
 import { useSeriesPreset, useSeriesStep } from "@/components/series-step";
 import {
   EntryFieldSettings,
@@ -20,6 +21,7 @@ import styles from "./room.module.css";
 export function MatchingSetup({ ready }: { ready: boolean }) {
   const lang = useExperimentLanguage();
   const t = translator(lang);
+  const hydrated = useFormReady();
   const series = useSeriesStep();
   const router = useRouter();
   const preset = useSeriesPreset("matching");
@@ -34,6 +36,7 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
     <section className={`panel ${styles.setup}`} lang={lang}>
       <h1>{t(...SELECTION_TITLE)}</h1>
       <form
+        inert={!hydrated}
         className="join-form"
         method="post"
         onSubmit={async (e) => {
@@ -133,7 +136,10 @@ export function MatchingSetup({ ready }: { ready: boolean }) {
             {error}
           </p>
         )}
-        <button className="button primary" disabled={!ready || busy}>
+        <button
+          className="button primary"
+          disabled={!hydrated || !ready || busy}
+        >
           {series?.label ?? t("ルームを作成", "创建房间", "Create room")}
         </button>
       </form>

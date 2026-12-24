@@ -1,3 +1,5 @@
+import { removeFixture } from "./helpers/fixture-room";
+import { approveStart } from "./helpers/safe-start";
 import { expect, test, type BrowserContext } from "@playwright/test";
 import { enterTeacherPage } from "./helpers/teacher-login";
 
@@ -63,6 +65,7 @@ test("Exp2 creation and participant view use the default two securities and a si
     await expect(assign).toBeEnabled();
     await expect(page.locator(".emh-allocation")).toContainText("4 / 4 / 4");
     await assign.click();
+    approveStart(page);
     await page
       .getByRole("button", { name: "全市場で実験を開始", exact: true })
       .click();
@@ -142,11 +145,7 @@ test("Exp2 creation and participant view use the default two securities and a si
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
     if (code) {
-      const deleted = await page.request.delete(
-        `/api/rooms/${code}?session=teacher`,
-        { data: { confirmed: true } },
-      );
-      expect(deleted.ok()).toBe(true);
+      await removeFixture(page.request, code, "emh");
     }
   }
 });

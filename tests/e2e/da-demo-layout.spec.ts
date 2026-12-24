@@ -1,3 +1,4 @@
+import { approveStart } from "./helpers/safe-start";
 import { expect, test, type Page } from "@playwright/test";
 import { enterTeacherPage } from "./helpers/teacher-login";
 import { expectEndButton } from "./helpers/end-experiment";
@@ -30,8 +31,14 @@ test("DA demo settings use the demo palette and toolbar follows the header", asy
 }) => {
   await page.goto("/demo");
   await enterTeacherPage(page);
-  await page.getByRole("button", { name: "作成前に詳細を設定" }).click();
   const dialog = page.getByRole("dialog", { name: "実験の詳細設定" });
+  await expect(async () => {
+    if (!(await dialog.isVisible()))
+      await page
+        .getByRole("button", { name: "作成前に詳細を設定" })
+        .click({ timeout: 2000 });
+    await expect(dialog).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 12000 });
   await expect(
     dialog.locator('.study-setup-step-toggle[aria-expanded="true"]'),
   ).toHaveCSS("background-color", "rgb(255, 243, 207)");
@@ -57,6 +64,10 @@ test("DA demo settings use the demo palette and toolbar follows the header", asy
   await page.getByRole("spinbutton", { name: "入室受付時間（秒）" }).fill("5");
   await page.getByRole("button", { name: "締切タイマーを開始" }).click();
   await expect(page.getByRole("button", { name: "実験を開始" })).toBeEnabled();
+  approveStart(page);
+  await page.getByRole("button", { name: "実験を開始" }).click();
+  await page.getByRole("button", { name: "開始を取り消す" }).click();
+  approveStart(page);
   await page.getByRole("button", { name: "実験を開始" }).click();
   await expectToolbarBelowHeader(page);
   const roster = page.getByRole("region", { name: /^学生の割り当て/ });

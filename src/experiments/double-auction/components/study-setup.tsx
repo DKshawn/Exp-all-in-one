@@ -17,6 +17,18 @@ import { StudyProgramEditor } from "./study-program-settings";
 import { StudySettingsEditor } from "./study-settings";
 import { StudySetupStep } from "./study-setup-step";
 
+export function confirmStudyStart(
+  view: RoomView,
+  command: (value: Command) => Promise<boolean>,
+) {
+  const { markets, checkpoint } = view.study!.teacher!;
+  const allocation = markets
+    .map((m) => "市場" + m.id + "　" + m.participantCount + "人")
+    .join(" ／ ");
+  if (window.confirm(allocation + "\n全市場を開始しますか？"))
+    void command({ type: "start", checkpoint });
+}
+
 /** One preparation flow for real rooms and the in-memory demo. Server commands
  * remain authoritative; the accordion only tracks which settings were reviewed. */
 export function StudySetup({
@@ -294,11 +306,13 @@ export function StudySetup({
                     !confirmed.every(Boolean) ||
                     view.participantCount < 2
                   }
-                  onClick={() => void command({ type: "start" })}
+                  onClick={() => confirmStudyStart(view, command)}
                 >
                   実験を開始
                 </button>
-                <p className="field-help">全市場で5秒後に取引が始まります。</p>
+                <p className="field-help">
+                  開始後5秒間は取り消せます。その後、取引開始まで5秒間のカウントダウンが始まります。
+                </p>
               </>
             )}
           </StudySetupStep>
